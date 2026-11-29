@@ -68,7 +68,11 @@ pub fn draw_in(
                 .collect()
         });
     let lab: Option<Vec<[f32; 3]>> = masks
-        .needs(|s| matches!(s, Shape::Color { .. } | Shape::Sky))
+        .needs(|s| match s {
+            Shape::Color { .. } | Shape::Sky => true,
+            Shape::Brush(strokes) => strokes.iter().any(|k| k.auto),
+            _ => false,
+        })
         .then(|| {
             let ok = OkLab::new();
             img.rgb

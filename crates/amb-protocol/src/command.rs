@@ -109,6 +109,10 @@ pub enum Command {
         /// covers an outline (big inside, small at the edge).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         dabs: Option<Vec<[f64; 3]>>,
+        /// Auto mask: the stroke keeps to the colour under each dab, so it
+        /// stops at edges (stored as `amb:AutoMask`).
+        #[serde(default, skip_serializing_if = "is_false")]
+        auto_mask: bool,
     },
     /// Add a round spot at `at` (image fractions): `kind` heal (default) or
     /// clone, `radius` a fraction of the width, `source` the donor centre

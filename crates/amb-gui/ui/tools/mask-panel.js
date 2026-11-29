@@ -340,6 +340,12 @@ function renderToolOptions() {
   const erase = el("input", { type: "checkbox", checked: b.erase });
   erase.addEventListener("change", () => (b.erase = erase.checked));
   box.append(el("label", { class: "inline-check", title: t("Or hold Alt while painting") }, erase, t("Erase")));
+  const auto = el("input", { id: "mask-auto", type: "checkbox", checked: b.auto });
+  auto.addEventListener("change", () => {
+    b.auto = auto.checked;
+    store.set("amb.maskAutoMask", b.auto);
+  });
+  box.append(el("label", { class: "inline-check", title: t("Keep each stroke to the colour under the brush's centre, so it stops at edges (A)") }, auto, t("Auto mask")));
 }
 
 // ---------------------------------------------------------------- drafts

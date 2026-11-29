@@ -64,7 +64,7 @@ fn mode_prop() -> Value {
 fn part_values() -> Value {
     json!({
         "type": "object",
-        "description": "Part settings. Linear: ZeroX, ZeroY (no effect), FullX, FullY (full effect). Radial: Top, Left, Bottom, Right (the ellipse's box), Angle (degrees), Feather (0-100). Luminance: LumRange [none below, full from, full to, none above], 0-1. Color: ColorSamples [[x, y], ...], ColorAmount (refine, 0-100). Any part: invert, active, name.",
+        "description": "Part settings. Linear: ZeroX, ZeroY (no effect), FullX, FullY (full effect). Radial: Top, Left, Bottom, Right (the ellipse's box), Angle (degrees), Feather (0-100). Luminance: LumRange [none below, full from, full to, none above], 0-1. Color: ColorSamples [[x, y], ...], ColorAmount (refine, 0-100). Polygon: points [[x, y], ...] (3 or more corners), feather (the soft edge, a fraction of the photo's width, 0-0.2, default 0.01). Any part: invert, active, name.",
         "properties": {
             "ZeroX": { "type": "number" }, "ZeroY": { "type": "number" },
             "FullX": { "type": "number" }, "FullY": { "type": "number" },
@@ -75,6 +75,8 @@ fn part_values() -> Value {
             "LumRange": { "type": ["array", "string"] },
             "ColorSamples": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
             "ColorAmount": { "type": "number", "minimum": 0, "maximum": 100 },
+            "points": { "type": "array", "items": { "type": "array", "items": { "type": "number" } } },
+            "feather": { "type": "number", "minimum": 0, "maximum": 0.2 },
             "mode": { "type": "string", "enum": ["add", "subtract", "intersect"] },
             "invert": { "type": "boolean" },
             "active": { "type": "boolean" },
@@ -118,8 +120,8 @@ pub fn command_schema() -> Value {
                 "include_groups": { "type": "array", "items": groups, "description": "Only apply settings of these groups." },
                 "exclude_groups": { "type": "array", "items": groups, "description": "Never apply settings of these groups." }
             }), &["path"]),
-            variant("cmd", "add_mask", "Add a mask: a linear or radial gradient, or a luminance or colour range. With `mask`, add it as a new part of that mask instead, joined by `mode`. Masks are stored in Lightroom's MaskGroupBasedCorrections. Positions are fractions of the uncropped photo in its stored (sensor) orientation.", json!({
-                "kind": { "type": "string", "enum": ["linear", "radial", "luminance", "color"] },
+            variant("cmd", "add_mask", "Add a mask: a linear or radial gradient, a luminance or colour range, or a polygon (values: points, feather). With `mask`, add it as a new part of that mask instead, joined by `mode`. Masks are stored in Lightroom's MaskGroupBasedCorrections. Positions are fractions of the uncropped photo in its stored (sensor) orientation.", json!({
+                "kind": { "type": "string", "enum": ["linear", "radial", "luminance", "color", "polygon"] },
                 "mask": mask_index(),
                 "mode": mode_prop(),
                 "values": part_values()
@@ -139,6 +141,7 @@ pub fn command_schema() -> Value {
                 "flow": { "type": "number", "minimum": 1, "maximum": 100, "default": 100 },
                 "density": { "type": "number", "minimum": 1, "maximum": 100, "default": 100 },
                 "erase": { "type": "boolean", "default": false },
+                "auto_mask": { "type": "boolean", "default": false, "description": "Auto mask: the stroke keeps to the colour under each dab, so it stops at edges." },
                 "dabs": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "Dabs of their own instead of a stroke: [[x, y, radius], ...], radius a fraction of the width (an outline covered, as Select Object makes)." }
             }), &["points"]),
             variant("cmd", "remove_mask", "Remove a mask, or one of its parts (removing the last part removes the mask).", json!({
@@ -452,6 +455,7 @@ mod tests {
                 density: 100.0,
                 erase: false,
                 dabs: None,
+                auto_mask: true,
             },
             Command::RemoveMask {
                 mask: 1,

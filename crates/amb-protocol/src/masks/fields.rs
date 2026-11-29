@@ -153,6 +153,8 @@ pub(super) fn new_component(kind: &str, comb: Combination) -> Result<Fields, Err
         "radial" => "Mask/CircularGradient",
         "luminance" | "color" => "Mask/RangeMask",
         "brush" => "Mask/Paint",
+        // Ours: Lightroom has no polygon and leaves the entry alone.
+        "polygon" => "Mask/Polygon",
         // Lightroom's Select Sky; we find the sky with our own rules.
         "sky" => "Mask/Image",
         // Lightroom's Select Subject, and Select Background (the subject,
@@ -175,6 +177,7 @@ pub(super) fn new_component(kind: &str, comb: Combination) -> Result<Fields, Err
         "radial" => "Radial Gradient",
         "luminance" => "Luminance Range",
         "color" => "Color Range",
+        "polygon" => "Polygon",
         "sky" => "Sky",
         "subject" => "Subject",
         "background" => "Background",
@@ -211,6 +214,13 @@ pub(super) fn new_component(kind: &str, comb: Combination) -> Result<Fields, Err
                 e.insert(k.into(), n(v));
             }
             e.insert("Version".into(), Value::Text("2".into()));
+        }
+        "polygon" => {
+            e.insert(masks::POLYGON_POINTS.into(), Value::Text(String::new()));
+            e.insert(
+                masks::POLYGON_FEATHER.into(),
+                n(masks::POLYGON_FEATHER_DEFAULT),
+            );
         }
         "sky" => {
             e.insert("MaskSubType".into(), Value::Text("2".into()));
@@ -374,6 +384,7 @@ pub(super) const PART_KEYS: &[&str] = &[
     "Right",
     "Angle",
     "Feather",
+    "points",
     "LumRange",
     "ColorSamples",
     "ColorAmount",
@@ -484,11 +495,37 @@ pub(super) fn set_component_values(
                 let a = clamp(&name, number_arg(&name, v)?, lo, hi, clamped);
                 e.insert(key.clone(), number(a));
             }
+            "Feather" | "feather" if kind == MaskKind::Polygon => {
+                // A polygon's soft edge, in fractions of the photo's width.
+                let f = clamp(
+                    &name,
+                    number_arg(&name, v)?,
+                    0.0,
+                    masks::POLYGON_FEATHER_MAX,
+                    clamped,
+                );
+                e.insert(masks::POLYGON_FEATHER.into(), number(f));
+            }
             "Feather" => {
                 geometry(&[MaskKind::Radial])?;
                 let (lo, hi) = range("Feather");
                 let f = clamp(&name, number_arg(&name, v)?, lo, hi, clamped);
                 e.insert(key.clone(), number(f));
+            }
+            "points" | "Points" => {
+                geometry(&[MaskKind::Polygon])?;
+                let pts = points_arg(&name, v)?;
+                if pts.len() < 3 {
+                    return Err(invalid(&name, "a polygon needs at least 3 [x, y] points"));
+                }
+                let pts: Vec<(f64, f64)> = pts
+                    .into_iter()
+                    .map(|(x, y)| (x.clamp(-10.0, 11.0), y.clamp(-10.0, 11.0)))
+                    .collect();
+                e.insert(
+                    masks::POLYGON_POINTS.into(),
+                    Value::Text(masks::format_points(&pts)),
+                );
             }
             "LumRange" => {
                 geometry(&[MaskKind::Luminance])?;

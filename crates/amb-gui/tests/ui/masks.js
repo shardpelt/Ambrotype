@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Masking panel: open it by its key, draw a linear, a radial and a brush
 // mask with the pointer, set a mask's slider, rename, hide, invert and delete
-// a mask. Each change is one history step that Ctrl+Z undoes. No AI masks.
+// a mask, click a polygon, paint with Auto mask. Each change is one history
+// step that Ctrl+Z undoes. No AI masks.
 // Run: ambrotype --ui-test crates/amb-gui/tests/ui/masks.js photo.dng
 
 await t.step("the photo opens and a preview shows", async () => {
@@ -133,6 +134,60 @@ await t.step("the × deletes the mask as one step; Ctrl+Z brings it back", async
     await t.until("one more undo", () => t.historyLength() < len);
   }
   t.expect(maskList().length === masks0, "the masks as they were");
+});
+
+// One click on the mask canvas, at fractions of its size.
+const maskClick = ([fx, fy]) => {
+  const canvas = $("mask-canvas");
+  canvas.setPointerCapture = () => {};
+  const c = canvas.getBoundingClientRect();
+  const [x, y] = [c.left + c.width * fx, c.top + c.height * fy];
+  for (const [type, buttons] of [["pointerdown", 1], ["pointerup", 0]]) {
+    canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 7, button: 0, buttons, pointerType: "mouse" }));
+  }
+};
+
+await t.step("a polygon clicked corner by corner is one step; Ctrl+Z undoes it", async () => {
+  const steps = t.historyLength();
+  const n = maskList().length;
+  document.activeElement?.blur();
+  t.key("Shift+L");
+  await t.until("the polygon tool", () => mk.tool === "polygon");
+  // Apart in time, so no two clicks make a double-click.
+  for (const p of [[0.3, 0.3], [0.7, 0.3], [0.6, 0.7], [0.35, 0.65]]) {
+    maskClick(p);
+    await t.sleep(450);
+  }
+  t.key("Backspace");
+  t.expect(maskPoly.points.length === 3, "Backspace takes back a corner");
+  maskClick([0.3, 0.3]); // the first corner closes it
+  await t.until("a polygon mask", () => maskList().length === n + 1 && mk.selected === n);
+  await t.until("a history step", () => t.historyLength() === steps + 1);
+  const part = maskList()[n].parts[0];
+  t.expect(part.kind === "polygon" && part.points.length === 3, `the part is ${part.kind} with ${part.points?.length} corners`);
+  t.expect(!mk.tool, "the tool stops when the outline closes");
+  t.key("Ctrl+Z");
+  await t.until("undone", () => maskList().length === n && t.historyLength() === steps);
+});
+
+await t.step("A ticks Auto mask, and a brush stroke carries it", async () => {
+  const n = maskList().length;
+  const steps = t.historyLength();
+  const was = mk.brush.auto;
+  document.activeElement?.blur();
+  t.key("B");
+  await t.until("the brush tool", () => mk.tool === "brush");
+  if (!mk.brush.auto) t.key("A");
+  await t.until("Auto mask ticked", () => mk.brush.auto && $("mask-auto")?.checked);
+  await maskDrag([0.3, 0.3], [0.6, 0.6]);
+  await t.until("a brush mask", () => maskList().length === n + 1 && t.historyLength() === steps + 1);
+  const stroke = t.setting(MASK_TAG)[n].CorrectionMasks[0].Masks[0];
+  t.expect(String(stroke["amb:AutoMask"]) === "true", `the stroke is an auto-mask one: ${JSON.stringify(stroke["amb:AutoMask"])}`);
+  t.key("Escape");
+  await t.until("the brush stopped", () => !mk.tool);
+  t.key("Ctrl+Z");
+  await t.until("undone", () => maskList().length === n && t.historyLength() === steps);
+  if (mk.brush.auto !== was) maskAutoToggle();
 });
 
 await t.step("Esc leaves the Masking panel", async () => {

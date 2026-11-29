@@ -397,6 +397,7 @@ async function init() {
   wireViewer();
   wireCrop();
   wireMasks();
+  wireMaskPolygon();
   wireSpots();
   wireDustGuided();
   wireSelect();

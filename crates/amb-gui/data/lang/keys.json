@@ -209,6 +209,9 @@
  "A memory card or a network drive can take a minute.": [
   "index.html"
  ],
+ "A polygon needs at least three corners": [
+  "tools/mask-polygon.js"
+ ],
  "A profile file": [
   "index.html"
  ],
@@ -850,6 +853,16 @@
  "Auto exposure": [
   "index.html"
  ],
+ "Auto mask": [
+  "core/keys.js",
+  "tools/mask-panel.js"
+ ],
+ "Auto mask off": [
+  "tools/masks.js"
+ ],
+ "Auto mask on: strokes keep to the colour they start on": [
+  "tools/masks.js"
+ ],
  "Auto picks Perspective for up to about 100° (straight lines stay straight), Cylindrical for wide rows and Spherical for the widest or taller ones. Shoot with about a third of each frame shared with the next, turning the camera about the lens. The result is a DNG that edits like a raw, here and in Lightroom.": [
   "index.html"
  ],
@@ -1060,6 +1073,9 @@
   "tools/toolblocks.js"
  ],
  "Brush over where dust is: it looks harder for faint dust along the stroke and heals what it finds. Alt-drag a box does the same in an area.": [
+  "core/keys.js"
+ ],
+ "Brush strokes keep to the colour they start on, so they stop at edges.": [
   "core/keys.js"
  ],
  "Bug": [
@@ -1368,6 +1384,12 @@
  ],
  "Click the clear film between frames to set the film base (before Crop to frame, or with the crop off). Alt-click to measure it from the scan again": [
   "looks/layout.js"
+ ],
+ "Click the corners; click the first one or double-click to close.": [
+  "core/keys.js"
+ ],
+ "Click the corners; click the first one or double-click to close. Backspace takes back a corner.": [
+  "tools/masks.js"
  ],
  "Click the map, or search, to put the pin.": [
   "library/place-picker.js"
@@ -3498,6 +3520,9 @@
  "Keep a second copy in…": [
   "library/import.js"
  ],
+ "Keep each stroke to the colour under the brush's centre, so it stops at edges (A)": [
+  "tools/mask-panel.js"
+ ],
  "Keep it as it is": [
   "develop/print-aids.js"
  ],
@@ -4384,6 +4409,9 @@
   "core/keys.js"
  ],
  "New linear gradient": [
+  "core/keys.js"
+ ],
+ "New polygon mask": [
   "core/keys.js"
  ],
  "New radial gradient": [
@@ -5339,6 +5367,9 @@
  ],
  "Point curve": [
   "looks/editor.js"
+ ],
+ "Polygon": [
+  "tools/masks.js"
  ],
  "Preset": [
   "core/search.js"

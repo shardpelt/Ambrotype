@@ -284,6 +284,7 @@ pub(crate) async fn selection_apply(
                 density: 100.0,
                 erase: false,
                 dabs: Some(sel.mask_dabs()),
+                auto_mask: false,
             }];
             let mut values = adjust.as_object().cloned().unwrap_or_default();
             values.insert("name".into(), name.into());

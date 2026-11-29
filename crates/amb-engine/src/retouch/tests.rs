@@ -210,7 +210,11 @@ fn brushed_heal_scores() -> (f64, f64, f64) {
     let spots = Spots {
         spots: vec![Spot {
             kind: SpotKind::Heal,
-            shape: SpotShape::Brush(vec![brush::Stroke { dabs, erase: false }]),
+            shape: SpotShape::Brush(vec![brush::Stroke {
+                dabs,
+                erase: false,
+                auto: false,
+            }]),
             source: None,
             feather: 0.5,
             opacity: 1.0,

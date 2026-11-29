@@ -198,6 +198,7 @@ function drawMasks() {
     }
     if (mk.brush.erase || mk.hover.alt) line([[x - 5, y], [x + 5, y]]);
   }
+  maskPolyDraw(line, dot, accent);
   // Radial being drawn.
   if (mk.drag?.kind === "new-radial" && mk.drag.part) {
     line(ellipsePoints(mk.drag.part));

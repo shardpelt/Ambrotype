@@ -69,6 +69,7 @@ impl DevelopState {
                 density,
                 erase,
                 dabs,
+                auto_mask,
             } => {
                 let stroke = masks::Stroke {
                     dabs: dabs.as_deref(),
@@ -78,6 +79,7 @@ impl DevelopState {
                     flow: *flow,
                     density: *density,
                     erase: *erase,
+                    auto: *auto_mask,
                 };
                 masks::paint(next, *mask, *part, mode.as_deref(), &stroke, clamped)?;
             }

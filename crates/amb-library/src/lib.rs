@@ -21,6 +21,7 @@ pub mod look;
 pub mod lrcat;
 pub mod places;
 pub mod roots;
+pub mod safety;
 pub mod search;
 pub mod smart;
 pub mod styles;

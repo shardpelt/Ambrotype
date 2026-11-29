@@ -97,6 +97,17 @@ Other ways to browse what the library shows (a folder, a collection or All photo
 
 From the command line (2026-10-23): `amb move`, `amb rename`, `amb sort` and `amb trash` (with `--dry-run` to see the plan), `amb keywords` (`tree`, `rename`, `move`, `remove`, `synonyms`), `amb catalog missing` and `amb catalog relink DIR`; `amb tag` and `amb info` for ratings, labels, flags, keywords, metadata and places on many photos at once; `amb place --gpx`, `amb duplicates` and `amb collection`. Code: `crates/amb-cli/src/organise.rs`.
 
+## Safety
+
+**Check library…** in Organise ▾ (2026-11-29; `amb_library::safety`, `ui/library/safety.js`, `amb safety`). Photos are only read.
+
+- **Verify files** hashes each photo (SHA-256) and keeps the hash with the file's size and modified time in the catalogue's `checksums` table, which is not a cache: a catalogue version bump keeps it. Size and time the same but different bytes: **damaged** (no app that edits a file leaves its date alone). Size or time changed: an edit by some app, so the checksum is kept again. A file gone from a folder that can be reached is **missing**; photos on a drive that is not plugged in are left out. Looks at one folder or the whole catalogue; "only files not checked for 30 days" skips recent checks. A file that can't be read through counts as damaged.
+- **Check a backup…** finds each photo in the backup folder by file name and size, then compares the bytes with the catalogue's checksum (the file's, when it has none current). A damaged original does not make a good backup look bad. Same name and size but other bytes: different.
+- **Space** adds up the catalogue's file sizes by folder, year and camera, biggest first, without reading the disk.
+- **The catalogue's own backup:** on opening, if the newest copy in `backups/` beside the catalogue is over 7 days old (and the catalogue has photos), it is copied there as `catalog-YYYY-MM-DD.db` with SQLite's `VACUUM INTO`; the newest 5 stay. `amb safety backup-catalogue` does it by hand.
+
+Hashing happens without the catalogue locked; results are written 200 photos at a time. Stop ends a check after the file under way.
+
 ## Slideshow
 
 In the library only: Ctrl+Enter, ▶ Slideshow in the library bar, or Library → Slideshow. It shows the photos in the grid (or the selected ones, if more than one), each as its large thumbnail with its edit. Settings, kept on this computer: seconds per photo, shuffle, full screen, and the change (straight cut, fade, slide, slow zoom, through black, or a random one of those each time). Space pauses, ← → step, Esc or a click ends it; moving the mouse shows a small bar with the same buttons.
@@ -237,6 +248,7 @@ Nothing is slow. The test photos are tiny and carry little metadata, so a first 
 
 ## Code
 
+- `crates/amb-library/src/safety/` and `crates/amb-gui/ui/library/safety.js`: checksums, backup check, space, catalogue backups.
 - `crates/amb-library/src/folder.rs`: which files in a folder are photos, in order; `catalog.rs`: the catalogue.
 - `crates/amb-gui/src/library.rs`: listing, batch info changes, paste commands, batch export.
 - `crates/amb-gui/ui/library/library.js`, `library-grid.js` and `library-actions.js`: the grid, selection, panel and keys.

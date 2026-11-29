@@ -407,6 +407,7 @@ function wireLibrary() {
   wireBrowse();
   wireDuplicates();
   wireCleanup();
+  wireSafety();
   wireBatchExport();
   wireBursts();
   wireOrganise();

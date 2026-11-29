@@ -280,6 +280,21 @@ USAGE:
                                             default 6; 0: same files only) and bursts (default 2 s),
                                             best first; --stack stacks each group with the best on top,
                                             --reject picks the best and rejects the rest
+    amb safety verify [DIR...] [--older-than DAYS] [--json]
+    amb safety backup-check <BACKUP_ROOT> [DIR...] [--json]
+    amb safety space [--json]
+    amb safety backup-catalogue
+                                            Library safety. verify hashes every photo (of DIR, or the
+                                            whole catalogue) and keeps the checksum; a file whose size
+                                            and date are the same but whose bytes differ is damaged, one
+                                            whose size or date changed was edited (checksum kept again);
+                                            --older-than skips files checked in the last DAYS. backup-check
+                                            finds each photo in a backup folder by name and size and
+                                            compares the bytes. space: bytes by folder, year and camera.
+                                            backup-catalogue copies the catalogue to backups/ beside it
+                                            (done weekly on opening, the newest 5 kept). Photos are never
+                                            written. Exit code 1 when anything is damaged, missing or
+                                            different
     amb move <PHOTO|DIR>... --to DIR [--dry-run] [--json]
     amb rename <PHOTO|DIR>... --name TEMPLATE [--dry-run] [--json]
     amb sort <PHOTO|DIR>... --into DIR [--by \"{yyyy}/{yyyy}-{mm}-{dd}\"] [--dry-run] [--json]

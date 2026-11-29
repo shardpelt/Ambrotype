@@ -383,6 +383,7 @@
           <button type="button" id="lib-cleanup" class="small" title="Find photos you may not want (blurry, copies, weaker burst frames, eyes closed, black frames) and page through them before they go to the trash">Clean up…</button>
           <button type="button" id="lib-bursts" class="small" title="In each burst, mark the photo in focus with eyes open and dim the rest; then pick it and reject the rest, or stack them">Best in each burst</button>
           <button type="button" id="lib-duplicates" class="small" title="Find copies of the same photo, alike pictures and bursts; keep the best">Duplicates and bursts…</button>
+          <button type="button" id="lib-safety" class="small" title="Check the files for silent damage, check a backup holds every photo, and see where the space goes">Check library…</button>
           <hr>
           <button type="button" id="lib-move" class="small" title="Move the selected photos, with their sidecars and companions, to another folder">Move to a folder…</button>
           <button type="button" id="lib-rename" class="small" title="Give the selected photos new names from a template">Rename…</button>
@@ -1119,6 +1120,30 @@
       <button type="button" id="clean-reject" title="Flag them as rejected instead of deleting">Reject them</button>
       <button type="button" id="clean-trash" class="danger">Move to the trash</button>
       <button type="button" id="clean-close">Close</button>
+    </menu>
+  </dialog>
+
+  <!-- Check library (library/safety.js). -->
+  <dialog id="safety-dialog" class="safety-dialog">
+    <h2>Check library</h2>
+    <div id="safety-tabs" class="tabs">
+      <button type="button" data-tab="verify" class="active">Verify files</button>
+      <button type="button" data-tab="backup">Check a backup…</button>
+      <button type="button" data-tab="space">Space</button>
+    </div>
+    <p id="safety-verify-opts" class="hint">Reads every photo and keeps its checksum. A file whose bytes changed while its date and size did not has been damaged. Photos are never written.</p>
+    <p id="safety-backup-opts" class="hint" hidden>Finds each photo in the backup folder by name and size, and compares the bytes.</p>
+    <p id="safety-scope-row" class="safety-row">
+      <label>Look at <select id="safety-scope"></select></label>
+      <label id="safety-older-label"><select id="safety-older"></select></label>
+      <button type="button" id="safety-run" class="primary">Verify files</button>
+      <button type="button" id="safety-stop" hidden>Stop</button>
+      <span id="safety-status" class="hint"></span>
+    </p>
+    <p id="safety-error" class="safety-bad"></p>
+    <div id="safety-result" class="safety-result"></div>
+    <menu>
+      <button type="button" id="safety-close">Close</button>
     </menu>
   </dialog>
 
@@ -2110,6 +2135,7 @@
   <script src="library/insights.js"></script>
   <script src="library/duplicates.js"></script>
   <script src="library/cleanup.js"></script>
+  <script src="library/safety.js"></script>
   <script src="library/batch-export.js"></script>
   <script src="library/denoise.js"></script>
   <script src="library/bursts.js"></script>

@@ -205,7 +205,16 @@ impl Catalog {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let db = Connection::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        Self::setup(db)
+        let cat = Self::setup(db)?;
+        // Best effort: a failed backup never stops the catalogue opening.
+        crate::safety::backup::auto(&cat);
+        Ok(cat)
+    }
+
+    /// Run `f` on the connection, for the sibling modules that keep their own tables.
+    pub(crate) fn with_db<R>(&self, f: impl FnOnce(&mut Connection) -> R) -> R {
+        let mut db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut db)
     }
 
     /// A catalogue kept in memory only (tests, or when the file can't be opened).
@@ -247,6 +256,15 @@ impl Catalog {
                 size INTEGER NOT NULL,
                 modified INTEGER NOT NULL,
                 print TEXT NOT NULL
+            );
+            -- Not a cache: what `crate::safety` knows of each file, kept across
+            -- version bumps (never dropped above).
+            CREATE TABLE IF NOT EXISTS checksums (
+                path TEXT PRIMARY KEY,
+                size INTEGER NOT NULL,
+                modified INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                checked INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS vectors (
                 path TEXT NOT NULL,
@@ -512,7 +530,7 @@ impl Catalog {
     }
 
     /// The catalogued photos in `folder` and its subfolders.
-    fn paths_under(&self, folder: &Path) -> Vec<String> {
+    pub(crate) fn paths_under(&self, folder: &Path) -> Vec<String> {
         let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let (f, prefix) = folder_and_prefix(folder);
         let Ok(mut q) = db.prepare(

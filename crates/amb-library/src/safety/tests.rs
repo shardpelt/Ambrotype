@@ -1,0 +1,226 @@
+use super::*;
+use crate::catalog::Catalog;
+use std::sync::atomic::AtomicBool;
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("amb-safety-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn go() -> AtomicBool {
+    AtomicBool::new(false)
+}
+
+fn run(cat: &Catalog, dir: &Path) -> VerifyReport {
+    let opts = VerifyOptions {
+        folders: vec![dir.to_path_buf()],
+        only_older_than_days: 0,
+    };
+    verify(cat, &opts, &|_, _| {}, &go()).unwrap()
+}
+
+/// Rewrite `path` with `bytes` and give it back its old modified time.
+fn rewrite_keeping_time(path: &Path, bytes: &[u8]) {
+    let before = std::fs::metadata(path).unwrap().modified().unwrap();
+    std::fs::write(path, bytes).unwrap();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(before)
+        .unwrap();
+}
+
+#[test]
+fn verify_stores_new_files_then_finds_damage_changes_and_missing() {
+    let dir = temp_dir("verify");
+    let cat = Catalog::in_memory();
+    let (a, b, c) = (dir.join("a.jpg"), dir.join("b.jpg"), dir.join("c.jpg"));
+    for p in [&a, &b, &c] {
+        std::fs::write(p, b"0123456789").unwrap();
+    }
+    // Missing means gone from the catalogue's photos.
+    cat.scan(std::slice::from_ref(&dir)).unwrap();
+    let r = run(&cat, &dir);
+    assert_eq!((r.checked, r.new, r.changed), (3, 3, 0));
+    assert!(r.damaged.is_empty() && r.missing.is_empty());
+    assert_eq!(r.bytes, 30);
+
+    let r = run(&cat, &dir);
+    assert_eq!((r.checked, r.new, r.changed), (3, 0, 0));
+    assert!(r.damaged.is_empty() && r.missing.is_empty());
+
+    // One byte flipped, same size, same date: damage. Twice, so it stays.
+    rewrite_keeping_time(
+        &a,
+        b"0123456789"
+            .map(|x| if x == b'5' { b'X' } else { x })
+            .as_slice(),
+    );
+    // Longer: an edit by some app.
+    std::fs::write(&b, b"0123456789 and more").unwrap();
+    std::fs::remove_file(&c).unwrap();
+    for _ in 0..2 {
+        let r = run(&cat, &dir);
+        assert_eq!(r.damaged, vec![a.clone()]);
+        assert_eq!(r.missing, vec![c.clone()]);
+    }
+    // The edit was stored the first time; the second run saw it unchanged.
+    let r = run(&cat, &dir);
+    assert_eq!(r.changed, 0);
+    // The photos were not touched.
+    assert_eq!(std::fs::read(&b).unwrap(), b"0123456789 and more");
+}
+
+#[test]
+fn verify_counts_a_changed_file_once() {
+    let dir = temp_dir("changed");
+    let cat = Catalog::in_memory();
+    let a = dir.join("a.jpg");
+    std::fs::write(&a, b"one").unwrap();
+    run(&cat, &dir);
+    std::fs::write(&a, b"one and two").unwrap();
+    let r = run(&cat, &dir);
+    assert_eq!((r.changed, r.damaged.len()), (1, 0));
+}
+
+#[test]
+fn verify_skips_files_checked_lately_and_can_stop() {
+    let dir = temp_dir("older");
+    let cat = Catalog::in_memory();
+    std::fs::write(dir.join("a.jpg"), b"x").unwrap();
+    run(&cat, &dir);
+    let opts = VerifyOptions {
+        folders: vec![dir.clone()],
+        only_older_than_days: 1,
+    };
+    let r = verify(&cat, &opts, &|_, _| {}, &go()).unwrap();
+    assert_eq!((r.checked, r.skipped), (0, 1));
+    let stopped = AtomicBool::new(true);
+    let r = verify(
+        &cat,
+        &VerifyOptions {
+            folders: vec![dir],
+            ..Default::default()
+        },
+        &|_, _| {},
+        &stopped,
+    )
+    .unwrap();
+    assert!(r.stopped && r.checked == 0);
+}
+
+#[test]
+fn backup_check_finds_good_altered_and_absent_copies() {
+    let dir = temp_dir("photos");
+    let bak = temp_dir("backup");
+    let cat = Catalog::in_memory();
+    let (good, altered, absent) = (
+        dir.join("good.jpg"),
+        dir.join("altered.jpg"),
+        dir.join("absent.jpg"),
+    );
+    for p in [&good, &altered, &absent] {
+        std::fs::write(p, b"photo-bytes").unwrap();
+    }
+    run(&cat, &dir);
+    std::fs::create_dir_all(bak.join("2026/07")).unwrap();
+    std::fs::write(bak.join("2026/07/good.jpg"), b"photo-bytes").unwrap();
+    std::fs::write(bak.join("altered.jpg"), b"photo-BYTES").unwrap();
+    let r = check_backup(&cat, std::slice::from_ref(&dir), &bak, &|_, _| {}, &go()).unwrap();
+    assert_eq!(r.found, 1);
+    assert_eq!(r.different, vec![altered]);
+    assert_eq!(r.missing, vec![absent]);
+    assert!(check_backup(&cat, &[dir], &bak.join("nope"), &|_, _| {}, &go()).is_err());
+}
+
+#[test]
+fn space_sums_by_folder_year_and_camera_biggest_first() {
+    let cat = Catalog::in_memory();
+    cat.with_db(|db| {
+        for (path, folder, size, captured, camera) in [
+            ("/a/1.nef", "/a", 300, Some("2025-05-01 10:00:00"), Some("NIKON D750")),
+            ("/a/2.nef", "/a", 100, Some("2026-05-01 10:00:00"), Some("NIKON D750")),
+            ("/b/3.jpg", "/b", 500, None, None),
+        ] {
+            db.execute(
+                "INSERT INTO photos (path, folder, size, modified, sidecar_size, sidecar_modified, record, captured, camera)
+                 VALUES (?1, ?2, ?3, 0, -1, -1, '{}', ?4, ?5)",
+                rusqlite::params![path, folder, size, captured, camera],
+            )
+            .unwrap();
+        }
+    });
+    let s = space(&cat);
+    assert_eq!(
+        s.by_folder,
+        vec![("/b".to_string(), 500, 1), ("/a".to_string(), 400, 2)]
+    );
+    assert_eq!(s.by_year[0], ("Unknown".to_string(), 500, 1));
+    assert_eq!(s.by_year[1], ("2025".to_string(), 300, 1));
+    assert_eq!(s.by_camera[0], ("Unknown".to_string(), 500, 1));
+    assert_eq!(s.by_camera[1], ("NIKON D750".to_string(), 400, 2));
+}
+
+#[test]
+fn catalogue_backup_is_made_once_a_week_and_five_are_kept() {
+    let dir = temp_dir("catalogue");
+    let file = dir.join("catalog.sqlite");
+    let cat = Catalog::open(&file).unwrap();
+    // Empty: nothing worth a backup yet.
+    assert!(!dir.join("backups").exists());
+    std::fs::write(dir.join("p.jpg"), b"x").unwrap();
+    cat.scan(std::slice::from_ref(&dir)).unwrap();
+    drop(cat);
+    let cat = Catalog::open(&file).unwrap();
+    let made: Vec<_> = std::fs::read_dir(dir.join("backups"))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(made.len(), 1, "made on opening");
+    drop(cat);
+    Catalog::open(&file).unwrap();
+    assert_eq!(
+        std::fs::read_dir(dir.join("backups")).unwrap().count(),
+        1,
+        "not again within a week"
+    );
+    // The copy is a catalogue with the photo in it.
+    let copy = made[0].path();
+    let n: i64 = rusqlite::Connection::open(&copy)
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM photos", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(n, 1);
+
+    let backups = dir.join("backups");
+    for d in 1..=8 {
+        std::fs::write(backups.join(format!("catalog-2020-01-0{d}.db")), b"old").unwrap();
+    }
+    backup::prune(&backups, 5);
+    let left = std::fs::read_dir(&backups).unwrap().count();
+    assert_eq!(left, 5);
+    assert!(backups.join("catalog-2020-01-08.db").exists());
+    assert!(!backups.join("catalog-2020-01-01.db").exists());
+}
+
+#[test]
+fn backup_catalogue_by_hand_makes_a_dated_file() {
+    let dir = temp_dir("hand");
+    let cat = Catalog::open(&dir.join("catalog.sqlite")).unwrap();
+    let copy = backup_catalogue(&cat).unwrap();
+    let name = copy.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        name.starts_with("catalog-20") && name.ends_with(".db"),
+        "{name}"
+    );
+    assert!(backup_catalogue(&Catalog::in_memory()).is_err());
+}
+
+#[test]
+fn civil_dates() {
+    assert_eq!(backup::civil_from_days(0), (1970, 1, 1));
+    assert_eq!(backup::civil_from_days(20_648), (2026, 7, 14));
+}

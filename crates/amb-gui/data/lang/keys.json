@@ -1066,11 +1066,20 @@
  "Buttons": [
   "looks/editor-inspector.js"
  ],
+ "By camera": [
+  "library/safety.js"
+ ],
  "By date: 2026 / 2026-10-10": [
   "index.html"
  ],
+ "By folder": [
+  "library/safety.js"
+ ],
  "By month: 2026 / 2026-10": [
   "index.html"
+ ],
+ "By year": [
+  "library/safety.js"
  ],
  "Camera": [
   "library/collections.js",
@@ -1168,6 +1177,24 @@
  "Changing the label makes this panel your own.": [
   "looks/editor-inspector.js"
  ],
+ "Check a backup…": [
+  "index.html"
+ ],
+ "Check every file": [
+  "library/safety.js"
+ ],
+ "Check library": [
+  "index.html"
+ ],
+ "Check library: find damaged files, check a backup, see where the space goes": [
+  "core/keys.js"
+ ],
+ "Check library…": [
+  "index.html"
+ ],
+ "Check the files for silent damage, check a backup holds every photo, and see where the space goes": [
+  "index.html"
+ ],
  "Checkbox": [
   "looks/editor-inspector.js"
  ],
@@ -1206,6 +1233,9 @@
  ],
  "Choose the .onnx file and add…": [
   "index.html"
+ ],
+ "Choose the backup folder…": [
+  "library/safety.js"
  ],
  "Choose the folder they go into.": [
   "library/organise.js"
@@ -1751,6 +1781,9 @@
  "Cylindrical": [
   "index.html"
  ],
+ "Damaged: the bytes changed, the date did not": [
+  "library/safety.js"
+ ],
  "Dark grey": [
   "index.html"
  ],
@@ -2260,6 +2293,9 @@
  "Every feature, by what you want to do. Click one to see where it is.": [
   "index.html"
  ],
+ "Every file checked is as it was.": [
+  "library/safety.js"
+ ],
  "Every keyword in the library as a tree (Places > Europe > Rotterdam), and how many photos have it. Tick some to give them to the selected photos, rename or merge them, move one under another, give it other words to be found by, or remove them everywhere: each photo's sidecar changes.": [
   "index.html"
  ],
@@ -2571,6 +2607,9 @@
   "develop/styles.js"
  ],
  "Finds copies of the same file, alike pictures (the same shot re-saved, or frames of one scene) and bursts. In each group the best comes first, marked ★: a pick, then the highest rating, an edit, the sharpest picture. Click another photo to make it the one kept.": [
+  "index.html"
+ ],
+ "Finds each photo in the backup folder by name and size, and compares the bytes.": [
   "index.html"
  ],
  "Finish": [
@@ -3189,6 +3228,9 @@
  "In each burst, mark the photo in focus with eyes open and dim the rest; then pick it and reject the rest, or stack them": [
   "index.html"
  ],
+ "In the backup, but different": [
+  "library/safety.js"
+ ],
  "In the browser: GitHub's upload page opens with the plugin's folder next to it. Drag the files in and choose “Propose changes”. (Or install the GitHub CLI and run `gh auth login` to send it from here.)": [
   "dialogs/plugins.js"
  ],
@@ -3708,6 +3750,9 @@
  "Long edge (px)": [
   "index.html"
  ],
+ "Look at": [
+  "index.html"
+ ],
  "Look in (with subfolders)": [
   "index.html"
  ],
@@ -4020,6 +4065,9 @@
  ],
  "Mirror the photo left to right (in the library, the selected photos).": [
   "core/keys.js"
+ ],
+ "Missing": [
+  "library/safety.js"
  ],
  "Model": [
   "index.html"
@@ -4512,6 +4560,9 @@
  "Not grouped": [
   "collage/collage-tray.js"
  ],
+ "Not in the backup": [
+  "library/safety.js"
+ ],
  "Not now": [
   "index.html"
  ],
@@ -4644,6 +4695,9 @@
  ],
  "One web page with the photo before and after its edit and a bar to drag; it works offline and on any web host.": [
   "core/keys.js"
+ ],
+ "Only files not checked for 30 days": [
+  "library/safety.js"
  ],
  "Only if the server needs one": [
   "dialogs/assistant.js"
@@ -5409,6 +5463,12 @@
  "Reading the folder…": [
   "index.html",
   "library/library.js"
+ ],
+ "Reads every photo against the checksum kept for it; nothing is written to a photo.": [
+  "core/keys.js"
+ ],
+ "Reads every photo and keeps its checksum. A file whose bytes changed while its date and size did not has been damaged. Photos are never written.": [
+  "index.html"
  ],
  "Ready": [
   "develop/photo.js",
@@ -6620,6 +6680,9 @@
  "Soften background": [
   "index.html"
  ],
+ "Some files need a look.": [
+  "library/safety.js"
+ ],
  "Something went wrong: {why}": [
   "core/app.js"
  ],
@@ -6636,6 +6699,9 @@
   "index.html"
  ],
  "Source code": [
+  "index.html"
+ ],
+ "Space": [
   "index.html"
  ],
  "Space pauses, ← → step, Esc ends.": [
@@ -6800,6 +6866,9 @@
  ],
  "Stop marking (nothing is changed)": [
   "index.html"
+ ],
+ "Stopped before the end": [
+  "library/safety.js"
  ],
  "Stopped. Import again to carry on: photos already in place are skipped.": [
   "library/import.js"
@@ -7032,6 +7101,12 @@
  "The amb program wasn't found next to Ambrotype. The installers include it; from the source, build it with": [
   "index.html"
  ],
+ "The backup holds every photo.": [
+  "library/safety.js"
+ ],
+ "The backup is not complete.": [
+  "library/safety.js"
+ ],
  "The ball is frozen by the shutter.": [
   "help/camsim.js"
  ],
@@ -7094,6 +7169,12 @@
  ],
  "The first {n} photos are listed.": [
   "library/lrcat.js"
+ ],
+ "The folder holding the backup": [
+  "library/safety.js"
+ ],
+ "The folder shown: {name}": [
+  "library/safety.js"
  ],
  "The guide": [
   "dialogs/connect.js"
@@ -7206,6 +7287,9 @@
  "The tone curve's region for the brightness under the pointer": [
   "index.html"
  ],
+ "The whole library": [
+  "library/safety.js"
+ ],
  "Theme": [
   "core/search.js",
   "index.html"
@@ -7254,6 +7338,9 @@
  ],
  "This photo has no History to replay yet: edit it first.": [
   "dialogs/export.js"
+ ],
+ "This photo is not in its folder any more.": [
+  "library/safety.js"
  ],
  "This photo needs nothing from Auto edit: there's nothing to watch.": [
   "help/teach.js"
@@ -7495,6 +7582,9 @@
  "Unhide this group": [
   "develop/preset-hide.js"
  ],
+ "Unknown": [
+  "library/safety.js"
+ ],
  "Unknown setting: {name}": [
   "looks/layout.js"
  ],
@@ -7593,6 +7683,10 @@
  "Vectorscope": [
   "develop/scope.js",
   "index.html"
+ ],
+ "Verify files": [
+  "index.html",
+  "library/safety.js"
  ],
  "Vibrance & Saturation": [
   "index.html"
@@ -7783,6 +7877,7 @@
   "help/teach.js"
  ],
  "Working…": [
+  "library/safety.js",
   "tools/select.js"
  ],
  "Write {sidecars}": [
@@ -7931,7 +8026,8 @@
  "and {n} more": [
   "develop/history.js",
   "library/insights.js",
-  "library/organise.js"
+  "library/organise.js",
+  "library/safety.js"
  ],
  "any": [
   "index.html"
@@ -8427,6 +8523,9 @@
  "{channel} channel ({tag})": [
   "develop/curve.js"
  ],
+ "{checked} checked ({n} new, {c} changed by other apps), {bytes} read": [
+  "library/safety.js"
+ ],
  "{colour} label": [
   "develop/filmstrip.js",
   "develop/info.js"
@@ -8462,7 +8561,8 @@
   "collage/collage-canvas.js"
  ],
  "{done} of {total}": [
-  "library/batch-export.js"
+  "library/batch-export.js",
+  "library/safety.js"
  ],
  "{done} of {total} · {folder}": [
   "library/batch-export.js"
@@ -8653,8 +8753,23 @@
  "{name}: {note}": [
   "dialogs/plugins.js"
  ],
+ "{n} B": [
+  "library/safety.js"
+ ],
+ "{n} GB": [
+  "library/safety.js"
+ ],
  "{n} JPEG|{n} JPEGs": [
   "library/library-actions.js"
+ ],
+ "{n} KB": [
+  "library/safety.js"
+ ],
+ "{n} MB": [
+  "library/safety.js"
+ ],
+ "{n} TB": [
+  "library/safety.js"
  ],
  "{n} already had a place": [
   "library/browse.js"
@@ -8679,6 +8794,9 @@
  ],
  "{n} change(s)": [
   "dialogs/plugins.js"
+ ],
+ "{n} checked lately, left out": [
+  "library/safety.js"
  ],
  "{n} collage template|{n} collage templates": [
   "dialogs/hub.js"
@@ -8726,6 +8844,9 @@
  "{n} had AI parts left out (AI-free mode)": [
   "library/library-actions.js"
  ],
+ "{n} have an identical copy in the backup": [
+  "library/safety.js"
+ ],
  "{n} hidden": [
   "develop/preset-hide.js"
  ],
@@ -8770,6 +8891,9 @@
  ],
  "{n} of {total} · {name}": [
   "library/cleanup.js"
+ ],
+ "{n} on drives that are not plugged in, left out": [
+  "library/safety.js"
  ],
  "{n} page|{n} pages": [
   "collage/collage-tray.js"
@@ -8833,6 +8957,7 @@
   "library/map-pins.js",
   "library/organise.js",
   "library/place-names.js",
+  "library/safety.js",
   "library/slideshow.js"
  ],
  "{n} placed": [

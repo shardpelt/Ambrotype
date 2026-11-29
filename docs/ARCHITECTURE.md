@@ -22,7 +22,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 | `amb-gpu` | GPU preview and AI kernels | The pipeline's stages as wgpu compute shaders; `nn.rs` |
 | `amb-export` | Files out | `dng.rs`, `compare.rs`, `contact.rs`, `paper.rs`, `pdf.rs`, `video.rs`, `embed.rs`, `border.rs`, `collage.rs`, `watermark.rs`, `fonts.rs` |
 | `amb-library` | Library operations on folders and sidecars | `catalog.rs`, `folder.rs`, `lrcat.rs`, `lightroom.rs`, `files.rs`, `styles.rs`, `watermarks.rs`, `keywords/` |
-| `amb-ops` | Operations that render photos | `convert.rs`, `replay.rs`, `merge.rs`, `object.rs`, `snap.rs`, `burst.rs`, `cleanup.rs`, `print.rs` (photos on pages in a layout, as a PDF: `amb print`, File → Print…), `style.rs`, `dust.rs`, `negative.rs`, `darkroom/` (`strip.rs`, `ring.rs`, `pick.rs`, `wedge.rs`, `zone.rs`: the test strip, the ring-around, Pick Better's pair, the step wedge and placing a spot in a zone: a photo printed several ways on one sheet), `export_batch.rs` (a folder tree to smaller copies, same structure; `amb render --recursive` and the editor's Batch export) |
+| `amb-ops` | Operations that render photos | `render.rs` (one photo with its sidecar to a file: `Sources` of lens and camera profiles, `read_edit`, `resolve`, `develop`, `photo`; the editor's batch and library export, `amb render` and `Session::develop` all use it), `convert.rs`, `replay.rs`, `merge.rs`, `object.rs`, `snap.rs`, `burst.rs`, `cleanup.rs`, `print.rs` (photos on pages in a layout, as a PDF: `amb print`, File → Print…), `style.rs`, `dust.rs`, `negative.rs`, `darkroom/` (`strip.rs`, `ring.rs`, `pick.rs`, `wedge.rs`, `zone.rs`: the test strip, the ring-around, Pick Better's pair, the step wedge and placing a spot in a zone: a photo printed several ways on one sheet), `export_batch.rs` (a folder tree to smaller copies, same structure; `amb render --recursive` and the editor's Batch export) |
 | `amb-plugin` | The sandboxed plugin host | `manifest.rs`, `effect.rs`, `photo.rs`, `native.rs`, `fuji.rs` |
 | `amb-plugin-sdk` | What plugins are written with; MIT OR Apache-2.0 | `lib.rs` |
 | `amb-testkit` | Calibration tooling | Synthetic DNG targets (incl. a scanned negative), the Lightroom slider-sweep kit |
@@ -81,6 +81,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 - The develop pipeline's stages as wgpu compute shaders, run from an `amb_engine::plan::Plan`.
 - Stages without a kernel run on the CPU in between.
 - `tables.rs`: the LUT, highlight roll-off and a camera profile's tables (`shaders/tables.wgsl`; the plans are `amb_engine::table_plans`).
+- `fringe.rs`: Defringe and filling a lens correction's blank edges (`shaders/fringe.wgsl`, `blank.wgsl`; the plan's `Step::Defringe`, `Step::BlankFill`); a profile's tone curve (`Step::ProfileCurve`) is in `tables.rs`.
 - `warp.rs`: stage 0's resample (lens corrections, Transform, crop) from the plan's `WarpPlan` (`shaders/warp.wgsl`; the plan is `amb_engine::lens::plan_camera`, the map `lens::LensMap`).
 - Equivalence tests against the CPU pipeline ([design/gpu.md](design/gpu.md)).
 - `nn.rs`: tensors and AI model layers, for `amb-ai`:
@@ -210,7 +211,7 @@ amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
   1  clipped channels → neutral, white balance + camera matrix (× Calibration primaries) → linear ProPhoto
      (a camera profile, profile.rs: its matrices, hue/sat map, exposure offset, look table)
      → Exposure → Calibration shadow tint → Defringe
-     → spot removal (heal, clone and AI Remove, retouch/) → masks drawn (alpha per mask, mask/)
+     → spot removal (heal, clone and AI Remove, retouch/) → masks drawn (alpha per mask, mask/; polygon parts mask/polygon.rs, Auto mask strokes guided by the OkLab image in brush.rs)
      → local Exposure, Temp, Tint
   2  Dehaze (then local Dehaze) → glow: halation, bloom, diffusion, motion, streak (amb:Halation … amb:GlowSoftness, glow/) → highlight roll-off (amb:HighlightRolloff, rolloff.rs)
   3  base look (or the camera profile's tone curve) → Highlights/Shadows (local: guided-filter base) → Contrast, Whites, Blacks (global curve)
@@ -428,7 +429,7 @@ Speed today: a 24 MP raw with a typical edit renders in about 3.5 s on a 4-core 
 ## What does not exist yet
 
 - **A native GPU viewport.** The editor is complete (above), but previews are developed on the GPU and still sent to the page as JPEGs. All remaining gaps are listed in [GAPS.md](GAPS.md).
-- GPU versions of defringe, spots, masks and the blank edges a lens correction leaves (they run as CPU steps inside the GPU preview), and caching per stage (region renders exist for the 100% view).
+- GPU versions of spot removal and masks (they run as CPU steps inside the GPU preview), and caching per stage (region renders exist for the 100% view).
 - Red eye, and reading Lightroom's own Guided Upright guides ([design/transform.md](design/transform.md)).
 - Adobe-like base looks: without a camera profile (DCP) on the computer, a placeholder filmic base look is used.
 - Masks, crop and spots from the assistant panel ([ai/assistant.md](ai/assistant.md)).

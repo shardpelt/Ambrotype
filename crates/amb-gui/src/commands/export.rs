@@ -280,16 +280,7 @@ pub(crate) async fn export(
                 .ok()
                 .and_then(|g| g.as_ref().map(|s| s.info.clone()))
             {
-                s.tags = amb_export::exif::Tags {
-                    place: info.place(),
-                    rating: info.rating,
-                    keywords: info.keywords,
-                    label: info.label,
-                    title: info.title,
-                    caption: info.caption,
-                    creator: info.creator,
-                    copyright: info.copyright,
-                };
+                s.tags = amb_ops::render::tags(&info);
             }
         }
         let mut guard = slot.lock()?;
@@ -566,16 +557,7 @@ pub(crate) async fn edit_in(
         let mut guard = slot.lock()?;
         let session = guard.as_mut().ok_or("no photo open")?;
         let i = &session.info;
-        s.tags = amb_export::exif::Tags {
-            rating: i.rating,
-            keywords: i.keywords.clone(),
-            label: i.label.clone(),
-            title: i.title.clone(),
-            caption: i.caption.clone(),
-            creator: i.creator.clone(),
-            copyright: i.copyright.clone(),
-            place: i.place(),
-        };
+        s.tags = amb_ops::render::tags(i);
         let out = session::edit_copy_path(&session.path);
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         session.export(&out, &s, lens)?;

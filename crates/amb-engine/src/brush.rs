@@ -18,12 +18,22 @@
 //! radius apart, so dabs are stamped as given. Erasing is ours (Lightroom's
 //! storage of it is not known): a stroke with `MaskValue` 0 inside a brush
 //! that paints multiplies the coverage by Π (1 − D(f) · k).
+//!
+//! Auto mask (ours; Lightroom's model is not known): a stroke marked
+//! `amb:AutoMask` keeps to the colour under each dab's centre. Each dab's
+//! alpha at a pixel is scaled by exp(−d² / 2σ²), d the colour distance
+//! between that pixel and the dab's centre pixel ([`AUTO_MASK_SIGMA`]).
 
 use std::collections::BTreeMap;
 
 use amb_presets::Value;
 use amb_presets::masks::{self, DabToken, num};
 use rayon::prelude::*;
+
+/// Auto mask: the colour distance (OkLab × 100, about the scale of CIE ΔE)
+/// at which a dab's alpha falls to e^−½ ≈ 0.61. Our guess, to be fitted
+/// against Lightroom's auto mask.
+pub const AUTO_MASK_SIGMA: f32 = 12.0;
 
 /// One resolved dab.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -44,6 +54,8 @@ pub struct Dab {
 pub struct Stroke {
     pub dabs: Vec<Dab>,
     pub erase: bool,
+    /// Auto mask: each dab keeps to the colour under its centre.
+    pub auto: bool,
 }
 
 /// Kernel exponents (m, n) at hardness `h` (`CenterWeight`), clamped to 0..1
@@ -115,13 +127,15 @@ pub fn stroke(entry: &BTreeMap<String, Value>, density: f64, erase: bool) -> Str
             }
         }
     }
-    Stroke { dabs, erase }
+    let auto = masks::flag(entry, masks::AUTO_MASK).unwrap_or(false);
+    Stroke { dabs, erase, auto }
 }
 
 /// Stamp `dabs` into `remain` (the product Π (1 − a·k), starting at 1) for an
 /// output of `w × h` pixels. `centre` maps a dab's image fractions to output
 /// pixel coordinates; `px_per_width` is output pixels per frame width.
-/// Returns the touched output rectangle.
+/// With `guide` (OkLab per output pixel), each dab keeps to the colour under
+/// its centre (the auto mask). Returns the touched output rectangle.
 pub fn stamp(
     remain: &mut [f32],
     w: usize,
@@ -129,7 +143,9 @@ pub fn stamp(
     dabs: &[Dab],
     centre: impl Fn(f64, f64) -> (f64, f64),
     px_per_width: f64,
+    guide: Option<&[[f32; 3]]>,
 ) -> Option<(usize, usize, usize, usize)> {
+    let inv_2s2 = 1.0 / (2.0 * (AUTO_MASK_SIGMA / 100.0).powi(2));
     let mut bounds: Option<(usize, usize, usize, usize)> = None;
     for d in dabs {
         let r = d.radius * px_per_width;
@@ -149,14 +165,29 @@ pub fn stamp(
             None => (x0, y0, x1, y1),
         });
         let inv_r2 = (1.0 / (r * r)) as f32;
+        // The colour under the dab's centre (the nearest pixel when the
+        // centre is off this buffer).
+        let target = guide
+            .filter(|g| g.len() >= w * h && w > 0 && h > 0)
+            .map(|g| {
+                let px = cx.round().clamp(0.0, (w - 1) as f64) as usize;
+                let py = cy.round().clamp(0.0, (h - 1) as f64) as usize;
+                (g, g[py * w + px])
+            });
         remain[y0 * w..y1 * w]
             .par_chunks_mut(w)
             .enumerate()
             .for_each(|(j, row)| {
-                let dy = ((y0 + j) as f64 - cy) as f32;
+                let y = y0 + j;
+                let dy = (y as f64 - cy) as f32;
                 for (x, p) in row.iter_mut().enumerate().take(x1).skip(x0) {
                     let dx = (x as f64 - cx) as f32;
-                    let k = kernel((dx * dx + dy * dy) * inv_r2, d.half_m, d.n);
+                    let mut k = kernel((dx * dx + dy * dy) * inv_r2, d.half_m, d.n);
+                    if let Some((g, t)) = target
+                        && k > 0.0
+                    {
+                        k *= (-colour_distance2(g[y * w + x], t) * inv_2s2).exp();
+                    }
                     if k > 0.0 {
                         *p *= 1.0 - d.deposit * k;
                     }
@@ -164,6 +195,12 @@ pub fn stamp(
             });
     }
     bounds
+}
+
+/// Squared OkLab distance.
+#[inline]
+fn colour_distance2(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
 }
 
 /// Draw `strokes` into a coverage plane (0..1), in order: painting strokes
@@ -175,10 +212,25 @@ pub fn draw(
     centre: impl Fn(f64, f64) -> (f64, f64) + Copy,
     px_per_width: f64,
 ) -> Vec<f32> {
+    draw_guided(w, h, strokes, centre, px_per_width, None)
+}
+
+/// [`draw`], with the image's colours (OkLab per output pixel) for auto-mask
+/// strokes. Without them an auto stroke paints as a plain one.
+pub fn draw_guided(
+    w: usize,
+    h: usize,
+    strokes: &[Stroke],
+    centre: impl Fn(f64, f64) -> (f64, f64) + Copy,
+    px_per_width: f64,
+    lab: Option<&[[f32; 3]]>,
+) -> Vec<f32> {
     let mut alpha = vec![0.0f32; w * h];
     let mut remain = vec![1.0f32; w * h];
     for s in strokes {
-        let Some((x0, y0, x1, y1)) = stamp(&mut remain, w, h, &s.dabs, centre, px_per_width) else {
+        let guide = lab.filter(|_| s.auto);
+        let Some((x0, y0, x1, y1)) = stamp(&mut remain, w, h, &s.dabs, centre, px_per_width, guide)
+        else {
             continue;
         };
         for y in y0..y1 {
@@ -255,6 +307,7 @@ mod tests {
         let erase = Stroke {
             dabs: s.dabs[..1].to_vec(),
             erase: true,
+            auto: false,
         };
         let a = draw(w, h, &[s, erase], px, w as f64);
         assert!(a[25 * w + 25] < 0.01 && a[25 * w + 75] > 0.99);

@@ -33,6 +33,7 @@ pub const ADD_KINDS: &[&str] = &[
     "radial",
     "luminance",
     "color",
+    "polygon",
     "sky",
     "subject",
     "background",
@@ -79,6 +80,12 @@ pub fn add(
     )?;
     if let Some(values) = values {
         set_component_values(&mut e, &format!("mask {index} new {kind}"), values, clamped)?;
+    }
+    if kind == "polygon" && masks::polygon_points(&e).len() < 3 {
+        return Err(invalid(
+            "values points",
+            "a polygon needs at least 3 points: {\"points\": [[x, y], [x, y], [x, y]]}",
+        ));
     }
     match mask {
         Some(m) => {
@@ -184,6 +191,8 @@ pub struct Stroke<'a> {
     pub flow: f64,
     pub density: f64,
     pub erase: bool,
+    /// Auto mask: the stroke keeps to the colour under each dab.
+    pub auto: bool,
 }
 
 /// Dabs along a stroke through `points`, 0.2 × the radius `size` apart, as
@@ -217,16 +226,8 @@ pub(crate) fn dabs_along(points: &[[f64; 2]], size: f64) -> Result<Vec<(f64, f64
     Ok(dabs)
 }
 
-/// `paint_mask`: add a stroke to a brush part (made when `part` is absent,
-/// in a new mask when `mask` is absent too).
-pub fn paint(
-    next: &mut BTreeMap<String, Value>,
-    mask: Option<usize>,
-    part: Option<usize>,
-    mode: Option<&str>,
-    stroke: &Stroke,
-    clamped: &mut Vec<Clamp>,
-) -> Result<(), Error> {
+/// A stroke's points and dabs are there and finite.
+fn check_stroke(stroke: &Stroke) -> Result<(), Error> {
     if stroke.points.is_empty() && stroke.dabs.is_none_or(|d| d.is_empty()) {
         return Err(invalid(
             "points",
@@ -246,6 +247,20 @@ pub fn paint(
     if stroke.dabs.is_some_and(|d| d.len() > MAX_DABS) {
         return Err(invalid("dabs", format!("at most {MAX_DABS} dabs")));
     }
+    Ok(())
+}
+
+/// `paint_mask`: add a stroke to a brush part (made when `part` is absent,
+/// in a new mask when `mask` is absent too).
+pub fn paint(
+    next: &mut BTreeMap<String, Value>,
+    mask: Option<usize>,
+    part: Option<usize>,
+    mode: Option<&str>,
+    stroke: &Stroke,
+    clamped: &mut Vec<Clamp>,
+) -> Result<(), Error> {
+    check_stroke(stroke)?;
     // Given dabs: the brush's radius is the first one's.
     let size = match stroke.dabs.and_then(|d| d.first()) {
         Some(d) => d[2].clamp(0.0005, 0.5),
@@ -303,6 +318,9 @@ pub fn paint(
         e.insert("Flow".into(), number(flow / 100.0));
         e.insert("CenterWeight".into(), number(1.0 - feather / 100.0));
         e.insert("Dabs".into(), Value::Seq(tokens.clone()));
+        if stroke.auto {
+            e.insert(masks::AUTO_MASK.into(), boolean(true));
+        }
         e
     };
 

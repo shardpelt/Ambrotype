@@ -76,6 +76,7 @@ fn add_set_paint_and_remove() {
             flow: 100.0,
             density: 100.0,
             erase: false,
+            auto: false,
         },
         &mut clamped,
     )
@@ -140,6 +141,7 @@ fn add_set_paint_and_remove() {
         flow: 100.0,
         density: 100.0,
         erase,
+        auto: false,
     };
     paint(&mut s, Some(0), Some(2), None, &stroke(false), &mut clamped).unwrap();
     paint(&mut s, Some(0), Some(2), None, &stroke(true), &mut clamped).unwrap();
@@ -203,6 +205,7 @@ fn duplicate_and_move() {
         flow: 100.0,
         density: 100.0,
         erase: false,
+        auto: false,
     };
     paint(&mut s, None, None, None, &stroke, &mut clamped).unwrap();
     paint(&mut s, Some(1), Some(0), None, &stroke, &mut clamped).unwrap();
@@ -349,6 +352,7 @@ fn given_dabs_keep_their_own_sizes() {
             flow: 100.0,
             density: 100.0,
             erase: false,
+            auto: false,
         },
         &mut Vec::new(),
     )
@@ -358,4 +362,61 @@ fn given_dabs_keep_their_own_sizes() {
     assert_eq!(text.matches("d 0.").count(), 3, "{text}");
     assert!(text.contains("r 0.020000"), "{text}");
     assert!(!text.contains("r 0.100000"), "{text}");
+}
+
+#[test]
+fn polygon_and_auto_mask_round_trip_through_the_sidecar() {
+    use crate::{Command, DevelopState};
+    let mut st = DevelopState::new();
+    st.execute(&Command::AddMask {
+        kind: "polygon".into(),
+        mask: None,
+        mode: None,
+        values: Some(obj(
+            json!({"points": [[0.1, 0.1], [0.6, 0.15], [0.4, 0.7]], "feather": 0.02}),
+        )),
+        adjust: None,
+    })
+    .unwrap();
+    st.execute(&Command::PaintMask {
+        mask: None,
+        part: None,
+        mode: None,
+        points: vec![[0.2, 0.2], [0.3, 0.2]],
+        size: 0.05,
+        feather: 50.0,
+        flow: 100.0,
+        density: 100.0,
+        erase: false,
+        dabs: None,
+        auto_mask: true,
+    })
+    .unwrap();
+    let back = DevelopState::from_xmp_str(&st.to_xmp()).unwrap();
+    assert_eq!(back.settings().get(MASK_TAG), st.settings().get(MASK_TAG));
+    let d = describe(back.settings());
+    let poly = &d["masks"][0]["parts"][0];
+    assert_eq!(poly["kind"], "polygon");
+    assert_eq!(poly["points"], json!([[0.1, 0.1], [0.6, 0.15], [0.4, 0.7]]));
+    assert_eq!(poly["Feather"], json!(0.02));
+    let Some(Value::Seq(list)) = back.settings().get(MASK_TAG) else {
+        panic!()
+    };
+    let Value::Struct(c) = &list[1] else { panic!() };
+    let Value::Struct(agg) = &masks::components(c)[0] else {
+        panic!()
+    };
+    let strokes = masks::brush_strokes(&[agg]);
+    assert_eq!(masks::flag(strokes[0], masks::AUTO_MASK), Some(true));
+    // Too few corners are refused.
+    let err = DevelopState::new()
+        .execute(&Command::AddMask {
+            kind: "polygon".into(),
+            mask: None,
+            mode: None,
+            values: Some(obj(json!({"points": [[0.1, 0.1], [0.5, 0.5]]}))),
+            adjust: None,
+        })
+        .unwrap_err();
+    assert!(err.to_string().contains("at least 3"), "{err}");
 }

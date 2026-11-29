@@ -15,6 +15,7 @@
 
 mod apply;
 mod geometry;
+mod polygon;
 mod sky;
 
 pub use apply::{Drawn, draw, draw_in, reach};
@@ -169,6 +170,12 @@ pub enum Shape {
         feather: f64,
     },
     Brush(Vec<brush::Stroke>),
+    /// Ours: an outline through `points` (image fractions), filled even-odd,
+    /// with a soft edge `feather` wide (a fraction of the frame width).
+    Polygon {
+        points: Vec<(f64, f64)>,
+        feather: f64,
+    },
     /// `LumRange`: none below [0], full from [1] to [2], none above [3].
     Luminance([f64; 4]),
     /// Sampled colours (image fractions) and Refine 0..1.
@@ -454,6 +461,8 @@ fn read_correction(tag: &str, c: &BTreeMap<String, Value>, notes: &mut Vec<Strin
         if shape == Shape::Unsupported {
             notes.push(if kind == MaskKind::Brush && masks::uses_brush_table(first) {
                 format!("{tag}: brush in \"{name}\" (its strokes are in Lightroom's .acr file, not read yet)")
+            } else if kind == MaskKind::Polygon {
+                format!("{tag}: polygon in \"{name}\" needs at least 3 points")
             } else {
                 format!("{tag}: {} mask in \"{name}\"", kind.label())
             });
@@ -544,6 +553,17 @@ fn read_shape(kind: &MaskKind, entries: &[&BTreeMap<String, Value>]) -> Shape {
                     })
                     .collect(),
             )
+        }
+        MaskKind::Polygon => {
+            let points = masks::polygon_points(e);
+            if points.len() < 3 {
+                return Shape::Unsupported;
+            }
+            Shape::Polygon {
+                points,
+                feather: f(masks::POLYGON_FEATHER, masks::POLYGON_FEATHER_DEFAULT)
+                    .clamp(0.0, masks::POLYGON_FEATHER_MAX),
+            }
         }
         MaskKind::Luminance => {
             masks::range_mask(e)

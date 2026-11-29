@@ -44,6 +44,13 @@ Select Subject (`MaskSubType` 1; `add_mask` kind `subject`, the Subject button, 
 
 A region render (the 100% view) takes the grid from the small render of the whole photo, like colour range targets. It misses orange sunset skies and dark storm clouds, and can take in a pale distant hill that meets the sky; a model would do better (see GAPS).
 
+## Polygon and auto mask (ours)
+
+Lightroom has neither a polygon part nor a known storage for its brush's Auto Mask, so both are ours, kept where Lightroom leaves them alone.
+
+- **Polygon.** A part entry with `What = "Mask/Polygon"`, `amb:Points` (space-separated image fractions `"x1 y1 x2 y2 …"`, stored orientation, like the other geometry) and `amb:Feather` (the soft edge's width, a fraction of the photo's width, 0 to 0.2, default 0.01). Full inside, none outside, a smoothstep across the soft edge centred on the outline; a self-crossing outline fills even-odd. Fewer than 3 points selects nothing, with a note. Lightroom skips the entry, so it sees the mask without that part. Code: `crates/amb-engine/src/mask/polygon.rs`. Command: `add_mask` with `kind: "polygon"`, `values: {"points": [[x, y], …], "feather": 0.01}`.
+- **Auto mask.** `paint_mask` with `auto_mask: true` marks the stroke `amb:AutoMask = true`. Each dab's alpha at a pixel is multiplied by exp(−d² / 2σ²), d the colour distance between that pixel and the pixel under the dab's centre, in the OkLab image colour range masks read (× 100, about the scale of CIE ΔE). σ is `AUTO_MASK_SIGMA` in `crates/amb-engine/src/brush.rs`, 12: our guess, to be fitted in the Lightroom trial. Erasing strokes may be auto too. In a 1:1 tile, a dab whose centre is off the tile takes the nearest pixel's colour. Not an AI feature.
+
 ## Our model
 
 **Parts.** A *part* is what the editor shows as one mask component. Each brush stroke is its own `Mask/Paint` entry, so consecutive strokes with the same `MaskSyncID` (or, in old files, none) form one brush part. Every other entry is a part on its own.
@@ -96,7 +103,7 @@ Applying a preset with masks *adds* them to the photo's own (replacing one with 
 
 `ui/tools/masks.js`, opened with the Masks button or M. The panel sits with the crop panel; a canvas over the photo draws the handles. `mask_frame` gives the affine map from the shown (upright, cropped) preview to mask coordinates, so the tool works in every orientation and crop.
 
-- New mask: Linear (L), Radial (Shift+R), Brush (B), Luminance, Color. Then draw: a linear from where it is full to where it ends; a radial from the centre out; a brush stroke (Alt erases; [ and ] or the wheel change the size); a colour by clicking it (Shift-click adds samples).
+- New mask: Linear (L), Radial (Shift+R), Brush (B), Polygon (Shift+L), Luminance, Color. Then draw: a linear from where it is full to where it ends; a radial from the centre out; a brush stroke (Alt erases; [ and ] or the wheel change the size); a colour by clicking it (Shift-click adds samples); a polygon by clicking its corners (click the first one or double-click to close, Backspace takes back a corner). The brush's Auto mask box (A) keeps each stroke to the colour it starts on.
 - The selected mask lists its parts, each with its mode (add, subtract, intersect), invert and delete; the same buttons add a part to it. Under them: the part's settings (radial Feather and Angle; luminance From, To and Smoothness; colour Refine and samples; brush stroke count) and the mask's Amount and local sliders, grouped like Lightroom's.
 - Dragging a handle (a linear's ends or line, a radial's centre or axis ends) or a slider previews live with an edited copy of the tag as an override; release runs one command, so each change is one undo step with a readable history line ("Mask 2: edit part 1").
 - Duplicate, ↑ and ↓ above the parts copy and move the selected mask; dragging a mask's row onto another moves it there too. Each part's own ↑ and ↓ move it among the parts.

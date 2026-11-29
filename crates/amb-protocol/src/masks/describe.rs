@@ -128,6 +128,16 @@ fn describe_part(index: usize, first: &Fields, entries: &[&Fields]) -> serde_jso
                     .sum::<usize>()
             );
         }
+        MaskKind::Polygon => {
+            let pts: Vec<[f64; 2]> = masks::polygon_points(first)
+                .into_iter()
+                .map(|(x, y)| [x, y])
+                .collect();
+            d["points"] = json!(pts);
+            d["Feather"] = json!(
+                masks::num(first, masks::POLYGON_FEATHER).unwrap_or(masks::POLYGON_FEATHER_DEFAULT)
+            );
+        }
         MaskKind::Ai(sub) => d["subtype"] = json!(sub),
         _ => {}
     }

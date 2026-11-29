@@ -50,6 +50,20 @@ pub const MASK_ENABLE_TAG: &str = "EnableMaskGroupBasedCorrections";
 /// own sample format is not known): a list of `"x y"` image positions.
 pub const COLOR_SAMPLES: &str = "amb:ColorSamples";
 
+/// Our polygon part (`What = "Mask/Polygon"`; Lightroom has none and leaves
+/// it alone): its corners, space-separated image fractions `"x1 y1 x2 y2 …"`.
+pub const POLYGON_POINTS: &str = "amb:Points";
+
+/// A polygon's soft edge: its width as a fraction of the photo's width.
+pub const POLYGON_FEATHER: &str = "amb:Feather";
+
+/// The range and default of [`POLYGON_FEATHER`].
+pub const POLYGON_FEATHER_MAX: f64 = 0.2;
+pub const POLYGON_FEATHER_DEFAULT: f64 = 0.01;
+
+/// A brush stroke that keeps to the colour under each dab (our auto mask).
+pub const AUTO_MASK: &str = "amb:AutoMask";
+
 /// One local slider of a mask.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LocalSlider {
@@ -152,6 +166,8 @@ pub enum MaskKind {
     Luminance,
     Color,
     Depth,
+    /// Ours: a straight-edged outline ([`POLYGON_POINTS`]).
+    Polygon,
     /// An AI mask (`Mask/Image`) with its `MaskSubType`.
     Ai(String),
     Other(String),
@@ -171,6 +187,7 @@ impl MaskKind {
                 _ => MaskKind::Other(what),
             },
             "Mask/Image" => MaskKind::Ai(text(entry, "MaskSubType").unwrap_or_default()),
+            "Mask/Polygon" => MaskKind::Polygon,
             _ => MaskKind::Other(what),
         }
     }
@@ -184,6 +201,7 @@ impl MaskKind {
             MaskKind::Luminance => "luminance",
             MaskKind::Color => "color",
             MaskKind::Depth => "depth",
+            MaskKind::Polygon => "polygon",
             MaskKind::Ai(_) => "ai",
             MaskKind::Other(_) => "other",
         }
@@ -198,6 +216,7 @@ impl MaskKind {
             MaskKind::Luminance => "Luminance Range".into(),
             MaskKind::Color => "Color Range".into(),
             MaskKind::Depth => "Depth Range".into(),
+            MaskKind::Polygon => "Polygon".into(),
             MaskKind::Ai(sub) => match sub.as_str() {
                 "1" => "Select Subject".into(),
                 "2" => "Select Sky".into(),
@@ -217,6 +236,7 @@ impl MaskKind {
                 | MaskKind::Brush
                 | MaskKind::Luminance
                 | MaskKind::Color
+                | MaskKind::Polygon
         ) || matches!(self, MaskKind::Ai(sub) if sub == "2")
     }
 }
@@ -505,6 +525,28 @@ pub fn color_samples(range: &BTreeMap<String, Value>) -> Vec<(f64, f64)> {
     }
 }
 
+/// A polygon's corners, as image fractions.
+pub fn polygon_points(entry: &BTreeMap<String, Value>) -> Vec<(f64, f64)> {
+    let nums: Vec<f64> = text(entry, POLYGON_POINTS)
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|t| t.parse().ok())
+        .collect();
+    if nums.iter().any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    nums.chunks_exact(2).map(|p| (p[0], p[1])).collect()
+}
+
+/// [`POLYGON_POINTS`]'s text for `points`.
+pub fn format_points(points: &[(f64, f64)]) -> String {
+    points
+        .iter()
+        .map(|(x, y)| format!("{x:.6} {y:.6}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,5 +657,18 @@ mod tests {
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())
         );
         assert_ne!(id, new_sync_id());
+    }
+
+    #[test]
+    fn polygon_points_round_trip() {
+        let pts = [(0.1, 0.2), (0.5, 0.25), (0.3, 0.9)];
+        let Value::Struct(mut m) = entry(&[("What", "Mask/Polygon")]) else {
+            unreachable!()
+        };
+        m.insert(POLYGON_POINTS.into(), Value::Text(format_points(&pts)));
+        assert_eq!(MaskKind::of(&m), MaskKind::Polygon);
+        assert_eq!(polygon_points(&m), pts);
+        m.insert(POLYGON_POINTS.into(), Value::Text("0.1 0.2 0.3".into()));
+        assert_eq!(polygon_points(&m), vec![(0.1, 0.2)]);
     }
 }

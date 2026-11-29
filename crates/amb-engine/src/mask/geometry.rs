@@ -165,26 +165,15 @@ pub(super) fn draw_shape(
                 let (fx, fy) = frame.pixel(u, v);
                 frame.target(fx, fy)
             };
-            return brush::draw(w, h, strokes, centre, frame.width * frame.scale());
+            // Auto-mask strokes keep to the colours under their dabs.
+            return brush::draw_guided(w, h, strokes, centre, frame.width * frame.scale(), r.lab);
+        }
+        Shape::Polygon { points, feather } => {
+            super::polygon::draw(&mut plane, w, frame, points, *feather);
         }
         Shape::Luminance(range) => {
             if let Some(l) = r.luminance {
-                let [a, b, c, d] = *range;
-                plane.par_iter_mut().zip(l.par_iter()).for_each(|(v, &y)| {
-                    let y = y as f64;
-                    // Equal edges are hard: in from `a`, out after `d`.
-                    let rise = if b <= a {
-                        f64::from(u8::from(y >= a))
-                    } else {
-                        smoothstep(a, b, y)
-                    };
-                    let fall = if d <= c {
-                        f64::from(u8::from(y <= d))
-                    } else {
-                        1.0 - smoothstep(c, d, y)
-                    };
-                    *v = (rise * fall) as f32;
-                });
+                draw_luminance(&mut plane, l, *range);
             }
         }
         Shape::Color { samples, amount } => {
@@ -263,6 +252,26 @@ pub(super) fn draw_shape(
         Shape::Unsupported => {}
     }
     plane
+}
+
+/// A luminance range mask: none below [0], full from [1] to [2], none above [3].
+fn draw_luminance(plane: &mut [f32], l: &[f32], range: [f64; 4]) {
+    let [a, b, c, d] = range;
+    plane.par_iter_mut().zip(l.par_iter()).for_each(|(v, &y)| {
+        let y = y as f64;
+        // Equal edges are hard: in from `a`, out after `d`.
+        let rise = if b <= a {
+            f64::from(u8::from(y >= a))
+        } else {
+            smoothstep(a, b, y)
+        };
+        let fall = if d <= c {
+            f64::from(u8::from(y <= d))
+        } else {
+            1.0 - smoothstep(c, d, y)
+        };
+        *v = (rise * fall) as f32;
+    });
 }
 
 /// The mean colour around each sample (5×5 pixels).

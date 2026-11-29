@@ -520,3 +520,105 @@ fn inactive_corrections_and_disabled_panels_are_skipped() {
     s.insert(MASK_ENABLE_TAG.into(), Value::Bool(false));
     assert!(Masks::from_settings(&s).0.is_empty());
 }
+
+fn polygon(points: &str, feather: &str) -> Value {
+    st(&[
+        ("What", text("Mask/Polygon")),
+        ("MaskBlendMode", text("0")),
+        ("MaskValue", text("1")),
+        (masks::POLYGON_POINTS, text(points)),
+        (masks::POLYGON_FEATHER, text(feather)),
+    ])
+}
+
+#[test]
+fn polygon_is_full_inside_none_outside_and_soft_at_its_edge() {
+    let (w, h) = (100, 100);
+    let s = settings(vec![correction(vec![polygon(
+        "0.2 0.2 0.8 0.2 0.8 0.8 0.2 0.8",
+        "0.1",
+    )])]);
+    let a = alpha_of(&s, w, h);
+    assert!(a[50 * w + 50] > 0.999, "inside");
+    assert!(a[5 * w + 5] < 1e-6, "outside");
+    // The soft edge (10 px) is centred on the outline at x = 19.5 px.
+    let edge = a[50 * w + 20];
+    assert!(edge > 0.4 && edge < 0.7, "edge {edge}");
+    assert!(a[50 * w + 26] > 0.99 && a[50 * w + 13] < 0.01);
+    // A hard square covers its area: 60 × 60 px.
+    let s = settings(vec![correction(vec![polygon(
+        "0.2 0.2 0.8 0.2 0.8 0.8 0.2 0.8",
+        "0",
+    )])]);
+    let area: f32 = alpha_of(&s, w, h).iter().sum();
+    assert!((area - 3600.0).abs() < 130.0, "area {area}");
+}
+
+#[test]
+fn polygon_crossing_itself_fills_even_odd_and_needs_three_points() {
+    // A pentagram: its centre is crossed twice, so it is left out.
+    let (w, h) = (200, 200);
+    let star: Vec<String> = (0..5)
+        .map(|i| {
+            let t = (i as f64 * 144.0 - 90.0).to_radians();
+            format!("{} {}", 0.5 + 0.45 * t.cos(), 0.5 + 0.45 * t.sin())
+        })
+        .collect();
+    let s = settings(vec![correction(vec![polygon(&star.join(" "), "0")])]);
+    let a = alpha_of(&s, w, h);
+    assert!(a[100 * w + 100] < 1e-6, "the centre is outside");
+    // A point of the star is inside (straight up from the centre).
+    assert!(a[20 * w + 100] > 0.999, "a point is inside");
+    let s = settings(vec![correction(vec![polygon("0.1 0.1 0.9 0.9", "0")])]);
+    let (m, notes) = Masks::from_settings(&s);
+    assert!(
+        notes.iter().any(|n| n.contains("at least 3 points")),
+        "{notes:?}"
+    );
+    assert_eq!(m.corrections[0].parts[0].shape, Shape::Unsupported);
+}
+
+#[test]
+fn auto_mask_keeps_a_stroke_to_the_colour_it_starts_on() {
+    let (w, h) = (100, 50);
+    // Dark on the left, a bright red on the right.
+    let lab: Vec<[f32; 3]> = (0..w * h)
+        .map(|i| {
+            if i % w < 50 {
+                [0.3, 0.0, 0.0]
+            } else {
+                [0.7, 0.15, 0.05]
+            }
+        })
+        .collect();
+    let stroke = |auto: &str| {
+        st(&[
+            ("What", text("Mask/Paint")),
+            ("MaskValue", text("1")),
+            ("Radius", text("0.2")),
+            ("Flow", text("1")),
+            ("CenterWeight", text("1")),
+            (masks::AUTO_MASK, text(auto)),
+            ("Dabs", Value::Seq(vec![text("d 0.42 0.5")])),
+        ])
+    };
+    let draw = |auto: &str| {
+        let s = settings(vec![correction(vec![stroke(auto)])]);
+        let (m, _) = Masks::from_settings(&s);
+        let r = Reference {
+            lab: Some(&lab),
+            ..reference(w, h)
+        };
+        draw_correction(
+            &m.corrections[0],
+            &Frame::new((w, h), None),
+            &r,
+            &mut Targets::default(),
+        )
+    };
+    let auto = draw("true");
+    assert!(auto[25 * w + 45] > 0.99, "the left colour is painted");
+    assert!(auto[25 * w + 55] < 0.01, "the right stays clear");
+    let plain = draw("false");
+    assert!(plain[25 * w + 45] > 0.99 && plain[25 * w + 55] > 0.99);
+}

@@ -17,6 +17,7 @@ const NEW_KINDS = [
   { kind: "linear", label: tKey("Linear"), key: "L", hint: tKey("Drag from where the effect is full to where it ends.") },
   { kind: "radial", label: tKey("Radial"), key: "Shift+R", hint: tKey("Drag from the centre outwards.") },
   { kind: "brush", label: tKey("Brush"), key: "B", hint: tKey("Paint on the photo. Hold Alt to erase; [ and ] change the size.") },
+  { kind: "polygon", label: tKey("Polygon"), key: "Shift+L", hint: tKey("Click the corners; click the first one or double-click to close. Backspace takes back a corner.") },
   { kind: "luminance", label: tKey("Luminance"), key: "", hint: tKey("Selects by brightness; set the range below.") },
   { kind: "subject", label: tKey("Subject"), key: "", hint: tKey("Selects the main subject, found by an AI model on this computer (Settings → AI models picks which; the small default downloads by itself, about 5 MB).") },
   { kind: "background", label: tKey("Background"), key: "", hint: tKey("Selects everything but the main subject (the subject mask, inverted).") },
@@ -39,7 +40,8 @@ const mk = {
   drag: null,
   hover: null,          // canvas point (CSS px) for the brush cursor
   stroke: null,         // points being painted (frame fractions)
-  brush: { size: 5, feather: 50, flow: 100, density: 100, erase: false },
+  // auto: keep each stroke to the colour it starts on (Lightroom's Auto Mask).
+  brush: { size: 5, feather: 50, flow: 100, density: 100, erase: false, auto: store.get("amb.maskAutoMask", false) },
   draft: null,          // edited copy of the corrections being previewed
 };
 
@@ -168,6 +170,7 @@ function stopTool(redraw = true) {
   mk.creatingNew = false;
   mk.continuePart = false;
   mk.stroke = null;
+  maskPolyReset();
   $("mask-canvas").classList.remove("painting");
   if (redraw) renderMaskPanel();
 }
@@ -229,6 +232,7 @@ function maskPress(c, e) {
   c.setPointerCapture(e.pointerId);
   const [px, py] = maskPoint(c, e);
   const pt = toFrame(px, py);
+  if (mk.tool === "polygon") return maskPolyPress(pt, [px, py]);
   if (mk.tool === "brush") {
     mk.stroke = { points: [pt], erase: mk.brush.erase || e.altKey };
     drawMasks();
@@ -273,6 +277,7 @@ function maskMove(c, e) {
   }
   if (!mk.frame) return;
   const pt = toFrame(px, py);
+  if (mk.tool === "polygon") maskPolyHover(pt);
   if (mk.stroke) {
     mk.stroke.points.push(pt);
     drawMasks();
@@ -363,6 +368,7 @@ function maskEndStroke() {
     density: mk.brush.density,
   };
   if (s.erase) cmd.erase = true;
+  if (mk.brush.auto) cmd.auto_mask = true;
   if (!mk.creatingNew && mk.selected != null) {
     cmd.mask = mk.selected;
     // Keep painting into the brush part being painted.
@@ -447,6 +453,14 @@ function wireMasks() {
   $("mask-done").addEventListener("click", () => exitMasks());
   $("preview").addEventListener("load", () => drawMasks());
   new ResizeObserver(() => drawMasks()).observe($("viewer"));
+}
+
+// A: Auto mask on or off (remembered).
+function maskAutoToggle() {
+  mk.brush.auto = !mk.brush.auto;
+  store.set("amb.maskAutoMask", mk.brush.auto);
+  if (mk.on) renderToolOptions();
+  status(mk.brush.auto ? t("Auto mask on: strokes keep to the colour they start on") : t("Auto mask off"));
 }
 
 function brushSize(dir) {

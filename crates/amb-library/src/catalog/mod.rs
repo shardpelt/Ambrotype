@@ -24,6 +24,7 @@ use std::sync::Mutex;
 
 mod prints;
 mod query;
+mod search;
 #[cfg(test)]
 mod tests;
 
@@ -31,7 +32,7 @@ pub use prints::Print;
 pub use query::{Entry, Query};
 
 /// Bumped when what is stored changes; an older catalogue is emptied.
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 
 /// What the raw's header says about the shot.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -184,6 +185,8 @@ pub struct Stats {
 
 pub struct Catalog {
     db: Mutex<Connection>,
+    /// The full-text table exists (SQLite built without FTS5 goes without).
+    fts: bool,
 }
 
 /// Where the editor keeps its catalogue.
@@ -234,8 +237,11 @@ impl Catalog {
             .map_err(e)?;
         if version != VERSION {
             // Only a cache: an older layout is simply started again.
-            db.execute_batch("DROP TABLE IF EXISTS photos; DROP TABLE IF EXISTS prints;")
-                .map_err(e)?;
+            db.execute_batch(
+                "DROP TABLE IF EXISTS photos; DROP TABLE IF EXISTS prints;
+                 DROP TABLE IF EXISTS photos_text; DROP TABLE IF EXISTS indexed;",
+            )
+            .map_err(e)?;
         }
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS photos (
@@ -251,6 +257,8 @@ impl Catalog {
                 lens TEXT,
                 rating INTEGER
             );
+            -- Folders `index` has read whole: what a query may answer from here.
+            CREATE TABLE IF NOT EXISTS indexed (folder TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS prints (
                 path TEXT PRIMARY KEY,
                 size INTEGER NOT NULL,
@@ -278,8 +286,12 @@ impl Catalog {
             CREATE INDEX IF NOT EXISTS photos_captured ON photos(captured);",
         )
         .map_err(e)?;
+        let fts = search::create_text_table(&db);
         db.pragma_update(None, "user_version", VERSION).map_err(e)?;
-        Ok(Catalog { db: Mutex::new(db) })
+        Ok(Catalog {
+            db: Mutex::new(db),
+            fts,
+        })
     }
 
     /// The records of `photos`, in order: from the catalogue where the files
@@ -379,8 +391,12 @@ impl Catalog {
                 let Ok(json) = serde_json::to_string(r) else {
                     continue;
                 };
+                let k = key(path);
+                if self.fts {
+                    search::forget_text(&tx, &k);
+                }
                 let _ = q.execute(params![
-                    key(path),
+                    k,
                     folder,
                     s.size,
                     s.modified,
@@ -392,6 +408,9 @@ impl Catalog {
                     r.shot.lens,
                     r.info.rating,
                 ]);
+                if self.fts {
+                    search::add_text(&tx, &k, &query::search_text(path, &r.info));
+                }
             }
         }
         let _ = tx.commit();
@@ -424,25 +443,41 @@ impl Catalog {
     /// stays quick for hundreds of thousands of photos; indexing and showing
     /// a folder keep the records current.
     pub fn all(&self) -> Vec<Entry> {
+        self.entries("", Vec::new()).unwrap_or_default()
+    }
+
+    /// The photos whose row meets the SQL `condition` (all when empty), in
+    /// the order of [`Catalog::all`]; `None` when the query can't run.
+    fn entries(&self, condition: &str, args: Vec<rusqlite::types::Value>) -> Option<Vec<Entry>> {
         let rows: Vec<(String, String, String)> = {
             let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
-            let Ok(mut q) =
-                db.prepare("SELECT path, folder, record FROM photos ORDER BY captured DESC, path")
-            else {
-                return Vec::new();
+            let filter = if condition.is_empty() {
+                String::new()
+            } else {
+                format!("WHERE {condition}")
             };
-            q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-                .map(|rows| rows.flatten().collect())
-                .unwrap_or_default()
+            let mut q = db
+                .prepare(&format!(
+                    "SELECT path, folder, record FROM photos {filter} ORDER BY captured DESC, path"
+                ))
+                .ok()?;
+            q.query_map(rusqlite::params_from_iter(args), |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .ok()?
+            .collect::<Result<_, _>>()
+            .ok()?
         };
         let reachable = reachable(rows.iter().map(|r| r.1.as_str()));
-        rows.into_par_iter()
-            .map(|(path, folder, json)| Entry {
-                path: PathBuf::from(path),
-                record: serde_json::from_str(&json).unwrap_or_default(),
-                offline: !reachable.contains(&folder),
-            })
-            .collect()
+        Some(
+            rows.into_par_iter()
+                .map(|(path, folder, json)| Entry {
+                    path: PathBuf::from(path),
+                    record: serde_json::from_str(&json).unwrap_or_default(),
+                    offline: !reachable.contains(&folder),
+                })
+                .collect(),
+        )
     }
 
     /// The folders with photos, each with how many, sorted by path.
@@ -500,6 +535,7 @@ impl Catalog {
             .map(PathBuf::from)
             .collect();
         self.forget(&gone);
+        self.mark_indexed(root);
         Ok(Indexed {
             photos: paths.len(),
             read,
@@ -543,14 +579,6 @@ impl Catalog {
             .unwrap_or_default()
     }
 
-    /// The photos in the catalogue that match `query`, newest first.
-    pub fn find(&self, query: &Query) -> Vec<Entry> {
-        self.all()
-            .into_iter()
-            .filter(|e| query.matches(e))
-            .collect()
-    }
-
     /// Catalogue the photos in `dirs` and their subfolders. Returns how many
     /// photos there are and how many had to be read from their files.
     pub fn scan(&self, dirs: &[PathBuf]) -> Result<(usize, usize), String> {
@@ -570,6 +598,9 @@ impl Catalog {
         let mut db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(tx) = db.transaction() else { return };
         for p in photos {
+            if self.fts {
+                search::forget_text(&tx, &key(p));
+            }
             let _ = tx.execute("DELETE FROM photos WHERE path = ?1", [key(p)]);
         }
         let _ = tx.commit();
@@ -577,8 +608,16 @@ impl Catalog {
 
     /// Forget every photo in `folder` and its subfolders.
     pub fn forget_folder(&self, folder: &Path) -> usize {
+        self.unmark_indexed(folder);
         let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let (f, prefix) = folder_and_prefix(folder);
+        if self.fts {
+            let _ = db.execute(
+                "DELETE FROM photos_text WHERE rowid IN (SELECT rowid FROM photos
+                 WHERE folder = ?1 OR substr(folder, 1, length(?2)) = ?2)",
+                params![f, prefix],
+            );
+        }
         db.execute(
             "DELETE FROM photos WHERE folder = ?1 OR substr(folder, 1, length(?2)) = ?2",
             params![f, prefix],

@@ -23,6 +23,7 @@ Not ready yet (need a decision before a brief):
 - **Rust's words** (`language-table` step 3): how errors carry a code and their values; the settings' texts per language wait on the first language ([design/language.md](design/language.md))
 
 ## Recently done
+- 2026-11-29: **Catalogue queries** (`catalog-queries`): the catalogue (version 4) has an FTS5 text table, so `Catalog::find` (search, `amb catalog find`) narrows with SQL before `Query::matches` decides; smart collections over folders `index` read whole are answered from it (`smart::from_catalog`) without walking the disk.
 - 2026-11-29: **A second window** (`second-window`): Window → Second window opens the photo (Develop: as edited; library: the selected one) fit to a window of its own, for a second screen; double-click for full screen, F for the name and rating. Fit only, no zoom yet (`ui/core/second-window.js`, `ui/viewer/viewer.js`, `commands/window.rs`)
 
 - 2026-11-29: **Auto and Match look explain their changes** (`explain-edit`): a "Why these changes" card after Auto, Auto edit and Match look, a line per setting with the numbers behind it (words in `crates/amb-engine/data/explain.json`, `matching::explain`); Edit → Why these changes reopens it; `amb auto --explain`, `amb match --explain`. The Assistant's own explanations are still on the roadmap (`explain-assistant`).

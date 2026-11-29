@@ -48,7 +48,7 @@ Status: built (2026-10-08). Asked for while preparing a 630-photo shoot: rate, l
 - **Subfolders:** tick Subfolders in the bar to show the folder's subfolders too; their photos are named with their folder (`2026-07/IMG_1.nef`).
 - **Several folders:** + in the bar shows another folder with the one shown; their photos are named with their folder (`trip/IMG_1.nef`). "N more ×" goes back to the first folder alone, and Folder… starts again. After an import into dated folders, all of them are shown.
 - **All photos** (Show → All photos): every photo in the catalogue, from every folder shown so far, newest first. The search box finds names, keywords, titles, captions, cameras and lenses. `amb catalog find` searches it from the command line.
-- **Smart collections** (Show → New smart collection…): photos chosen by rules, worked out each time from the catalogue, in the folders you name and their subfolders. Rules: rating, colour label, flag, keyword, file name, edited, capture date, camera, lens, ISO and focal length; all or any of them. Each is a small JSON file beside the collections (`amb_library::smart`). Edit rules… and Delete collection… in the panel; ↻ works them out again.
+- **Smart collections** (Show → New smart collection…): photos chosen by rules, worked out each time from the catalogue, in the folders you name and their subfolders. Over folders the catalogue has read whole (library folders), the list comes from the catalogue and no folder is walked (`smart::from_catalog`). Rules: rating, colour label, flag, keyword, file name, edited, capture date, camera, lens, ISO and focal length; all or any of them. Each is a small JSON file beside the collections (`amb_library::smart`). Edit rules… and Delete collection… in the panel; ↻ works them out again.
 - **Live folders:** the library's folders and the filmstrip's are watched (`notify`); photos added, removed or renamed outside the app show up within a second, keeping the selection. Sidecar writes don't count, so our own saves don't reload anything.
 - **Collections:** the menu next to Folder… shows a collection instead of the folder. The panel adds the selection to a collection (or a new one); B adds the selection, or the open photo in the editor, to the last collection used, like Lightroom's quick collection. Viewing a collection, the panel can remove photos from it (the files stay), rename it or delete it. **Collection set…** files it under a set (Lightroom's collection sets), and the menu groups collections by set; the set is a `set` name in the collection's file.
 
@@ -232,19 +232,22 @@ How the catalogue does on a big library. `crates/amb-library/tests/speed.rs` mak
 cargo test -p amb-library --release --test speed -- --ignored --nocapture
 ```
 
-2026-11-26, 100 000 photos, 4 cores, Linux x86_64:
+2026-11-29, 100 000 photos, 4 cores, Linux x86_64:
 
 | Step | Seconds | Note |
 |---|---|---|
-| First index of the whole tree | 3.68 | 27 000 photos/s |
-| Open and re-index, nothing changed | 1.40 | nothing read |
+| First index of the whole tree | 5.48 | 18 000 photos/s (includes the full-text table) |
+| Open and re-index, nothing changed | 1.67 | nothing read |
 | Folder list | 0.01 | 100 folders |
-| Find, rating 3 or more | 0.24 | 10 000 found |
-| Find, text (keyword in a sidecar) | 0.37 | 30 000 found |
-| Find, keyword | 0.38 | 30 000 found |
-| All photos | 0.35 | 100 000 photos |
+| Find, rating 3 or more | 0.05 | 10 000 found |
+| Find, text (keyword in a sidecar) | 0.13 | 30 000 found |
+| Find, text, one photo | 0.00 | 1 found (the text table narrows it) |
+| Find, keyword | 0.13 | 30 000 found |
+| All photos | 0.23 | 100 000 photos |
 
-Nothing is slow. The test photos are tiny and carry little metadata, so a first index of real raws is slower (each file's own metadata is read); the other steps work on the stored records and are about the same. Filters and search load every record, so they grow in step with the library.
+Nothing is slow. The test photos are tiny and carry little metadata, so a first index of real raws is slower (each file's own metadata is read); the other steps work on the stored records and are about the same. Filters and search load only the records SQL picks, so a narrow search stays quick as the library grows.
+
+Free text is looked up in `photos_text`, an FTS5 table with the trigram tokenizer (terms of 3 characters or more; shorter ones are checked on the records only), and `Query::matches` makes the final choice, so the table only narrows.
 
 ## Code
 
@@ -259,7 +262,7 @@ Nothing is slow. The test photos are tiny and carry little metadata, so a first 
 ## Not yet
 
 - The extra folders aren't remembered after closing the app. Collection sets are one level deep (no sets in sets). A smart collection doesn't update by itself when a photo's rating changes while it is shown (↻ does).
-- The catalogue: All photos lists the folders shown before, the library folders (below) and anything `amb catalog scan`ned. Since 2026-10-19 it lists what was read last time without looking at each file, so it stays quick; a sidecar changed by another app shows when its folder is shown or indexed again. Photos on a drive that isn't plugged in stay listed, dimmed as offline; their previews come back with the drive. On file systems that keep modified times to the second (FAT and exFAT cards, old Mac disks), two changes to a sidecar of the same size within one second can be missed until the next change. Smart collections still look through their folders on disk rather than querying it.
+- The catalogue: All photos lists the folders shown before, the library folders (below) and anything `amb catalog scan`ned. Since 2026-10-19 it lists what was read last time without looking at each file, so it stays quick; a sidecar changed by another app shows when its folder is shown or indexed again. Photos on a drive that isn't plugged in stay listed, dimmed as offline; their previews come back with the drive. On file systems that keep modified times to the second (FAT and exFAT cards, old Mac disks), two changes to a sidecar of the same size within one second can be missed until the next change. Smart collections over a folder that `index` read whole (a library folder) are answered from the catalogue; over any other folder they still look through it on disk.
 - Collections don't follow photos moved outside Ambrotype.
 - From Lightroom: smart collections, publish services, edit history and snapshots, face regions, keyword hierarchies (a `.lrcat` still gives plain keywords; sidecars keep their paths) and Lightroom's virtual copy names. One path replacement only.
 - Import: moving instead of copying, ejecting the card, picking single photos to import. (A develop preset and a second backup copy came 2026-10-13.)

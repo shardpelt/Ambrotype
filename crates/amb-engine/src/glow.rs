@@ -154,6 +154,9 @@ pub fn apply_in(img: &mut Image, g: &Glow, tile: &Tile) {
 mod tests {
     use super::*;
 
+    /// What the code gave before the glow styles existed.
+    const PINNED_SUM: f64 = 1447.222824417;
+
     /// A dark frame with one bright lamp in the middle.
     fn lamp(w: usize, h: usize) -> Image {
         let mut img = Image {
@@ -225,5 +228,43 @@ mod tests {
         let big = reach(&g, Tile::whole(6000, 4000).scale());
         assert!(big > 3 * small, "{small} {big}");
         assert_eq!(reach(&Glow::default(), 1.0), 0);
+    }
+
+    /// A fixed frame: a gradient with a few bright dots.
+    fn pinned_frame() -> Image {
+        let (w, h) = (64usize, 48usize);
+        let mut img = Image {
+            width: w,
+            height: h,
+            rgb: vec![0.0; w * h * 3],
+        };
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) * 3;
+                img.rgb[i] = 0.02 + 0.4 * x as f32 / w as f32;
+                img.rgb[i + 1] = 0.03 + 0.3 * y as f32 / h as f32;
+                img.rgb[i + 2] = 0.05;
+            }
+        }
+        for (dx, dy) in [(10usize, 10usize), (40, 20), (30, 38), (55, 8)] {
+            let i = (dy * w + dx) * 3;
+            img.rgb[i..i + 3].copy_from_slice(&[6.0, 5.0, 4.0]);
+        }
+        img
+    }
+
+    #[test]
+    fn glow_output_is_pinned_at_the_default_styles() {
+        let mut img = pinned_frame();
+        let g = Glow {
+            halation: 60.0,
+            bloom: 40.0,
+            size: 50.0,
+            ..Glow::default()
+        };
+        apply_in(&mut img, &g, &Tile::whole(64, 48));
+        let sum: f64 = img.rgb.iter().map(|&v| v as f64).sum();
+        println!("CHECKSUM {sum:.9}");
+        assert!((sum - PINNED_SUM).abs() < 1e-9, "{sum:.9}");
     }
 }

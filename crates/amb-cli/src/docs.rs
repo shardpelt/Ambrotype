@@ -7,7 +7,7 @@ use std::path::Path;
 
 use crate::organise::Options;
 
-pub(crate) fn docs(args: &[&str], options: &Options) -> Result<(), String> {
+pub(crate) fn docs(args: &[&str], options: &Options, json: bool) -> Result<(), String> {
     if let Some(dir) = options.get("--to") {
         let dir = Path::new(dir);
         for g in GUIDES {
@@ -27,6 +27,12 @@ pub(crate) fn docs(args: &[&str], options: &Options) -> Result<(), String> {
         return Ok(());
     }
     match args {
+        [] if json => crate::print_json(&serde_json::Value::Array(
+            GUIDES
+                .iter()
+                .map(|g| serde_json::json!({"name": g.name, "about": g.about, "path": g.path}))
+                .collect(),
+        )),
         [] => {
             println!("The guides (amb docs NAME prints one; amb docs --to DIR writes them all):\n");
             for g in GUIDES {

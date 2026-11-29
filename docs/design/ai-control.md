@@ -64,7 +64,7 @@ Later we can also learn a style from the user's own edit history (Imagen-style),
 ## Roadmap placement
 - **Phase 1:**
   - `amb-protocol` command set for develop parameters
-  - `--json` everywhere in the CLI
+  - ~~`--json` everywhere in the CLI~~ (done 2026-11-29: every command that prints data has it, or is listed with a reason in `TEXT_ONLY` in `crates/amb-cli/tests/code_health.rs`, a test checks)
   - the generated settings reference (`docs/ai/`)
 - **Phase 2:**
   - ~~`amb mcp` server (develop, preset, render-preview and export tools)~~ (done 2026-10-10; [ai/mcp.md](../ai/mcp.md))

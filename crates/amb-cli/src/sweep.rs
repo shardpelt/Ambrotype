@@ -23,8 +23,21 @@ pub(crate) fn selected_plan(groups: Option<&[&str]>) -> Result<Vec<amb_testkit::
         .collect())
 }
 
-pub(crate) fn sweep_plan(groups: Option<&[&str]>) -> Result<(), String> {
+pub(crate) fn sweep_plan(groups: Option<&[&str]>, json: bool) -> Result<(), String> {
     let plan = selected_plan(groups)?;
+    if json {
+        let sweeps: Vec<_> = plan
+            .iter()
+            .map(|s| {
+                serde_json::json!({
+                    "group": s.group, "tag": s.tag, "values": s.values,
+                    "extra": s.extra.iter().map(|(k, v)| (k.clone(), serde_json::json!(v))).collect::<serde_json::Map<_, _>>(),
+                })
+            })
+            .collect();
+        let steps: usize = plan.iter().map(|s| s.values.len()).sum();
+        return print_json(&serde_json::json!({"sweeps": sweeps, "steps_per_image": steps}));
+    }
     let mut steps = 0;
     for sweep in &plan {
         let values: Vec<String> = sweep.values.iter().map(|v| format!("{v}")).collect();
@@ -64,6 +77,7 @@ pub(crate) fn sweep_generate(
     synthetic: Option<&str>,
     out: &Path,
     groups: Option<&[&str]>,
+    json: bool,
 ) -> Result<(), String> {
     let plan = selected_plan(groups)?;
     let mut inputs: Vec<amb_testkit::Input> = raws
@@ -81,6 +95,11 @@ pub(crate) fn sweep_generate(
         return Err("give raw files and/or --synthetic <patterns>".into());
     }
     let summary = amb_testkit::generate(&inputs, &plan, out).map_err(|e| e.to_string())?;
+    if json {
+        return print_json(&serde_json::json!({
+            "dir": out, "files": summary.files, "manifest": summary.manifest,
+        }));
+    }
     println!("wrote {} files to {}", summary.files, out.display());
     println!("manifest: {}", summary.manifest.display());
     println!(

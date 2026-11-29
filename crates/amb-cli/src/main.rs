@@ -279,19 +279,29 @@ fn main() -> ExitCode {
         ["preset", "inspect", files @ ..] if !files.is_empty() => inspect(files, json),
         ["preset", "dump", file] => dump(file),
         ["preset", "census", paths @ ..] if !paths.is_empty() => census(paths, json),
-        ["sweep", "plan"] => sweep_plan(groups.as_deref()),
+        ["sweep", "plan"] => sweep_plan(groups.as_deref(), json),
         ["sweep", "generate", raws @ ..] => match options.get("--out") {
             Some(out) => sweep_generate(
                 raws,
                 options.get("--synthetic").copied(),
                 Path::new(out),
                 groups.as_deref(),
+                json,
             ),
             None => Err("sweep generate needs --out <DIR>".into()),
         },
         ["testimage", pattern, out] => testimage(pattern, Path::new(out)),
-        ["profile", "list", raw] => profile_list(Path::new(raw), &options),
+        ["profile", "list", raw] => profile_list(Path::new(raw), &options, json),
         ["mcp"] => mcp::serve(),
+        ["collage", "list"] if json => print_json(&serde_json::Value::Array(
+            amb_export::collage::builtin_templates()
+                .iter()
+                .enumerate()
+                .map(|(i, t)| {
+                    serde_json::json!({"number": i + 1, "name": t.name, "photos": t.cells.len()})
+                })
+                .collect(),
+        )),
         ["collage", "list"] => {
             for (i, t) in amb_export::collage::builtin_templates().iter().enumerate() {
                 println!("{:>2}  {} ({} photos)", i + 1, t.name, t.cells.len());
@@ -299,7 +309,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         ["collage", layout, photos @ ..] if !photos.is_empty() => match options.get("--out") {
-            Some(out) => collage(layout, photos, Path::new(out), &options),
+            Some(out) => collage(layout, photos, Path::new(out), &options, json),
             None => Err("collage needs --out <FILE>".into()),
         },
         ["lrcat", "import", catalog] => lrcat_import(Path::new(catalog), &options, json),
@@ -309,7 +319,13 @@ fn main() -> ExitCode {
         ["lrcat", "sample", out, photos @ ..] if !photos.is_empty() => {
             let photos: Vec<PathBuf> = photos.iter().map(PathBuf::from).collect();
             amb_library::lrcat::write_sample(Path::new(out), &photos)
-                .map(|()| println!("wrote {out}: {} photo(s), rated 4, Red, picked, Exposure +1, in a collection \"Selects\"", photos.len()))
+                .and_then(|()| {
+                    if json {
+                        return print_json(&serde_json::json!({"file": out, "photos": photos.len()}));
+                    }
+                    println!("wrote {out}: {} photo(s), rated 4, Red, picked, Exposure +1, in a collection \"Selects\"", photos.len());
+                    Ok(())
+                })
         }
         ["catalog", "missing"] => organise::missing(None, &options, json),
         ["catalog", "relink", dir] => organise::missing(Some(dir), &options, json),
@@ -336,7 +352,7 @@ fn main() -> ExitCode {
         [kind @ ("move" | "rename" | "sort"), photos @ ..] if !photos.is_empty() => {
             organise::relocate(kind, photos, &options, dry_run, json)
         }
-        ["trash", photos @ ..] if !photos.is_empty() => organise::trash(photos, &options, dry_run),
+        ["trash", photos @ ..] if !photos.is_empty() => organise::trash(photos, &options, dry_run, json),
         ["slideshow", photos @ ..] if !photos.is_empty() => {
             organise::slideshow(photos, &options, dry_run)
         }
@@ -451,7 +467,7 @@ fn main() -> ExitCode {
         }
         ["contact", photos @ ..] if !photos.is_empty() => match options.get("--out") {
             Some(out) => {
-                contact::contact(photos, Path::new(out), &options).map(|t| println!("{t}"))
+                contact::contact(photos, Path::new(out), &options, json).map(|t| println!("{t}"))
             }
             None => Err("contact needs --out SHEET.jpg (or .png, .tif, .pdf)".into()),
         },
@@ -502,14 +518,18 @@ fn main() -> ExitCode {
             negative_stocks(json);
             Ok(())
         }
+        ["lens", "info", raw] if json => {
+            lens_info_json(Path::new(raw), &options).and_then(|v| print_json(&v))
+        }
         ["lens", "info", raw] => lens_info(Path::new(raw), &options).map(|text| println!("{text}")),
+        ["lens", "match"] if json => lens_match_json(&options).and_then(|v| print_json(&v)),
         ["lens", "match"] => lens_match_output(&options).map(|text| println!("{text}")),
-        ["lens", "fetch"] => lens_fetch(&options),
+        ["lens", "fetch"] => lens_fetch(&options, json),
         ["models"] | ["models", "list"] => models_list(json),
-        ["models", "install", id] => models_install(id),
-        ["models", "use", id] => models_use(id),
-        ["models", "remove", id] => models_remove(id),
-        ["models", "add", file] => models_add(Path::new(file), &options),
+        ["models", "install", id] => models_install(id, json),
+        ["models", "use", id] => models_use(id, json),
+        ["models", "remove", id] => models_remove(id, json),
+        ["models", "add", file] => models_add(Path::new(file), &options, json),
         ["ai-free"] => ai_free::status(json),
         ["ai-free", "on"] => ai_free::set(true, json),
         ["ai-free", "off"] => ai_free::set(false, json),
@@ -519,7 +539,7 @@ fn main() -> ExitCode {
         ["protocol", "schema", "query"] => print_json(&amb_protocol::schema::query_schema()),
         ["plugin", "new", dir] => plugin::new(Path::new(dir), options.get("--name").copied()),
         ["plugin", "build", dir] => plugin::build(Path::new(dir)),
-        ["plugin", "check", dir] => plugin::check(Path::new(dir)),
+        ["plugin", "check", dir] => plugin::check(Path::new(dir), json),
         ["plugin", "run", dir, target] => plugin::run(
             Path::new(dir),
             Path::new(target),
@@ -547,7 +567,7 @@ fn main() -> ExitCode {
                     .join(", ")
             )),
         },
-        ["docs", names @ ..] => docs::docs(names, &options),
+        ["docs", names @ ..] => docs::docs(names, &options, json),
         ["man"] => {
             print!("{}", man::page(USAGE));
             Ok(())

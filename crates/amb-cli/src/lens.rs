@@ -35,7 +35,7 @@ pub(crate) fn lens_sources(
 }
 
 /// `amb lens fetch`: lensfun's database into the user's updates folder.
-pub(crate) fn lens_fetch(options: &BTreeMap<&str, &str>) -> Result<(), String> {
+pub(crate) fn lens_fetch(options: &BTreeMap<&str, &str>, json: bool) -> Result<(), String> {
     use amb_library::lensdb;
     let dir = match options.get("--to") {
         Some(d) => PathBuf::from(d),
@@ -52,6 +52,11 @@ pub(crate) fn lens_fetch(options: &BTreeMap<&str, &str>) -> Result<(), String> {
         None => lensdb::fetch(Some(&dir), options.contains_key("--force"))?,
     };
     let db = amb_lens::lensfun::LensfunDb::load_dir(&got.dir).map_err(|e| e.to_string())?;
+    if json {
+        return print_json(&serde_json::json!({
+            "dir": got.dir, "files": got.files, "lenses": db.lenses.len(),
+        }));
+    }
     println!(
         "lens database in {}: {} files, {} lenses",
         got.dir.display(),
@@ -63,6 +68,23 @@ pub(crate) fn lens_fetch(options: &BTreeMap<&str, &str>) -> Result<(), String> {
 
 /// `amb lens info <RAW>`: the raw's lens metadata, then the same report as `amb lens match`.
 pub(crate) fn lens_info(raw: &Path, options: &BTreeMap<&str, &str>) -> Result<String, String> {
+    with_raw_shot(raw, options, lens_match_output)
+}
+
+/// `amb lens info <RAW> --json`.
+pub(crate) fn lens_info_json(
+    raw: &Path,
+    options: &BTreeMap<&str, &str>,
+) -> Result<serde_json::Value, String> {
+    with_raw_shot(raw, options, lens_match_json)
+}
+
+/// Runs `f` with the options plus the shot read from the raw's metadata.
+fn with_raw_shot<T>(
+    raw: &Path,
+    options: &BTreeMap<&str, &str>,
+    f: impl FnOnce(&BTreeMap<&str, &str>) -> Result<T, String>,
+) -> Result<T, String> {
     let shot = amb_engine::raw::read_shot(raw).map_err(|e| format!("{}: {e}", raw.display()))?;
     let lens_model = shot
         .lens_model
@@ -84,21 +106,19 @@ pub(crate) fn lens_info(raw: &Path, options: &BTreeMap<&str, &str>) -> Result<St
             merged.insert(key, v.as_str());
         }
     }
-    lens_match_output(&merged)
+    f(&merged)
 }
 
-/// `amb lens match`: returns what to print, so it can be tested without a process.
-pub(crate) fn lens_match_output(options: &BTreeMap<&str, &str>) -> Result<String, String> {
-    use amb_lens::{ProfileHint, ShotInfo};
-    use std::fmt::Write;
-
+/// The shot named by `--camera-make`, `--lens-model` and the other options.
+fn lens_shot(options: &BTreeMap<&str, &str>) -> Result<amb_lens::ShotInfo, String> {
+    use amb_lens::ShotInfo;
     let required = |name: &str| {
         options
             .get(name)
             .map(|v| v.to_string())
             .ok_or_else(|| format!("lens match needs {name}"))
     };
-    let mut shot = ShotInfo {
+    Ok(ShotInfo {
         camera_make: required("--camera-make")?,
         camera_model: required("--camera-model")?,
         lens_make: options.get("--lens-make").map(|v| v.to_string()),
@@ -108,7 +128,15 @@ pub(crate) fn lens_match_output(options: &BTreeMap<&str, &str>) -> Result<String
         distance_m: number_option(options, "--distance")?,
         crop_factor: number_option(options, "--crop")?,
         embedded: None,
-    };
+    })
+}
+
+/// `amb lens match`: returns what to print, so it can be tested without a process.
+pub(crate) fn lens_match_output(options: &BTreeMap<&str, &str>) -> Result<String, String> {
+    use amb_lens::ProfileHint;
+    use std::fmt::Write;
+
+    let mut shot = lens_shot(options)?;
     let mut out = String::new();
 
     let (db, lcp) = lens_sources(options)?;
@@ -245,4 +273,79 @@ pub(crate) fn lens_match_output(options: &BTreeMap<&str, &str>) -> Result<String
         )
     );
     Ok(out)
+}
+
+/// `amb lens match --json`: the same report as `lens_match_output`, as data.
+pub(crate) fn lens_match_json(options: &BTreeMap<&str, &str>) -> Result<serde_json::Value, String> {
+    use amb_lens::ProfileHint;
+    use serde_json::json;
+
+    let mut shot = lens_shot(options)?;
+    let (db, lcp) = lens_sources(options)?;
+    let mut crop_note = "given";
+    if shot.crop_factor.is_none() {
+        shot.crop_factor = db
+            .as_ref()
+            .and_then(|db| db.camera_crop(&shot.camera_make, &shot.camera_model));
+        crop_note = if shot.crop_factor.is_some() {
+            "lensfun camera database"
+        } else {
+            "unknown"
+        };
+    }
+    let lensfun = db.as_ref().map(|db| {
+        json!({
+            "files": db.files.len(),
+            "failed": db.failed.iter().map(|(_, e)| e.to_string()).collect::<Vec<_>>(),
+            "cameras": db.cameras.len(),
+            "lenses": db.lenses.len(),
+        })
+    });
+    let lcp_match = lcp.find(&shot).map(|m| {
+        json!({
+            "lens": m.file.lens_name(),
+            "score": m.score,
+            "file": m.file.path.display().to_string(),
+        })
+    });
+    let lensfun_match = db.as_ref().and_then(|db| db.find_lens(&shot)).map(|m| {
+        json!({
+            "lens": m.lens.model(),
+            "score": m.score,
+            "calibration_crop": m.calibration.crop_factor,
+            "file": m.calibration.file.display().to_string(),
+        })
+    });
+    let model = |m: Option<(String, String)>| {
+        m.map(|(model, formula)| json!({"model": model, "formula": formula}))
+    };
+    let profile =
+        amb_lens::resolve(&shot, &ProfileHint::default(), Some(&lcp), db.as_ref()).map(|c| {
+            json!({
+                "source": format!("{:?}", c.source),
+                "description": c.description,
+                "file": c.file,
+                "distortion": model(c.distortion.map(|(d, f)| (d.to_string(), f.to_string()))),
+                "tca": model(c.tca.map(|(t, f)| (t.to_string(), f.to_string()))),
+                "vignetting": model(c.vignetting.map(|(v, f)| (v.to_string(), f.to_string()))),
+            })
+        });
+    Ok(json!({
+        "shot": {
+            "camera_make": shot.camera_make,
+            "camera_model": shot.camera_model,
+            "lens_make": shot.lens_make,
+            "lens_model": shot.lens_model,
+            "focal_mm": shot.focal_mm,
+            "aperture": shot.aperture,
+            "distance_m": shot.distance_m,
+            "crop_factor": shot.crop_factor,
+            "crop_from": crop_note,
+        },
+        "lensfun": lensfun,
+        "lcp_files": lcp.files.len(),
+        "lcp_match": lcp_match,
+        "lensfun_match": lensfun_match,
+        "profile": profile,
+    }))
 }

@@ -92,7 +92,7 @@ pub(crate) fn models_list(json: bool) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn models_install(id: &str) -> Result<(), String> {
+pub(crate) fn models_install(id: &str, json: bool) -> Result<(), String> {
     let dir = models_dir()?;
     let last = std::sync::atomic::AtomicU64::new(0);
     let spec = amb_ai::install(&dir, id, &|done, total| {
@@ -102,6 +102,9 @@ pub(crate) fn models_install(id: &str) -> Result<(), String> {
             eprintln!("{}0%", tenth);
         }
     })?;
+    if json {
+        return print_json(&serde_json::json!({"installed": spec}));
+    }
     println!(
         "{} is installed ({}). Use it with `amb models use {}`.",
         spec.name,
@@ -111,8 +114,11 @@ pub(crate) fn models_install(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn models_use(id: &str) -> Result<(), String> {
+pub(crate) fn models_use(id: &str, json: bool) -> Result<(), String> {
     let spec = amb_ai::choose(&models_dir()?, id)?;
+    if json {
+        return print_json(&serde_json::json!({"in_use": spec}));
+    }
     if spec.task == "search" {
         println!("Smart search now uses {}.", spec.name);
     } else {
@@ -121,8 +127,11 @@ pub(crate) fn models_use(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn models_remove(id: &str) -> Result<(), String> {
+pub(crate) fn models_remove(id: &str, json: bool) -> Result<(), String> {
     amb_ai::remove(&models_dir()?, id)?;
+    if json {
+        return print_json(&serde_json::json!({"removed": id}));
+    }
     println!("Removed {id}.");
     Ok(())
 }
@@ -142,7 +151,11 @@ fn triple(options: &BTreeMap<&str, &str>, key: &str) -> Result<Option<[f32; 3]>,
     }
 }
 
-pub(crate) fn models_add(file: &Path, options: &BTreeMap<&str, &str>) -> Result<(), String> {
+pub(crate) fn models_add(
+    file: &Path,
+    options: &BTreeMap<&str, &str>,
+    json: bool,
+) -> Result<(), String> {
     let need = |k: &str| {
         options
             .get(k)
@@ -186,6 +199,9 @@ pub(crate) fn models_add(file: &Path, options: &BTreeMap<&str, &str>) -> Result<
         m.std = v;
     }
     let spec = amb_ai::add_custom(&models_dir()?, file, m)?;
+    if json {
+        return print_json(&serde_json::json!({"added": spec}));
+    }
     println!(
         "Added {} as {} ({} masks). Use it with `amb models use {}`.",
         spec.name, spec.id, spec.task, spec.id

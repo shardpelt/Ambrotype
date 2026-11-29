@@ -15,12 +15,21 @@ pub(crate) fn profile_library(
 }
 
 /// `amb profile list`: the profiles for a raw's camera.
-pub(crate) fn profile_list(raw: &Path, options: &BTreeMap<&str, &str>) -> Result<(), String> {
+pub(crate) fn profile_list(
+    raw: &Path,
+    options: &BTreeMap<&str, &str>,
+    json: bool,
+) -> Result<(), String> {
     let source = amb_engine::source_path(raw);
     let (_, meta) = amb_engine::raw::read_metadata(&source)
         .map_err(|e| format!("{}: {e}", source.display()))?;
     let lib = profile_library(options);
     let found = lib.for_camera(&meta.make, &meta.model);
+    if json {
+        return print_json(&serde_json::json!({
+            "make": meta.make, "model": meta.model, "dcp_files": lib.files.len(), "profiles": found,
+        }));
+    }
     println!(
         "{} {}: {} profile(s) among {} .dcp file(s)",
         meta.make,

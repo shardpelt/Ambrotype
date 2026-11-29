@@ -261,3 +261,158 @@ fn every_model_path_passes_ai_free_mode() {
         "amb-ai's net::build and Net::run must both check AI-free mode"
     );
 }
+
+/// Commands that take no `--json`, and why. A command that prints data is
+/// not here: it passes `json` to its code (an AI agent reads `--json`).
+const TEXT_ONLY: &[(&str, &str)] = &[
+    ("man", "prints the manual page"),
+    (
+        "mcp",
+        "serves the Model Context Protocol; its output is the protocol",
+    ),
+    ("ref", "prints a card of text for AI clients"),
+    ("testimage", "writes a file; a one-line receipt"),
+    ("plugin new", "writes a project; a one-line receipt"),
+    (
+        "plugin build",
+        "builds a module; prints cargo's output, then `plugin check`'s",
+    ),
+    ("slideshow", "opens a window"),
+    ("share", "writes a page; a one-line receipt"),
+    ("preset dump", "always prints JSON"),
+    ("query", "always prints JSON"),
+    ("calibration defaults", "always prints JSON"),
+    ("protocol schema", "always prints JSON"),
+];
+
+/// The keys (`lens info`, `trash`) of the arms in `main.rs`'s dispatch, each
+/// with whether that arm uses `json`.
+fn dispatch_arms() -> Vec<(String, bool)> {
+    let main = read("crates/amb-cli/src/main.rs");
+    let start = main
+        .find("let result = match positional.as_slice() {")
+        .expect("the dispatch");
+    let end = main[start..]
+        .find("\n        _ => {")
+        .expect("its last arm")
+        + start;
+    let mut arms: Vec<String> = Vec::new();
+    for line in main[start..end].lines().skip(1) {
+        if line.starts_with("        [") {
+            arms.push(String::new());
+        }
+        if let Some(arm) = arms.last_mut() {
+            arm.push_str(line);
+            arm.push('\n');
+        }
+    }
+    let mut out = Vec::new();
+    for arm in arms {
+        let (head, _) = arm.split_once("=>").expect("an arm has =>");
+        // The guard (`if json`) counts as using it, as does the body.
+        let mut uses_json = false;
+        for (i, _) in arm.match_indices("json") {
+            let before = arm[..i].chars().next_back();
+            let after = arm[i + 4..].chars().next();
+            // A variable `json`, not a word inside a string or `print_json`.
+            uses_json |= before.is_some_and(|c| " (\n".contains(c))
+                && after.is_some_and(|c| ", )\n;".contains(c));
+        }
+        // Each `[...]` pattern at the top level of the head.
+        let mut depth = 0;
+        let mut group = String::new();
+        for c in head.chars() {
+            match c {
+                '[' if depth == 0 => depth = 1,
+                '[' => {
+                    depth += 1;
+                    group.push(c);
+                }
+                ']' if depth == 1 => {
+                    depth = 0;
+                    out.extend(group_keys(&group).into_iter().map(|k| (k, uses_json)));
+                    group.clear();
+                }
+                ']' => {
+                    depth -= 1;
+                    group.push(c);
+                }
+                _ if depth > 0 => group.push(c),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// The command keys one pattern names: `"lens", "info", raw` is `lens info`;
+/// `kind @ ("move" | "rename")` is `move` and `rename`.
+fn group_keys(group: &str) -> Vec<String> {
+    let quoted = |s: &str| -> Option<String> {
+        let s = s.trim();
+        (s.len() > 1 && s.starts_with('"') && s.ends_with('"')).then(|| s[1..s.len() - 1].into())
+    };
+    if let Some((_, alts)) = group.split_once("@ (") {
+        let alts = alts.split(')').next().unwrap_or("");
+        return alts.split('|').filter_map(quoted).collect();
+    }
+    let words: Vec<String> = group.split(',').map_while(quoted).take(2).collect();
+    if words.is_empty() {
+        Vec::new()
+    } else {
+        vec![words.join(" ")]
+    }
+}
+
+#[test]
+fn every_command_takes_json_or_says_why_not() {
+    let arms = dispatch_arms();
+    let has_arm = |key: &str| arms.iter().any(|(k, _)| k == key);
+    let takes_json = |key: &str| arms.iter().any(|(k, j)| k == key && *j);
+    let text_only = |key: &str| TEXT_ONLY.iter().any(|(k, _)| *k == key);
+    let mut bad = BTreeSet::new();
+    for line in read("crates/amb-cli/src/usage.rs").lines() {
+        let Some(rest) = line.strip_prefix("    amb ") else {
+            continue;
+        };
+        let words: Vec<&str> = rest
+            .split_whitespace()
+            .take_while(|w| {
+                w.starts_with(|c: char| c.is_ascii_lowercase())
+                    && w.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+            })
+            .take(2)
+            .collect();
+        if words.is_empty() {
+            continue;
+        }
+        let two = words.join(" ");
+        let key = [two.as_str(), words[0]]
+            .into_iter()
+            .find(|k| has_arm(k) || text_only(k));
+        match key {
+            Some(k) if takes_json(k) || text_only(k) => {}
+            Some(k) => {
+                bad.insert(k.to_string());
+            }
+            None => {
+                bad.insert(format!("{two} (no arm found)"));
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "these `amb` commands print data without --json: pass `json` to them in main.rs, or add them to TEXT_ONLY with a reason: {bad:?}"
+    );
+    for (key, why) in TEXT_ONLY {
+        assert!(!why.is_empty(), "{key}: say why");
+        assert!(
+            has_arm(key),
+            "TEXT_ONLY names {key:?}, which has no arm in main.rs"
+        );
+        assert!(
+            !takes_json(key),
+            "{key:?} takes --json now: take it off TEXT_ONLY"
+        );
+    }
+}

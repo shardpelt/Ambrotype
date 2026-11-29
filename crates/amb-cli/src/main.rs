@@ -27,6 +27,7 @@ mod organise;
 mod places;
 mod plugin;
 mod presets;
+mod print;
 mod progress;
 mod render;
 mod safety;
@@ -132,7 +133,7 @@ fn main() -> ExitCode {
             | "--shuffle" | "--window" | "--subfolders" | "--no-scenes" | "--no-odd"
             | "--own-midtone" | "--landscape" | "--no-edits" | "--best-of-bursts"
             | "--no-captions" | "--trash" | "--recursive" | "--flat" | "--skip-existing"
-            | "--move" | "--eject" => {
+            | "--move" | "--eject" | "--fill" | "--captions" | "--list" | "--no-rotate" => {
                 options.insert(arg.as_str(), "true");
             }
             "--out"
@@ -237,6 +238,8 @@ fn main() -> ExitCode {
             | "--style"
             | "--columns"
             | "--paper"
+            | "--layout"
+            | "--dpi"
             | "--caption"
             | "--creator"
             | "--copyright"
@@ -450,8 +453,11 @@ fn main() -> ExitCode {
             Some(out) => {
                 contact::contact(photos, Path::new(out), &options).map(|t| println!("{t}"))
             }
-            None => Err("contact needs --out SHEET.jpg (or .png, .tif)".into()),
+            None => Err("contact needs --out SHEET.jpg (or .png, .tif, .pdf)".into()),
         },
+        ["print", photos @ ..] if !photos.is_empty() || options.contains_key("--list") => {
+            print::print(photos, &options, json)
+        }
         ["search", rest @ ..] => search::search(rest, &options, json).map(|t| println!("{t}")),
         ["share", photo] => match options.get("--out") {
             Some(out) => {

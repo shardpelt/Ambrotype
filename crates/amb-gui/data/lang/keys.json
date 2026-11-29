@@ -1769,6 +1769,9 @@
  "Crop away the film rebate and the scanner holder's edges (one undo step)": [
   "looks/layout.js"
  ],
+ "Crop photos to fill their cells": [
+  "index.html"
+ ],
  "Crop to frame": [
   "looks/layout.js"
  ],
@@ -2487,6 +2490,9 @@
  "File names": [
   "index.html"
  ],
+ "File names under the photos": [
+  "index.html"
+ ],
  "File size": [
   "index.html"
  ],
@@ -2850,6 +2856,9 @@
   "index.html"
  ],
  "Gamut warning": [
+  "index.html"
+ ],
+ "Gap (mm)": [
   "index.html"
  ],
  "Gap and outer border to 0: the photos meet edge to edge": [
@@ -3939,6 +3948,12 @@
  "Making the Edit Replay…": [
   "dialogs/export.js"
  ],
+ "Making the PDF…": [
+  "dialogs/print.js"
+ ],
+ "Making the PDF… {done} of {total}": [
+  "dialogs/print.js"
+ ],
  "Making the before/after page…": [
   "dialogs/export.js"
  ],
@@ -3959,6 +3974,9 @@
  ],
  "March": [
   "library/browse.js"
+ ],
+ "Margin (mm)": [
+  "index.html"
  ],
  "Marks the best of each burst and dims the rest; then pick it and reject the rest, or stack them.": [
   "core/keys.js"
@@ -4793,6 +4811,9 @@
  "Open a photo to take its values.": [
   "index.html"
  ],
+ "Open a photo, or select some in the library, to print.": [
+  "dialogs/print.js"
+ ],
  "Open a photo, or select some in the library, to turn them.": [
   "develop/info.js"
  ],
@@ -4973,6 +4994,9 @@
  "PNG": [
   "index.html"
  ],
+ "Page {n} of {total}": [
+  "dialogs/print.js"
+ ],
  "Page {page} of {pages} · photo {done} of {total}": [
   "collage/collage.js"
  ],
@@ -5120,6 +5144,9 @@
  ],
  "Photos moved or deleted outside Ambrotype: find where they went": [
   "index.html"
+ ],
+ "Photos on pages of a paper size, one big or four, six or nine to a page, as a PDF to print from your system's viewer. amb print does the same.": [
+  "core/keys.js"
  ],
  "Photos taken within this many seconds of the one before go into one stack (bursts, brackets). Photos already in a stack are left alone.": [
   "library/library-grid.js"
@@ -5278,11 +5305,20 @@
  "Previous photo in the folder": [
   "core/keys.js"
  ],
+ "Print": [
+  "index.html"
+ ],
  "Print a 21-step wedge as this negative prints: which steps merge into white or black": [
   "develop/print-aids.js"
  ],
  "Print it like this": [
   "develop/print-aids.js"
+ ],
+ "Print layouts to PDF": [
+  "core/keys.js"
+ ],
+ "Print the PDF from your system's viewer.": [
+  "index.html"
  ],
  "Print the photo in bands, each a step lighter or darker": [
   "develop/print-aids.js"
@@ -5296,6 +5332,9 @@
  "Printing…": [
   "develop/pick-better.js",
   "develop/print-aids.js"
+ ],
+ "Print…": [
+  "core/menu.js"
  ],
  "ProPhoto RGB": [
   "index.html"
@@ -5875,6 +5914,9 @@
   "index.html",
   "looks/editor.js"
  ],
+ "Save PDF…": [
+  "index.html"
+ ],
  "Save a style first (Presets → Styles…)": [
   "library/library-actions.js"
  ],
@@ -6045,6 +6087,9 @@
  ],
  "Saved {path}": [
   "looks/looks-dialog.js"
+ ],
+ "Saved {path} ({pages}).": [
+  "dialogs/print.js"
  ],
  "Saved {path}: send it to someone, or add it to the hub as a pull request.": [
   "dialogs/borders.js"
@@ -7235,11 +7280,17 @@
  "The next one (→)": [
   "index.html"
  ],
+ "The next page": [
+  "index.html"
+ ],
  "The one before (←)": [
   "index.html"
  ],
  "The open photo (the selected one in the library) fit to its own window; double-click for full screen.": [
   "core/keys.js"
+ ],
+ "The page before": [
+  "index.html"
  ],
  "The panel above the sliders: brightness as a graph, or the photo's colours as a wheel, with a skin-tone line.": [
   "core/keys.js"
@@ -8934,7 +8985,8 @@
   "library/safety.js"
  ],
  "{n} page|{n} pages": [
-  "collage/collage-tray.js"
+  "collage/collage-tray.js",
+  "dialogs/print.js"
  ],
  "{n} photo in it was moved or deleted: {name}": [
   "library/collections.js"
@@ -8979,6 +9031,7 @@
   "develop/styles.js",
   "dialogs/export.js",
   "dialogs/plugins.js",
+  "dialogs/print.js",
   "library/browse.js",
   "library/cleanup.js",
   "library/collections.js",
@@ -9166,6 +9219,7 @@
   "library/library-grid.js"
  ],
  "{photos}, in the order shown.": [
+  "dialogs/print.js",
   "library/library-actions.js"
  ],
  "{photos}, {files} with their sidecars and companions · {same} already there. Nothing is overwritten.": [

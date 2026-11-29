@@ -1,0 +1,13 @@
+[
+  { "id": "a5", "label": "A5", "width_mm": 148, "height_mm": 210 },
+  { "id": "a4", "label": "A4", "width_mm": 210, "height_mm": 297 },
+  { "id": "a3", "label": "A3", "width_mm": 297, "height_mm": 420 },
+  { "id": "a3plus", "label": "A3+", "width_mm": 329, "height_mm": 483 },
+  { "id": "letter", "label": "Letter", "width_mm": 215.9, "height_mm": 279.4 },
+  { "id": "legal", "label": "Legal", "width_mm": 215.9, "height_mm": 355.6 },
+  { "id": "4x6", "label": "4 × 6 in", "width_mm": 101.6, "height_mm": 152.4 },
+  { "id": "5x7", "label": "5 × 7 in", "width_mm": 127, "height_mm": 177.8 },
+  { "id": "8x10", "label": "8 × 10 in", "width_mm": 203.2, "height_mm": 254 },
+  { "id": "11x14", "label": "11 × 14 in", "width_mm": 279.4, "height_mm": 355.6 },
+  { "id": "13x19", "label": "13 × 19 in", "width_mm": 330.2, "height_mm": 482.6 }
+]

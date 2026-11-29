@@ -391,6 +391,7 @@ async function init() {
   wireTips();
   wireWatermark();
   wireWatermarkMaker();
+  wirePrint();
   $("btn-settings").addEventListener("click", () => settingsFlow().catch(showError));
   wireViewer();
   wireCrop();

@@ -54,17 +54,13 @@ impl Default for Sheet {
     }
 }
 
-/// Paper sizes by name, portrait, at 300 dpi.
+/// A paper size by name (`data/papers.json`), portrait, at 300 dpi.
 pub fn paper(name: &str) -> Option<(usize, usize)> {
-    Some(match name.trim().to_ascii_lowercase().as_str() {
-        "a4" => (2480, 3508),
-        "a3" => (3508, 4961),
-        "letter" => (2550, 3300),
-        "8x10" => (2400, 3000),
-        "11x14" => (3300, 4200),
-        _ => return None,
-    })
+    crate::paper::find_paper(name).map(|p| p.pixels(PAPER_DPI as u32))
 }
+
+/// The resolution contact sheets are drawn at.
+pub const PAPER_DPI: f64 = 300.0;
 
 /// Where one photo goes on a page: its frame, and where its label goes.
 #[derive(Debug, Clone, Copy, PartialEq)]

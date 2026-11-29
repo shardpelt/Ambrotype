@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! File → Print…: the papers and layouts to choose from, and the PDF
+//! itself (`amb_ops::print`), saved where the user picks.
+
+use crate::*;
+
+#[derive(Serialize)]
+pub(crate) struct PrintChoices {
+    papers: &'static [amb_export::paper::Paper],
+    layouts: &'static [amb_export::paper::Layout],
+}
+
+/// The papers and layouts the Print dialog offers (`data/papers.json`,
+/// `data/print-layouts.json`).
+#[tauri::command]
+pub(crate) fn print_options() -> PrintChoices {
+    PrintChoices {
+        papers: amb_export::paper::papers(),
+        layouts: amb_export::paper::layouts(),
+    }
+}
+
+/// The Print dialog's choices, as `amb print`'s flags.
+#[derive(Debug, Deserialize)]
+pub(crate) struct PrintRequest {
+    paths: Vec<String>,
+    paper: String,
+    landscape: bool,
+    layout: String,
+    margin_mm: f64,
+    gap_mm: f64,
+    captions: bool,
+    fill: bool,
+    rotate: bool,
+}
+
+/// The photos on pages in a PDF, saved where the user picks; `None` when
+/// they cancel. Progress goes to the page as "print-progress".
+#[tauri::command]
+pub(crate) async fn print_pdf(
+    app: tauri::AppHandle,
+    options: PrintRequest,
+    dir: Option<String>,
+) -> Res<Option<amb_ops::print::Report>> {
+    let name = "print.pdf";
+    let out = if let Some(t) = crate::uitest::current() {
+        Some(t.out_dir.join(name))
+    } else {
+        let mut dialog = app.dialog().file();
+        if let Some(d) = dir.filter(|d| Path::new(d).is_dir()) {
+            dialog = dialog.set_directory(d);
+        }
+        dialog
+            .set_title("Save the PDF")
+            .set_file_name(name)
+            .add_filter("PDF", &["pdf"])
+            .blocking_save_file()
+            .and_then(|p| p.into_path().ok())
+    };
+    let Some(out) = out else {
+        return Ok(None);
+    };
+    let o = amb_ops::print::Options {
+        photos: options.paths.iter().map(PathBuf::from).collect(),
+        paper: options.paper,
+        landscape: options.landscape,
+        layout: options.layout,
+        margin_mm: options.margin_mm,
+        gap_mm: options.gap_mm,
+        fill: options.fill,
+        rotate: options.rotate,
+        captions: options.captions,
+        out,
+        ..Default::default()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let progress = crate::progress::throttled(&app, "print-progress");
+        Ok(Some(amb_ops::print::run(&o, &progress)?))
+    })
+    .await?
+}
+
+/// Show a PDF the dialog just saved in the system's viewer.
+#[tauri::command]
+pub(crate) fn print_open(app: tauri::AppHandle, path: String) -> Res<()> {
+    if !path.to_ascii_lowercase().ends_with(".pdf") {
+        return Err("only the saved PDF can be opened from here".into());
+    }
+    app.opener()
+        .open_path(path, None::<&str>)
+        .map_err(|e| format!("couldn't open it: {e}").into())
+}

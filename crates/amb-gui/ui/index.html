@@ -1092,6 +1092,38 @@
     </menu>
   </dialog>
 
+  <!-- Print layouts to PDF (dialogs/print.js). -->
+  <dialog id="print-dialog" class="print-dialog">
+    <h2>Print</h2>
+    <p id="print-what" class="hint"></p>
+    <div class="print-body">
+      <div class="print-form">
+        <label>Paper <select id="print-paper"></select></label>
+        <label>Layout <select id="print-layout"></select></label>
+        <label>Margin (mm) <input id="print-margin" type="number" min="0" max="50" step="1" value="10"></label>
+        <label>Gap (mm) <input id="print-gap" type="number" min="0" max="50" step="1" value="5"></label>
+        <label class="inline-check"><input id="print-landscape" type="checkbox"><span>Landscape page</span></label>
+        <label class="inline-check"><input id="print-captions" type="checkbox"><span>File names under the photos</span></label>
+        <label class="inline-check"><input id="print-fill" type="checkbox"><span>Crop photos to fill their cells</span></label>
+      </div>
+      <div class="print-preview">
+        <div id="print-page" class="print-page"></div>
+        <div class="print-pager">
+          <button type="button" id="print-prev" class="small" title="The page before">‹</button>
+          <span id="print-pages"></span>
+          <button type="button" id="print-next" class="small" title="The next page">›</button>
+        </div>
+      </div>
+    </div>
+    <p class="hint">Print the PDF from your system's viewer.</p>
+    <p id="print-status" class="hint"></p>
+    <menu>
+      <button type="button" id="print-close">Close</button>
+      <button type="button" id="print-open" hidden>Open</button>
+      <button type="button" id="print-save" class="primary">Save PDF…</button>
+    </menu>
+  </dialog>
+
   <!-- Clean up (library/cleanup.js). -->
   <dialog id="clean-dialog" class="clean-dialog">
     <h2>Clean up</h2>
@@ -2183,6 +2215,7 @@
   <script src="develop/preset-edit.js"></script>
   <script src="dialogs/export.js"></script>
   <script src="dialogs/watermark-maker.js"></script>
+  <script src="dialogs/print.js"></script>
   <script src="core/uitest.js"></script>
   <script src="develop/rows.js"></script>
   <script src="develop/history.js"></script>

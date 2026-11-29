@@ -7,25 +7,24 @@
 //! Stage 0 (Lens Corrections, Transform, crop, a film negative) runs here on
 //! the CPU, except its resample, which the backend runs first from a
 //! [`WarpPlan`] (on the CPU when a film negative or Fade Restoration needs
-//! the result here); its result is the GPU's input. Every
-//! later stage has a GPU version; one without would be a [`Step::Cpu`]: the
-//! backend brings the image back, runs the engine's own code on it and
-//! carries on (a camera profile's tone curve, defringe, spot removal,
-//! masks and filling the edges a lens correction leaves do that).
+//! the result here); its result is the GPU's input. A later stage without a
+//! GPU version is a [`Step::Cpu`]: the backend brings the image back, runs
+//! the engine's own code on it and carries on (spot removal, masks and a
+//! few more do that).
 
 use crate::buffer::{Image, Rect, luminance_weights};
 use crate::color::{ColorOp, ColorPlan};
-pub use crate::lens::WarpPlan;
+pub use crate::lens::{BlankFill, DefringePlan, WarpPlan};
 use crate::mask::{self, LocalAdjustments};
 use crate::pipeline::{
     BaseLook, CameraToWorking, DevelopSettings, Globals, LUT, Pass, camera_stage,
     camera_to_working, effective_detail,
 };
+use crate::profile::ToneCurve;
 use crate::raw::CameraImage;
 pub use crate::table_plans::{LutPlan, ProfileTablesPlan};
 use crate::tone::{self, ToneControls};
 use crate::{dehaze, detail, effects, local, local_tone};
-use rayon::prelude::*;
 
 /// Highlight recovery's numbers (see `Unclip` in the pipeline).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -104,6 +103,12 @@ pub enum Step {
     Lut(Box<LutPlan>),
     /// A camera profile's tables, after its matrix.
     ProfileTables(Box<ProfileTablesPlan>),
+    /// Defringe, on scene-linear ProPhoto.
+    Defringe(Box<DefringePlan>),
+    /// A camera profile's tone curve, standing in for the base look.
+    ProfileCurve(std::sync::Arc<ToneCurve>),
+    /// The edges a lens correction leaves, painted at the end.
+    BlankFill(Box<BlankFill>),
     /// A stage without a GPU version yet: a backend runs it on the CPU,
     /// with the engine's own code.
     Cpu {
@@ -131,6 +136,9 @@ impl std::fmt::Debug for Step {
             Step::Rolloff { .. } => "highlight roll-off",
             Step::Lut(_) => "LUT",
             Step::ProfileTables(_) => "camera profile",
+            Step::Defringe(_) => "defringe",
+            Step::ProfileCurve(_) => "profile tone curve",
+            Step::BlankFill(_) => "lens edges",
             Step::Cpu { name, .. } => name,
         };
         f.write_str(name)
@@ -330,11 +338,8 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
             }),
         });
     } else if !s.lens.defringe.is_neutral() {
-        let (d, k) = (s.lens.defringe, cal.lens);
-        steps.push(Step::Cpu {
-            name: "defringe",
-            run: Box::new(move |out| crate::lens::apply_defringe_in(out, &d, &k, &tile)),
-        });
+        let plan = DefringePlan::new(&s.lens.defringe, &cal.lens, &tile);
+        steps.push(Step::Defringe(Box::new(plan)));
     }
 
     // 2. Dehaze (scene-linear).
@@ -379,15 +384,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     // 3. Base look, local Highlights/Shadows, the global tone curve.
     // A rendered image already has its tone curve.
     match curve {
-        Some(c) => steps.push(Step::Cpu {
-            name: "profile tone curve",
-            run: Box::new(move |img| {
-                img.rgb.par_chunks_mut(3).for_each(|p| {
-                    let c = c.apply_rgb([p[0], p[1], p[2]]);
-                    p.copy_from_slice(&c);
-                })
-            }),
-        }),
+        Some(c) => steps.push(Step::ProfileCurve(c)),
         None => steps.push(Step::BaseLook(look)),
     }
     let (w, h) = (stage0.width, stage0.height);
@@ -494,11 +491,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         None => stage0.lens_pass.as_ref().and_then(|p| p.blank.clone()),
     };
     if let Some(blank) = blank {
-        let k = cal.lens;
-        steps.push(Step::Cpu {
-            name: "lens edges",
-            run: Box::new(move |img| crate::lens::fill_blank(img, &blank, &k)),
-        });
+        steps.push(Step::BlankFill(Box::new(BlankFill::new(blank, cal.lens))));
     }
     Ok(Plan {
         width: stage0.width,

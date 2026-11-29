@@ -149,22 +149,14 @@ pub fn apply_defringe_weighted(
     let radius = defringe_radius(d, k, tile);
     let contrast = local_range(&lightness, w, h, radius);
 
-    let band = |amount: f64, lo: f64, hi: f64, start: f64, span: f64| {
-        let (lo, hi) = (lo.min(hi), lo.max(hi));
-        (
-            (amount / 4.0).clamp(0.0, 1.0),
-            start + lo / 100.0 * span,
-            start + hi / 100.0 * span,
-        )
-    };
-    let purple = band(
+    let purple = hue_band(
         d.purple_amount,
         d.purple_hue_lo,
         d.purple_hue_hi,
         k.purple_hue_start,
         k.purple_hue_span,
     );
-    let green = band(
+    let green = hue_band(
         d.green_amount,
         d.green_hue_lo,
         d.green_hue_hi,
@@ -204,6 +196,74 @@ pub fn apply_defringe_weighted(
             let out = oklab.to_working([l[0], l[1] * (1.0 - wgt), l[2] * (1.0 - wgt)]);
             p.copy_from_slice(&out);
         });
+}
+
+/// A slider's band as (strength 0..1, hue start, hue end in degrees).
+fn hue_band(amount: f64, lo: f64, hi: f64, start: f64, span: f64) -> (f64, f64, f64) {
+    let (lo, hi) = (lo.min(hi), lo.max(hi));
+    (
+        (amount / 4.0).clamp(0.0, 1.0),
+        start + lo / 100.0 * span,
+        start + hi / 100.0 * span,
+    )
+}
+
+/// Defringe's numbers for a backend that runs it itself (the GPU's kernels):
+/// the same radius, bands and thresholds the passes above use.
+/// [`apply_cpu`](DefringePlan::apply_cpu) is the engine's own code.
+#[derive(Debug, Clone)]
+pub struct DefringePlan {
+    d: Defringe,
+    k: LensStrengths,
+    tile: Tile,
+    /// The Purple and Green sliders are on (the manual pass runs).
+    pub manual: bool,
+    /// `amb:DefringeAuto` is on (the automatic pass runs, after the manual).
+    pub auto: bool,
+    /// Search radius in pixels on the output (the tile's full size).
+    pub radius: usize,
+    /// Each slider's (strength 0..1, hue start, hue end) in OkLab degrees.
+    pub purple: (f32, f32, f32),
+    pub green: (f32, f32, f32),
+    /// Lightness range where the edge weight goes from 0 to 1.
+    pub contrast: (f32, f32),
+    /// The hue ranges (degrees) the automatic pass takes for fringes.
+    pub fringe_hues: [(f32, f32); 2],
+}
+
+impl DefringePlan {
+    pub fn new(d: &Defringe, k: &LensStrengths, tile: &Tile) -> DefringePlan {
+        let band = |(s, lo, hi): (f64, f64, f64)| (s as f32, lo as f32, hi as f32);
+        DefringePlan {
+            d: *d,
+            k: *k,
+            tile: *tile,
+            manual: d.purple_amount > 0.0 || d.green_amount > 0.0,
+            auto: d.auto,
+            radius: defringe_radius(d, k, tile),
+            purple: band(hue_band(
+                d.purple_amount,
+                d.purple_hue_lo,
+                d.purple_hue_hi,
+                k.purple_hue_start,
+                k.purple_hue_span,
+            )),
+            green: band(hue_band(
+                d.green_amount,
+                d.green_hue_lo,
+                d.green_hue_hi,
+                k.green_hue_start,
+                k.green_hue_span,
+            )),
+            contrast: (k.defringe_contrast_lo as f32, k.defringe_contrast_hi as f32),
+            fringe_hues: FRINGE_HUES.map(|(lo, hi)| (lo as f32, hi as f32)),
+        }
+    }
+
+    /// The engine's own Defringe.
+    pub fn apply_cpu(&self, img: &mut Image) {
+        apply_defringe_in(img, &self.d, &self.k, &self.tile);
+    }
 }
 
 /// max − min of `plane` over a (2r+1)² window, separable.

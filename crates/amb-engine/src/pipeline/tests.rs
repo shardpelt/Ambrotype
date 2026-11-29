@@ -1205,3 +1205,68 @@ fn a_lut_roll_off_and_profile_tables_are_plan_steps() {
     assert_eq!(found, 3, "{names:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn defringe_the_profile_curve_and_lens_edges_are_plan_steps() {
+    use crate::plan::{Step, plan};
+    use crate::profile::{Dcp, tests::sample};
+    let dcp = Dcp::parse(&sample(vec![(
+        50940,
+        11,
+        vec![0.0, 0.0, 0.18, 0.5, 1.0, 1.0],
+        None,
+    )]))
+    .unwrap();
+    let img = busy(32, 24);
+    let mut s = linear(&[
+        ("DefringePurpleAmount", "10"),
+        ("amb:DefringeAuto", "True"),
+        ("LensManualDistortionAmount", "60"),
+    ]);
+    s.base_look = BaseLook::Default;
+    s.camera_profile = Some(std::sync::Arc::new(dcp));
+    let p = plan(&img, &s).unwrap();
+    let names: Vec<String> = p.steps.iter().map(|st| format!("{st:?}")).collect();
+    let cpu = |st: &Step| {
+        matches!(st, Step::Cpu { name, .. }
+            if ["defringe", "profile tone curve", "lens edges"].contains(name))
+    };
+    assert!(!p.steps.iter().any(cpu), "{names:?}");
+
+    let mut found = 0;
+    for step in &p.steps {
+        match step {
+            Step::Defringe(d) => {
+                found += 1;
+                assert!(d.manual && d.auto && d.radius >= 1);
+                // Bit for bit the engine's own Defringe.
+                let (mut a, mut b) = (probe_image(), probe_image());
+                d.apply_cpu(&mut a);
+                let tile = crate::buffer::Tile::whole(a.width, a.height);
+                let k = crate::lens::DEFAULT_STRENGTHS;
+                crate::lens::apply_defringe_in(&mut b, &s.lens.defringe, &k, &tile);
+                assert_eq!(a.rgb, b.rgb);
+            }
+            Step::ProfileCurve(c) => {
+                found += 1;
+                let (mut a, mut b) = (probe_image(), probe_image());
+                c.apply_image(&mut a.rgb);
+                for p in b.rgb.chunks_mut(3) {
+                    let o = c.apply_rgb([p[0], p[1], p[2]]);
+                    p.copy_from_slice(&o);
+                }
+                assert_eq!(a.rgb, b.rgb);
+                assert_ne!(a.rgb, probe_image().rgb);
+                assert_eq!(c.table().len(), 4096);
+            }
+            Step::BlankFill(f) => {
+                found += 1;
+                assert_eq!(f.blank.len(), p.width * p.height);
+                assert!(f.blank.iter().any(|b| *b));
+                assert_eq!(f.value(), crate::lens::DEFAULT_STRENGTHS.blank_fill as f32);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(found, 3, "{names:?}");
+}

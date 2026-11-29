@@ -39,7 +39,7 @@ cargo test --workspace
 - UI tests: scripts in `crates/amb-gui/tests/ui/` drive the editor itself (`ambrotype --ui-test SCRIPT.js photo.dng`; CI runs them on Linux). Add a step there for a UI fix, so the bug can't come back.
 - Claude Code cloud sessions install the editor's system libraries (GTK, WebKit) when they start: `.claude/hooks/session-start.sh`.
 - Running several agents at once: each works in its own worktree with its own target dir, and **only one cargo command runs at a time** on the machine. Several builds at once run out of memory and time out (a cloud session has 4 cores, 15 GB). Wrap every cargo call, and any run of a built binary, in one shared lock:
-  `export CARGO_TARGET_DIR=$HOME/amb-target-<worktree>; flock $HOME/amb-target.lock cargo test -p amb-ops`. Never share a target dir between worktrees: cargo hashes the workspace's crates without their path, so one branch's build picks up another's crates.
+  `export CARGO_TARGET_DIR=$HOME/amb-target-<worktree> CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0; flock $HOME/amb-target.lock cargo test -p amb-ops` (the last two keep a target dir near 10 GB, so three fit the disk). Never share a target dir between worktrees: cargo hashes the workspace's crates without their path, so one branch's build picks up another's crates.
 
 ## Conventions
 - Settings and panels are generated from the registry; don't hard-code ranges or labels in the UI.

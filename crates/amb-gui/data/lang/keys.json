@@ -1728,6 +1728,9 @@
  "Couldn't save the rating and keywords: {why}": [
   "develop/info.js"
  ],
+ "Couldn't show this photo: {why}": [
+  "viewer/viewer.js"
+ ],
  "Counting…": [
   "library/insights.js"
  ],
@@ -6104,6 +6107,12 @@
  "Searching OpenStreetMap…": [
   "library/place-picker.js"
  ],
+ "Second Window": [
+  "core/menu.js"
+ ],
+ "Second window: the photo on another screen": [
+  "core/keys.js"
+ ],
  "See the photo as it will export to sRGB, Adobe RGB, Display P3 or ProPhoto, and mark the colours that won't fit.": [
   "core/keys.js"
  ],
@@ -7208,6 +7217,9 @@
  ],
  "The one before (←)": [
   "index.html"
+ ],
+ "The open photo (the selected one in the library) fit to its own window; double-click for full screen.": [
+  "core/keys.js"
  ],
  "The panel above the sliders: brightness as a graph, or the photo's colours as a wheel, with a skin-tone line.": [
   "core/keys.js"

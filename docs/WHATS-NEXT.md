@@ -23,6 +23,7 @@ Not ready yet (need a decision before a brief):
 - **Rust's words** (`language-table` step 3): how errors carry a code and their values; the settings' texts per language wait on the first language ([design/language.md](design/language.md))
 
 ## Recently done
+- 2026-11-29: **A second window** (`second-window`): Window → Second window opens the photo (Develop: as edited; library: the selected one) fit to a window of its own, for a second screen; double-click for full screen, F for the name and rating. Fit only, no zoom yet (`ui/core/second-window.js`, `ui/viewer/viewer.js`, `commands/window.rs`)
 
 - 2026-11-29: **Library safety** (`library-safety`): checksums in the catalogue's own table (`amb_library::safety`) flag a file whose bytes changed under an unchanged date and size; a backup check by name, size and SHA-256; space by folder, year and camera; the catalogue copied to `backups/` weekly, newest 5 kept. Organise ▾ → Check library…, `amb safety verify|backup-check|space|backup-catalogue`
 - 2026-11-29: **Keyword hierarchies and synonyms** (`keyword-hierarchies`): the Keywords dialog shows the tree (folds, counts) with Rename, Move under and Synonyms; paths are read from and written to `lr:hierarchicalSubject`; a synonym finds its keyword in the library search and `amb catalog find`. `amb keywords tree|rename|move|synonyms` (`amb_library::keywords`)

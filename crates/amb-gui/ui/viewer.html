@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The second window: the photo on another screen (core/second-window.js
+     is the editor's side, viewer/viewer.js this page's). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ambrotype — Viewer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="second-body">
+  <main id="second-stage" class="second-stage">
+    <img id="second-img" class="second-img" alt="" hidden>
+    <p id="second-hint" class="second-hint">Open a photo in the main window</p>
+    <p id="second-info" class="second-info" hidden></p>
+  </main>
+  <script src="core/core.js"></script>
+  <script src="core/lang.js"></script>
+  <script src="viewer/viewer.js"></script>
+</body>
+</html>

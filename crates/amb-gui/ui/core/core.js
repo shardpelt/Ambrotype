@@ -142,6 +142,7 @@ function setInfo(paths, change) {
 // cell. `changes` holds only the fields that changed; null means none.
 function photoChanged(path, changes) {
   document.dispatchEvent(new CustomEvent("photo-changed", { detail: { path, changes } }));
+  secondRefresh();
 }
 
 // Ctrl- and Shift-click selection over `order` (paths, as shown), on any

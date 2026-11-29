@@ -89,6 +89,7 @@ async function renderLoop() {
         img.style.height = `${r.height}px`;
       }
       showJpeg(jpeg);
+      if (!draft) secondRefresh();
       requestAnimationFrame(placeSplit);
       ui.preview.uncropped = uncropped;
       ui.preview.overlay = maskOverlay != null;

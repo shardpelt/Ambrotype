@@ -293,23 +293,34 @@ mod tests {
 
     /// Every script in `ui/` is loaded by the page, once, and every script
     /// the page loads exists: a file split in two whose new half isn't in
-    /// index.html would leave its functions undefined.
+    /// index.html would leave its functions undefined. The second window's
+    /// page (viewer.html) loads core.js, lang.js and `viewer/viewer.js`, which
+    /// index.html doesn't.
     #[test]
     fn every_ui_script_is_loaded_once() {
-        let page = include_str!("../ui/index.html");
-        let mut loaded = Vec::new();
-        for part in page.split("<script src=\"").skip(1) {
-            loaded.push(part.split('"').next().unwrap_or_default().to_string());
-        }
+        let scripts_of = |page: &str| -> Vec<String> {
+            page.split("<script src=\"")
+                .skip(1)
+                .map(|p| p.split('"').next().unwrap_or_default().to_string())
+                .collect()
+        };
+        let main_page = scripts_of(include_str!("../ui/index.html"));
+        let viewer_page = scripts_of(include_str!("../ui/viewer.html"));
+        assert_eq!(
+            viewer_page,
+            ["core/core.js", "core/lang.js", "viewer/viewer.js"],
+            "viewer.html loads core.js, lang.js and viewer.js, once each, in that order"
+        );
         let files: Vec<String> = ui_files("js").into_iter().map(|(rel, _)| rel).collect();
         for file in &files {
-            let times = loaded.iter().filter(|l| *l == file).count();
-            assert_eq!(times, 1, "{file} is loaded {times} times by index.html");
+            let times = main_page.iter().filter(|l| *l == file).count();
+            let want = usize::from(file != "viewer/viewer.js");
+            assert_eq!(times, want, "{file} is loaded {times} times by index.html");
         }
-        for script in &loaded {
+        for script in main_page.iter().chain(&viewer_page) {
             assert!(
                 files.contains(script),
-                "index.html loads {script}, which isn't in ui/"
+                "a page loads {script}, which isn't in ui/"
             );
         }
     }

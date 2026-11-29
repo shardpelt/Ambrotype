@@ -480,6 +480,7 @@ async function init() {
   wireStatusBar();
   wireChrome();
   wireSlideshow();
+  wireSecondWindow();
   // Drag and drop a raw file onto the window.
   tauri.event.listen("folder-changed", () => folderChanged());
   tauri.event.listen("sidecar-changed", () => sidecarChanged());

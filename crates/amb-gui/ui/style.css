@@ -1739,3 +1739,10 @@ body.photo-only .viewer { grid-column: 1 / -1; }
 .explain-line:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .explain-line b { margin-right: 4px; }
 .explain-foot { margin-top: 6px; display: flex; justify-content: flex-end; }
+
+/* The second window (viewer.html): the photo fit to the window. */
+.second-body { margin: 0; height: 100vh; background: var(--viewer); color: var(--muted); overflow: hidden; }
+.second-stage { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+.second-img { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+.second-hint { position: absolute; margin: 0; }
+.second-info { position: absolute; left: 12px; bottom: 12px; margin: 0; padding: 4px 10px; border-radius: 6px; background: var(--panel); color: var(--text); font-size: 13px; }

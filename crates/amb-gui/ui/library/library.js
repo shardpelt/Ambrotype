@@ -65,6 +65,7 @@ async function showLibraryTask(on) {
   }
   if (!on) setLibraryView("grid");
   lib.on = on;
+  secondRefresh();
   // The library is only about organising: the editor's top bar goes, and
   // its name and task switcher come into the library's own bar.
   const tasks = $("task-bar");
@@ -212,6 +213,7 @@ function renderSelection() {
   }
   renderCounts();
   renderPanel();
+  secondRefresh();
 }
 
 // Arrow keys move through the grid (Shift extends the selection).

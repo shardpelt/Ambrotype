@@ -31,11 +31,15 @@ pub(crate) mod settings;
 pub(crate) mod styles;
 pub(crate) mod tools;
 pub(crate) mod watermarks;
+pub(crate) mod window;
 
 /// Every command the web UI can call.
 pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         photo::take_initial_path,
+        window::second_window,
+        window::window_open,
+        window::second_window_fullscreen,
         tools::level_angle,
         photo::copy_image,
         photo::copy_text,

@@ -28,6 +28,8 @@ What goes where in the editor, so it stays easy to find your way: what earns a t
 When unsure, prefer the smaller kind: a tool before a dialog, a mode before a tab. A layout (Appearance) is not a tab either: it rearranges a tab for a person's taste, a tab is a different job.
 
 ## How a request is decided
+"I want the photo on my second screen while the panels fill the first" (2026-11-29): a **window**, a fifth kind that is none of the above: a second Tauri window (`viewer.html`) showing the same photo, with no controls of its own. Window → Second window; it follows the main window, and closing it loses nothing.
+
 
 "I want to look through photos full screen, like an image viewer" (2026-11-08): you go in to see, then come back, and it needs no controls of its own. **A mode**: the viewer, V or ⛶ View in the library bar and the filmstrip's bar.
 

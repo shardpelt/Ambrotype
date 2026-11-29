@@ -130,6 +130,24 @@ fn auto_brightens_a_dark_photo() {
 }
 
 #[test]
+fn auto_says_why_it_brightens_a_dark_photo() {
+    let mut img = photo(48, 32);
+    img.rgb.iter_mut().for_each(|v| *v *= 0.15);
+    let r = auto(&img, &Settings::new(), true, false, &develop_plain);
+    let why = r
+        .reasons
+        .iter()
+        .find(|x| x.setting == "Exposure2012" || x.setting == "Shadows2012")
+        .unwrap_or_else(|| panic!("{:?}", r.reasons));
+    assert!(
+        why.values["mid_before"] < why.values["mid_target"],
+        "{why:?}"
+    );
+    assert!(!why.why.contains('{'), "{why:?}");
+    assert!(r.reasons.iter().all(|x| !x.why.contains('{')));
+}
+
+#[test]
 fn auto_white_balance_neutralises_greys() {
     // Mostly grey wall, lit warmer than the camera's white: red up.
     let mut img = photo(48, 32);

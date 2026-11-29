@@ -156,6 +156,7 @@ Operations on photos:
   - The analysis is frozen into settings, for one frame, or a roll is grouped into scenes by light with odd frames kept (`roll`), through `pipeline::negative_analysis`.
   - `amb negative analyze` and `amb negative sync`, the library's Sync negative roll….
 - Look matching on files (`look.rs`; `amb match`).
+- Explaining Auto and Match look: `amb_engine::matching::explain` turns the look before, the look aimed for and the look reached into one `Reason` per changed setting, with words from `crates/amb-engine/data/explain.json`; `MatchResult::reasons` carries them to `amb --explain` and `--json`, and the editor's "Why these changes" card (`ui/develop/explain.js`).
 - Styles: a saved look that fits itself to each photo. `amb_library::styles` keeps Match look's target (the references' `LookStats`, with a tone / colour focus) as a JSON file in the config folder's `styles/`; `amb_ops::style` solves each photo's own settings to reach it, blended at an Amount, one undo step per photo. `amb style`.
 - Watermarks: `amb_library::watermarks` keeps a named `amb_export::watermark::Watermark` as a JSON file (and its logo PNG beside it) in the config folder's `watermarks/`; the Watermark maker (`ui/dialogs/watermark-maker.js`, `commands/watermarks.rs`: its live preview is the export code path on the open photo) and `amb watermark` / `amb render --watermark NAME` read and write them.
 - HDR merge into a DNG next to the brackets, and panorama merge with lens corrections first (`merge.rs`, over `amb_engine::merge` and `amb_engine::pano`):

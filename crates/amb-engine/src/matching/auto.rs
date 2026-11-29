@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Auto: a target look for the photo itself, and the settings that reach it.
 
-use super::solve::solve;
+use super::explain::explain;
+use super::solve::solve_stats;
 use super::stats::{LookStats, look_stats};
 use super::{MatchOptions, MatchResult, Part, Settings, Weights};
 use crate::pipeline::{self, DevelopSettings};
@@ -113,7 +114,7 @@ pub fn auto(
             bands: false,
         },
     };
-    let mut r = solve(img, base, &target, &opts, develop);
+    let (mut r, start, reached) = solve_stats(img, base, &target, &opts, develop);
     r.evaluations += 1;
     // Sliders Auto left at zero that the photo had set.
     for k in TONE {
@@ -132,5 +133,8 @@ pub fn auto(
         r.changes
             .push(("WhiteBalance".into(), Value::Text("Auto".into())));
     }
+    // Against the photo's own settings; the look "before" is the one the
+    // tone sliders start from (at zero), as Auto's own start.
+    r.reasons = explain(&start, &target, &reached, &r.changes, original);
     r
 }

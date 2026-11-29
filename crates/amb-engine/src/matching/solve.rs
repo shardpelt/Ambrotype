@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Finding the settings that bring one look to another.
 
+use super::explain::explain;
 use super::stats::{LookStats, MIN_BAND_SHARE, look_stats, residuals, weighted_distance};
 use super::{MatchOptions, MatchResult, Part, Settings, Weights};
 use crate::pipeline::{self, DevelopSettings};
@@ -229,6 +230,20 @@ pub fn solve(
     opts: &MatchOptions,
     develop: &dyn Fn(&Settings) -> DevelopSettings,
 ) -> MatchResult {
+    let (mut result, start, reached) = solve_stats(img, base, target, opts, develop);
+    result.reasons = explain(&start, target, &reached, &result.changes, base);
+    result
+}
+
+/// [`solve`] with the photo's look before and after, for callers that
+/// explain a changed result themselves ([`MatchResult::reasons`] is empty).
+pub(super) fn solve_stats(
+    img: &CameraImage,
+    base: &Settings,
+    target: &LookStats,
+    opts: &MatchOptions,
+    develop: &dyn Fn(&Settings) -> DevelopSettings,
+) -> (MatchResult, LookStats, LookStats) {
     let evaluations = std::cell::Cell::new(0usize);
     let look = |s: &Settings| {
         evaluations.set(evaluations.get() + 1);
@@ -288,7 +303,8 @@ pub fn solve(
             current = solve_stage(img, &current, target, &all, &final_weights, budget, &look);
         }
     }
-    let after = weighted_distance(&look(&current), target, &final_weights);
+    let reached = look(&current);
+    let after = weighted_distance(&reached, target, &final_weights);
     // Changed settings only (one left at its default isn't a change), the
     // white balance first: its mode, then Tint, then Temperature.
     let registry = Registry::builtin();
@@ -306,12 +322,14 @@ pub fn solve(
         _ => 3,
     };
     changes.sort_by_key(|(k, _)| rank(k));
-    MatchResult {
+    let result = MatchResult {
         changes,
         before,
         after,
         evaluations: evaluations.get(),
-    }
+        reasons: Vec::new(),
+    };
+    (result, start_look, reached)
 }
 
 /// One Levenberg–Marquardt search over `params`, from `base`, within

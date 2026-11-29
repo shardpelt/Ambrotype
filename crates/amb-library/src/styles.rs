@@ -196,6 +196,7 @@ mod tests {
             before: 1.0,
             after: 0.0,
             evaluations: 1,
+            reasons: Vec::new(),
         };
         let value = |amount: f64| {
             let cmds = commands(&base, &result, amount);

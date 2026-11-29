@@ -58,7 +58,7 @@ button.primary:hover:not(:disabled) { background: var(--accent); filter: brightn
 .spot-object.active, .spot-object:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); }
 #spot-canvas.boxing { }
 /* A tip over the photo while something takes a moment (tips.js). */
-.tip-card { position: absolute; left: 16px; bottom: 16px; z-index: 30; max-width: 340px; padding: 10px 12px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+.tip-card { position: absolute; left: 16px; bottom: 16px; z-index: 30; max-width: 340px; padding: 10px 12px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 .tip-card p { margin: 0 0 4px; }
 .tip-card .tip-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 /* Camera simulator. */
@@ -1713,3 +1713,12 @@ body.photo-only .viewer { grid-column: 1 / -1; }
 
 /* The box a negative is measured in, while Meter area is active. */
 #meter-box { position: fixed; z-index: 5; pointer-events: none; border: 1.5px dashed #fff; outline: 1px dashed #000; box-sizing: border-box; }
+
+/* explain.js: the "Why these changes" card over the photo's corner. */
+.explain-card { position: absolute; top: 12px; right: 12px; z-index: 8; max-width: min(420px, 60%); max-height: 70%; overflow: auto; padding: 10px 12px; border-radius: var(--radius); background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); font-size: 12px; }
+.explain-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.explain-head strong { flex: 1; }
+.explain-line { padding: 4px 6px; border-radius: 4px; cursor: default; }
+.explain-line:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.explain-line b { margin-right: 4px; }
+.explain-foot { margin-top: 6px; display: flex; justify-content: flex-end; }

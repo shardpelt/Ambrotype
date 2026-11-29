@@ -167,6 +167,7 @@ pub(crate) fn apply_result(
         extra["distance_before"] = serde_json::json!(result.before);
         extra["distance_after"] = serde_json::json!(result.after);
         extra["renders"] = serde_json::json!(result.evaluations);
+        extra["reasons"] = serde_json::json!(result.reasons);
         extra["edit"] = report.to_json();
         return serde_json::to_string_pretty(&extra).map_err(|e| e.to_string());
     }
@@ -177,6 +178,15 @@ pub(crate) fn apply_result(
     text += &report
         .to_brief()
         .replace("dry run, not saved", "not applied (add --apply)");
+    if options.contains_key("--explain") {
+        text += "\nWhy these changes:\n";
+        for r in &result.reasons {
+            text += &format!("  {} {} → {}: {}\n", r.setting, r.from, r.to, r.why);
+        }
+        if result.reasons.is_empty() {
+            text += "  (nothing to explain)\n";
+        }
+    }
     if let Some(out) = options.get("--out") {
         text += &format!("\nwrote preset {out}");
     }

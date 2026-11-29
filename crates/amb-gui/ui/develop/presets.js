@@ -220,13 +220,14 @@ async function autoFlow(tone, white) {
   status(tone ? t("Auto tone…") : t("Auto white balance…"));
   $("busy").hidden = false;
   try {
-    const commands = await invoke("auto_settings", { tone, white });
+    const { commands, reasons } = await invoke("auto_settings", { tone, white });
     if (white && !commands.some((c) => c.name === "Temperature" || c.name === "IncrementalTemperature")) {
       // Too little grey to judge the light by: keep the camera's.
       commands.push({ cmd: "set_param", name: "WhiteBalance", value: "Auto" });
       if (!tone) toast(t("Too little grey in this photo to judge the light by, so Auto keeps the camera's white balance."));
     }
     await run(commands, tone ? "Auto" : "Auto white balance");
+    explainShow(reasons, tone ? t("Auto") : t("Auto white balance"));
   } catch (e) {
     showError(e);
   } finally {
@@ -248,7 +249,7 @@ async function autoEditFlow() {
   if (btn) btn.disabled = true;
   try {
     const did = [];
-    const commands = await invoke("auto_settings", { tone: true, white: true });
+    const { commands, reasons } = await invoke("auto_settings", { tone: true, white: true });
     if (commands.some((c) => /Exposure|Contrast|Highlights|Shadows|Whites|Blacks/.test(c.name))) did.push(t("tone"));
     if (commands.some((c) => c.name === "Temperature" || c.name === "IncrementalTemperature")) did.push(t("white balance"));
     const set = (name, value) => commands.push({ cmd: "set_param", name, value });
@@ -269,6 +270,7 @@ async function autoEditFlow() {
       }
     }
     await run(commands, "Auto edit");
+    explainShow(reasons, t("Auto edit"));
     toast(t("Auto edit: {did}. A starting point to adjust; Undo (Ctrl+Z) takes it all back.", { did: did.join(", ") }));
   } catch (e) {
     showError(e);
@@ -400,8 +402,10 @@ async function matchFlow() {
   find();
   const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
   ui.overrides = {};
-  if (choice === "ok" && proposal) await run(proposal.commands, "Match look");
-  else requestPreview(false);
+  if (choice === "ok" && proposal) {
+    await run(proposal.commands, "Match look");
+    explainShow(proposal.reasons, t("Match look"));
+  } else requestPreview(false);
 }
 
 async function loadPresets(add = false) {

@@ -547,6 +547,7 @@ function wireLibrary() {
   $("lib-collage").addEventListener("click", libraryCollage);
   $("lib-hdr").addEventListener("click", libraryMergeHdr);
   $("lib-pano").addEventListener("click", libraryMergePano);
+  $("lib-focus").addEventListener("click", libraryMergeFocus);
   wireLibraryZoom();
   wireCull();
   wireCollections();

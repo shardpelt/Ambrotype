@@ -159,9 +159,9 @@ Operations on photos:
 - Look matching on files (`look.rs`; `amb match`).
 - Styles: a saved look that fits itself to each photo. `amb_library::styles` keeps Match look's target (the references' `LookStats`, with a tone / colour focus) as a JSON file in the config folder's `styles/`; `amb_ops::style` solves each photo's own settings to reach it, blended at an Amount, one undo step per photo. `amb style`.
 - Watermarks: `amb_library::watermarks` keeps a named `amb_export::watermark::Watermark` as a JSON file (and its logo PNG beside it) in the config folder's `watermarks/`; the Watermark maker (`ui/dialogs/watermark-maker.js`, `commands/watermarks.rs`: its live preview is the export code path on the open photo) and `amb watermark` / `amb render --watermark NAME` read and write them.
-- HDR merge into a DNG next to the brackets, and panorama merge with lens corrections first (`merge.rs`, over `amb_engine::merge` and `amb_engine::pano`):
-  - `amb merge hdr` / `amb merge pano`, the library's Merge to HDR… / Merge to Panorama….
-  - [design/hdr-merge.md](design/hdr-merge.md), [design/panorama.md](design/panorama.md).
+- HDR merge into a DNG next to the brackets, panorama merge with lens corrections first, and focus stacking (`merge.rs`, over `amb_engine::merge`, `amb_engine::pano` and `amb_engine::focus`):
+  - `amb merge hdr` / `amb merge pano` / `amb merge focus`, the library's Merge to HDR… / Merge to Panorama… / Focus stack….
+  - [design/hdr-merge.md](design/hdr-merge.md), [design/panorama.md](design/panorama.md), [design/focus-stacking.md](design/focus-stacking.md).
 - Best in a burst (`burst.rs`):
   - Each photo's sharpness on its faces or its sharpest part, and how open the eyes are, from faces found by `amb_engine::subject::faces` (YuNet in `amb-ai/src/faces.rs`).
   - Then ranked against the burst's other photos.
@@ -175,7 +175,7 @@ The `amb` commands, by kind:
 
 - Editing: `do` (the compact edit syntax), `edit`, `query`, `auto`, `match` (look matching, `amb_engine::matching`), `fuji`, `dust`, `negative`.
 - The library and files: `import`, `catalog`, `info`, `tag`, `place`, `duplicates`, `search`, `lrcat` (`import`, `open`, `close`, `list`, `sample`), and `move`, `rename`, `sort`, `trash`, `keywords`, `collection` (`src/organise.rs`).
-- Files out: `render`, `convert`, `merge` (`hdr`, `pano`), `collage`, `contact`, `replay`, `share`, `slideshow` (opens the editor).
+- Files out: `render`, `convert`, `merge` (`hdr`, `pano`, `focus`), `collage`, `contact`, `replay`, `share`, `slideshow` (opens the editor).
 - AI, MCP and plugins: `mcp` (the MCP server, `src/mcp.rs`), `ref` (the AI core card), `protocol schema`, `settings reference`, `models`, `plugin` (makes, builds, checks and runs plugins).
 - Measuring and tooling: `preset`, `stats`, `lens`, `profile`, `sweep`, `testimage`, `calibration`.
 

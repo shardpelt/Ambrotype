@@ -519,6 +519,36 @@ async function libraryMergePano() {
   }
 }
 
+// Photo Merge > Focus stack: ask for the options for `sel`; "ok" or "cancel".
+async function mergeFocusAsk(sel) {
+  const dlg = $("focus-dialog");
+  $("focus-what").textContent = t("{n} photos: {names}", { n: sel.length, names: sel.map((p) => p.name).join(", ") });
+  dlg.showModal();
+  return new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+}
+
+// Photo Merge > Focus stack: the selected frames into one DNG sharp
+// throughout, which then opens.
+async function libraryMergeFocus() {
+  const sel = selectedPhotos().filter((p) => !p.copy);
+  if (sel.length < 2) return toast(t("Select two or more raws of one scene, focused at different distances."), true);
+  if ((await mergeFocusAsk(sel)) !== "ok") return;
+  status(t("Stacking {n} photos for focus…", { n: sel.length }));
+  $("busy").hidden = false;
+  try {
+    const r = await invoke("merge_focus", { paths: sel.map((p) => p.path), align: $("focus-align").checked });
+    status(t("Stacked into {name}", { name: fileName(r.output) }));
+    if (lib.collection) await addToCollection([r.output], lib.collection);
+    else await loadLibrary(lib.dir);
+    await libraryOpen(r.output);
+  } catch (e) {
+    showError(e);
+    status(t("Focus stack failed"));
+  } finally {
+    $("busy").hidden = true;
+  }
+}
+
 // A collage of the selected photos, or (`all`) of every photo shown, which
 // the collage's Batch then lays out as pages of one layout.
 async function libraryCollage(all = false) {

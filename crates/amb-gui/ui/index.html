@@ -554,6 +554,7 @@
           <button type="button" id="lib-denoise" data-ai class="small" data-needs="any" title="Take the noise out of the selected raws with an AI model on your computer: each becomes a new DNG beside it">AI Denoise…</button>
           <button type="button" id="lib-hdr" class="small" data-needs="many" title="Merge bracketed raws of one scene into one HDR photo (a DNG next to them)">Merge to HDR…</button>
           <button type="button" id="lib-pano" class="small" data-needs="many" title="Stitch overlapping raws into one panorama (a DNG next to them)">Merge to Panorama…</button>
+          <button type="button" id="lib-focus" class="small" data-needs="many" title="Stack raws of one scene focused at different distances into one photo sharp throughout (a DNG next to them)">Focus stack…</button>
           </div>
         <div class="col-line">
           <button type="button" id="lib-stack" class="small" data-needs="many" title="Group the selection into one stack, shown as its top photo (Ctrl+G)">Stack</button>
@@ -814,6 +815,20 @@
       <menu>
         <button value="cancel" formnovalidate>Cancel</button>
         <button value="ok" class="primary">Merge</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <!-- Photo Merge > Focus stack (library-actions.js). -->
+  <dialog id="focus-dialog">
+    <form method="dialog">
+      <h2>Focus stack</h2>
+      <p id="focus-what" class="hint"></p>
+      <label class="check"><input id="focus-align" type="checkbox" checked> Auto align (refocusing changes the size a little)</label>
+      <p class="hint">Shoot from a tripod, focusing a little further each time, so every part is sharp in one photo. The middle photo by name is the reference. The result is a DNG that edits like a raw, here and in Lightroom.</p>
+      <menu>
+        <button value="cancel" formnovalidate>Cancel</button>
+        <button value="ok" class="primary" id="focus-go">Merge</button>
       </menu>
     </form>
   </dialog>

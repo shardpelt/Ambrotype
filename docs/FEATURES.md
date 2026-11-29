@@ -141,6 +141,7 @@ Ctrl is ⌘ on a Mac. "Right-click" means on the photo, or on a thumbnail in the
 - **Collage** → the **Collage** tab, or **Collage Maker** (C): layouts, drag photos in, export pages; **Arrange freely** frames snap to each other and the canvas (hold Alt to drag without snapping). `amb collage`.
 - **One collage layout over every photo shown, as pages** → Collage → Batch → **Every photo shown in the library**, then **Export pages…** (or search "Collage of every photo shown"). `amb collage <layout> <photos>... --out page.jpg` makes pages too.
 - **Merge brackets into HDR, or photos into a panorama** → the library's Merge to HDR… / Merge to Panorama…. `amb merge hdr`, `amb merge pano`.
+- **One photo sharp from front to back (focus stacking)** → the library's More → Focus stack… (or Library → Focus Stack…): raws of one scene focused at different distances become one DNG. `amb merge focus`.
 - **Keep my export choices** → **Export** → Save as preset….
 
 ## Make it yours

@@ -802,6 +802,9 @@
  "Auto align (handheld brackets)": [
   "index.html"
  ],
+ "Auto align (refocusing changes the size a little)": [
+  "index.html"
+ ],
  "Auto crop": [
   "index.html"
  ],
@@ -2646,6 +2649,21 @@
  ],
  "Focal length (mm)": [
   "library/collections.js"
+ ],
+ "Focus Stack…": [
+  "core/menu.js"
+ ],
+ "Focus stack": [
+  "index.html"
+ ],
+ "Focus stack failed": [
+  "library/library-actions.js"
+ ],
+ "Focus stack: merge photos focused at different distances into one sharp throughout": [
+  "core/keys.js"
+ ],
+ "Focus stack…": [
+  "index.html"
  ],
  "Fold or unfold": [
   "library/keyword-tree.js",
@@ -6131,6 +6149,9 @@
  "Select two or more photos to stack.": [
   "library/library-grid.js"
  ],
+ "Select two or more raws of one scene, focused at different distances.": [
+  "library/library-actions.js"
+ ],
  "Select two or more raws of one scene, shot at different exposures.": [
   "library/library-actions.js"
  ],
@@ -6301,6 +6322,9 @@
  ],
  "Shift-click adds more of it, Alt-click takes a part away. Then pick what to do with it.": [
   "tools/select.js"
+ ],
+ "Shoot from a tripod, focusing a little further each time, so every part is sharp in one photo. The middle photo by name is the reference. The result is a DNG that edits like a raw, here and in Lightroom.": [
+  "index.html"
  ],
  "Short edge (px)": [
   "index.html"
@@ -6685,11 +6709,17 @@
  "Stack each": [
   "index.html"
  ],
+ "Stack raws of one scene focused at different distances into one photo sharp throughout (a DNG next to them)": [
+  "index.html"
+ ],
  "Stack the selection": [
   "core/keys.js"
  ],
  "Stack with the original": [
   "index.html"
+ ],
+ "Stacked into {name}": [
+  "library/library-actions.js"
  ],
  "Stacked {bursts}, the best on top": [
   "library/bursts.js"
@@ -6699,6 +6729,9 @@
  ],
  "Stacked {n} photos": [
   "library/library-grid.js"
+ ],
+ "Stacking {n} photos for focus…": [
+  "library/library-actions.js"
  ],
  "Start": [
   "index.html",
@@ -7138,6 +7171,9 @@
   "index.html"
  ],
  "The selected raws (or the open one), each into a new DNG beside it, with an AI model on your computer.": [
+  "core/keys.js"
+ ],
+ "The selected raws of one scene become one DNG next to them.": [
   "core/keys.js"
  ],
  "The selection, or the open photo.": [

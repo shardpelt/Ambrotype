@@ -338,6 +338,7 @@ fn main() -> ExitCode {
         ["denoise", raws @ ..] if !raws.is_empty() => denoise(raws, &options, json),
         ["merge", "hdr", raws @ ..] if raws.len() >= 2 => merge_hdr(raws, &options, json),
         ["merge", "pano", raws @ ..] if raws.len() >= 2 => merge_pano(raws, &options, json),
+        ["merge", "focus", raws @ ..] if raws.len() >= 2 => merge_focus(raws, &options, json),
         ["import", source, dest] => {
             import(Path::new(source), Path::new(dest), &options, dry_run, json)
         }

@@ -109,11 +109,6 @@ const FUNCTION_BUDGET: usize = 150;
 /// off; one that would grow is split into helpers first.
 const LONG_FUNCTIONS: &[(&str, &str, usize)] = &[
     ("crates/amb-ai/src/net/plan.rs", "matmul", 199),
-    (
-        "crates/amb-engine/src/lens/camera.rs",
-        "apply_camera_window",
-        215,
-    ),
     ("crates/amb-engine/src/mask/geometry.rs", "draw_shape", 158),
     ("crates/amb-engine/src/merge.rs", "hdr", 152),
     ("crates/amb-engine/src/pano/align.rs", "align", 157),

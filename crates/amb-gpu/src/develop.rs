@@ -154,6 +154,7 @@ pub(crate) struct Kernels {
     pub(crate) local: crate::local::LocalKernels,
     pub(crate) noise: crate::denoise::NoiseKernels,
     pub(crate) tables: crate::tables::TableKernels,
+    pub(crate) warp: crate::warp::WarpKernel,
     unclip_weights: Kernel,
     matrix: Kernel,
     base_look: Kernel,
@@ -199,6 +200,7 @@ impl Kernels {
             local: crate::local::LocalKernels::new(gpu, COMMON),
             noise: crate::denoise::NoiseKernels::new(gpu, COMMON),
             tables: crate::tables::TableKernels::new(gpu, COMMON),
+            warp: crate::warp::WarpKernel::new(gpu, COMMON),
             unclip_weights: Kernel::new(gpu, "unclip_weights", &matrix, "unclip_weights", MATRIX),
             matrix: Kernel::new(gpu, "matrix", &matrix, "matrix", MATRIX),
             base_look: Kernel::new(gpu, "base_look", &tone, "base_look", IMAGE),
@@ -254,7 +256,11 @@ impl Gpu {
                     unclip,
                     shadow_tint,
                 } => {
-                    let camera = self.upload(&plan.camera_rgb);
+                    // Stage 0's resample first, when the plan leaves it here.
+                    let camera = match &plan.warp {
+                        Some(w) => self.warp(&mut enc, w),
+                        None => self.upload(&plan.camera_rgb),
+                    };
                     let weights = self.buffer(if unclip.is_some() { pixels * 3 } else { 1 });
                     let (tint, tint_stops, tint_end) = match shadow_tint {
                         Some((s, e)) => (1, *s, *e),
@@ -1055,6 +1061,36 @@ pub(crate) mod tests {
         let plan = amb_engine::plan::plan(&photo(160, 120), &settings(&tags)).unwrap();
         assert!(plan.steps.iter().any(|s| format!("{s:?}") == "lens edges"));
         check("lens edges", &tags);
+    }
+
+    #[test]
+    fn crop_straighten_and_transform_warp_on_the_gpu() {
+        let b = Value::Bool;
+        let tags = pixel_stages(&[
+            ("LensManualDistortionAmount", n(-30.0)),
+            ("AutoLateralCA", b(true)),
+            ("PerspectiveVertical", n(25.0)),
+            ("PerspectiveRotate", n(3.0)),
+            ("HasCrop", b(true)),
+            ("CropLeft", n(0.1)),
+            ("CropTop", n(0.05)),
+            ("CropAngle", n(4.0)),
+        ]);
+        let plan = amb_engine::plan::plan(&photo(160, 120), &settings(&tags)).unwrap();
+        assert!(plan.warp.is_some() && plan.camera_rgb.is_empty());
+        // A film negative measures the resampled photo: the CPU resamples.
+        let mut negative = tags.clone();
+        negative.push(("amb:NegativeConvert", b(true)));
+        let p = amb_engine::plan::plan(&photo(160, 120), &settings(&negative)).unwrap();
+        assert!(p.warp.is_none() && !p.camera_rgb.is_empty());
+        let Some(gpu) = gpu() else { return };
+        let ours = gpu.render(&plan);
+        let cpu = pipeline::render(&photo(160, 120), &settings(&tags));
+        let (max, mean) = compare(&ours.rgb, &cpu.rgb);
+        eprintln!("crop and transform: max {max:.2e}, mean {mean:.2e}");
+        // The warp itself is within 5e-4 (`warp`'s tests); highlight
+        // recovery at the clipped patch's hard edges magnifies that here.
+        assert!(max < 5e-3 && mean < 1e-4, "max {max}, mean {mean}");
     }
 
     #[test]

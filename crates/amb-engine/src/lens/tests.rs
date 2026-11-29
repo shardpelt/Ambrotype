@@ -496,3 +496,66 @@ fn auto_defringe_finds_fringes_and_keeps_colours_that_belong() {
     );
     assert!(chroma(img.get(100, 20)) > 0.099, "the sky away from it");
 }
+
+#[test]
+fn the_grid_follows_the_map() {
+    // The strongest distortion in the fixtures (lensfun, an 8 mm lens),
+    // with a CA model, over a 24 MP frame.
+    let (w, h) = (6000, 4000);
+    let c = correction(
+        Some((Distortion::Poly3 { k1: -0.3 }, HUGIN)),
+        Some((
+            Tca::Linear {
+                kr: 1.002,
+                kb: 0.998,
+            },
+            HUGIN,
+        )),
+        None,
+    );
+    let lc = LensCorrections {
+        profile_enable: true,
+        profile: Some(c),
+        auto_ca: true,
+        ..Default::default()
+    };
+    let input = CameraInput {
+        rgb: &[],
+        width: w,
+        height: h,
+        crop_factor: Some(1.0),
+        lc: &lc,
+        k: &DEFAULT_STRENGTHS,
+        crop: None,
+        warp: None,
+        window: None,
+    };
+    let map = LensMap::new(&input, None).expect("a map");
+    let win = Rect {
+        x: 0,
+        y: 0,
+        width: w,
+        height: h,
+    };
+    let grid = warp::WarpGrid::new(&map, win);
+    assert_eq!(grid.step, MAP_STEP, "24 MP takes the coarsest grid");
+    // Every third row and column: all positions inside a cell are covered.
+    let worst = (0..h)
+        .into_par_iter()
+        .step_by(3)
+        .map(|y| {
+            let mut worst = 0.0f64;
+            for x in (0..w).step_by(3) {
+                let exact = map.source_at(x as f64, y as f64);
+                let ours = grid.at(x, y).expect("finite");
+                for (e, o) in exact.iter().zip(ours) {
+                    let d = (e.0 - f64::from(o.0)).hypot(e.1 - f64::from(o.1));
+                    worst = worst.max(d);
+                }
+            }
+            worst
+        })
+        .reduce(|| 0.0, f64::max);
+    eprintln!("grid: worst {worst:.4} px");
+    assert!(worst < 0.05, "{worst} px");
+}

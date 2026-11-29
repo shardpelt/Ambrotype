@@ -14,7 +14,8 @@
 //! 3. one resampling pass that composes crop and straighten
 //!    ([`crate::crop`]) → Transform ([`crate::transform`]) → zoom → manual
 //!    distortion → profile distortion → per-channel CA, with Catmull-Rom
-//!    interpolation.
+//!    interpolation ([`LensMap`] holds the geometry; [`plan_camera`] hands
+//!    the resample to the GPU as a [`WarpPlan`]).
 //!
 //! Profile corrections scale to fill the frame (Lightroom auto-scales profile
 //! corrections); manual distortion leaves blank areas unless Constrain Crop is
@@ -235,14 +236,20 @@ fn centre(w: usize, h: usize) -> (f64, f64, f64) {
 
 pub use ca::estimate_ca;
 pub(crate) use camera::sample_bicubic_rgb;
-pub use camera::{apply_camera, apply_camera_cropped, apply_camera_window, fill_blank};
+pub use camera::{
+    CameraInput, apply_camera, apply_camera_cropped, apply_camera_window, fill_blank,
+};
 pub use defringe::{
     apply_auto_defringe_in, apply_defringe, apply_defringe_in, apply_defringe_weighted,
     defringe_radius,
 };
+pub use map::LensMap;
+pub use warp::{CameraWork, MAP_STEP, NOT_FINITE, WarpGrid, WarpPlan, plan_camera};
 
 mod ca;
 mod camera;
 mod defringe;
+mod map;
 #[cfg(test)]
 mod tests;
+mod warp;

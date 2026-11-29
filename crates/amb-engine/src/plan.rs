@@ -5,7 +5,9 @@
 //! same code, so the two backends can only differ in arithmetic.
 //!
 //! Stage 0 (Lens Corrections, Transform, crop, a film negative) runs here on
-//! the CPU: it comes first, so its result is simply the GPU's input. Every
+//! the CPU, except its resample, which the backend runs first from a
+//! [`WarpPlan`] (on the CPU when a film negative or Fade Restoration needs
+//! the result here); its result is the GPU's input. Every
 //! later stage has a GPU version; one without would be a [`Step::Cpu`]: the
 //! backend brings the image back, runs the engine's own code on it and
 //! carries on (a camera profile's tone curve, defringe, spot removal,
@@ -13,6 +15,7 @@
 
 use crate::buffer::{Image, Rect, luminance_weights};
 use crate::color::{ColorOp, ColorPlan};
+pub use crate::lens::WarpPlan;
 use crate::mask::{self, LocalAdjustments};
 use crate::pipeline::{
     BaseLook, CameraToWorking, DevelopSettings, Globals, LUT, Pass, camera_stage,
@@ -139,8 +142,11 @@ impl std::fmt::Debug for Step {
 pub struct Plan {
     pub width: usize,
     pub height: usize,
-    /// Camera RGB after stage 0, interleaved.
+    /// Camera RGB after stage 0, interleaved; empty when `warp` makes it.
     pub camera_rgb: Vec<f32>,
+    /// Stage 0's resample, for the backend to run first ([`WarpPlan`];
+    /// its `apply_cpu` without a GPU).
+    pub warp: Option<Box<WarpPlan>>,
     pub steps: Vec<Step>,
     /// Entries in every lookup table.
     pub lut_size: usize,
@@ -208,8 +214,16 @@ pub fn plan(img: &CameraImage, s: &DevelopSettings) -> Result<Plan, String> {
 
 fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan, String> {
     let given = pass.given;
-    let stage0 = camera_stage(img, s, pass);
-    let camera_rgb = stage0.rgb(img).to_vec();
+    let pass = &Pass {
+        defer_warp: true,
+        ..*pass
+    };
+    let mut stage0 = camera_stage(img, s, pass);
+    let warp = stage0.warp.take();
+    let camera_rgb = match warp {
+        Some(_) => Vec::new(),
+        None => stage0.rgb(img).to_vec(),
+    };
     let tile = stage0.tile;
     let full = stage0.full;
     let CameraToWorking {
@@ -475,7 +489,11 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         }));
     }
     // The edges a lens correction leaves, filled from their neighbours.
-    if let Some(blank) = stage0.lens_pass.as_ref().and_then(|p| p.blank.clone()) {
+    let blank = match &warp {
+        Some(w) => w.blank.clone(),
+        None => stage0.lens_pass.as_ref().and_then(|p| p.blank.clone()),
+    };
+    if let Some(blank) = blank {
         let k = cal.lens;
         steps.push(Step::Cpu {
             name: "lens edges",
@@ -486,6 +504,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         width: stage0.width,
         height: stage0.height,
         camera_rgb,
+        warp,
         steps,
         lut_size: LUT,
         origin: (tile.x, tile.y),

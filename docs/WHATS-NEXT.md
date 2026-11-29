@@ -23,6 +23,7 @@ Not ready yet (need a decision before a brief):
 - **Rust's words** (`language-table` step 3): how errors carry a code and their values; the settings' texts per language wait on the first language ([design/language.md](design/language.md))
 
 ## Recently done
+- 2026-11-29: **Lens warp on the GPU** (`lens-warp-gpu`, part): the GPU preview and exports run stage 0's resample (lens distortion, lateral CA, Transform, crop) as a kernel from a grid of the CPU's map; the CPU keeps about 0.27 s of the 1.25 s per 24 MP ([design/gpu.md](design/gpu.md)). Left: defringe on the GPU.
 - 2026-11-29: **Background index and thumbnails** (`library-background-index`): 20 s after start and every 30 minutes, the editor indexes the reachable library folders and makes missing grid thumbnails, newest first, until the cache is 90 % full (`crates/amb-gui/src/background.rs`). Two Settings → General boxes turn each off. The thumbnail cache was already there.
 - 2026-11-29: **Glow styles** (`glow-styles`, part): Effects → Glow gains Diffusion, Motion and Streak, and Range, Warmth, Direction and Softness (`amb:Diffusion`, `amb:GlowMotion`, `amb:GlowStreak`, `amb:GlowRange`, `amb:GlowWarmth`, `amb:GlowDirection`, `amb:GlowSoftness`); our own model, global. Left: Glow in masks, reading Lightroom 16 presets' Glow.
 

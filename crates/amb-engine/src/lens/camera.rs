@@ -51,12 +51,68 @@ pub fn apply_camera_window(
     warp: Option<&Homography>,
     window: Option<Rect>,
 ) -> CameraPass {
-    let frame = ImageFrame {
+    let input = CameraInput {
+        rgb,
         width,
         height,
         crop_factor,
+        lc,
+        k,
+        crop,
+        warp,
+        window,
     };
-    let profile = lc.active_profile().map(|c| Geometry::new(c, &frame));
+    let (src, map, win) = prepare(&input);
+    match map {
+        Some(map) => resample(SourceRect::whole(&src, width, height), &map, win),
+        None => copy_window(src, width, height, win),
+    }
+}
+
+/// What the camera-space pass works on: the source photo and the settings.
+#[derive(Clone, Copy)]
+pub struct CameraInput<'a> {
+    /// Interleaved camera RGB, `width × height`.
+    pub rgb: &'a [f32],
+    pub width: usize,
+    pub height: usize,
+    /// The camera's crop factor, when known.
+    pub crop_factor: Option<f64>,
+    pub lc: &'a LensCorrections,
+    pub k: &'a LensStrengths,
+    pub crop: Option<&'a CropGeometry>,
+    pub warp: Option<&'a Homography>,
+    /// The part of the output to make; all of it when `None`.
+    pub window: Option<Rect>,
+}
+
+impl CameraInput<'_> {
+    /// The active profile, bound to this photo's size.
+    pub(super) fn profile(&self) -> Option<Geometry> {
+        let frame = ImageFrame {
+            width: self.width,
+            height: self.height,
+            crop_factor: self.crop_factor,
+        };
+        self.lc.active_profile().map(|c| Geometry::new(c, &frame))
+    }
+}
+
+/// The pass up to its resample: the source with the vignetting gains
+/// applied, the output-to-source map (`None`: nothing moves) and the
+/// output window.
+pub(super) fn prepare<'a>(input: &CameraInput<'a>) -> (Cow<'a, [f32]>, Option<LensMap>, Rect) {
+    let CameraInput {
+        rgb,
+        width,
+        height,
+        lc,
+        k,
+        crop,
+        window,
+        ..
+    } = *input;
+    let profile = input.profile();
     let (full_w, full_h) = crop.map_or((width, height), |c| (c.width, c.height));
     let win = window.unwrap_or(Rect {
         x: 0,
@@ -105,118 +161,72 @@ pub fn apply_camera_window(
     } else {
         None
     };
-    let profile_tca = profile.as_ref().filter(|g| {
-        let wanted = lc.auto_ca || k.profile_tca_always || lc.embedded.is_some();
-        g.has_tca() && wanted && auto_ca.is_none()
-    });
 
     // 3. Geometry.
-    let profile_distortion = profile
-        .as_ref()
-        .filter(|g| g.has_distortion() && lc.distortion_scale != 0.0);
-    let manual_k = -k.manual_distortion * lc.manual_distortion / 100.0;
-    if profile_distortion.is_none()
-        && manual_k == 0.0
-        && auto_ca.is_none()
-        && profile_tca.is_none()
-        && crop.is_none()
-        && warp.is_none()
-    {
-        let rgb = if win.width == width && win.height == height {
-            src.into_owned()
-        } else {
-            let mut out = Vec::with_capacity(win.width * win.height * 3);
-            for y in win.y..win.bottom() {
-                out.extend_from_slice(&src[(y * width + win.x) * 3..(y * width + win.right()) * 3]);
-            }
-            out
-        };
-        return CameraPass {
-            width: win.width,
-            height: win.height,
-            rgb,
-            blank: None,
-        };
-    }
-    let (cx, cy, half_diag) = centre(width, height);
-    let ds = lc.distortion_scale / 100.0;
-    let cs = lc.ca_scale / 100.0;
-    // Output pixel → green source position, before zoom.
-    let manual = move |x: f64, y: f64| -> (f64, f64) {
-        if manual_k == 0.0 {
-            return (x, y);
-        }
-        let (dx, dy) = (x - cx, y - cy);
-        let r2 = (dx * dx + dy * dy) / (half_diag * half_diag);
-        let m = (1.0 + manual_k * r2) / (1.0 + manual_k);
-        (cx + dx * m, cy + dy * m)
-    };
-    let prof = |x: f64, y: f64| -> (f64, f64) {
-        match profile_distortion {
-            Some(g) => {
-                let (px, py) = g.distort(x, y);
-                (x + ds * (px - x), y + ds * (py - y))
-            }
-            None => (x, y),
-        }
-    };
-    let zoomed = |z: f64, x: f64, y: f64| (cx + (x - cx) / z, cy + (y - cy) / z);
-    let zoom = if lc.constrain_crop && (manual_k != 0.0 || profile_distortion.is_some()) {
-        fill_zoom(width, height, |x, y| {
-            let (mx, my) = manual(x, y);
-            prof(mx, my)
-        })
-    } else if profile_distortion.is_some() {
-        fill_zoom(width, height, prof)
-    } else {
-        1.0
-    };
-    let lens_map = |x: f64, y: f64| {
-        let (zx, zy) = zoomed(zoom, x, y);
-        let (mx, my) = manual(zx, zy);
-        prof(mx, my)
-    };
-    // Transform, before the lens maps; Constrain Crop zooms the transformed
-    // frame to fill.
-    let warp_zoom = match warp {
-        Some(h) if lc.constrain_crop => fill_zoom(width, height, |x, y| {
-            let (tx, ty) = h.apply(x, y);
-            lens_map(tx, ty)
-        }),
-        _ => 1.0,
-    };
-    let map_green = |x: f64, y: f64| match warp {
-        Some(h) => {
-            let (zx, zy) = zoomed(warp_zoom, x, y);
-            let (tx, ty) = h.apply(zx, zy);
-            lens_map(tx, ty)
-        }
-        None => lens_map(x, y),
-    };
-    let channel_positions = |gx: f64, gy: f64| -> [(f64, f64); 3] {
-        if let Some([red, blue]) = &auto_ca {
-            let (dx, dy) = (gx - cx, gy - cy);
-            let rp = dx.hypot(dy);
-            if rp < 1e-9 {
-                return [(gx, gy); 3];
-            }
-            let r = rp / half_diag;
-            let shift = |s: &RadialShift| {
-                let f = 1.0 + s.at(r) / rp;
-                (cx + dx * f, cy + dy * f)
-            };
-            [shift(red), (gx, gy), shift(blue)]
-        } else if let Some(g) = profile_tca {
-            let [r, b] = g.tca(gx, gy);
-            let blend = |p: (f64, f64)| (gx + cs * (p.0 - gx), gy + cs * (p.1 - gy));
-            [blend(r), (gx, gy), blend(b)]
-        } else {
-            [(gx, gy); 3]
-        }
-    };
+    let map = LensMap::new(input, auto_ca);
+    (src, map, win)
+}
 
-    let (wf, hf) = (width as f64, height as f64);
-    let inside = |x: f64, y: f64| x >= -0.5 && x <= wf - 0.5 && y >= -0.5 && y <= hf - 0.5;
+/// `win` of the source as it is (a pass where nothing moves).
+pub(super) fn copy_window(
+    src: Cow<'_, [f32]>,
+    width: usize,
+    height: usize,
+    win: Rect,
+) -> CameraPass {
+    let rgb = if win.width == width && win.height == height {
+        src.into_owned()
+    } else {
+        let mut out = Vec::with_capacity(win.width * win.height * 3);
+        for y in win.y..win.bottom() {
+            out.extend_from_slice(&src[(y * width + win.x) * 3..(y * width + win.right()) * 3]);
+        }
+        out
+    };
+    CameraPass {
+        width: win.width,
+        height: win.height,
+        rgb,
+        blank: None,
+    }
+}
+
+/// The source pixels a resample reads: `rect` of the photo (all of it, or
+/// the part a window needs), whose size the map knows.
+#[derive(Clone, Copy)]
+pub(super) struct SourceRect<'a> {
+    pub rgb: &'a [f32],
+    pub rect: Rect,
+}
+
+impl<'a> SourceRect<'a> {
+    pub fn whole(rgb: &'a [f32], width: usize, height: usize) -> Self {
+        SourceRect {
+            rgb,
+            rect: Rect {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            },
+        }
+    }
+}
+
+/// The resample: `win` of the output, each pixel's channels sampled
+/// (Catmull-Rom, clamped at the photo's edges) where `map` sends them.
+pub(super) fn resample(src: SourceRect, map: &LensMap, win: Rect) -> CameraPass {
+    let (width, height) = (map.width, map.height);
+    let SourceRect { rgb: src, rect } = src;
+    let (rw, rh) = (rect.width, rect.height);
+    // Clamped at the photo's edges, then into the rectangle (exact: whole
+    // pixels are subtracted).
+    let at = |x: f64, y: f64| {
+        (
+            x.clamp(0.0, (width - 1) as f64) - rect.x as f64,
+            y.clamp(0.0, (height - 1) as f64) - rect.y as f64,
+        )
+    };
     let (out_w, out_h) = (win.width, win.height);
     let mut out = vec![0.0f32; out_w * out_h * 3];
     let mut blank = vec![false; out_w * out_h];
@@ -227,22 +237,24 @@ pub fn apply_camera_window(
             for x in 0..out_w {
                 // Output pixel → lens-corrected frame (crop) → source (lens).
                 let (ox, oy) = ((win.x + x) as f64, (win.y + y) as f64);
-                let (fx, fy) = crop.map_or((ox, oy), |c| c.source(ox, oy));
-                let (gx, gy) = map_green(fx, fy);
-                if !inside(fx, fy) || !inside(gx, gy) {
+                let (fx, fy) = map.frame(ox, oy);
+                let (gx, gy) = map.green(fx, fy);
+                if !map.inside(fx, fy) || !map.inside(gx, gy) {
                     blank_row[x] = true;
                 }
                 if !(gx.is_finite() && gy.is_finite()) {
                     // Beyond the transformed photo's horizon.
                     continue;
                 }
-                let pos = channel_positions(gx, gy);
+                let pos = map.channels(gx, gy);
                 if pos[0] == pos[1] && pos[2] == pos[1] {
-                    let v = sample_bicubic_rgb(&src, width, height, gx, gy);
+                    let (sx, sy) = at(gx, gy);
+                    let v = sample_bicubic_rgb(src, rw, rh, sx, sy);
                     row[x * 3..x * 3 + 3].copy_from_slice(&v);
                 } else {
-                    for (c, (sx, sy)) in pos.iter().enumerate() {
-                        row[x * 3 + c] = sample_bicubic(&src, width, height, c, *sx, *sy);
+                    for (c, (px, py)) in pos.iter().enumerate() {
+                        let (sx, sy) = at(*px, *py);
+                        row[x * 3 + c] = sample_bicubic(src, rw, rh, c, sx, sy);
                     }
                 }
             }
@@ -256,49 +268,7 @@ pub fn apply_camera_window(
     }
 }
 
-/// Smallest zoom (≥ 0.5, ≤ 4) at which every border pixel of the output maps
-/// inside the source image, for a mapping `f` from output to source pixels
-/// (before zoom). Zooms out when the correction leaves room to spare.
-fn fill_zoom(width: usize, height: usize, f: impl Fn(f64, f64) -> (f64, f64)) -> f64 {
-    let (w, h) = (width as f64, height as f64);
-    let (cx, cy) = ((w - 1.0) / 2.0, (h - 1.0) / 2.0);
-    let n = 96;
-    let border: Vec<(f64, f64)> = (0..=n)
-        .flat_map(|i| {
-            let t = i as f64 / n as f64;
-            [
-                (t * (w - 1.0), 0.0),
-                (t * (w - 1.0), h - 1.0),
-                (0.0, t * (h - 1.0)),
-                (w - 1.0, t * (h - 1.0)),
-            ]
-        })
-        .collect();
-    let valid = |z: f64| {
-        border.iter().all(|&(x, y)| {
-            let (sx, sy) = f(cx + (x - cx) / z, cy + (y - cy) / z);
-            sx >= -0.5 && sx <= w - 0.5 && sy >= -0.5 && sy <= h - 0.5
-        })
-    };
-    let (mut lo, mut hi) = (0.5, 4.0);
-    if valid(lo) {
-        return lo;
-    }
-    if !valid(hi) {
-        return hi;
-    }
-    for _ in 0..40 {
-        let mid = 0.5 * (lo + hi);
-        if valid(mid) {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
-    }
-    hi
-}
-
-fn catmull_rom(t: f32) -> [f32; 4] {
+pub(super) fn catmull_rom(t: f32) -> [f32; 4] {
     let t2 = t * t;
     let t3 = t2 * t;
     [

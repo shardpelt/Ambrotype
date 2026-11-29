@@ -81,6 +81,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 - The develop pipeline's stages as wgpu compute shaders, run from an `amb_engine::plan::Plan`.
 - Stages without a kernel run on the CPU in between.
 - `tables.rs`: the LUT, highlight roll-off and a camera profile's tables (`shaders/tables.wgsl`; the plans are `amb_engine::table_plans`).
+- `warp.rs`: stage 0's resample (lens corrections, Transform, crop) from the plan's `WarpPlan` (`shaders/warp.wgsl`; the plan is `amb_engine::lens::plan_camera`, the map `lens::LensMap`).
 - Equivalence tests against the CPU pipeline ([design/gpu.md](design/gpu.md)).
 - `nn.rs`: tensors and AI model layers, for `amb-ai`:
   - Convolution as a tiled matrix product, and transposed convolution.
@@ -201,6 +202,7 @@ preset/sidecar ──amb-presets──▶ settings map (crs:/amb: tags) ──�
                                        ▼
 amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
   0  Lens Corrections (vignetting, CA, distortion), Upright + Transform, crop: one resampling pass
+     (on the GPU path a kernel, from a grid of the map: lens/warp.rs, amb-gpu's warp.rs)
      (Upright found from the photo's lines on a ≤1024 px lens-corrected copy, upright.rs)
      → film negative conversion (optional; the film base from the whole scan, the levels inside the crop;
        with the paper curve, negative/paper.rs, a print's reflectance, and no base look in step 3)

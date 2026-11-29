@@ -204,6 +204,9 @@ pub(crate) struct CameraStage {
     pub width: usize,
     pub height: usize,
     pub lens_pass: Option<lens::CameraPass>,
+    /// The resample, left to the GPU ([`Pass::defer_warp`]); the stage's
+    /// RGB is then not made.
+    pub warp: Option<Box<lens::WarpPlan>>,
     /// The camera RGB after a negative conversion or Fade Restoration.
     pub(super) film_rgb: Option<Vec<f32>>,
     pub negative: Option<negative::Analysis>,
@@ -245,24 +248,48 @@ pub(crate) fn camera_stage(img: &CameraImage, s: &DevelopSettings, pass: &Pass) 
         None => Tile::whole(out_w, out_h),
     };
     let full = pass.full.unwrap_or((out_w, out_h));
-    let lens_pass =
-        (lens.needs_camera_pass() || crop.is_some() || warp.is_some() || pass.window.is_some())
-            .then(|| {
-                lens::apply_camera_window(
-                    &img.rgb,
-                    img.width,
-                    img.height,
-                    img.shot.crop_factor,
-                    &lens,
-                    &cal.lens,
-                    crop.as_ref(),
-                    warp.as_ref(),
-                    pass.window,
-                )
-            });
-    let (width, height) = lens_pass
-        .as_ref()
-        .map_or((img.width, img.height), |p| (p.width, p.height));
+    let needs_pass =
+        lens.needs_camera_pass() || crop.is_some() || warp.is_some() || pass.window.is_some();
+    let input = lens::CameraInput {
+        rgb: &img.rgb,
+        width: img.width,
+        height: img.height,
+        crop_factor: img.shot.crop_factor,
+        lc: &lens,
+        k: &cal.lens,
+        crop: crop.as_ref(),
+        warp: warp.as_ref(),
+        window: pass.window,
+    };
+    // A film negative and Fade Restoration measure the resampled photo, so
+    // the resample stays here for them.
+    let deferred = pass.defer_warp && !s.negative.enabled && s.fade_restore <= 0.0;
+    let (lens_pass, warp_plan) = match needs_pass.then(|| {
+        if deferred {
+            lens::plan_camera(&input)
+        } else {
+            lens::CameraWork::Done(lens::apply_camera_window(
+                &img.rgb,
+                img.width,
+                img.height,
+                img.shot.crop_factor,
+                &lens,
+                &cal.lens,
+                crop.as_ref(),
+                warp.as_ref(),
+                pass.window,
+            ))
+        }
+    }) {
+        Some(lens::CameraWork::Done(p)) => (Some(p), None),
+        Some(lens::CameraWork::Warp(w)) => (None, Some(w)),
+        None => (None, None),
+    };
+    let (width, height) = match (&lens_pass, &warp_plan) {
+        (Some(p), _) => (p.width, p.height),
+        (None, Some(w)) => (w.width, w.height),
+        (None, None) => (img.width, img.height),
+    };
     let camera_rgb = lens_pass.as_ref().map_or(&img.rgb, |p| &p.rgb);
     // 0b. Film negative → positive (on camera RGB, before white balance):
     // the film base from the whole scan (the rebate is outside the crop),
@@ -329,6 +356,7 @@ pub(crate) fn camera_stage(img: &CameraImage, s: &DevelopSettings, pass: &Pass) 
         width,
         height,
         lens_pass,
+        warp: warp_plan,
         film_rgb: fade_rgb.or(negative_rgb),
         negative,
         fade,

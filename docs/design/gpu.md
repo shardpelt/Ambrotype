@@ -5,10 +5,21 @@ The editor's preview is rendered at the size of the screen: about 2560 pixels wi
 ## How it works
 
 - **`amb-gpu`** is the only crate that touches wgpu (version 26, the newest that builds with the declared Rust 1.85). It works on Metal, Vulkan, DirectX 12 and OpenGL.
-- **`amb_engine::plan`** turns a photo and its settings into a `Plan`: camera RGB after stage 0 (Lens Corrections, Transform, crop, film negative; on the CPU, since it comes first), then the stages in the CPU pipeline's order as `Step`s. Their parameters (matrices, lookup tables, colour settings) come from the same code the CPU stages use.
+- **`amb_engine::plan`** turns a photo and its settings into a `Plan`: camera RGB after stage 0 (Lens Corrections, Transform, crop, film negative; on the CPU, since it comes first, except its resample: see below), then the stages in the CPU pipeline's order as `Step`s. Their parameters (matrices, lookup tables, colour settings) come from the same code the CPU stages use.
 - **Steps** run on the GPU, one or a few kernels each, on one image buffer that stays there. Every stage after stage 0 has its kernels now. `Step::Cpu` runs a stage without one: the image comes back, the engine's own stage runs on it, and it goes back up.
 - **CPU steps inside the GPU preview:** a camera profile's tone curve (its matrix and tables run on the GPU), defringe, spot removal, masks and filling the edges a lens correction leaves run with the engine's own code between the GPU stages: masks are drawn once after spot removal, and each later mask stage (dehaze, tone, texture and colour, curves, detail, the overlay) runs the engine's own code right after its global stage. Every edit can be previewed on the GPU. 100% views stay on the CPU pipeline.
 - **The editor** sets up the GPU in the background at start and uses it once ready. The status bar (off unless Settings → General turns it on) says "on the GPU", and its tooltip names the GPU, or why a preview was made on the CPU. A software GPU (llvmpipe, lavapipe, WARP) is skipped: it is slower than the CPU pipeline. `AMB_GPU=off` turns the GPU off; `AMB_GPU=software` allows a software one (for testing).
+
+## Stage 0's resample (2026-11-29)
+
+Lens distortion, lateral CA, Transform, crop and straighten are one resampling pass on the CPU (about 1.25 s per 24 MP on 4 cores). The plan leaves it to the GPU as a `WarpPlan` (`amb_engine::lens::plan_camera`, `crates/amb-engine/src/lens/warp.rs`; kernel `crates/amb-gpu/src/warp.rs`, `shaders/warp.wgsl`):
+
+- **The map** (`lens::LensMap`): the code the CPU pass uses to find each output pixel's red, green and blue source positions. The CPU samples it on a grid every 8 output pixels (finer on a small photo, where the lens bends more per pixel: 4, 2 or 1, whichever keeps the grid within 0.001 px at sampled cells' centres). Nodes sit at multiples of the step in the full output, so a tile's grid matches the whole photo's.
+- **The kernel** interpolates the grid with Catmull-Rom over 4 × 4 nodes, then samples each channel with the CPU's own filter (Catmull-Rom, clamped at the photo's edges). On the strongest distortion in the fixtures (an 8 mm lensfun profile) over 24 MP the grid is within 0.002 px of the exact map (test `the_grid_follows_the_map`).
+- **Still on the CPU:** the vignetting gains (on source pixels, before the resample), the Remove CA estimate, and the blank mask: a grid cell whose corners lie well inside the photo is covered, any other is checked pixel by pixel with the exact map, so `fill_blank` gets exactly the CPU's mask. A tile uploads only the part of the photo it maps to.
+- **Kept on the CPU:** with a film negative or Fade Restoration on, which measure the resampled photo.
+- **Speed:** the CPU's share is about 0.27 s per 24 MP and 0.09 s for a 2560 × 1704 preview (against 1.25 s and 0.27 s for the whole pass; release, 4 cores, 2026-11-29). On lavapipe the kernel itself is slower than the CPU; a real GPU is unmeasured.
+- **Tests:** `warp::tests` (the kernel within 5e-4 of the CPU pass on hard edges, tile and whole the same), `crop_straighten_and_transform_warp_on_the_gpu` and `a_lens_corrected_photo_renders_in_tiles_like_the_cpu`. Defringe stays a CPU step.
 
 ## Full-size exports
 
@@ -17,7 +28,7 @@ Export, batch export, collages, Convert raws and `amb render` develop at full si
 - there is no GPU, or only a software one;
 - an earlier full-size render failed on this GPU (out of memory or a lost device): wgpu reports those by panicking, which is caught.
 
-A photo too large for the GPU at once is rendered **in tiles** (2026-11-02, `amb_gpu::full`): each tile is planned like the CPU's 1:1 regions (`amb_engine::plan::plan_region`): the tile plus a margin as wide as its filters reach, with the whole-photo measurements (haze, a negative's levels, colour ranges, sky) taken once from a small copy (`pipeline::measure_globals`). Spot removal, masks and Dehaze use the tile's position; vignette and grain get its origin (`Plan::origin`), so they line up across tiles. Tiles hold at most what fits: one binding (`Gpu::max_pixels`; colour noise reduction keeps 5 floats a pixel) and about 12 copies of the tile within the memory budget.
+A photo too large for the GPU at once is rendered **in tiles** (2026-11-02, `amb_gpu::full`): each tile is planned like the CPU's 1:1 regions (`amb_engine::plan::plan_region`): the tile plus a margin as wide as its filters reach, with the whole-photo measurements (haze, a negative's levels, colour ranges, sky) taken once from a small copy (`pipeline::measure_globals`). Spot removal, masks and Dehaze use the tile's position; vignette and grain get its origin (`Plan::origin`), so they line up across tiles. Tiles hold at most what fits: one binding (`Gpu::max_pixels`; colour noise reduction keeps 5 floats a pixel) and about 13 copies of the tile within the memory budget (a lens warp also uploads the part of the photo the tile maps to).
 
 **The memory budget** (`Gpu::memory_budget`): `AMB_GPU_MEMORY` (MB) when set; else 80% of what the driver says is free ([`memory.rs`](../../crates/amb-gpu/src/memory.rs): Vulkan's `VK_EXT_memory_budget`, DXGI's video memory info on Direct3D 12, Metal's recommended working set); else 4 GB. On lavapipe (software Vulkan) the driver reports 15 GB free.
 

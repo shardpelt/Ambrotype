@@ -14,8 +14,9 @@ use crate::Gpu;
 
 /// A full-size render holds several copies of the photo on the GPU at once
 /// (the image, the camera data, a stage's planes): at most this many (11.5 measured
-/// with Clarity, Shadows, Dehaze and the raw defaults).
-const COPIES: usize = 12;
+/// with Clarity, Shadows, Dehaze and the raw defaults; a lens warp adds the
+/// source photo).
+const COPIES: usize = 13;
 
 /// One full-size render at a time: two would need twice the memory.
 static TURN: Mutex<()> = Mutex::new(());
@@ -140,9 +141,11 @@ fn tiled(
                 height: side.min(h - y),
             };
             let r = amb_engine::plan::plan_region(img, develop, window, &globals)?;
-            if r.plan.width * r.plan.height > fits && side > MIN_TILE {
-                // The margins are wider than guessed: smaller tiles, and
-                // this row again.
+            // A lens warp reads the part of the photo the tile maps to.
+            let source = r.plan.warp.as_ref().map_or(0, |w| w.source.len() / 3);
+            if (r.plan.width * r.plan.height).max(source) > fits && side > MIN_TILE {
+                // The margins (or the warp's source) are wider than
+                // guessed: smaller tiles, and this row again.
                 side = (side * 7 / 10).max(MIN_TILE);
                 x = 0;
                 row_height = 0;
@@ -194,6 +197,25 @@ mod tests {
         let (max, mean) = compare(&out.rgb, &cpu.rgb);
         eprintln!("tiled: max {max:.2e}, mean {mean:.2e}");
         assert!(max < 5e-3 && mean < 2e-4, "max {max}, mean {mean}");
+    }
+
+    #[test]
+    fn a_lens_corrected_photo_renders_in_tiles_like_the_cpu() {
+        let Some(gpu) = gpu() else { return };
+        let img = photo(900, 600);
+        let n = amb_presets::Value::Number;
+        let s = settings(&[
+            ("ColorNoiseReduction", n(0.0)),
+            ("Sharpness", n(0.0)),
+            ("LensManualDistortionAmount", n(40.0)),
+            ("PerspectiveVertical", n(20.0)),
+            ("Contrast2012", n(20.0)),
+        ]);
+        let out = tiled(&gpu, &img, &s, 900 * 600 / 20).unwrap();
+        let cpu = pipeline::render(&img, &s);
+        let (max, mean) = compare(&out.rgb, &cpu.rgb);
+        eprintln!("tiled lens: max {max:.2e}, mean {mean:.2e}");
+        assert!(max < 2e-3 && mean < 1e-4, "max {max}, mean {mean}");
     }
 
     #[test]

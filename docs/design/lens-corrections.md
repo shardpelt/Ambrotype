@@ -103,4 +103,4 @@ Checked on real raws with the lensfun database:
 - **Built-in profiles in maker notes.** Micro Four Thirds, Fujifilm X and many compacts store correction data in maker notes (Sony's distortion is read since 2026-11-03). Lightroom applies it automatically ("Built-in Lens Profile Applied"). Reading these covers lenses that no database has. (DNGs with opcodes are read since 2026-10-12.)
 - Transform and Upright: done, a homography in the same resampling pass ([transform.md](transform.md)).
 - Fisheye profiles and projection changes.
-- GPU resampling: the warp is about 1.5 s for 24 MP on 4 CPU cores.
+- Defringe on the GPU. The resample runs on the GPU since 2026-11-29 ([gpu.md](gpu.md), "Stage 0's resample"); on the CPU it is about 1.25 s for 24 MP on 4 cores.

@@ -148,6 +148,9 @@ pub(crate) struct Pass<'a> {
     pub(crate) given: Option<&'a Globals>,
     /// Stop once the last measurement is taken.
     pub(crate) measure_only: bool,
+    /// Leave stage 0's resample to the GPU ([`crate::lens::WarpPlan`]),
+    /// where nothing after it needs the result on the CPU.
+    pub(crate) defer_warp: bool,
 }
 
 pub fn render(img: &CameraImage, s: &DevelopSettings) -> ProPhotoImage {

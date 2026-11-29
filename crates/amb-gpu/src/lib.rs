@@ -18,5 +18,6 @@ mod local;
 pub mod memory;
 pub mod nn;
 mod tables;
+mod warp;
 
 pub use device::Gpu;

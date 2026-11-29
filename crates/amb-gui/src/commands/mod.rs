@@ -13,6 +13,7 @@ pub(crate) mod export;
 pub(crate) mod features;
 pub(crate) mod files;
 pub(crate) mod hub;
+pub(crate) mod keywords;
 pub(crate) mod language;
 pub(crate) mod library;
 pub(crate) mod menu;
@@ -290,8 +291,12 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         files::files_trash,
         files::files_missing,
         files::files_find_moved,
-        files::keywords_all,
-        files::keywords_change,
+        keywords::keywords_tree,
+        keywords::keywords_rename,
+        keywords::keywords_move,
+        keywords::keywords_remove,
+        keywords::keywords_synonyms,
+        keywords::keywords_aliases,
         files::metadata_templates,
         files::save_metadata_template,
         places::pick_gpx,

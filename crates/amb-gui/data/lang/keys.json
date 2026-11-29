@@ -453,13 +453,13 @@
  ],
  "Add to the selection": [
   "index.html",
-  "library/organise.js"
+  "library/keyword-tree.js"
  ],
- "Add to the selection (commas for several)…": [
+ "Add to the selection (commas for several; Places > Europe is a path)…": [
   "index.html"
  ],
  "Add to {n} selected": [
-  "library/organise.js"
+  "library/keyword-tree.js"
  ],
  "Add your own model…": [
   "index.html"
@@ -1148,7 +1148,7 @@
   "index.html"
  ],
  "Changed on {photos}": [
-  "library/organise.js"
+  "library/keyword-tree.js"
  ],
  "Changed {n} of {photos}": [
   "dialogs/plugins.js"
@@ -2257,7 +2257,7 @@
  "Every feature, by what you want to do. Click one to see where it is.": [
   "index.html"
  ],
- "Every keyword in the library, and how many photos have it. Tick some to give them to the selected photos, rename them, merge them into one, or remove them everywhere: each photo's sidecar changes.": [
+ "Every keyword in the library as a tree (Places > Europe > Rotterdam), and how many photos have it. Tick some to give them to the selected photos, rename or merge them, move one under another, give it other words to be found by, or remove them everywhere: each photo's sidecar changes.": [
   "index.html"
  ],
  "Every keyword in the library: rename, merge or remove them everywhere": [
@@ -2272,8 +2272,8 @@
  "Every photo the library knows is where it was. (Photos on drives that aren't plugged in don't count.)": [
   "library/organise.js"
  ],
- "Every photo with {keywords} gets this keyword instead, in its sidecar.": [
-  "library/organise.js"
+ "Every photo with {keywords} gets this keyword instead, in its sidecar. A name stays where it is; a path (Places > Europe) puts it there.": [
+  "library/keyword-tree.js"
  ],
  "Every step stays in History, so Redo brings them back.": [
   "core/keys.js"
@@ -2648,6 +2648,7 @@
   "library/collections.js"
  ],
  "Fold or unfold": [
+  "library/keyword-tree.js",
   "looks/blocks.js"
  ],
  "Folder": [
@@ -3953,7 +3954,7 @@
   "index.html"
  ],
  "Merge keywords": [
-  "library/organise.js"
+  "library/keyword-tree.js"
  ],
  "Merge to HDR": [
   "index.html"
@@ -3971,7 +3972,7 @@
   "looks/editor-inspector.js"
  ],
  "Merge {n} into…": [
-  "library/organise.js"
+  "library/keyword-tree.js"
  ],
  "Merged into {name} (exposures {stops} EV)": [
   "library/library-actions.js"
@@ -4055,6 +4056,9 @@
  "Move from Lightroom Classic: its edits, ratings, keywords and collections, from its catalogue": [
   "index.html"
  ],
+ "Move keyword": [
+  "library/keyword-tree.js"
+ ],
  "Move mask {n} to {to}": [
   "develop/history.js"
  ],
@@ -4088,6 +4092,9 @@
  "Move to the trash": [
   "index.html"
  ],
+ "Move under…": [
+  "index.html"
+ ],
  "Move up the list": [
   "tools/mask-panel.js"
  ],
@@ -4119,6 +4126,9 @@
  ],
  "Moved it": [
   "looks/editor-keys.js"
+ ],
+ "Moved on {photos}": [
+  "library/keyword-tree.js"
  ],
  "Moved the place of {name}": [
   "library/map-pins.js"
@@ -4344,8 +4354,11 @@
  "No guesses for the {without} without a place: none was taken near a placed one (try more minutes, or the clock), or looks the same.": [
   "library/guess-places.js"
  ],
+ "No keyword matches.": [
+  "library/keyword-tree.js"
+ ],
  "No keywords yet.": [
-  "library/organise.js"
+  "library/keyword-tree.js"
  ],
  "No label": [
   "index.html"
@@ -4847,6 +4860,12 @@
  "Other edits came after these; use the History panel.": [
   "dialogs/assistant.js"
  ],
+ "Other words that find this keyword in a search": [
+  "index.html"
+ ],
+ "Other words that find “{keyword}” when typed in the search box, separated by commas. They stay in Ambrotype's settings, not in the photos.": [
+  "library/keyword-tree.js"
+ ],
  "Our looks are ours, matched to Fujifilm's film simulations by name only, not measured yet. Fujifilm and its film simulation names are trademarks of FUJIFILM Corporation; Ambrotype is not affiliated with it.": [
   "index.html"
  ],
@@ -5250,6 +5269,9 @@
  "Put the settings above back to the plugin's defaults": [
   "index.html"
  ],
+ "Put the ticked keyword, with what is under it, under another": [
+  "index.html"
+ ],
  "Put this one somewhere else: on a map, or by name": [
   "library/guess-places.js"
  ],
@@ -5258,6 +5280,9 @@
  ],
  "Put tray photos into the empty cells, in order": [
   "index.html"
+ ],
+ "Put “{keyword}” and what is under it under this keyword (Places > Europe). Empty: at the top.": [
+  "library/keyword-tree.js"
  ],
  "Q or Esc": [
   "index.html"
@@ -5360,8 +5385,8 @@
  ],
  "Reading the catalogue…": [
   "library/collections.js",
-  "library/lrcat.js",
-  "library/organise.js"
+  "library/keyword-tree.js",
+  "library/lrcat.js"
  ],
  "Reading the folder…": [
   "index.html",
@@ -5531,11 +5556,11 @@
  "Remove this rule": [
   "library/collections.js"
  ],
- "Remove {keywords} from every photo that has it?": [
-  "library/organise.js"
+ "Remove {keywords} and what is under it from every photo that has it?": [
+  "library/keyword-tree.js"
  ],
- "Remove {keywords} from every photo that has them?": [
-  "library/organise.js"
+ "Remove {keywords} and what is under them from every photo that has them?": [
+  "library/keyword-tree.js"
  ],
  "Remove {key}": [
   "core/keys.js"
@@ -5551,7 +5576,7 @@
   "library/folders.js"
  ],
  "Removed on {photos}": [
-  "library/organise.js"
+  "library/keyword-tree.js"
  ],
  "Removed {name}.": [
   "dialogs/models.js"
@@ -5573,14 +5598,14 @@
   "index.html"
  ],
  "Rename keyword": [
-  "library/organise.js"
+  "library/keyword-tree.js"
  ],
  "Rename snapshot": [
   "develop/history.js"
  ],
  "Rename…": [
   "index.html",
-  "library/organise.js"
+  "library/keyword-tree.js"
  ],
  "Rendering {zoom}…": [
   "develop/preview.js"
@@ -6861,6 +6886,12 @@
  ],
  "Synced {negatives} ({parts})": [
   "library/library-actions.js"
+ ],
+ "Synonyms": [
+  "library/keyword-tree.js"
+ ],
+ "Synonyms…": [
+  "index.html"
  ],
  "System": [
   "index.html"
@@ -8758,6 +8789,7 @@
   "library/guess-places.js",
   "library/import.js",
   "library/insights.js",
+  "library/keyword-tree.js",
   "library/library-actions.js",
   "library/library-grid.js",
   "library/library.js",

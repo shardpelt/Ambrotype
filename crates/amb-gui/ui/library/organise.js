@@ -247,66 +247,6 @@ async function lookForMissing() {
   }
 }
 
-// ---------------------------------------------------------------- keywords
-
-async function keywordsFlow() {
-  $("lib-organise-menu").open = false;
-  $("keywords-dialog").showModal();
-  await renderKeywordList();
-}
-
-async function renderKeywordList() {
-  const list = $("keywords-list");
-  list.replaceChildren(el("p", { class: "hint" }, t("Reading the catalogue…")));
-  const all = await invoke("keywords_all").catch((e) => (showError(e), []));
-  const filter = $("keywords-filter").value.trim().toLowerCase();
-  list.replaceChildren(...all.filter(([k]) => !filter || k.toLowerCase().includes(filter)).map(([k, n]) => {
-    const row = el("label", { class: "keyword-row" });
-    const box = el("input", { type: "checkbox", value: k });
-    box.addEventListener("change", keywordButtons);
-    row.append(box, el("span", { translate: "no" }, k), el("span", { class: "hint" }, n));
-    return row;
-  }));
-  if (!all.length) list.replaceChildren(el("p", { class: "hint" }, t("No keywords yet.")));
-  keywordButtons();
-}
-
-const checkedKeywords = () => [...$("keywords-list").querySelectorAll("input:checked")].map((b) => b.value);
-
-function keywordButtons() {
-  const n = checkedKeywords().length;
-  const sel = selectedPhotos().length;
-  $("keywords-add").disabled = !n || !sel;
-  $("keywords-add").textContent = sel ? t("Add to {n} selected", { n: sel }) : t("Add to the selection");
-  $("keywords-rename").disabled = n === 0;
-  $("keywords-rename").textContent = n > 1 ? t("Merge {n} into…", { n }) : t("Rename…");
-  $("keywords-remove").disabled = n === 0;
-}
-
-async function changeKeywords(remove) {
-  const from = checkedKeywords();
-  if (!from.length) return;
-  let to = "";
-  if (!remove) {
-    const quoted = from.map((k) => `“${k}”`).join(", ");
-    to = await askName(from.length > 1 ? t("Merge keywords") : t("Rename keyword"), t("Every photo with {keywords} gets this keyword instead, in its sidecar.", { keywords: quoted }), from[0]);
-    if (!to) return;
-  } else if (!(await askYes(from.length === 1
-    ? t("Remove {keywords} from every photo that has it?", { keywords: `“${from[0]}”` })
-    : t("Remove {keywords} from every photo that has them?", { keywords: from.map((k) => `“${k}”`).join(", ") })))) {
-    return;
-  }
-  try {
-    const n = await invoke("keywords_change", { from, to });
-    status(remove ? t("Removed on {photos}", { photos: plural(n, "photo") }) : t("Changed on {photos}", { photos: plural(n, "photo") }));
-    await renderKeywordList();
-    await reloadLibraryView();
-    if (ui.info) loadInfo();
-  } catch (e) {
-    showError(e);
-  }
-}
-
 // ---------------------------------------------------------------- metadata templates
 
 async function metaTemplatesFlow() {
@@ -381,7 +321,6 @@ function wireOrganise() {
   $("lib-delete").addEventListener("click", deleteFlow);
   $("lib-undo-move").addEventListener("click", undoMove);
   $("lib-missing").addEventListener("click", missingFlow);
-  $("lib-keyword-list").addEventListener("click", keywordsFlow);
   $("lib-meta-templates").addEventListener("click", metaTemplatesFlow);
   $("files-go").addEventListener("click", () => {
     $("files-dialog").close();
@@ -390,14 +329,6 @@ function wireOrganise() {
   $("files-cancel").addEventListener("click", () => $("files-dialog").close());
   $("missing-look").addEventListener("click", lookForMissing);
   $("missing-close").addEventListener("click", () => $("missing-dialog").close());
-  $("keywords-filter").addEventListener("input", renderKeywordList);
-  $("keywords-rename").addEventListener("click", () => changeKeywords(false));
-  $("keywords-add").addEventListener("click", async () => {
-    await libraryChange({ add_keywords: checkedKeywords() });
-    await renderKeywordList();
-  });
-  $("keywords-remove").addEventListener("click", () => changeKeywords(true));
-  $("keywords-close").addEventListener("click", () => $("keywords-dialog").close());
   $("meta-choose").addEventListener("change", fillMetaTemplate);
   $("meta-save").addEventListener("click", () => saveMetaTemplate(false));
   $("meta-delete").addEventListener("click", () => saveMetaTemplate(true));

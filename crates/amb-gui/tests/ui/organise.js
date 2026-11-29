@@ -84,6 +84,32 @@ await t.step("recent keywords add to the selection in one click", async () => {
   await libraryChange({ remove_keywords: ["ui-test"] });
 });
 
+await t.step("keywords show as a tree, and renaming a parent renames its children", async () => {
+  select(first, "only");
+  await libraryChange({ add_keywords: ["ui-a > ui-b > ui-c"] });
+  await t.until("the path on the photo", () => libPhoto(first).keywords.includes("ui-c"));
+  t.click("#lib-keyword-list");
+  const row = (path) => document.querySelector(`#keywords-list .keyword-row[data-path="${path}"]`);
+  await t.until("the nested keyword", () => row("ui-a|ui-b|ui-c"));
+  t.expect(row("ui-a|ui-b|ui-c").className.includes("kw-d2"), "the third level indented");
+  // Folding hides what is under it.
+  row("ui-a").querySelector(".kw-fold").click();
+  await t.until("folded", () => row("ui-a") && !row("ui-a|ui-b"));
+  row("ui-a").querySelector(".kw-fold").click();
+  await t.until("unfolded", () => row("ui-a|ui-b"));
+  await invoke("keywords_rename", { from: ["ui-a|ui-b"], to: "ui-a|ui-x" });
+  await kwtRender();
+  t.expect(row("ui-a|ui-x|ui-c") && !row("ui-a|ui-b"), "the child under the new name");
+  await invoke("keywords_synonyms", { path: "ui-a|ui-x|ui-c", words: ["ui-alias"] });
+  await kwtLoadAliases();
+  t.expect(kwtMatches(libPhoto(first), "ui-alias"), "a synonym finds the photo");
+  await invoke("keywords_remove", { paths: ["ui-a"] });
+  await invoke("keywords_synonyms", { path: "ui-a|ui-x|ui-c", words: [] });
+  await kwtLoadAliases();
+  $("keywords-dialog").close();
+  await reloadLibraryView();
+});
+
 await t.step("the top bar hides and comes back at the top edge", async () => {
   const bar = document.querySelector(".topbar");
   t.key("Ctrl+Shift+T");

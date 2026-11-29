@@ -128,12 +128,6 @@ const LONG_FUNCTIONS: &[(&str, &str, usize)] = &[
     ("crates/amb-plugin/src/fuji.rs", "parse", 180),
     ("crates/amb-plugin/src/manifest.rs", "validate", 187),
     ("crates/amb-protocol/src/masks/mod.rs", "paint", 167),
-    ("crates/amb-protocol/src/sidecar/read.rs", "read_info", 153),
-    (
-        "crates/amb-protocol/src/sidecar/write.rs",
-        "apply_info",
-        166,
-    ),
     ("plugins/film-recipe/src/lib.rs", "look", 167),
     ("plugins/film-recipe/src/lib.rs", "run", 158),
     ("crates/amb-gui/ui/dialogs/hub.js", "hubFlow", 177),

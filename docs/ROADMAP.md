@@ -68,7 +68,6 @@ Most important first.
 | `film-print-proof` | **Printer and paper soft proof**, applied once to the composed page | M | large | owner | Needs the user's printer and paper ICC profiles. Source: Film lab track item 10 |
 | `library-background-index` | **Index whole drives in the background** while the editor runs, with a preview cache for very large libraries | M | large | brief | [design/library.md](design/library.md) "Not yet". Source: Photo manager track item 1, owner 2026-10-19 |
 | `catalog-queries` | **Queries and full-text search straight from the catalogue** (FTS5); smart collections and All photos without checking every file | M | large | brief | [design/library.md](design/library.md) "Not yet"; [GAPS.md](GAPS.md#3-library-and-catalog) |
-| `keyword-hierarchies` | **Keyword hierarchies and synonyms** (read, edit, write `lr:hierarchicalSubject`) | M | large | brief | Touches the sidecar. [design/library.md](design/library.md) "Not yet" |
 | `library-safety` | **Safety:** checksums in the catalogue to catch silent corruption, a backup check, space per folder, year and camera; automatic catalogue backups | M | large | brief | Source: Photo manager track item 7, owner 2026-10-19 |
 | `library-several-computers` | **A library on a NAS or synced folder** used from more than one machine, each with its own catalogue cache | L | large | brief | Source: Photo manager track item 8 |
 | `library-videos` | **Videos:** list and play the clips next to the photos, with ratings and keywords | L | large | brief | Source: Photo manager track item 10 |

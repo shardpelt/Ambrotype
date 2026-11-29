@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! File care from the library (Organise): moving, renaming and deleting
 //! photos with their sidecars and companions (`amb_library::files`),
-//! finding photos moved outside the app, the keyword list, and metadata
+//! finding photos moved outside the app, and metadata
 //! templates. The catalogue and collections follow every move.
 
 use crate::*;
 use amb_library::files::{self, Done, Planned, Target};
-use commands::library::change_one;
 
 /// What a move would do, photo by photo, before anything happens.
 #[tauri::command]
@@ -138,74 +137,6 @@ pub(crate) async fn files_find_moved(
         Ok(found)
     })
     .await?
-}
-
-/// Every keyword in the catalogue and how many photos have it, A to Z.
-#[tauri::command]
-pub(crate) async fn keywords_all() -> Res<Vec<(String, usize)>> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let mut counts: BTreeMap<String, (String, usize)> = BTreeMap::new();
-        for (_, record) in current_records() {
-            for k in &record.info.keywords {
-                counts
-                    .entry(k.to_lowercase())
-                    .or_insert_with(|| (k.clone(), 0))
-                    .1 += 1;
-            }
-        }
-        Ok(counts.into_values().collect())
-    })
-    .await?
-}
-
-/// Rename or merge keywords (`from` become `to`), or remove them (`to`
-/// empty), on every photo in the catalogue that has them and can be
-/// reached. Returns how many photos changed.
-#[tauri::command]
-pub(crate) async fn keywords_change(
-    from: Vec<String>,
-    to: String,
-    state: tauri::State<'_, AppState>,
-) -> Res<usize> {
-    let slot = state.session.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let wanted: Vec<String> = from.iter().map(|k| k.trim().to_lowercase()).collect();
-        let change = library::InfoChange {
-            remove_keywords: from.clone(),
-            add_keywords: Some(to.trim().to_string())
-                .filter(|t| !t.is_empty())
-                .into_iter()
-                .collect(),
-            ..Default::default()
-        };
-        let mut n = 0;
-        for (path, record) in current_records() {
-            let has = record
-                .info
-                .keywords
-                .iter()
-                .any(|k| wanted.contains(&k.trim().to_lowercase()));
-            if has {
-                change_one(&slot, &path.display().to_string(), &change)?;
-                n += 1;
-            }
-        }
-        Ok(n)
-    })
-    .await?
-}
-
-/// Every photo the catalogue knows that can be reached, with its record
-/// read again where its file or sidecar changed since.
-fn current_records() -> Vec<(PathBuf, amb_library::catalog::Record)> {
-    let paths: Vec<PathBuf> = folder::catalog()
-        .all()
-        .into_iter()
-        .filter(|e| !e.offline)
-        .map(|e| e.path)
-        .collect();
-    let records = folder::catalog().records(&paths);
-    paths.into_iter().zip(records).collect()
 }
 
 /// A saved set of metadata to give photos at once (Lightroom's metadata

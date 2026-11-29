@@ -21,7 +21,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 | `amb-ai` | Local AI models | `faces.rs`, `search.rs`, `net/`, `objects.rs`, `remove.rs`, `denoise.rs`, `archive.rs`, `data/models.json` |
 | `amb-gpu` | GPU preview and AI kernels | The pipeline's stages as wgpu compute shaders; `nn.rs` |
 | `amb-export` | Files out | `dng.rs`, `compare.rs`, `contact.rs`, `video.rs`, `embed.rs`, `border.rs`, `collage.rs`, `watermark.rs`, `fonts.rs` |
-| `amb-library` | Library operations on folders and sidecars | `catalog.rs`, `folder.rs`, `lrcat.rs`, `lightroom.rs`, `files.rs`, `styles.rs`, `watermarks.rs` |
+| `amb-library` | Library operations on folders and sidecars | `catalog.rs`, `folder.rs`, `lrcat.rs`, `lightroom.rs`, `files.rs`, `styles.rs`, `watermarks.rs`, `keywords/` |
 | `amb-ops` | Operations that render photos | `convert.rs`, `replay.rs`, `merge.rs`, `object.rs`, `snap.rs`, `burst.rs`, `cleanup.rs`, `style.rs`, `dust.rs`, `negative.rs`, `darkroom/` (`strip.rs`, `ring.rs`, `pick.rs`, `wedge.rs`, `zone.rs`: the test strip, the ring-around, Pick Better's pair, the step wedge and placing a spot in a zone: a photo printed several ways on one sheet), `export_batch.rs` (a folder tree to smaller copies, same structure; `amb render --recursive` and the editor's Batch export) |
 | `amb-plugin` | The sandboxed plugin host | `manifest.rs`, `effect.rs`, `photo.rs`, `native.rs`, `fuji.rs` |
 | `amb-plugin-sdk` | What plugins are written with; MIT OR Apache-2.0 | `lib.rs` |
@@ -107,6 +107,7 @@ The library:
 
 - The catalogue (`catalog.rs`): a SQLite index, in the config folder, of what was read from each photo's sidecar and raw header. It is checked against file sizes and modified times, so it can't go stale and can be deleted. `amb catalog`.
 - Which files in a folder are photos (`folder.rs`).
+- Keywords as a tree (`keywords/`): `parse_path`, the tree with counts, rename, move and remove on every sidecar (`Edit`), and synonyms in the config folder's `keywords.json` that `Query::with_synonyms` expands. The sidecar holds the paths as `PhotoInfo::keyword_paths` (`lr:hierarchicalSubject`). `amb keywords`, `commands/keywords.rs`, `ui/library/keyword-tree.js`.
 - Import (`import/`):
   - Copy from a card or folder into dated folders, renamed from templates, with companions and duplicate checks.
   - Move instead of copy, picking photos, Stop, and eject (`import/eject.rs`: the system's own tool).

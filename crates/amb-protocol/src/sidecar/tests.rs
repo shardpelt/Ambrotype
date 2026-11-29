@@ -356,3 +356,46 @@ fn plain_crs_file_is_rewritten_cleanly() {
         amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag)
     );
 }
+
+#[test]
+fn keyword_paths_round_trip_in_lightroom_form() {
+    let info = PhotoInfo {
+        keywords: vec!["Places".into(), "Europe".into(), "Rotterdam".into()],
+        keyword_paths: vec![
+            " Places | Europe|Rotterdam ".into(),
+            "places|europe|rotterdam".into(),
+        ],
+        ..Default::default()
+    };
+    // A sidecar without paths gets the element, once.
+    let out = with_info(Some(SIDECAR), &info).unwrap();
+    assert_eq!(out.matches("Places|Europe|Rotterdam").count(), 1, "{out}");
+    assert!(out.contains("hierarchicalSubject"), "{out}");
+    let back = read_info(&out);
+    assert_eq!(back.keyword_paths, ["Places|Europe|Rotterdam"]);
+    assert_eq!(back.keywords, info.keywords);
+    // No paths given: the file's stay while their last part is a keyword.
+    let flat = PhotoInfo {
+        keywords: info.keywords.clone(),
+        ..Default::default()
+    };
+    let kept = with_info(Some(&out), &flat).unwrap();
+    assert_eq!(read_info(&kept).keyword_paths, back.keyword_paths);
+    // Given paths replace them: a rename drops the old path.
+    let moved = PhotoInfo {
+        keywords: vec!["Places".into(), "EU".into(), "Rotterdam".into()],
+        keyword_paths: vec!["Places|EU|Rotterdam".into()],
+        ..Default::default()
+    };
+    let out = with_info(Some(&out), &moved).unwrap();
+    assert_eq!(read_info(&out).keyword_paths, ["Places|EU|Rotterdam"]);
+    assert!(!out.contains("Europe"), "{out}");
+    // A path whose last part is no keyword is dropped.
+    let gone = PhotoInfo {
+        keywords: vec!["Places".into()],
+        keyword_paths: vec!["Places|EU|Rotterdam".into()],
+        ..Default::default()
+    };
+    let out = with_info(Some(&out), &gone).unwrap();
+    assert!(read_info(&out).keyword_paths.is_empty(), "{out}");
+}

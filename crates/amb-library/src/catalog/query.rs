@@ -32,9 +32,25 @@ pub struct Query {
     /// Taken on or after / before this date ("2026-07" or "2026-07-14").
     pub from: Option<String>,
     pub until: Option<String>,
+    /// Keyword names the words in `text` and `keyword` stand for as
+    /// synonyms ([`Query::with_synonyms`]); a photo with one matches too.
+    #[serde(skip)]
+    pub also: Vec<String>,
 }
 
 impl Query {
+    /// The query with the keywords its words are synonyms of.
+    pub fn with_synonyms(mut self, synonyms: &crate::keywords::Synonyms) -> Query {
+        for word in [&self.text, &self.keyword].into_iter().flatten() {
+            for name in synonyms.expand(word) {
+                if !self.also.contains(&name) {
+                    self.also.push(name);
+                }
+            }
+        }
+        self
+    }
+
     pub fn matches(&self, e: &Entry) -> bool {
         let has = |hay: Option<&str>, needle: &Option<String>| match needle {
             None => true,
@@ -42,10 +58,15 @@ impl Query {
         };
         let info = &e.record.info;
         let shot = &e.record.shot;
+        let synonym = self
+            .also
+            .iter()
+            .any(|a| info.keywords.iter().any(|k| k.eq_ignore_ascii_case(a)));
         let text = self.text.as_ref().is_none_or(|t| {
             let t = t.to_lowercase();
             let name = e.path.file_name().unwrap_or_default().to_string_lossy();
-            name.to_lowercase().contains(&t)
+            synonym
+                || name.to_lowercase().contains(&t)
                 || info.keywords.iter().any(|k| k.to_lowercase().contains(&t))
                 || [
                     &info.title,
@@ -61,7 +82,7 @@ impl Query {
         let keyword = self
             .keyword
             .as_ref()
-            .is_none_or(|k| info.keywords.iter().any(|w| w.eq_ignore_ascii_case(k)));
+            .is_none_or(|k| synonym || info.keywords.iter().any(|w| w.eq_ignore_ascii_case(k)));
         let rating = self.rating.is_none_or(|r| info.rating.unwrap_or(0) >= r);
         let date = shot.captured.as_deref();
         let from = self

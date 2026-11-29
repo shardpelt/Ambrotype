@@ -44,6 +44,14 @@ pub struct InfoChange {
     pub add_keywords: Vec<String>,
     #[serde(default)]
     pub remove_keywords: Vec<String>,
+    /// Keyword paths to add (`Places|Europe|Rotterdam`; `>` works too),
+    /// each with all its parts as keywords. A name in `add_keywords` that
+    /// has a `|` or `>` in it is a path too.
+    #[serde(default)]
+    pub add_paths: Vec<String>,
+    /// Rename, move or remove a keyword and what is under it.
+    #[serde(default)]
+    pub keyword_edit: Option<crate::keywords::Edit>,
     /// Title, caption, creator and copyright: the text, or "" to clear.
     #[serde(default)]
     pub title: Option<String>,
@@ -129,14 +137,13 @@ impl InfoChange {
             .collect();
         out.keywords
             .retain(|k| !remove.contains(&k.trim().to_lowercase()));
-        for k in &self.add_keywords {
-            if !out
-                .keywords
-                .iter()
-                .any(|x| x.eq_ignore_ascii_case(k.trim()))
-            {
-                out.keywords.push(k.trim().to_string());
+        if let Some(edit) = &self.keyword_edit {
+            if let Some(changed) = crate::keywords::edit_info(&out, edit) {
+                out = changed;
             }
+        }
+        for k in self.add_keywords.iter().chain(&self.add_paths) {
+            crate::keywords::add_entry(&mut out, k);
         }
         out.cleaned()
     }

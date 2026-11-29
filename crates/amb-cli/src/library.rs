@@ -157,7 +157,9 @@ pub(crate) fn catalog(
                     .transpose()?,
                 from: options.get("--from").map(|s| s.to_string()),
                 until: options.get("--until").map(|s| s.to_string()),
-            };
+                ..Default::default()
+            }
+            .with_synonyms(&amb_library::keywords::load_synonyms());
             let found = cat.find(&query);
             if json {
                 return print_json(&serde_json::to_value(&found).map_err(|e| e.to_string())?);

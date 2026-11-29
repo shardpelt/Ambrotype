@@ -410,6 +410,7 @@ function wireLibrary() {
   wireBatchExport();
   wireBursts();
   wireOrganise();
+  wireKeywordTree();
   $("lib-settings").addEventListener("click", () => $("btn-settings").click());
   // Title, caption, creator and copyright for the selection, when a field is left.
   $("lib-stack").addEventListener("click", stackSelection);

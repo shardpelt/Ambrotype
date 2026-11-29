@@ -2,7 +2,7 @@
 //! Reading a sidecar: its history, snapshots and the photo's info.
 
 use super::{
-    DC_NS, DC_TEXTS, EXIF_NS, Flag, LIBRARY_NS, PhotoInfo, StackRef, XMP_NS, parse_rating,
+    DC_NS, DC_TEXTS, EXIF_NS, Flag, LIBRARY_NS, LR_NS, PhotoInfo, StackRef, XMP_NS, parse_rating,
     parse_xmp_coordinate,
 };
 use amb_presets::xmp::RDF_NS;
@@ -52,6 +52,8 @@ pub fn read_info(xmp: &str) -> PhotoInfo {
     let mut in_flag = false;
     let mut rated_reject = false;
     let mut in_li = false;
+    let mut in_hier = false;
+    let mut in_hier_li = false;
     // Inside dc:title and the like: which, and the items read so far.
     let mut in_text: Option<&'static str> = None;
     let mut items: Vec<String> = Vec::new();
@@ -77,6 +79,10 @@ pub fn read_info(xmp: &str) -> PhotoInfo {
                     in_gps = Some(0);
                 } else if is(EXIF_NS) && local == b"GPSLongitude" {
                     in_gps = Some(1);
+                } else if is(LR_NS) && local == b"hierarchicalSubject" {
+                    in_hier = true;
+                } else if in_hier && is(RDF_NS) && local == b"li" {
+                    in_hier_li = true;
                 } else if in_subject && is(RDF_NS) && local == b"li" {
                     in_li = true;
                 } else if is(DC_NS) {
@@ -115,18 +121,8 @@ pub fn read_info(xmp: &str) -> PhotoInfo {
                     if library && alocal.as_ref() == b"Flag" {
                         info.flag = a.unescape_value().ok().and_then(|v| Flag::parse(&v));
                     }
-                    if library && alocal.as_ref() == b"Stack" {
-                        let id = a
-                            .unescape_value()
-                            .map(|v| v.trim().to_string())
-                            .unwrap_or_default();
-                        if !id.is_empty() {
-                            info.stack.get_or_insert_with(StackRef::default).id = id;
-                        }
-                    }
-                    if library && alocal.as_ref() == b"StackTop" {
-                        let top = a.unescape_value().is_ok_and(|v| v.trim() == "true");
-                        info.stack.get_or_insert_with(StackRef::default).top = top;
+                    if library {
+                        read_stack_attribute(&mut info, alocal.as_ref(), &a);
                     }
                 }
             }
@@ -138,6 +134,8 @@ pub fn read_info(xmp: &str) -> PhotoInfo {
                     if let Some(last) = items.last_mut() {
                         last.push_str(&v);
                     }
+                } else if in_hier_li {
+                    info.keyword_paths.push(v);
                 } else if in_li {
                     info.keywords.push(v);
                 } else if in_label {
@@ -162,8 +160,11 @@ pub fn read_info(xmp: &str) -> PhotoInfo {
                 } else if is(EXIF_NS) && matches!(local.as_ref(), b"GPSLatitude" | b"GPSLongitude")
                 {
                     in_gps = None;
+                } else if is(LR_NS) && local.as_ref() == b"hierarchicalSubject" {
+                    in_hier = false;
                 } else if is(RDF_NS) && local.as_ref() == b"li" {
                     in_li = false;
+                    in_hier_li = false;
                     in_item = false;
                 } else if let Some(name) =
                     in_text.filter(|n| is(DC_NS) && local.as_ref() == n.as_bytes())
@@ -189,11 +190,28 @@ pub fn read_info(xmp: &str) -> PhotoInfo {
     if info.flag.is_none() && rated_reject {
         info.flag = Some(Flag::Reject);
     }
-    // A top mark without a stack means nothing.
-    if info.stack.as_ref().is_some_and(|s| s.id.is_empty()) {
-        info.stack = None;
-    }
     info.cleaned_keeping_keywords()
+}
+
+/// `amblib:Stack` and `amblib:StackTop`, written as attributes.
+fn read_stack_attribute(
+    info: &mut PhotoInfo,
+    name: &[u8],
+    attr: &quick_xml::events::attributes::Attribute,
+) {
+    if name == b"Stack" {
+        let id = attr
+            .unescape_value()
+            .map(|v| v.trim().to_string())
+            .unwrap_or_default();
+        if !id.is_empty() {
+            info.stack.get_or_insert_with(StackRef::default).id = id;
+        }
+    }
+    if name == b"StackTop" {
+        let top = attr.unescape_value().is_ok_and(|v| v.trim() == "true");
+        info.stack.get_or_insert_with(StackRef::default).top = top;
+    }
 }
 
 /// The orientation and the place's names, which have their own readers.
@@ -206,8 +224,11 @@ impl PhotoInfo {
     /// Rating in range and a non-empty label, keywords as read.
     fn cleaned_keeping_keywords(mut self) -> PhotoInfo {
         let keywords = std::mem::take(&mut self.keywords);
+        // A top mark without a stack means nothing.
+        let stack = self.stack.take().filter(|s| !s.id.is_empty());
         PhotoInfo {
             keywords,
+            stack,
             ..self.cleaned()
         }
     }

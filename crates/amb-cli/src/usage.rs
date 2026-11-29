@@ -294,9 +294,13 @@ USAGE:
                                             with its edit: 4 s each, a fade, full screen unless --window;
                                             random picks a change each time; --subfolders takes in every
                                             folder under them. Space pauses, Esc ends
-    amb keywords [list] [--json] | rename <K>... --to <NEW> | remove <K>... [--dry-run]
-                                            Every keyword in the catalogue with its count; rename, merge
-                                            or remove keywords in every photo's sidecar
+    amb keywords [list] [--json] | tree [--json] | rename <PATH>... --to <NEWPATH>
+                 | move <PATH> --under <PARENT> | remove <PATH>... | synonyms <PATH> [--set \"a, b\"] [--dry-run]
+                                            Keywords in the catalogue: the flat list with counts, or the
+                                            tree (Places|Europe|Rotterdam, or \"Places > Europe\"); rename,
+                                            merge, move under another or remove a keyword and what is
+                                            under it in every photo's sidecar; other words for a keyword
+                                            that search finds it by (kept in the config folder)
     amb collection [list] | show <NAME> | add <NAME> <PHOTO>... | remove <NAME> <PHOTO>...
                    | delete <NAME> [--collections DIR] [--json]
                                             The editor's collections (photos from any folders)

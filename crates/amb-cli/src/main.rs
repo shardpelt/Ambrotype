@@ -15,6 +15,7 @@ mod dust;
 mod edit;
 mod export_batch;
 mod fuji;
+mod keywords;
 mod lens;
 mod library;
 mod look;
@@ -193,6 +194,8 @@ fn main() -> ExitCode {
             | "--rename"
             | "--start"
             | "--to"
+            | "--under"
+            | "--set"
             | "--from"
             | "--dcp-dir"
             | "--deghost"
@@ -330,7 +333,7 @@ fn main() -> ExitCode {
         ["slideshow", photos @ ..] if !photos.is_empty() => {
             organise::slideshow(photos, &options, dry_run)
         }
-        ["keywords", rest @ ..] => organise::keywords(rest, &options, dry_run, json),
+        ["keywords", rest @ ..] => keywords::keywords(rest, &options, dry_run, json),
         ["collection", rest @ ..] => organise::collection(rest, &options, json),
         ["denoise", raws @ ..] if !raws.is_empty() => denoise(raws, &options, json),
         ["merge", "hdr", raws @ ..] if raws.len() >= 2 => merge_hdr(raws, &options, json),

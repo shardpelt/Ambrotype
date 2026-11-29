@@ -500,7 +500,7 @@
           <button type="button" id="lib-label-clear" class="small" data-needs="any" title="No label">None</button></div>
         <h3>Keywords</h3>
         <div id="lib-keywords" class="lib-keywords"></div>
-        <input id="lib-tag-input" type="text" list="lib-tag-suggest" placeholder="Add to the selection (commas for several)…" spellcheck="false" aria-label="Add keywords to the selection">
+        <input id="lib-tag-input" type="text" list="lib-tag-suggest" placeholder="Add to the selection (commas for several; Places > Europe is a path)…" spellcheck="false" aria-label="Add keywords to the selection">
         <datalist id="lib-tag-suggest"></datalist>
         <div id="lib-tag-recent" class="lib-tag-recent" aria-label="Recent keywords: click to add to the selection"></div>
         <h3>Place</h3>
@@ -1042,13 +1042,15 @@
 
   <dialog id="keywords-dialog" class="files-dialog">
     <h2>Keywords</h2>
-    <p class="hint">Every keyword in the library, and how many photos have it. Tick some to give them to the selected photos, rename them, merge them into one, or remove them everywhere: each photo's sidecar changes.</p>
+    <p class="hint">Every keyword in the library as a tree (Places &gt; Europe &gt; Rotterdam), and how many photos have it. Tick some to give them to the selected photos, rename or merge them, move one under another, give it other words to be found by, or remove them everywhere: each photo's sidecar changes.</p>
     <input id="keywords-filter" type="search" placeholder="Filter" spellcheck="false" aria-label="Filter keywords">
     <div id="keywords-list" class="files-list keywords-list"></div>
     <menu>
       <button type="button" id="keywords-close">Close</button>
       <button type="button" id="keywords-remove" class="danger">Remove</button>
       <button type="button" id="keywords-add" title="Give the ticked keywords to every selected photo">Add to the selection</button>
+      <button type="button" id="keywords-synonyms" title="Other words that find this keyword in a search">Synonyms…</button>
+      <button type="button" id="keywords-move" title="Put the ticked keyword, with what is under it, under another">Move under…</button>
       <button type="button" id="keywords-rename" class="primary">Rename…</button>
     </menu>
   </dialog>
@@ -2097,6 +2099,7 @@
   <script src="library/denoise.js"></script>
   <script src="library/bursts.js"></script>
   <script src="library/organise.js"></script>
+  <script src="library/keyword-tree.js"></script>
   <script src="library/import.js"></script>
   <script src="library/lrcat.js"></script>
   <script src="library/collections.js"></script>

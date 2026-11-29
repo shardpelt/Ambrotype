@@ -188,6 +188,93 @@ fn duplicates_rename_sort_and_trash() {
 }
 
 #[test]
+fn keyword_tree_rename_move_and_synonyms() {
+    let lib = Lib::new("kwtree");
+    lib.amb(&[
+        "tag",
+        "p/IMG_1.dng",
+        "p/IMG_2.dng",
+        "--add",
+        "Places > Europe > Rotterdam, beach",
+    ]);
+    lib.amb(&["tag", "p/IMG_3.dng", "--add", "Places|Europe|Paris"]);
+    lib.amb(&["catalog", "scan", "p"]);
+    let top = |tree: &serde_json::Value| -> Vec<(String, u64)> {
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .map(|n| {
+                (
+                    n["name"].as_str().unwrap().to_string(),
+                    n["count"].as_u64().unwrap(),
+                )
+            })
+            .collect()
+    };
+    let tree = lib.json(&["keywords", "tree"]);
+    assert_eq!(
+        top(&tree),
+        [("beach".to_string(), 2), ("Places".to_string(), 3)]
+    );
+    let europe = &tree[1]["children"][0];
+    assert_eq!(
+        (europe["path"].as_str(), europe["count"].as_u64()),
+        (Some("Places|Europe"), Some(3))
+    );
+    assert_eq!(
+        top(&europe["children"]),
+        [("Paris".to_string(), 1), ("Rotterdam".to_string(), 2)]
+    );
+    // The sidecar holds Lightroom's form.
+    let xmp = std::fs::read_to_string(lib.dir.join("p/IMG_1.xmp")).unwrap();
+    assert!(xmp.contains("Places|Europe|Rotterdam"), "{xmp}");
+    // A dry run changes nothing.
+    lib.amb(&[
+        "keywords",
+        "rename",
+        "Places|Europe",
+        "--to",
+        "Places|EU",
+        "--dry-run",
+    ]);
+    assert_eq!(lib.json(&["keywords", "tree"]), tree);
+    // Renaming a parent rewrites the children's paths in the sidecars.
+    lib.amb(&["keywords", "rename", "Places|Europe", "--to", "Places|EU"]);
+    let xmp = std::fs::read_to_string(lib.dir.join("p/IMG_1.xmp")).unwrap();
+    assert!(
+        xmp.contains("Places|EU|Rotterdam") && !xmp.contains("Europe"),
+        "{xmp}"
+    );
+    let tree = lib.json(&["keywords", "tree"]);
+    assert_eq!(tree[1]["children"][0]["path"], "Places|EU");
+    lib.amb(&["keywords", "move", "beach", "--under", "Places|EU"]);
+    let tree = lib.json(&["keywords", "tree"]);
+    assert_eq!(top(&tree), [("Places".to_string(), 3)]);
+    // Synonyms are kept beside the editor's settings, not in sidecars.
+    lib.amb(&[
+        "keywords",
+        "synonyms",
+        "Places|EU|Rotterdam",
+        "--set",
+        "R'dam, Maas city",
+    ]);
+    assert_eq!(
+        lib.json(&["keywords", "synonyms", "Places|EU|Rotterdam"])["synonyms"],
+        serde_json::json!(["R'dam", "Maas city"])
+    );
+    let found = lib.json(&["catalog", "find", "--text", "maas"]);
+    assert_eq!(found.as_array().unwrap().len(), 2);
+    lib.amb(&["keywords", "remove", "Places|EU|Rotterdam"]);
+    assert_eq!(
+        lib.json(&["catalog", "find", "--text", "maas"])
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+}
+
+#[test]
 fn keywords_collections_and_missing_photos() {
     let lib = Lib::new("keywords");
     lib.amb(&["tag", "p", "--add", "beach"]);

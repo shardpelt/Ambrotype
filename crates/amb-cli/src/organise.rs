@@ -253,9 +253,7 @@ pub(crate) fn tag(
         let lower: Vec<String> = remove.iter().map(|k| k.to_lowercase()).collect();
         i.keywords.retain(|k| !lower.contains(&k.to_lowercase()));
         for k in &add {
-            if !i.keywords.iter().any(|x| x.eq_ignore_ascii_case(k)) {
-                i.keywords.push(k.clone());
-            }
+            amb_library::keywords::add_entry(&mut i, k);
         }
         for (key, field) in [
             ("--title", &mut i.title),
@@ -480,92 +478,6 @@ pub(crate) fn missing(relink: Option<&str>, options: &Options, json: bool) -> Re
         photos_n(missing.len())
     );
     Ok(())
-}
-
-/// `amb keywords`: the catalogue's keywords; rename, merge or remove them
-/// everywhere.
-pub(crate) fn keywords(
-    args: &[&str],
-    options: &Options,
-    dry_run: bool,
-    json: bool,
-) -> Result<(), String> {
-    let cat = open_catalog(options)?;
-    let paths: Vec<PathBuf> = cat
-        .all()
-        .into_iter()
-        .filter(|e| !e.offline)
-        .map(|e| e.path)
-        .collect();
-    let records = cat.records(&paths);
-    match args {
-        [] | ["list"] => {
-            let mut counts: BTreeMap<String, (String, usize)> = BTreeMap::new();
-            for r in &records {
-                for k in &r.info.keywords {
-                    counts
-                        .entry(k.to_lowercase())
-                        .or_insert_with(|| (k.clone(), 0))
-                        .1 += 1;
-                }
-            }
-            if json {
-                return print_json(
-                    &serde_json::to_value(counts.values().collect::<Vec<_>>())
-                        .map_err(|e| e.to_string())?,
-                );
-            }
-            for (k, n) in counts.values() {
-                println!("{n:>6}  {k}");
-            }
-            Ok(())
-        }
-        [verb @ ("rename" | "remove"), from @ ..] if !from.is_empty() => {
-            let to = match *verb {
-                "rename" => Some(
-                    options
-                        .get("--to")
-                        .ok_or("keywords rename needs --to NEW")?
-                        .to_string(),
-                ),
-                _ => None,
-            };
-            let wanted: Vec<String> = from.iter().map(|k| k.to_lowercase()).collect();
-            let mut changed = Vec::new();
-            for (p, r) in paths.iter().zip(&records) {
-                if !r
-                    .info
-                    .keywords
-                    .iter()
-                    .any(|k| wanted.contains(&k.to_lowercase()))
-                {
-                    continue;
-                }
-                if !dry_run {
-                    let mut info = read_info(p);
-                    info.keywords
-                        .retain(|k| !wanted.contains(&k.to_lowercase()));
-                    if let Some(t) = &to {
-                        if !info.keywords.iter().any(|k| k.eq_ignore_ascii_case(t)) {
-                            info.keywords.push(t.clone());
-                        }
-                    }
-                    write_info(p, &info)?;
-                }
-                changed.push(p);
-            }
-            if json {
-                return print_json(&serde_json::to_value(&changed).map_err(|e| e.to_string())?);
-            }
-            eprintln!(
-                "{} {}",
-                if dry_run { "Would change" } else { "Changed" },
-                photos_n(changed.len())
-            );
-            Ok(())
-        }
-        _ => Err("keywords [list] | rename <K>... --to <NEW> | remove <K>...".into()),
-    }
 }
 
 /// `amb collection`: the editor's collections.

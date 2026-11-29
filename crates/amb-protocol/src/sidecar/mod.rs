@@ -70,6 +70,13 @@ pub struct PhotoInfo {
     pub rating: Option<u8>,
     /// In the order given; duplicates (ignoring case) are dropped when writing.
     pub keywords: Vec<String>,
+    /// Keyword paths as Lightroom keeps them (`lr:hierarchicalSubject`),
+    /// parts joined with `|`: `Places|Europe|Rotterdam`. `keywords` stays
+    /// the flat list. Writing, an empty list keeps the file's paths whose
+    /// last part is still a keyword; a list replaces them (read, change,
+    /// write, so a rename or a removal can drop a path).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keyword_paths: Vec<String>,
     /// Colour label as Lightroom and Bridge write it: "Red", "Yellow",
     /// "Green", "Blue" or "Purple" (any text is kept).
     #[serde(default)]
@@ -149,9 +156,17 @@ impl PhotoInfo {
             .map(|k| k.trim().to_string())
             .filter(|k| !k.is_empty() && seen.insert(k.to_lowercase()))
             .collect();
+        let mut seen = std::collections::HashSet::new();
+        let keyword_paths = self
+            .keyword_paths
+            .iter()
+            .map(|p| normal_path(p))
+            .filter(|p| !p.is_empty() && seen.insert(p.to_lowercase()))
+            .collect();
         PhotoInfo {
             rating: self.rating.filter(|r| (1..=5).contains(r)),
             keywords,
+            keyword_paths,
             label: self
                 .label
                 .as_deref()
@@ -190,6 +205,15 @@ impl PhotoInfo {
             _ => &mut self.copyright,
         }
     }
+}
+
+/// A keyword path with each part trimmed, empty parts dropped, and `|` between.
+pub(super) fn normal_path(p: &str) -> String {
+    p.split('|')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("|")
 }
 
 /// "latitude,longitude" in decimal degrees, in range.

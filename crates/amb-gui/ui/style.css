@@ -1713,3 +1713,10 @@ body.photo-only .viewer { grid-column: 1 / -1; }
 
 /* The box a negative is measured in, while Meter area is active. */
 #meter-box { position: fixed; z-index: 5; pointer-events: none; border: 1.5px dashed #fff; outline: 1px dashed #000; box-sizing: border-box; }
+
+/* The Keywords dialog's tree (keyword-tree.js): a fold button, a tick, the name, its count. */
+.keyword-row { grid-template-columns: 18px auto 1fr auto; }
+.kw-fold { padding: 0; border: 0; background: none; color: var(--faint); cursor: pointer; }
+.kw-fold:disabled { cursor: default; }
+.kw-d1 { padding-left: 16px; } .kw-d2 { padding-left: 32px; } .kw-d3 { padding-left: 48px; }
+.kw-d4 { padding-left: 64px; } .kw-d5 { padding-left: 80px; } .kw-d6 { padding-left: 96px; }

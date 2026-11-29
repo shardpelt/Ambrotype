@@ -2,7 +2,7 @@
 //! Writing a sidecar: merging an edit and the photo's info into what is there, keeping what we don't know.
 
 use super::{
-    DC_NS, DC_TEXTS, EXIF_NS, Flag, LIBRARY_NS, LR_NS, PhotoInfo, XMP_NS, parse_place,
+    DC_NS, DC_TEXTS, EXIF_NS, Flag, LIBRARY_NS, LR_NS, PhotoInfo, XMP_NS, normal_path, parse_place,
     xmp_coordinate,
 };
 use crate::Error;
@@ -91,6 +91,8 @@ fn apply_info(foreign: &mut Foreign, info: &PhotoInfo) {
     let kept: std::collections::HashSet<String> =
         info.keywords.iter().map(|k| k.to_lowercase()).collect();
     let mut elements = Vec::new();
+    let mut old_paths: Vec<String> = Vec::new();
+    let mut hier_name: Option<String> = None;
     for e in std::mem::take(&mut foreign.elements) {
         let (uri, local) = element_ns(&e, &ns);
         match (uri.as_deref(), local.as_str()) {
@@ -98,33 +100,14 @@ fn apply_info(foreign: &mut Foreign, info: &PhotoInfo) {
             | (Some(DC_NS), "subject")
             | (Some(LIBRARY_NS), "Flag") => {}
             (Some(LR_NS), "hierarchicalSubject") => {
-                // Keep the keyword paths whose last part is still a keyword.
-                let paths: Vec<String> = list_items(&e)
-                    .into_iter()
-                    .filter(|p| {
-                        kept.contains(&p.rsplit('|').next().unwrap_or("").trim().to_lowercase())
-                    })
-                    .collect();
-                if !paths.is_empty() {
-                    let name = element_name(&e).to_string();
-                    let items: String = paths
-                        .iter()
-                        .map(|p| format!("<rdf:li>{}</rdf:li>", escape_text(p)))
-                        .collect();
-                    // Keep the prefix declared on the element, if that's where it was.
-                    let prefix = name.split_once(':').map_or("", |(p, _)| p);
-                    let decl = if ns.contains_key(prefix) {
-                        String::new()
-                    } else {
-                        format!(" xmlns:{prefix}=\"{LR_NS}\"")
-                    };
-                    elements.push(format!("<{name}{decl}><rdf:Bag>{items}</rdf:Bag></{name}>"));
-                }
+                old_paths = list_items(&e);
+                hier_name = Some(element_name(&e).to_string());
             }
             _ => elements.push(e),
         }
     }
     foreign.elements = elements;
+    write_paths(foreign, &info, &kept, old_paths, hier_name);
     if let Some(r) = info.rating {
         let p = prefix_for(foreign, XMP_NS, "xmp");
         foreign
@@ -244,6 +227,57 @@ fn apply_info(foreign: &mut Foreign, info: &PhotoInfo) {
             "<{p}:subject><rdf:Bag>{items}</rdf:Bag></{p}:subject>"
         ));
     }
+}
+
+/// Write `lr:hierarchicalSubject`: the info's paths (or the file's, when the
+/// info has none), those whose last part is still a keyword, once each.
+fn write_paths(
+    foreign: &mut Foreign,
+    info: &PhotoInfo,
+    kept: &std::collections::HashSet<String>,
+    old_paths: Vec<String>,
+    old_name: Option<String>,
+) {
+    let from = if info.keyword_paths.is_empty() {
+        old_paths
+    } else {
+        info.keyword_paths.clone()
+    };
+    let mut seen = std::collections::HashSet::new();
+    let paths: Vec<String> = from
+        .iter()
+        .map(|p| normal_path(p))
+        .filter(|p| {
+            let leaf = p.rsplit('|').next().unwrap_or("").to_lowercase();
+            kept.contains(&leaf) && seen.insert(p.to_lowercase())
+        })
+        .collect();
+    if paths.is_empty() {
+        return;
+    }
+    let items: String = paths
+        .iter()
+        .map(|p| format!("<rdf:li>{}</rdf:li>", escape_text(p)))
+        .collect();
+    // Keep the prefix the file had; declare ours when no one has.
+    let (name, decl) = match old_name {
+        Some(name) => {
+            let prefix = name.split_once(':').map_or("", |(p, _)| p);
+            let decl = if foreign.namespaces.contains_key(prefix) {
+                String::new()
+            } else {
+                format!(" xmlns:{prefix}=\"{LR_NS}\"")
+            };
+            (name, decl)
+        }
+        None => (
+            format!("{}:hierarchicalSubject", prefix_for(foreign, LR_NS, "lr")),
+            String::new(),
+        ),
+    };
+    foreign
+        .elements
+        .push(format!("<{name}{decl}><rdf:Bag>{items}</rdf:Bag></{name}>"));
 }
 
 /// Our own prefix for `uri` in what we write, unless the sidecar already has one.

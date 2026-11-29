@@ -28,6 +28,7 @@ mod plugin;
 mod presets;
 mod progress;
 mod render;
+mod safety;
 mod search;
 mod share;
 mod style;
@@ -245,6 +246,7 @@ fn main() -> ExitCode {
             | "--by"
             | "--within"
             | "--skip"
+            | "--older-than"
             | "--clock"
             | "--seconds"
             | "--effect" => match iter.next() {
@@ -320,6 +322,7 @@ fn main() -> ExitCode {
         ["cleanup", photos @ ..] if !photos.is_empty() => {
             cleanup::cleanup(photos, &options, dry_run, json)
         }
+        ["safety", rest @ ..] => safety::safety(rest, &options, json),
         ["duplicates", photos @ ..] if !photos.is_empty() => {
             organise::duplicates(photos, &options, json)
         }

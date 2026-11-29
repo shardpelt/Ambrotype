@@ -107,6 +107,7 @@ The library:
 
 - The catalogue (`catalog.rs`): a SQLite index, in the config folder, of what was read from each photo's sidecar and raw header. It is checked against file sizes and modified times, so it can't go stale and can be deleted. `amb catalog`.
 - Which files in a folder are photos (`folder.rs`).
+- Library safety (`safety/`): SHA-256 checksums in the catalogue's `checksums` table (never dropped with the cache), `verify` for silent corruption, `check_backup` against a backup folder, `space` from the catalogue's rows, and weekly copies of the catalogue file in `backups/` (`VACUUM INTO`, newest 5 kept). Writes only that table and that folder, never a photo. `amb safety`, Organise ▾ → Check library… (`ui/library/safety.js`, `commands/safety.rs`).
 - Import (`import/`):
   - Copy from a card or folder into dated folders, renamed from templates, with companions and duplicate checks.
   - Move instead of copy, picking photos, Stop, and eject (`import/eject.rs`: the system's own tool).

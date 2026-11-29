@@ -1416,6 +1416,17 @@ body.editing .dock-grip { display: none; }
 .clean-thumb.kept img { opacity: 1; }
 .clean-thumb:not(.kept)::after { content: "✕"; position: absolute; top: 1px; right: 4px; color: var(--danger); font-size: 12px; text-shadow: 0 0 2px #000; }
 .clean-thumb.current { border-color: var(--text); }
+.safety-dialog { width: 720px; }
+.safety-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.safety-row label { margin: 0; }
+.safety-result { max-height: 50vh; overflow: auto; }
+.safety-good { color: var(--accent); }
+.safety-bad { color: var(--danger); }
+.safety-paths { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.safety-path { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.safety-space table { width: 100%; border-collapse: collapse; }
+.safety-space td { padding: 2px 6px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.safety-space td.num { text-align: right; white-space: nowrap; }
 
 /* Duplicates and bursts (duplicates.js) */
 .dupes-dialog { width: 860px; }

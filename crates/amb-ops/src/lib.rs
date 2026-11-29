@@ -13,6 +13,7 @@ pub mod merge;
 pub mod negative;
 pub mod object;
 pub mod print;
+pub mod render;
 pub mod replay;
 pub mod snap;
 pub mod style;

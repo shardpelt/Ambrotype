@@ -319,22 +319,8 @@ pub fn export_many(
             &mut taken,
             true,
         );
-        let result = crate::session::Session::open(p).and_then(|mut s| {
-            let mut settings = settings.clone();
-            if include_tags {
-                settings.tags = amb_export::exif::Tags {
-                    rating: s.info.rating,
-                    keywords: s.info.keywords.clone(),
-                    label: s.info.label.clone(),
-                    title: s.info.title.clone(),
-                    caption: s.info.caption.clone(),
-                    creator: s.info.creator.clone(),
-                    copyright: s.info.copyright.clone(),
-                    place: s.info.place(),
-                };
-            }
-            s.export(&dest, &settings, lens)
-        });
+        let o = amb_ops::render::PhotoOptions { include_tags };
+        let result = amb_ops::render::photo(p, &dest, settings, lens, &o);
         match result {
             Ok(_) => out.written.push(dest.display().to_string()),
             Err(e) => out.errors.push(format!("{name}: {e}")),

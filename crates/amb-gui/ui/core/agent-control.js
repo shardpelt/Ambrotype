@@ -11,7 +11,9 @@
 "use strict";
 
 // `answer` sends a reply to Rust; a field so the UI test can see what is sent.
-const agent = { on: false, listening: false, answer: (req, json) => invoke("agent_reply", { req, json }) };
+// `running` counts actions an agent started that haven't finished, so a question
+// they ask (askYes) says an agent asked it.
+const agent = { on: false, listening: false, running: 0, answer: (req, json) => invoke("agent_reply", { req, json }) };
 
 // How long a request waits to see whether its action fails at once, before it is
 // answered as started (Rust gives up on the page after 5 s). An action that opens
@@ -55,11 +57,15 @@ async function agentRun(id) {
   if (!menuItemOn(id)) return { ok: false, error: t("Not available now: {action} ({why})", { action: actionLabel(a), why: agentWhyNot(a) }) };
   let late = false;
   let started;
+  // Counted before the call: an action may ask its question before its first await.
+  agent.running++;
   try {
     started = menuRunAction(id);
   } catch (e) {
+    agent.running--;
     return { ok: false, error: String(e?.message ?? e) };
   }
+  Promise.resolve(started).finally(() => { agent.running--; }).catch(() => {});
   if (started === false) return { ok: false, error: t("Not available now: {action} ({why})", { action: actionLabel(a), why: agentWhyNot(a) }) };
   const failed = await Promise.race([
     Promise.resolve(started).then(() => null, (e) => (late ? (showError(e), null) : String(e?.message ?? e))),
@@ -84,6 +90,7 @@ function agentShow(info) {
   agent.on = info.on;
   agent.listening = info.listening;
   $("agent-control-switch").checked = info.on;
+  $("agent-badge").hidden = !info.on;
 }
 
 async function agentControlLoad() {
@@ -106,5 +113,6 @@ const agentControlToggle = () => agentControlSet(!agent.on);
 
 function wireAgentControl() {
   $("agent-control-switch").addEventListener("change", (e) => agentControlSet(e.target.checked));
+  $("agent-badge").addEventListener("click", () => agentControlSet(false));
   tauri.event.listen("agent-request", (e) => agentHandle(e.payload));
 }

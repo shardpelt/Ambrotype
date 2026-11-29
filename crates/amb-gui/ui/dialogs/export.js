@@ -329,7 +329,7 @@ function wireExportPresets() {
   });
   $("export-preset-delete").addEventListener("click", async () => {
     const name = f.export_preset.value;
-    if (!name) return;
+    if (!name || !(await askYes(t("Delete the export preset “{name}”?", { name })))) return;
     try {
       await invoke("delete_export_preset", { name });
       await fillExportPresets();

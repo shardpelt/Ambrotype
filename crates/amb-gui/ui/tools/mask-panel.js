@@ -302,6 +302,7 @@ function effectRow(m) {
   const mine = select.value.startsWith("u:");
   const del = el("button", { type: "button", class: "small", title: mine ? t("Delete this effect of yours") : t("Pick one of your own effects to delete it"), disabled: !mine }, t("Delete"));
   del.addEventListener("click", async () => {
+    if (!(await askYes(t("Delete the effect “{name}”?", { name: select.value.slice(2) })))) return;
     mk.effects = await invoke("delete_mask_effect", { name: select.value.slice(2) }).catch((err) => (showError(err), mk.effects));
     mk.effect = "";
     renderMaskPanel();

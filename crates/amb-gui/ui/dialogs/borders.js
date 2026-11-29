@@ -301,6 +301,7 @@ function wireBorders() {
   });
   $("border-delete").addEventListener("click", async () => {
     const id = f.border_preset.value;
+    if (!(await askYes(t("Delete this border preset?")))) return;
     try {
       ui.borders = await invoke("delete_border_preset", { id });
       ui.borderChoice = "";

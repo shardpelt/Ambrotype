@@ -15,6 +15,7 @@ await t.step("the photo opens; the setting starts off and nothing listens", asyn
   const info = await invoke("agent_control_get");
   t.expect(!info.on && !info.listening && !info.file, `off: ${JSON.stringify(info)}`);
   t.expect(!$("agent-control-switch").checked, "the Settings switch is off");
+  t.expect(!t.visible("#agent-badge"), "no badge in the top bar while off");
   t.expect(KEY_ACTIONS.some((a) => a.id === "agent-control" && a.isOn), "a key action, so search finds it");
 });
 
@@ -23,11 +24,36 @@ await t.step("turning it on listens and writes the file; turning it off removes 
   let info = await invoke("agent_control_get");
   t.expect(info.on && info.listening && info.file, `on: ${JSON.stringify(info)}`);
   t.expect($("agent-control-switch").checked, "the Settings switch is on");
+  t.expect(t.visible("#agent-badge"), "the top bar shows a badge while on");
   await agentControlSet(false);
   info = await invoke("agent_control_get");
   t.expect(!info.on && !info.listening && !info.file, `off again: ${JSON.stringify(info)}`);
   await agentControlSet(true);
   t.expect((await invoke("agent_control_get")).file, "on again: the file is back");
+});
+
+await t.step("the badge turns it off with one click", async () => {
+  t.click("#agent-badge");
+  await t.until("off", async () => !(await invoke("agent_control_get")).on);
+  t.expect(!t.visible("#agent-badge"), "the badge is gone");
+  await agentControlSet(true);
+});
+
+await t.step("a question asked while an agent's action runs says an agent asked", async () => {
+  const dialog = window.__TAURI__.dialog;
+  const ask = dialog.ask;
+  let asked = "";
+  dialog.ask = async (message) => { asked = message; return false; };
+  try {
+    agent.running++;
+    await askYes("Delete it?");
+    agent.running--;
+    t.expect(asked.startsWith(window.t("An AI agent asked for this.")) && asked.endsWith("Delete it?"), `asked: ${asked}`);
+    await askYes("Delete it?");
+    t.expect(asked === "Delete it?", `a person's own question has no note: ${asked}`);
+  } finally {
+    dialog.ask = ask;
+  }
 });
 
 await t.step("the list holds the actions with their state, without what is denied", async () => {

@@ -293,6 +293,12 @@
  "AI Remove: fill it with what belongs there (Settings → AI models; healed from a nearby area until its model is installed)": [
   "index.html"
  ],
+ "AI agent on": [
+  "index.html"
+ ],
+ "AI agents can drive the editor (Settings → AI models). Click to turn it off.": [
+  "index.html"
+ ],
  "AI agents can no longer drive the editor.": [
   "core/agent-control.js"
  ],
@@ -612,6 +618,9 @@
  ],
  "Amount (past 100: pushed further)": [
   "develop/fx.js"
+ ],
+ "An AI agent asked for this.": [
+  "core/core.js"
  ],
  "An MP4 (AV1) of the photo's History: before, each step easing in and named, after. For Reels, Shorts and before/after posts.": [
   "core/keys.js"
@@ -1879,6 +1888,15 @@
  "Delete the collection “{name}”? Its photos stay where they are.": [
   "library/collections.js"
  ],
+ "Delete the effect “{name}”?": [
+  "tools/mask-panel.js"
+ ],
+ "Delete the export preset “{name}”?": [
+  "dialogs/export.js"
+ ],
+ "Delete the recipe “{name}”?": [
+  "dialogs/plugins.js"
+ ],
  "Delete the selected part (or mask)": [
   "core/keys.js"
  ],
@@ -1888,14 +1906,23 @@
  "Delete the selected virtual copies (their photo stays)": [
   "index.html"
  ],
+ "Delete the size “{name}”?": [
+  "tools/croptool.js"
+ ],
  "Delete the snapshot “{name}”? The photo's edit stays as it is.": [
   "develop/history.js"
  ],
  "Delete the style {name}?": [
   "develop/styles.js"
  ],
+ "Delete the template “{name}”?": [
+  "collage/collage-tray.js"
+ ],
  "Delete the watermark {name}?": [
   "dialogs/watermark-maker.js"
+ ],
+ "Delete this border preset?": [
+  "dialogs/borders.js"
  ],
  "Delete this effect of yours": [
   "tools/mask-panel.js"
@@ -1917,6 +1944,9 @@
  ],
  "Delete {n} virtual copies? Only the copy's edit goes; the photo stays.": [
   "library/library-actions.js"
+ ],
+ "Delete “{name}”?": [
+  "looks/looks-dialog.js"
  ],
  "Deleted the collection “{name}”": [
   "library/collections.js"
@@ -2770,6 +2800,9 @@
  ],
  "For photos without a place, from the photos that have one: taken around the same time, or looking the same (photos Smart search has indexed). Untick any that look wrong.": [
   "index.html"
+ ],
+ "Forget the setup “{name}”? Its layout and theme stay.": [
+  "looks/looks-dialog.js"
  ],
  "Forget this setup (its layout and theme stay)": [
   "looks/looks-dialog.js"
@@ -5586,9 +5619,6 @@
  ],
  "Ready-made": [
   "dialogs/plugins.js"
- ],
- "Really delete?": [
-  "looks/looks-dialog.js"
  ],
  "Rearrange the chosen layout on screen: move panels, sliders and toolbar buttons (Ctrl+Shift+L)": [
   "index.html"

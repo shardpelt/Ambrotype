@@ -104,6 +104,7 @@ async function saveTemplate() {
 
 async function deleteTemplate() {
   if (!collage.base || collage.base.builtin) return;
+  if (!(await askYes(t("Delete the template “{name}”?", { name: collage.base.name })))) return;
   try {
     collage.templates = await invoke("delete_collage_template", { id: collage.base.id });
     toast(t("Deleted “{name}”", { name: collage.base.name }));

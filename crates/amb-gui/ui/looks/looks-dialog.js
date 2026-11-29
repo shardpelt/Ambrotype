@@ -7,8 +7,8 @@
 
 // The functions below take the dialog's state `lk` (made in looksFlow):
 // `before` is the layout and theme it opened with, `sel` the ones chosen now,
-// `view` the look the name, clone, share and delete row acts on, `armedDelete`
-// the look whose Delete was pressed once, `setups` the saved setups.
+// `view` the look the name, clone, share and delete row acts on, `setups` the
+// saved setups.
 
 // The name of the setup kept before each change, so one click brings it back.
 const LOOKS_PREVIOUS = "Before the last change";
@@ -74,6 +74,7 @@ function looksRenderSetups(lk) {
     });
     const del = el("button", { type: "button", class: "small", title: t("Forget this setup (its layout and theme stay)") }, "×");
     del.addEventListener("click", async () => {
+      if (!(await askYes(t("Forget the setup “{name}”? Its layout and theme stay.", { name: s.name })))) return;
       lk.setups = await invoke("setup_delete", { name: s.name }).catch((e) => { showError(e); return lk.setups; });
       looksRenderSetups(lk);
     });
@@ -126,7 +127,7 @@ function looksRender(lk) {
   $("looks-share").disabled = !look?.usable;
   $("looks-delete").disabled = !look || look.builtin;
   $("looks-submit").disabled = !look || look.builtin || !look.usable;
-  $("looks-delete").textContent = lk.armedDelete === look?.id ? t("Really delete?") : t("Delete");
+  $("looks-delete").textContent = t("Delete");
   const about = [];
   if (look?.data?.description) about.push(look.data.description);
   const base = look?.based_on && findLook(view.kind, look.based_on);
@@ -177,7 +178,7 @@ async function looksFlow() {
   const dlg = $("looks-dialog");
   if (!ui.looks) return toast(t("Layouts and themes aren't available"), true);
   const before = { layout: ui.looks.active_layout, theme: ui.looks.active_theme };
-  const lk = { before, sel: { ...before }, view: { kind: "layout", id: before.layout }, armedDelete: null, setups: [] };
+  const lk = { before, sel: { ...before }, view: { kind: "layout", id: before.layout }, setups: [] };
   const { sel } = lk;
   const render = () => looksRender(lk);
   const apply = () => looksApply(lk);
@@ -210,12 +211,7 @@ async function looksFlow() {
     },
     "looks-delete": async () => {
       const look = viewed();
-      if (lk.armedDelete !== look.id) {
-        lk.armedDelete = look.id;
-        setTimeout(() => { if (lk.armedDelete === look.id) { lk.armedDelete = null; render(); } }, 3000);
-        return render();
-      }
-      lk.armedDelete = null;
+      if (!(await askYes(t("Delete “{name}”?", { name: look.name })))) return;
       ui.looks = await invoke("delete_look", { kind: lk.view.kind, id: look.id });
       const fallback = lk.view.kind === "layout" ? "builtin:classic" : "builtin:dark";
       if (sel[lk.view.kind] === look.id) sel[lk.view.kind] = fallback;

@@ -428,3 +428,41 @@ fn features_name_things_the_app_has() {
         "docs/FEATURES.md names what the app doesn't show (use the label the app shows): {missing:?}"
     );
 }
+
+/// How many lines above a deleting call its `askYes` may sit (the handler's start).
+const ASK_WITHIN_LINES: usize = 12;
+
+/// Every delete the UI can make (files to the trash, a saved preset, style,
+/// collection, template, …) asks first with `askYes`, a few lines above the
+/// call, so neither a slip nor an AI agent driving the editor deletes without
+/// the person saying yes. The commands that delete: a name with `delete` or
+/// `trash` in it, and these two.
+#[test]
+fn every_delete_asks_first() {
+    const ALSO: [&str; 2] = ["remove_plugin", "remove_library_folder"];
+    let mut silent = Vec::new();
+    for (path, text) in ui_text("js") {
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let Some(at) = line.find("invoke(\"") else {
+                continue;
+            };
+            let name: String = line[at + 8..]
+                .chars()
+                .take_while(|c| c.is_ascii_lowercase() || *c == '_')
+                .collect();
+            if !(name.contains("delete") || name.contains("trash") || ALSO.contains(&name.as_str()))
+            {
+                continue;
+            }
+            let from = i.saturating_sub(ASK_WITHIN_LINES);
+            if !lines[from..=i].iter().any(|l| l.contains("askYes(")) {
+                silent.push(format!("{path}:{} {name}", i + 1));
+            }
+        }
+    }
+    assert!(
+        silent.is_empty(),
+        "these delete without asking (askYes) first: {silent:?}"
+    );
+}

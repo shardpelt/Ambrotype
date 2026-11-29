@@ -213,6 +213,9 @@ fn main() {
                     if let Err(e) = state.agent.start(app.handle()) {
                         eprintln!("agent control: {e}");
                     }
+                } else {
+                    // A run that crashed with it on left the file behind.
+                    agent_control::forget_file();
                 }
                 background::start(app.handle().clone());
                 // The thumbnail cache kept within its size, out of the way of the start.

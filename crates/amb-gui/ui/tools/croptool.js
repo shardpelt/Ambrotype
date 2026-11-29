@@ -368,6 +368,7 @@ async function sizesFlow() {
       if (!p.builtin) {
         button(t("Edit"), t("Change this size"), () => fill(p, p.id));
         button(t("Delete"), t("Delete this size"), async () => {
+          if (!(await askYes(t("Delete the size “{name}”?", { name: p.name })))) return;
           try {
             ui.sizes = await invoke("delete_size_preset", { id: p.id });
             if (editing === p.id) fill(null, "");

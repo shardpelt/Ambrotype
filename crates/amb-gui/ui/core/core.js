@@ -118,6 +118,8 @@ function status(text, routine = false) {
 async function askYes(message) {
   // Counted, so a test can tell nothing asks at the first start.
   ui.asked = (ui.asked ?? 0) + 1;
+  // An action an AI agent started (agent-control.js) says so: the person decides.
+  if (typeof agent !== "undefined" && agent.running > 0) message = `${t("An AI agent asked for this.")}\n\n${message}`;
   try {
     return await window.__TAURI__.dialog.ask(message, { title: "Ambrotype", kind: "warning" });
   } catch (e) {

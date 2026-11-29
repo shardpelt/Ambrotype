@@ -169,6 +169,14 @@ impl AgentControl {
     }
 }
 
+/// Deletes `agent-control.json` while nothing listens: a crash with the setting
+/// on leaves it, and `amb editor` would read a dead port.
+pub(crate) fn forget_file() {
+    if let Some(f) = amb_library::agent_control_file() {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
 /// Writes `text` to `path` for its owner only (mode 0600 on Unix), over any older file.
 fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
@@ -329,6 +337,26 @@ mod tests {
             std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
             0o600
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// What quitting runs (main.rs, on ExitRequested and Exit): the listener is
+    /// told to stop and the file is deleted; a second stop does nothing.
+    #[test]
+    fn stopping_deletes_the_file_and_stops_the_listener() {
+        let dir = std::env::temp_dir().join(format!("amb-agent-{}", new_token()));
+        let file = dir.join("agent-control.json");
+        write_private(&file, "{}").unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let control = AgentControl::default();
+        *control.running.lock().unwrap() = Some(Running {
+            stop: stop.clone(),
+            file: file.clone(),
+        });
+        assert!(control.is_on());
+        control.stop();
+        assert!(!file.exists() && stop.load(Ordering::Relaxed) && !control.is_on());
+        control.stop();
         let _ = std::fs::remove_dir_all(dir);
     }
 }

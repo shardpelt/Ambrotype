@@ -201,6 +201,7 @@ async function deleteRecipe() {
   const p = pluginById(pluginUi.selected);
   const v = pluginUi.recipe.get(p.id) ?? "";
   if (!v.startsWith("u:")) return;
+  if (!(await askYes(t("Delete the recipe “{name}”?", { name: v.slice(2) })))) return;
   try {
     pluginUi.recipes = await invoke("delete_plugin_recipe", { id: p.id, name: v.slice(2) });
     pluginUi.recipe.set(p.id, "");

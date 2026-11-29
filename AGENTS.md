@@ -38,8 +38,8 @@ cargo test --workspace
 - GUI changes: run the editor (`cargo run --release -p amb-gui -- photo.nef`) and try the change by hand. Without a screen (a cloud session), use Xvfb: [docs/recipes.md](docs/recipes.md).
 - UI tests: scripts in `crates/amb-gui/tests/ui/` drive the editor itself (`ambrotype --ui-test SCRIPT.js photo.dng`; CI runs them on Linux). Add a step there for a UI fix, so the bug can't come back.
 - Claude Code cloud sessions install the editor's system libraries (GTK, WebKit) when they start: `.claude/hooks/session-start.sh`.
-- Running several agents at once: each works in its own worktree, and **only one cargo command runs at a time** on the machine. Several builds at once run out of memory and time out (a cloud session has 4 cores, 15 GB). Share one target dir and wrap every cargo call, and any run of a built binary, in one lock:
-  `export CARGO_TARGET_DIR=$HOME/amb-target; flock $CARGO_TARGET_DIR.lock cargo test -p amb-ops`. The lock covers build and run, so no one overwrites a binary while another's tests use it; dependencies build once for all.
+- Running several agents at once: each works in its own worktree with its own target dir, and **only one cargo command runs at a time** on the machine. Several builds at once run out of memory and time out (a cloud session has 4 cores, 15 GB). Wrap every cargo call, and any run of a built binary, in one shared lock:
+  `export CARGO_TARGET_DIR=$HOME/amb-target-<worktree>; flock $HOME/amb-target.lock cargo test -p amb-ops`. Never share a target dir between worktrees: cargo hashes the workspace's crates without their path, so one branch's build picks up another's crates.
 
 ## Conventions
 - Settings and panels are generated from the registry; don't hard-code ranges or labels in the UI.

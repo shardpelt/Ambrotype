@@ -71,7 +71,7 @@ Keep facts exact. A wrong line number is fine ("near"), a wrong name is not: gre
 ## 5. Run it
 
 - **Parallel only when files do not overlap.** Overlap means merge work for you. Same files: run in order.
-- One build at a time on the machine, even with parallel agents: each agent its own worktree, one shared target dir, every build/test/binary run inside one `flock` (the exact line is in AGENTS.md). Put that line in every brief. Parallel builds starve memory and time out.
+- One build at a time on the machine, even with parallel agents: each agent its own worktree and its own target dir (a shared one mixes branches' crates), every build/test/binary run inside one shared `flock` (the exact line is in AGENTS.md). Put that line in every brief. Parallel builds starve memory and time out.
 - At most 2 or 3 agents at once: they share the user's limit and the machine.
 - Start agents in the background. Do not poll them; you are told when they finish. Do not read their transcripts.
 - While they run, do only work that does not touch their files. Otherwise stop talking: every turn of yours re-reads your whole context.

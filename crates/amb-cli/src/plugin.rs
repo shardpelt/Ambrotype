@@ -202,7 +202,7 @@ pub fn build(dir: &Path) -> Result<(), String> {
     std::fs::copy(&built, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
     let size = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
     println!("Built {} ({} KB)", dest.display(), size / 1000);
-    check(dir)
+    check(dir, false)
 }
 
 /// A photo for `check`: a mid-grey ramp, as a plugin with every permission sees it.
@@ -224,21 +224,25 @@ fn sample_context() -> Context {
     }
 }
 
-/// `amb plugin check <DIR>`: validate the manifest and module, and run it
-/// once on a sample photo.
-pub fn check(dir: &Path) -> Result<(), String> {
+/// `amb plugin check <DIR> [--json]`: validate the manifest and module, and
+/// run it once on a sample photo.
+pub fn check(dir: &Path, json: bool) -> Result<(), String> {
     let plugin = Plugin::load(dir)?;
     let m = &plugin.manifest;
-    println!("{} {} ({}): ok", m.name, m.version, m.id);
+    // What is printed, line by line, and the same as data.
+    let mut lines = vec![format!("{} {} ({}): ok", m.name, m.version, m.id)];
     if !m.description.is_empty() {
-        println!("  {}", m.description);
+        lines.push(format!("  {}", m.description));
     }
     if m.permissions.is_empty() {
-        println!("  permissions: none");
+        lines.push("  permissions: none".into());
     }
+    let mut permissions = Vec::new();
     for p in &m.permissions {
-        println!("  permission {}: {}", p.id(), p.describe());
+        lines.push(format!("  permission {}: {}", p.id(), p.describe()));
+        permissions.push(serde_json::json!({"id": p.id(), "about": p.describe()}));
     }
+    let mut params = Vec::new();
     for p in &m.params {
         let kind = match &p.kind {
             ParamKind::Number {
@@ -249,25 +253,27 @@ pub fn check(dir: &Path) -> Result<(), String> {
             }
             ParamKind::Bool { default } => format!("on/off, default {default}"),
         };
-        println!("  param {} ({}): {kind}", p.name, p.label);
+        lines.push(format!("  param {} ({}): {kind}", p.name, p.label));
+        params.push(serde_json::json!({"name": p.name, "label": p.label, "kind": kind}));
     }
+    let sample_run;
     if let Some(t) = &m.task {
-        println!(
+        lines.push(format!(
             "  a task: {:?} with {} tool(s); its layout is checked when the editor lists it",
             t.label,
             t.tools.len()
-        );
-        return Ok(());
-    }
-    if m.is_effect() {
+        ));
+        sample_run = serde_json::json!({"task": t.label, "tools": t.tools.len()});
+    } else if m.is_effect() {
         let start = std::time::Instant::now();
         if m.effect == "color" {
             plugin.color_table(&Map::new(), 1)?;
-            println!(
-                "  sample run: a {}³ colour table in {} ms",
+            let ms = start.elapsed().as_millis();
+            lines.push(format!(
+                "  sample run: a {}³ colour table in {ms} ms",
                 amb_plugin::effect::GRID,
-                start.elapsed().as_millis()
-            );
+            ));
+            sample_run = serde_json::json!({"effect": "color", "ms": ms});
         } else {
             let (w, h) = (640, 480);
             let mut rgb: Vec<f32> = (0..w * h)
@@ -284,25 +290,50 @@ pub fn check(dir: &Path) -> Result<(), String> {
             };
             plugin.apply_pixels(&Map::new(), 1, &mut rgb, w, h, region)?;
             let ms = start.elapsed().as_millis();
-            println!(
+            lines.push(format!(
                 "  sample run: {w}×{h} pixels in {ms} ms (a 24 MP export: about {} s)",
                 (ms as f64 * 24e6 / (w * h) as f64 / 1000.0).ceil()
-            );
+            ));
+            sample_run = serde_json::json!({"effect": "pixels", "width": w, "height": h, "ms": ms});
         }
-        return Ok(());
+    } else {
+        let out = plugin.run(&sample_context(), &Map::new())?;
+        lines.push(format!(
+            "  sample run: {} edit(s) in {:.1} M steps{}",
+            out.commands.len(),
+            out.fuel_used as f64 / 1e6,
+            out.message
+                .as_ref()
+                .map(|m| format!(": {m}"))
+                .unwrap_or_default()
+        ));
+        for c in &out.commands {
+            lines.push(format!("    {}", c.label()));
+        }
+        for line in &out.log {
+            lines.push(format!("  log: {line}"));
+        }
+        sample_run = serde_json::json!({
+            "edits": out.commands.iter().map(|c| c.label()).collect::<Vec<_>>(),
+            "steps": out.fuel_used,
+            "message": out.message,
+            "log": out.log,
+        });
     }
-    let out = plugin.run(&sample_context(), &Map::new())?;
-    println!(
-        "  sample run: {} edit(s) in {:.1} M steps{}",
-        out.commands.len(),
-        out.fuel_used as f64 / 1e6,
-        out.message.map(|m| format!(": {m}")).unwrap_or_default()
-    );
-    for c in &out.commands {
-        println!("    {}", c.label());
-    }
-    for line in &out.log {
-        println!("  log: {line}");
+    if json {
+        let value = serde_json::json!({
+            "ok": true, "id": m.id, "name": m.name, "version": m.version,
+            "description": m.description, "permissions": permissions, "params": params,
+            "sample_run": sample_run,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?
+        );
+    } else {
+        for line in &lines {
+            println!("{line}");
+        }
     }
     Ok(())
 }
@@ -456,7 +487,7 @@ mod tests {
         assert!(state.settings().contains_key("Clarity2012"));
         // Unknown parameters are refused.
         assert!(run(&plugin, &sidecar, Some("nope=1"), true, false).is_err());
-        check(&plugin).unwrap();
+        check(&plugin, false).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

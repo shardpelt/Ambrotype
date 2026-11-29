@@ -112,6 +112,8 @@ amb preset dump IMG_0001.xmp               # the parsed settings as JSON
 amb query IMG_0001.xmp --queries q.json    # protocol queries (below), JSON answers
 ```
 
+Every `amb` command that prints data takes `--json` (the few that don't print a card, a manual or a one-line receipt; a test lists them).
+
 A setting that is **absent** from the sidecar means "untouched": its default applies (Exposure 0, Contrast 0, ...). White balance is special: with no `WhiteBalance` tag (or `"As Shot"`) the camera's recorded white balance is used, and that value lives in the raw, not the sidecar. `amb render` prints it (`as shot: 5150 K, tint +4`).
 
 ### 2. Edit

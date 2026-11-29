@@ -20,10 +20,10 @@ Print the parsed settings as JSON
 .B amb preset census <PATH>... [\-\-json]
 Count tag usage across a preset collection (dirs are scanned recursively)
 .TP
-.B amb sweep plan [\-\-groups G,..]
-List the Lightroom calibration sweeps
+.B amb sweep plan [\-\-groups G,..] [\-\-json] List the Lightroom calibration sweeps
+
 .TP
-.B amb sweep generate \-\-out <DIR> [\-\-groups G,..] [\-\-synthetic P,..] [<RAW>...]
+.B amb sweep generate \-\-out <DIR> [\-\-groups G,..] [\-\-synthetic P,..] [<RAW>...] [\-\-json]
 Write a sweep kit for importing into Lightroom (docs/lightroom\-trial\-plan.md): raw copies + XMP sidecars, and/or synthetic DNG targets with embedded settings
 .TP
 .B amb calibration defaults
@@ -59,10 +59,10 @@ A Fujifilm\-style camera recipe, pasted as it's written (Film Simulation, Dynami
 .B amb convert <PHOTO|DIR>... \-\-to FOLDER [\-\-look camera|auto|like:PHOTO|style:NAME] [\-\-amount PERCENT] [\-\-no\-edits] [\-\-best\-of\-bursts] [export options]
 Raws to JPEGs in one go (a card shot in RAW by mistake): camera, the default, gives what the camera would have saved (its own JPEG inside the raw when that is full size, else the raw matched to it); auto, each photo's Auto tone and white balance; like:PHOTO, each matched to the look of one you edited. Auto and like keep their settings in the raws' sidecars (not with \-\-no\-edits). JPEGs already there are kept, so a stopped run carries on. \-\-best\-of\-bursts converts only the best photo of each burst
 .TP
-.B amb replay <PHOTO> \-\-out REPLAY.mp4 [\-\-long\-edge N] [\-\-no\-captions]
+.B amb replay <PHOTO> \-\-out REPLAY.mp4 [\-\-long\-edge N] [\-\-no\-captions] [\-\-json]
 Edit Replay: a short video of the photo's edit from its History, each step easing in and named, the before and the after held; AV1 in MP4, 1080 pixels on the long side by default
 .TP
-.B amb contact <PHOTO|DIR>... \-\-out SHEET.jpg [\-\-style film|plain] [\-\-columns N] [\-\-paper a4|a3|letter|8x10|11x14] [\-\-landscape] [\-\-title TEXT]
+.B amb contact <PHOTO|DIR>... \-\-out SHEET.jpg [\-\-style film|plain] [\-\-columns N] [\-\-json] [\-\-paper a4|a3|letter|8x10|11x14] [\-\-landscape] [\-\-title TEXT]
 Contact sheets at 300 dpi: each photo small with its edit, as strips of 35 mm film (sprocket holes, frame numbers and the title as edge print; 6 frames a strip, a 36\-frame roll on one A4 page) or a plain grid with file names. More photos than fit make pages: SHEET\-001.jpg, ...
 .TP
 .B amb search <WORDS> <PHOTO|DIR>... [\-\-json]
@@ -110,28 +110,28 @@ Pick Better's pair: the photo a step down (A) and a step up (B) in one setting (
 .B amb negative stocks [\-\-json]
 List the film stock looks, with the grain and glow each brings
 .TP
-.B amb lens info <RAW> [\-\-lens\-db DIR] [\-\-lcp\-dir DIR]
+.B amb lens info <RAW> [\-\-lens\-db DIR] [\-\-lcp\-dir DIR] [\-\-json]
 Show a raw's lens metadata and the profile it gets
 .TP
-.B amb lens match \-\-camera\-make X \-\-camera\-model Y \-\-lens\-model M [\-\-lens\-make L] [\-\-focal F] [\-\-aperture A] [\-\-distance D] [\-\-crop C] [\-\-lens\-db DIR] [\-\-lcp\-dir DIR]
+.B amb lens match \-\-camera\-make X \-\-camera\-model Y \-\-lens\-model M [\-\-lens\-make L] [\-\-focal F] [\-\-aperture A] [\-\-distance D] [\-\-crop C] [\-\-lens\-db DIR] [\-\-lcp\-dir DIR] [\-\-json]
 Find the lens profile for a shot (Adobe .lcp files you have, then the lensfun database; default locations or AMB_LCP_DIRS / AMB_LENSFUN_DB) and print the models interpolated to its focal length, aperture and distance
 .TP
-.B amb lens fetch [\-\-to DIR] [\-\-from version_2.tar.bz2] [\-\-force]
+.B amb lens fetch [\-\-to DIR] [\-\-from version_2.tar.bz2] [\-\-force] [\-\-json]
 Download lensfun's lens database (CC BY\-SA 3.0) from its update server into ~/.local/share/lensfun/updates, where it is found by default; \-\-from installs a downloaded copy
 .TP
 .B amb models [list] [\-\-json]
 The AI models for subject, background and people masks: every freely licensed one we can install, its licence, size and speed, and which is in use (* in use)
 .TP
-.B amb models install <ID>
+.B amb models install <ID> [\-\-json]
 Download it (checked against its sha256) into the models folder
 .TP
-.B amb models use <ID>
+.B amb models use <ID> [\-\-json]
 Use it for its task's masks (it has to be installed)
 .TP
-.B amb models add <FILE.onnx> \-\-task subject|people \-\-name NAME \-\-size PX [\-\-mean r,g,b] [\-\-std r,g,b] [\-\-sigmoid|\-\-softmax] [\-\-nhwc] [\-\-channel N] [\-\-invert] [\-\-licence L] [\-\-source URL]
+.B amb models add <FILE.onnx> \-\-task subject|people \-\-name NAME \-\-size PX [\-\-mean r,g,b] [\-\-std r,g,b] [\-\-sigmoid|\-\-softmax] [\-\-nhwc] [\-\-channel N] [\-\-invert] [\-\-licence L] [\-\-source URL] [\-\-json]
 Your own ONNX model: a square RGB photo in, a map of the same side out (or one per class: \-\-channel picks one, \-\-softmax turns scores into shares, \-\-invert flips it; \-\-nhwc for TensorFlow/MediaPipe models); checked that it runs. Guide: docs/own\-models.md
 .TP
-.B amb models remove <ID>
+.B amb models remove <ID> [\-\-json]
 Delete it; its task goes back to its default
 .TP
 .B amb ai\-free [on|off] [\-\-json]
@@ -143,10 +143,10 @@ Will it carry AI marks? Names the AI parts in each photo's edit that an export w
 .B amb import <SOURCE> <DEST> [\-\-into \(dq{yyyy}/{yyyy}\-{mm}\-{dd}\(dq] [\-\-rename \(dq{name}\(dq] [\-\-start 1] [\-\-keywords \(dqa, b\(dq] [\-\-preset LOOK.xmp] [\-\-backup DIR] [\-\-no\-subfolders] [\-\-move] [\-\-only a.nef,b.nef] [\-\-eject] [\-\-dry\-run] [\-\-json]
 Copy photos from a card or folder into DEST, sorted into folders and renamed from templates ({name} {yyyy} {yy} {mm} {dd} {hh} {min} {ss} {seq} {camera}); a raw's JPEG and .xmp keep its new name; photos already there are skipped. \-\-preset gives photos without an edit of their own a look; \-\-backup also copies the originals to DIR/Imported on YYYY\-MM\-DD. \-\-move deletes each original (and its JPEG and .xmp) once its copy is checked; \-\-only imports just the named photos; \-\-eject unmounts the card afterwards, if all went well. Stopped (Ctrl+C)? Run it again: photos in place are skipped
 .TP
-.B amb collage list
+.B amb collage list [\-\-json]
 The built\-in collage layouts
 .TP
-.B amb collage <LAYOUT> <PHOTO>... \-\-out OUT.jpg [\-\-size WxH] [\-\-background #fff] [\-\-gap 1.5] [\-\-margin 3] [export options]
+.B amb collage <LAYOUT> <PHOTO>... \-\-out OUT.jpg [\-\-size WxH] [\-\-background #fff] [\-\-gap 1.5] [\-\-margin 3] [export options] [\-\-json]
 Several photos (each with its own edit) on one canvas, as the editor's collage maker does: LAYOUT is a built\-in's name or number, or a layout .json. Photos fill the cells by shape; more photos than cells make pages, OUT\-001.jpg, ...
 .TP
 .B amb catalog scan <DIR>...
@@ -242,7 +242,7 @@ Library safety. verify hashes every photo (of DIR, or the whole catalogue) and k
 .B amb sort <PHOTO|DIR>... \-\-into DIR [\-\-by \(dq{yyyy}/{yyyy}\-{mm}\-{dd}\(dq] [\-\-dry\-run] [\-\-json]
 Move, rename (Import's tokens: {name} {yyyy} {mm} {dd} {seq} {camera} ...) or sort into dated folders, each photo with its sidecar, JPEG twin and virtual copies; nothing is overwritten (\-2, \-3, ...); the catalogue and collections follow
 .TP
-.B amb trash <PHOTO|DIR>... [\-\-dry\-run]
+.B amb trash <PHOTO|DIR>... [\-\-dry\-run] [\-\-json]
 Photos with all their files to the system's trash
 .TP
 .B amb slideshow <PHOTO|DIR>... [\-\-seconds 1\-600] [\-\-shuffle] [\-\-window] [\-\-subfolders] [\-\-effect none|fade|slide|zoom|black|random]
@@ -257,7 +257,7 @@ The editor's collections (photos from any folders)
 .B amb lrcat open <CATALOG.lrcat> | close <CATALOG.lrcat> | list [\-\-json]
 
 .TP
-.B amb lrcat sample <OUT.lrcat> <PHOTO>...
+.B amb lrcat sample <OUT.lrcat> <PHOTO>... [\-\-json]
 A small catalogue in Lightroom's layout of these photos (rated 4, Red, picked, Exposure +1, a collection Selects), to try catalogues without Lightroom Open a Lightroom Classic catalogue in place: nothing imported or written. The editor's library and every amb command read its photos' edits, ratings and keywords from it (a sidecar written since wins); its folders and collections show in the library's Folders panel
 .TP
 .B amb lrcat import <CATALOG.lrcat> [\-\-apply] [\-\-remap OLD=NEW] [\-\-collections DIR] [\-\-json]
@@ -278,7 +278,7 @@ Stack raws of one scene focused at different distances into one DNG sharp throug
 .B amb mcp
 Serve the Model Context Protocol over stdio, so your own AI app (Claude Desktop, Claude Code, ...) can edit, preview and export photos with Ambrotype's commands (docs/ai/mcp.md)
 .TP
-.B amb profile list <RAW> [\-\-dcp\-dir DIR]
+.B amb profile list <RAW> [\-\-dcp\-dir DIR] [\-\-json]
 List the camera profiles (.dcp) on this computer for a raw's camera (Camera Raw's profile folders, AMB_DCP_DIRS, \-\-dcp\-dir); a preset's or sidecar's CameraProfile picks one by name
 .TP
 .B amb ref [GROUP]
@@ -287,7 +287,7 @@ The core card for AI clients (docs/ai/core.md: the compact syntax and the most u
 .B amb settings reference [\-\-json]
 Print the settings reference (docs/ai/settings\-reference.md)
 .TP
-.B amb docs [NAME...] [\-\-to DIR]
+.B amb docs [NAME...] [\-\-to DIR] [\-\-json]
 The guides for AI agents, built in: the list, one guide (guide, core, features, settings, mcp, layouts, plugins, …), or all written to DIR with their links working
 .TP
 .B amb man
@@ -299,7 +299,7 @@ Start a plugin project (Rust, built to WebAssembly; docs/ai/plugins.md)
 .B amb plugin build <DIR>
 Build it (needs: rustup target add wasm32\-unknown\-unknown), then check it
 .TP
-.B amb plugin check <DIR>
+.B amb plugin check <DIR> [\-\-json]
 Validate plugin.json and the module, and run it on a sample
 .TP
 .B amb plugin run <DIR> <PHOTO|SIDECAR.xmp> [\-\-params a=1,b=Film] [\-\-dry\-run] [\-\-json]

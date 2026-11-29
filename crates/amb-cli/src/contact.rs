@@ -13,6 +13,7 @@ pub(crate) fn contact(
     args: &[&str],
     out: &Path,
     options: &BTreeMap<&str, &str>,
+    json: bool,
 ) -> Result<String, String> {
     let photos = crate::organise::photos(args)?;
     let mut sheet = Sheet::default();
@@ -44,6 +45,16 @@ pub(crate) fn contact(
     let mut export = export_settings(out, options)?;
     export.resize = amb_export::Resize::None;
     let pages = amb_library::contact::write(&photos, &sheet, &export, out)?;
+    if json {
+        return serde_json::to_string_pretty(&serde_json::json!({
+            "pages": pages,
+            "photos": photos.len(),
+            "per_page": sheet.per_page(),
+            "width": sheet.width,
+            "height": sheet.height,
+        }))
+        .map_err(|e| e.to_string());
+    }
     Ok(pages
         .iter()
         .map(|p| format!("wrote {}", p.display()))

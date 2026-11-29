@@ -11,6 +11,7 @@ pub(crate) fn collage(
     photos: &[&str],
     out: &Path,
     options: &BTreeMap<&str, &str>,
+    json: bool,
 ) -> Result<(), String> {
     use amb_export::collage::{self, Canvas, Placement, Template};
     let builtins = collage::builtin_templates();
@@ -94,6 +95,7 @@ pub(crate) fn collage(
     };
     let stem = out.file_stem().unwrap_or_default().to_string_lossy();
     let ext = out.extension().unwrap_or_default().to_string_lossy();
+    let mut written = Vec::new();
     for (i, page) in pages.iter().enumerate() {
         let mut canvas = Canvas::new(&template);
         for (cell, photo) in page.iter().enumerate() {
@@ -108,13 +110,22 @@ pub(crate) fn collage(
         };
         amb_export::export(&canvas.image, &Default::default(), &export, &path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
+        let used = page.iter().flatten().count();
+        if json {
+            written.push(serde_json::json!({
+                "file": path, "width": template.width, "height": template.height, "photos": used,
+            }));
+            continue;
+        }
         println!(
-            "wrote {} ({} x {}, {} photo(s))",
+            "wrote {} ({} x {}, {used} photo(s))",
             path.display(),
             template.width,
             template.height,
-            page.iter().flatten().count()
         );
+    }
+    if json {
+        return print_json(&serde_json::Value::Array(written));
     }
     Ok(())
 }

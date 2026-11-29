@@ -422,13 +422,22 @@ fn follow(moves: &[(PathBuf, PathBuf)], options: &Options) {
 }
 
 /// `amb trash`: photos with all their files to the system's trash.
-pub(crate) fn trash(args: &[&str], options: &Options, dry_run: bool) -> Result<(), String> {
+pub(crate) fn trash(
+    args: &[&str],
+    options: &Options,
+    dry_run: bool,
+    json: bool,
+) -> Result<(), String> {
     let photos = photos(args)?;
+    let files: Vec<PathBuf> = photos.iter().flat_map(|p| files::companions(p)).collect();
     if dry_run {
-        for p in &photos {
-            for f in files::companions(p) {
-                println!("{}", f.display());
-            }
+        if json {
+            return print_json(&serde_json::json!({
+                "dry_run": true, "photos": photos.len(), "files": files,
+            }));
+        }
+        for f in &files {
+            println!("{}", f.display());
         }
         eprintln!("Would move these to the trash");
         return Ok(());
@@ -438,6 +447,11 @@ pub(crate) fn trash(args: &[&str], options: &Options, dry_run: bool) -> Result<(
         cat.forget(&photos);
     }
     eprintln!("Moved {} ({n} files) to the trash", photos_n(photos.len()));
+    if json {
+        return print_json(&serde_json::json!({
+            "dry_run": false, "photos": photos.len(), "files": files, "trashed": n,
+        }));
+    }
     Ok(())
 }
 

@@ -8,6 +8,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assistant;
+mod background;
 mod borders;
 #[cfg(test)]
 mod checks;
@@ -206,6 +207,7 @@ fn main() {
                 if let Ok(mut p) = state.config_path.lock() {
                     *p = Some(path);
                 }
+                background::start(app.handle().clone());
                 // The thumbnail cache kept within its size, out of the way of the start.
                 if let Ok(cache) = app.path().app_cache_dir() {
                     std::thread::spawn(move || {

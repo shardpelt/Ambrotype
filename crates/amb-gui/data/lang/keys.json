@@ -3283,6 +3283,9 @@
  "Include subfolders (a card's DCIM folders)": [
   "index.html"
  ],
+ "Indexing in the background… {done} of {total}": [
+  "library/folders.js"
+ ],
  "Indexing photos for smart search (once): {done} of {total}…": [
   "library/library.js"
  ],
@@ -3475,6 +3478,9 @@
   "index.html"
  ],
  "Keep the folder structure": [
+  "index.html"
+ ],
+ "Keep the library indexed: index the library's folders in the background while the editor runs": [
   "index.html"
  ],
  "Keep the names": [
@@ -3934,6 +3940,9 @@
   "index.html"
  ],
  "Make sheet…": [
+  "index.html"
+ ],
+ "Make thumbnails ahead: fill the thumbnail cache in the background, newest photos first": [
   "index.html"
  ],
  "Making a contact sheet of {n} photos…": [

@@ -272,18 +272,31 @@ fn encode_jpeg(rgb: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Where `thumbnail` keeps (or would keep) the thumbnail of `path`, a
+/// source file (not a virtual copy), at `edge`.
+fn thumbnail_file(path: &Path, edge: u32, cache: Option<&Path>) -> Option<PathBuf> {
+    // Turned in the library: a thumbnail of its own.
+    let turned =
+        amb_engine::orientation::from_sidecar(path).map_or(String::new(), |o| format!("-o{o}"));
+    cache
+        .zip(cache_key(path, edge))
+        .map(|(dir, k)| dir.join(format!("{k}{turned}.jpg")))
+}
+
+/// Whether the thumbnail of `path` at `edge` is already in `cache`, so the
+/// grid will find it (the background fill skips these).
+pub fn thumbnail_cached(path: &Path, edge: u32, cache: &Path) -> bool {
+    let path = &amb_engine::source_path(path);
+    thumbnail_file(path, edge.clamp(64, 2048), Some(cache)).is_some_and(|f| f.is_file())
+}
+
 /// A JPEG thumbnail of `path`: the embedded preview (cached in `cache`), or
 /// when a file has none, a small render of the raw (slower).
 pub fn thumbnail(path: &Path, edge: u32, cache: Option<&Path>) -> Result<Vec<u8>, String> {
     // A virtual copy shows its photo's camera preview.
     let path = &amb_engine::source_path(path);
     let edge = edge.clamp(64, 2048);
-    // Turned in the library: a thumbnail of its own.
-    let turned =
-        amb_engine::orientation::from_sidecar(path).map_or(String::new(), |o| format!("-o{o}"));
-    let key = cache
-        .zip(cache_key(path, edge))
-        .map(|(dir, k)| dir.join(format!("{k}{turned}.jpg")));
+    let key = thumbnail_file(path, edge, cache);
     if let Some(bytes) = key.as_ref().and_then(|k| read_cached(k)) {
         return Ok(bytes);
     }

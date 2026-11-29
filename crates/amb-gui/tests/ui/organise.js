@@ -120,3 +120,15 @@ await t.step("the top bar hides and comes back at the top edge", async () => {
   await t.until("back", () => !document.body.classList.contains("topbar-off"));
   t.expect($("settings-topbar").checked, "Settings to say it shows");
 });
+
+await t.step("Settings has the two background boxes, on, and they persist", async () => {
+  const idx = $("settings-auto-index"), pre = $("settings-prefetch");
+  await t.until("the boxes loaded", () => idx.checked && pre.checked);
+  idx.checked = false;
+  idx.dispatchEvent(new Event("change"));
+  await t.until("saved off", async () => !(await invoke("library_background")).auto_index);
+  t.expect((await invoke("library_background")).prefetch_thumbnails, "the other stays on");
+  idx.checked = true;
+  idx.dispatchEvent(new Event("change"));
+  await t.until("saved on", async () => (await invoke("library_background")).auto_index);
+});

@@ -376,7 +376,7 @@ pub(crate) async fn import_eject(source: String) -> Res<()> {
 // ---------------------------------------------------------------- library folders
 
 /// The library folders' list (`amb_library::roots`), next to the settings.
-fn roots_file(app: &tauri::AppHandle) -> Res<PathBuf> {
+pub(crate) fn roots_file(app: &tauri::AppHandle) -> Res<PathBuf> {
     app.path()
         .app_config_dir()
         .map(|d| d.join("library-folders.json"))
@@ -400,9 +400,6 @@ pub(crate) struct LibraryFolders {
     pub(crate) indexing: bool,
 }
 
-/// Whether the library folders are being indexed now (one run at a time).
-static INDEXING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 #[tauri::command]
 pub(crate) async fn library_folders(app: tauri::AppHandle) -> Res<LibraryFolders> {
     let file = roots_file(&app)?;
@@ -422,7 +419,7 @@ pub(crate) async fn library_folders(app: tauri::AppHandle) -> Res<LibraryFolders
                 })
                 .collect(),
             folders,
-            indexing: INDEXING.load(std::sync::atomic::Ordering::Relaxed),
+            indexing: background::indexing(),
         }
     })
     .await
@@ -448,62 +445,33 @@ pub(crate) fn remove_library_folder(app: tauri::AppHandle, path: String, forget:
     Ok(())
 }
 
-#[derive(Clone, Serialize)]
-struct IndexProgress {
-    folder: PathBuf,
-    done: usize,
-    total: usize,
-}
-
-#[derive(Clone, Serialize)]
-struct IndexDone {
-    folder: PathBuf,
-    #[serde(flatten)]
-    result: amb_library::catalog::Indexed,
-}
-
 /// Bring every library folder up to date in the background: progress as
 /// `index-progress`, each folder's result as `index-done`, and
 /// `index-finished` at the end. False when a run is already going.
 #[tauri::command]
 pub(crate) fn index_library(app: tauri::AppHandle) -> bool {
-    use std::sync::atomic::Ordering;
-    use tauri::Emitter;
     let Ok(file) = roots_file(&app) else {
         return false;
     };
-    if INDEXING.swap(true, Ordering::SeqCst) {
+    if !background::try_claim() {
         return false;
     }
-    std::thread::spawn(move || {
-        for root in amb_library::roots::load(&file) {
-            let progress = |done, total| {
-                let _ = app.emit(
-                    "index-progress",
-                    IndexProgress {
-                        folder: root.clone(),
-                        done,
-                        total,
-                    },
-                );
-            };
-            match folder::catalog().index(&root, &progress) {
-                Ok(result) => {
-                    let _ = app.emit(
-                        "index-done",
-                        IndexDone {
-                            folder: root.clone(),
-                            result,
-                        },
-                    );
-                }
-                Err(e) => eprintln!("indexing {}: {e}", root.display()),
-            }
-        }
-        INDEXING.store(false, Ordering::SeqCst);
-        let _ = app.emit("index-finished", ());
-    });
+    std::thread::spawn(move || background::run_index(&app, amb_library::roots::load(&file), false));
     true
+}
+
+/// The two background settings: keep the library indexed, make thumbnails ahead.
+#[tauri::command]
+pub(crate) fn library_background(state: tauri::State<'_, AppState>) -> Res<config::Background> {
+    state.prefs(|p| p.background.clone())
+}
+
+#[tauri::command]
+pub(crate) fn set_library_background(
+    settings: config::Background,
+    state: tauri::State<'_, AppState>,
+) -> Res<()> {
+    state.change_prefs(|p| p.background = settings)
 }
 
 // Lightroom Classic catalogues opened in place (amb_library::lightroom):

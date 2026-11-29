@@ -23,6 +23,7 @@ Not ready yet (need a decision before a brief):
 - **Rust's words** (`language-table` step 3): how errors carry a code and their values; the settings' texts per language wait on the first language ([design/language.md](design/language.md))
 
 ## Recently done
+- 2026-11-29: **Background index and thumbnails** (`library-background-index`): 20 s after start and every 30 minutes, the editor indexes the reachable library folders and makes missing grid thumbnails, newest first, until the cache is 90 % full (`crates/amb-gui/src/background.rs`). Two Settings → General boxes turn each off. The thumbnail cache was already there.
 - 2026-11-29: **Glow styles** (`glow-styles`, part): Effects → Glow gains Diffusion, Motion and Streak, and Range, Warmth, Direction and Softness (`amb:Diffusion`, `amb:GlowMotion`, `amb:GlowStreak`, `amb:GlowRange`, `amb:GlowWarmth`, `amb:GlowDirection`, `amb:GlowSoftness`); our own model, global. Left: Glow in masks, reading Lightroom 16 presets' Glow.
 
 - 2026-11-29: **Catalogue queries** (`catalog-queries`): the catalogue (version 4) has an FTS5 text table, so `Catalog::find` (search, `amb catalog find`) narrows with SQL before `Query::matches` decides; smart collections over folders `index` read whole are answered from it (`smart::from_catalog`) without walking the disk.

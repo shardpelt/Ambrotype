@@ -17,5 +17,6 @@ pub mod full;
 mod local;
 pub mod memory;
 pub mod nn;
+mod tables;
 
 pub use device::Gpu;

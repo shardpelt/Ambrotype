@@ -1112,3 +1112,96 @@ fn the_negative_metering_box_parses_and_defaults_to_the_whole_crop() {
     assert!(missing.is_empty(), "{missing:?}");
     assert_eq!(s.negative.meter, [0.1, 0.2, 0.8, 0.9]);
 }
+
+/// Scene-linear values from black to well over white, in every channel mix.
+fn probe_image() -> Image {
+    let rgb: Vec<f32> = (0..600)
+        .flat_map(|i| {
+            let v = i as f32 / 100.0;
+            [v, v * 0.6 + 0.01, (v * 0.3).sin().abs() * v]
+        })
+        .collect();
+    Image {
+        width: 600,
+        height: 1,
+        rgb,
+    }
+}
+
+#[test]
+fn a_lut_roll_off_and_profile_tables_are_plan_steps() {
+    use crate::plan::{Step, plan};
+    use crate::profile::{Dcp, tests::sample};
+    let dir = std::env::temp_dir().join(format!("amb-plan-tables-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("warm.cube");
+    let mut text = String::from("LUT_3D_SIZE 2\n");
+    for i in 0..8 {
+        let (r, g, b) = ((i & 1) as f32, ((i >> 1) & 1) as f32, (i >> 2) as f32);
+        text += &format!("{} {} {}\n", 0.05 + r * 0.9, g * 0.97, 0.1 + b * 0.8);
+    }
+    std::fs::write(&path, text).unwrap();
+    // A look table that turns hues, saturates and darkens a little.
+    let table: Vec<f64> = (0..8).flat_map(|_| [20.0, 1.2, 0.8]).collect();
+    let dcp = Dcp::parse(&sample(vec![
+        (50981, 4, vec![2.0, 2.0, 2.0], None),
+        (50982, 11, table, None),
+    ]))
+    .unwrap();
+    let img = busy(32, 24);
+    let mut s = linear(&[
+        ("amb:LUT", path.to_str().unwrap()),
+        ("amb:LUTAmount", "60"),
+        ("amb:HighlightRolloff", "70"),
+        ("ShadowTint", "20"),
+    ]);
+    s.camera_profile = Some(std::sync::Arc::new(dcp));
+    s.exposure_ev = 0.4;
+    let p = plan(&img, &s).unwrap();
+    let names: Vec<String> = p.steps.iter().map(|st| format!("{st:?}")).collect();
+    let cpu = |st: &Step| matches!(st, Step::Cpu { name, .. } if ["LUT", "camera profile", "highlight roll-off"].contains(name));
+    assert!(!p.steps.iter().any(cpu), "{names:?}");
+
+    let mut found = 0;
+    for step in &p.steps {
+        match step {
+            Step::Lut(l) => {
+                found += 1;
+                // Bit for bit what the engine's stage gives.
+                let (mut a, mut b) = (probe_image(), probe_image());
+                l.apply_cpu(&mut a);
+                apply_lut(&mut b, s.lut.as_ref().unwrap());
+                assert_eq!(a.rgb, b.rgb);
+                assert_ne!(a.rgb, probe_image().rgb);
+                assert_eq!((l.tables.size_3d, l.tables.three_d.len()), (2, 24));
+                assert_eq!(l.amount, 0.6);
+            }
+            Step::Rolloff { amount } => {
+                found += 1;
+                assert_eq!(*amount, 70.0);
+                assert!(crate::rolloff::numbers(*amount).is_some());
+            }
+            Step::ProfileTables(t) => {
+                found += 1;
+                assert!(t.hue_sat_map.is_none() && t.look_table.is_some());
+                assert!(t.shadow_tint.is_some());
+                let (mut a, mut b) = (probe_image(), probe_image());
+                t.apply_cpu(&mut a);
+                // The same by hand, in the order the CPU pipeline had.
+                let look = t.look_table.as_ref().unwrap();
+                for o in b.rgb.chunks_mut(3) {
+                    o.iter_mut().for_each(|v| *v *= t.gain_before_look);
+                    look.apply(o);
+                    o.iter_mut().for_each(|v| *v *= t.gain_after_look);
+                    let (stops, end) = t.shadow_tint.unwrap();
+                    crate::primaries::tint_shadows(o, stops, end);
+                }
+                assert_eq!(a.rgb, b.rgb);
+                assert_ne!(a.rgb, probe_image().rgb);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(found, 3, "{names:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

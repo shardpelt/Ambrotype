@@ -8,9 +8,8 @@
 //! the CPU: it comes first, so its result is simply the GPU's input. Every
 //! later stage has a GPU version; one without would be a [`Step::Cpu`]: the
 //! backend brings the image back, runs the engine's own code on it and
-//! carries on (a camera profile's tables and tone curve, defringe, spot
-//! removal, masks, a LUT and filling the edges a lens correction leaves do
-//! that).
+//! carries on (a camera profile's tone curve, defringe, spot removal,
+//! masks and filling the edges a lens correction leaves do that).
 
 use crate::buffer::{Image, Rect, luminance_weights};
 use crate::color::{ColorOp, ColorPlan};
@@ -20,6 +19,7 @@ use crate::pipeline::{
     camera_to_working, effective_detail,
 };
 use crate::raw::CameraImage;
+pub use crate::table_plans::{LutPlan, ProfileTablesPlan};
 use crate::tone::{self, ToneControls};
 use crate::{dehaze, detail, effects, local, local_tone};
 use rayon::prelude::*;
@@ -93,6 +93,14 @@ pub enum Step {
     },
     Color(Box<ColorPlan>),
     Curves(Curves),
+    /// Highlight roll-off at `amount` (0..100, as `rolloff::apply` takes it).
+    Rolloff {
+        amount: f64,
+    },
+    /// A `.cube` LUT.
+    Lut(Box<LutPlan>),
+    /// A camera profile's tables, after its matrix.
+    ProfileTables(Box<ProfileTablesPlan>),
     /// A stage without a GPU version yet: a backend runs it on the CPU,
     /// with the engine's own code.
     Cpu {
@@ -117,6 +125,9 @@ impl std::fmt::Debug for Step {
             Step::ToneCurve { .. } => "tone curve",
             Step::Color(_) => "colour",
             Step::Curves(_) => "curves",
+            Step::Rolloff { .. } => "highlight roll-off",
+            Step::Lut(_) => "LUT",
+            Step::ProfileTables(_) => "camera profile",
             Step::Cpu { name, .. } => name,
         };
         f.write_str(name)
@@ -230,26 +241,13 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
             unclip,
             shadow_tint: None,
         });
-        let hue_sat_map = hue_sat_map.map(std::borrow::Cow::into_owned);
-        let look_table = look_table.cloned();
-        steps.push(Step::Cpu {
-            name: "camera profile",
-            run: Box::new(move |img| {
-                img.rgb.par_chunks_mut(3).for_each(|o| {
-                    if let Some(t) = &hue_sat_map {
-                        t.apply(o);
-                    }
-                    o.iter_mut().for_each(|v| *v *= gain_before_look);
-                    if let Some(t) = &look_table {
-                        t.apply(o);
-                    }
-                    o.iter_mut().for_each(|v| *v *= gain_after_look);
-                    if let Some((stops, end)) = shadow_tint {
-                        crate::primaries::tint_shadows(o, stops, end);
-                    }
-                })
-            }),
-        });
+        steps.push(Step::ProfileTables(Box::new(ProfileTablesPlan {
+            hue_sat_map: hue_sat_map.map(std::borrow::Cow::into_owned),
+            look_table: look_table.cloned(),
+            gain_before_look,
+            gain_after_look,
+            shadow_tint,
+        })));
     } else {
         steps.push(Step::Matrix {
             m,
@@ -362,11 +360,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         });
     }
     if s.rolloff > 0.0 {
-        let amount = s.rolloff;
-        steps.push(Step::Cpu {
-            name: "highlight roll-off",
-            run: Box::new(move |img| crate::rolloff::apply(img, amount)),
-        });
+        steps.push(Step::Rolloff { amount: s.rolloff });
     }
     // 3. Base look, local Highlights/Shadows, the global tone curve.
     // A rendered image already has its tone curve.
@@ -434,12 +428,8 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     if s.masks.corrections.iter().any(|c| c.curves.is_some()) {
         steps.push(masked(&drawn, "mask curves", |m, img| m.apply_curves(img)));
     }
-    // The LUT, with the engine's own code (a 3D table read per pixel).
     if let Some(l) = s.lut.clone() {
-        steps.push(Step::Cpu {
-            name: "LUT",
-            run: Box::new(move |img| crate::pipeline::apply_lut(img, &l)),
-        });
+        steps.push(Step::Lut(Box::new(LutPlan::new(l))));
     }
     // Effect plugins, with the engine's own code (and the plugin's).
     for e in &s.effects {

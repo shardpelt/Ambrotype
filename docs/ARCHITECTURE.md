@@ -80,6 +80,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 
 - The develop pipeline's stages as wgpu compute shaders, run from an `amb_engine::plan::Plan`.
 - Stages without a kernel run on the CPU in between.
+- `tables.rs`: the LUT, highlight roll-off and a camera profile's tables (`shaders/tables.wgsl`; the plans are `amb_engine::table_plans`).
 - Equivalence tests against the CPU pipeline ([design/gpu.md](design/gpu.md)).
 - `nn.rs`: tensors and AI model layers, for `amb-ai`:
   - Convolution as a tiled matrix product, and transposed convolution.
@@ -424,7 +425,7 @@ Speed today: a 24 MP raw with a typical edit renders in about 3.5 s on a 4-core 
 ## What does not exist yet
 
 - **A native GPU viewport.** The editor is complete (above), but previews are developed on the GPU and still sent to the page as JPEGs. All remaining gaps are listed in [GAPS.md](GAPS.md).
-- GPU versions of a camera profile's tables, defringe, spots, masks and LUTs (they run as CPU steps inside the GPU preview), and caching per stage (region renders exist for the 100% view).
+- GPU versions of defringe, spots, masks and the blank edges a lens correction leaves (they run as CPU steps inside the GPU preview), and caching per stage (region renders exist for the 100% view).
 - Red eye, and reading Lightroom's own Guided Upright guides ([design/transform.md](design/transform.md)).
 - Adobe-like base looks: without a camera profile (DCP) on the computer, a placeholder filmic base look is used.
 - Masks, crop and spots from the assistant panel ([ai/assistant.md](ai/assistant.md)).

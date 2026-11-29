@@ -52,6 +52,7 @@ pub mod scopes;
 pub mod sony;
 pub mod stats;
 pub mod subject;
+pub mod table_plans;
 pub mod tone;
 pub mod transform;
 pub mod upright;

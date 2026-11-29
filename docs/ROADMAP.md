@@ -86,7 +86,7 @@ What is missing or approximate in what exists, most important first. Each Notes 
 
 | Id | What | Size | Tier | Ready | Notes |
 |---|---|---|---|---|---|
-| `gpu-preview-cpu-steps` | **GPU versions of the steps that still run on the CPU inside the GPU preview:** camera profile tables, defringe, spots, masks, LUTs, blank-edge fill | L | large | brief | [design/gpu.md](design/gpu.md); [GAPS §13](GAPS.md#13-performance-and-gpu). Decide the order by measured cost |
+| `gpu-preview-cpu-steps` | **GPU versions of the steps that still run on the CPU inside the GPU preview:** defringe, spots, masks, blank-edge fill (the LUT, highlight roll-off and a camera profile's tables run on the GPU since 2026-11-29) | L | large | brief | [design/gpu.md](design/gpu.md); [GAPS §13](GAPS.md#13-performance-and-gpu). Decide the order by measured cost |
 | `gpu-stage-cache` | **Caching per stage** in the GPU preview, and region renders that take their globals from the whole photo, not a 1600 px copy | L | large | brief | [design/gpu.md](design/gpu.md); [GAPS §13](GAPS.md#13-performance-and-gpu) |
 | `lens-warp-gpu` | **Lens warp and defringe on the GPU** (about 1.5 s per 24 MP on the CPU) | M | large | brief | [GAPS §13](GAPS.md#13-performance-and-gpu); [design/lens-corrections.md](design/lens-corrections.md) |
 | `native-gpu-viewport` | **A native GPU viewport** instead of JPEG previews in the webview | L | top | brief | An architecture decision; wry `build_as_child` is X11-only on Linux. [GAPS §2](GAPS.md#2-ui); [research/08](research/08-cross-platform-and-mobile.md) |

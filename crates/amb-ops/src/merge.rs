@@ -2,9 +2,11 @@
 //! Photo Merge: bracketed raws merged into one floating-point DNG next to
 //! them, as Lightroom's Photo Merge > HDR does (docs/design/hdr-merge.md),
 //! and overlapping raws stitched into a panorama DNG (Photo Merge >
-//! Panorama, docs/design/panorama.md). The merges themselves are
-//! `amb_engine::merge` and `amb_engine::pano`; this loads the photos, names
-//! the result and writes it.
+//! Panorama, docs/design/panorama.md), and raws focused at different
+//! distances stacked into one sharp throughout (Focus stack,
+//! docs/design/focus-stacking.md). The merges themselves are
+//! `amb_engine::merge`, `amb_engine::pano` and `amb_engine::focus`; this
+//! loads the photos, names the result and writes it.
 
 use std::path::{Path, PathBuf};
 
@@ -14,6 +16,7 @@ use serde::Serialize;
 use amb_engine::raw::CameraImage;
 use amb_lens::{LcpLibrary, LensfunDb};
 
+pub use amb_engine::focus::FocusOptions;
 pub use amb_engine::merge::{Deghost, HdrOptions};
 pub use amb_engine::pano::{PanoOptions, Projection};
 
@@ -44,6 +47,11 @@ pub(crate) fn default_output(photos: &[PathBuf]) -> Option<PathBuf> {
 /// [`default_output`] for a panorama: `<first>-Pano.dng`.
 pub(crate) fn pano_output(photos: &[PathBuf]) -> Option<PathBuf> {
     output_named(photos, "Pano")
+}
+
+/// [`default_output`] for a focus stack: `<first>-Focus.dng`.
+pub(crate) fn focus_output(photos: &[PathBuf]) -> Option<PathBuf> {
+    output_named(photos, "Focus")
 }
 
 fn output_named(photos: &[PathBuf], tag: &str) -> Option<PathBuf> {
@@ -97,6 +105,79 @@ pub fn hdr(
         ghost_share: merged.ghost_share,
         width: merged.image.width,
         height: merged.image.height,
+    })
+}
+
+/// What a focus stack made.
+#[derive(Debug, Clone, Serialize)]
+pub struct FocusReport {
+    /// The DNG written.
+    pub output: PathBuf,
+    /// The photo whose geometry and metadata the stack keeps (the middle
+    /// one by name).
+    pub reference: PathBuf,
+    /// Per photo, in input order: its magnification against the reference
+    /// (focus breathing) ...
+    pub scales: Vec<f64>,
+    /// ... and its shift in pixels.
+    pub shifts: Vec<(f64, f64)>,
+    /// Share of the result's finest detail taken from each photo (0..1).
+    pub share: Vec<f64>,
+    pub width: usize,
+    pub height: usize,
+}
+
+/// Stack `photos` (raws of one scene focused at different distances) into a
+/// DNG at `output`, or at `<first>-Focus.dng`. The middle photo by name is
+/// the reference.
+pub fn focus(
+    photos: &[PathBuf],
+    opts: &FocusOptions,
+    output: Option<&Path>,
+) -> Result<FocusReport, String> {
+    if photos.len() < 2 {
+        return Err(
+            "select at least two photos of the same scene focused at different distances".into(),
+        );
+    }
+    let output = match output {
+        Some(p) => p.to_path_buf(),
+        None => focus_output(photos).ok_or("no name for the focus stack")?,
+    };
+    if photos.contains(&output) {
+        return Err("the focus stack would replace one of its sources".into());
+    }
+    // By name, so the reference is the middle of the focus sweep.
+    let mut order: Vec<usize> = (0..photos.len()).collect();
+    order.sort_by(|&a, &b| photos[a].cmp(&photos[b]));
+    let frames = order
+        .par_iter()
+        .map(|&i| {
+            let source = amb_engine::source_path(&photos[i]);
+            amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let made = amb_engine::focus::stack(&frames, opts).map_err(|e| e.to_string())?;
+    drop(frames);
+    amb_export::dng::write_linear(&output, &made.image, None).map_err(|e| e.to_string())?;
+    // Back to the caller's order.
+    let mut scales = vec![1.0; photos.len()];
+    let mut shifts = vec![(0.0, 0.0); photos.len()];
+    let mut share = vec![0.0; photos.len()];
+    for (k, &i) in order.iter().enumerate() {
+        let [s, _, dx, dy] = made.transforms[k];
+        scales[i] = s;
+        shifts[i] = (dx, dy);
+        share[i] = made.sharpest_share[k];
+    }
+    Ok(FocusReport {
+        output,
+        reference: photos[order[made.reference]].clone(),
+        scales,
+        shifts,
+        share,
+        width: made.image.width,
+        height: made.image.height,
     })
 }
 
@@ -274,6 +355,20 @@ mod tests {
             default_output(&photos).unwrap(),
             dir.join("DSC_0011-HDR-3.dng")
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn names_a_focus_stack_and_keeps_its_sources() {
+        let dir = std::env::temp_dir().join(format!("amb-merge-focus-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photos = vec![dir.join("F_0002.NEF"), dir.join("F_0001.NEF")];
+        assert_eq!(focus_output(&photos).unwrap(), dir.join("F_0001-Focus.dng"));
+        let e = focus(&photos, &FocusOptions::default(), Some(&photos[1]))
+            .err()
+            .unwrap_or_default();
+        assert!(e.contains("would replace one of its sources"), "{e}");
+        assert!(focus(&photos[..1], &FocusOptions::default(), None).is_err());
         std::fs::remove_dir_all(&dir).ok();
     }
 

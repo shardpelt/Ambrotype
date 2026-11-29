@@ -65,7 +65,7 @@ fn gradients(g: &[f32], w: usize, h: usize) -> (Vec<f32>, Vec<f32>) {
 }
 
 /// Bilinear sample of a plane (clamped).
-fn sample(p: &[f32], w: usize, h: usize, x: f32, y: f32) -> f32 {
+pub(crate) fn sample(p: &[f32], w: usize, h: usize, x: f32, y: f32) -> f32 {
     let x = x.clamp(0.0, (w - 1) as f32);
     let y = y.clamp(0.0, (h - 1) as f32);
     let (x0, y0) = (x as usize, y as usize);

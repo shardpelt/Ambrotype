@@ -20,7 +20,7 @@ const MENU_BAR = [
     [tKey("Flag"), ["flag-pick", "flag-reject", "flag-none"]],
     "keywords", "|", "rotate-left", "rotate-right", "flip-horizontal", "|", "save-preset", "styles", "style-new", "virtual-copy", "quick-collection", "|", "assistant", "plugins",
   ]],
-  [tKey("Library"), ["library", "|", "lib-loupe", "lib-compare", "|", "slideshow", "|", "lib-stack", "lib-unstack", "|", "prev-photo", "next-photo"]],
+  [tKey("Library"), ["library", "|", "lib-loupe", "lib-compare", "|", "slideshow", "|", "lib-stack", "lib-unstack", "|", "merge-focus", "|", "prev-photo", "next-photo"]],
   [tKey("View"), ["before", "split", "side-by-side", "side-by-side-fill", "above-below", "touch", "zoom", "loupe", "proof", "clipping", "zone-overlay", "peek-negative", "scope-toggle", "frame", "|", "filmstrip", "fold-left", "fold-right", "|", "#fullscreen"]],
   [tKey("Window"), ["#minimize", "#maximize", "|", [tKey("Task"), ["task-library", "task-develop", "task-film", "task-collage"]], "|", "looks", "edit-layout", "blank-layout", "|", "hub", "ai-free-toggle", "|", "#bring_all_to_front"], "window"],
   [tKey("Help"), ["search", "|", "connect-ai", "|", "features", "learn", "basics", "camsim", "sample", "watch", "shortcuts", "|", "feedback", "source"], "help"],
@@ -31,7 +31,7 @@ const MENU_MAC_ONLY = new Set(["#services", "#hide", "#hide_others", "#show_all"
 // Menu titles, where the action's own label (keys.js) is a sentence.
 const MENU_TITLES = {
   open: tKey("Open…"), "open-folder": tKey("Open Folder…"), slideshow: tKey("Slideshow…"), import: tKey("Import Photos…"), save: tKey("Save"), export: tKey("Export…"), "edit-in": tKey("Edit in Another App"), "share-compare": tKey("Share Before and After…"), touch: tKey("Touch: Drag on the Photo"),
-  collage: tKey("Collage Maker…"), "watermark-maker": tKey("Watermark Maker…"), "lib-all": tKey("Select All"), "lib-none": tKey("Select None"), "lib-copy": tKey("Copy Settings"),
+  collage: tKey("Collage Maker…"), "watermark-maker": tKey("Watermark Maker…"), "merge-focus": tKey("Focus Stack…"), "lib-all": tKey("Select All"), "lib-none": tKey("Select None"), "lib-copy": tKey("Copy Settings"),
   "lib-paste": tKey("Paste Settings"), "save-preset": tKey("New Preset from This Photo…"), "convert-raws": tKey("Convert Raws to JPEGs…"), styles: tKey("Styles…"), "style-new": tKey("New Style from Photos…"), "batch-export": tKey("Batch Export…"), replay: tKey("Export Edit Replay…"), crop: tKey("Crop and Straighten"), spots: tKey("Spot Removal"), wb: tKey("White Balance Picker"),
   "rate-0": tKey("No Rating"), "label-red": tKey("Red"), "label-yellow": tKey("Yellow"), "label-green": tKey("Green"), "label-blue": tKey("Blue"),
   "flag-pick": tKey("Pick"), "flag-reject": tKey("Reject"), "flag-none": tKey("No Flag"), keywords: tKey("Add Keywords"),

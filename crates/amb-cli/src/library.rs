@@ -512,6 +512,45 @@ pub(crate) fn merge_hdr(
     Ok(())
 }
 
+/// `amb merge focus`: raws focused at different distances into one DNG
+/// sharp throughout.
+pub(crate) fn merge_focus(
+    raws: &[&str],
+    options: &BTreeMap<&str, &str>,
+    json: bool,
+) -> Result<(), String> {
+    use amb_ops::merge::{self, FocusOptions};
+    let opts = FocusOptions {
+        align: !options.contains_key("--no-align"),
+    };
+    let photos: Vec<PathBuf> = raws.iter().map(PathBuf::from).collect();
+    let report = merge::focus(&photos, &opts, options.get("--out").map(Path::new))?;
+    if json {
+        return print_json(&serde_json::to_value(&report).map_err(|e| e.to_string())?);
+    }
+    for (i, p) in photos.iter().enumerate() {
+        let (dx, dy) = report.shifts[i];
+        let role = if *p == report.reference {
+            "  (reference)"
+        } else {
+            ""
+        };
+        println!(
+            "{}: scale {:.4}, shifted {dx:.1}, {dy:.1} px, {:.0}% of the detail{role}",
+            p.display(),
+            report.scales[i],
+            report.share[i] * 100.0
+        );
+    }
+    println!(
+        "wrote {} ({} x {})",
+        report.output.display(),
+        report.width,
+        report.height
+    );
+    Ok(())
+}
+
 /// `amb merge pano`: overlapping raws stitched into a panorama DNG.
 pub(crate) fn merge_pano(
     raws: &[&str],

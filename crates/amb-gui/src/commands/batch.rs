@@ -326,6 +326,21 @@ pub(crate) async fn merge_hdr(
     .await?
 }
 
+/// Photo Merge > Focus stack: stack the photos (focused at different
+/// distances) into a DNG next to them.
+#[tauri::command]
+pub(crate) async fn merge_focus(
+    paths: Vec<String>,
+    align: bool,
+) -> Res<amb_ops::merge::FocusReport> {
+    use amb_ops::merge::{self, FocusOptions};
+    tauri::async_runtime::spawn_blocking(move || {
+        let photos: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+        Ok(merge::focus(&photos, &FocusOptions { align }, None)?)
+    })
+    .await?
+}
+
 /// AI Denoise: each raw into a new DNG beside it (amb_ops::denoise),
 /// `amount` (0–100) of it; "denoise-progress" says [photo, photos, tiles
 /// done, tiles] as it goes.

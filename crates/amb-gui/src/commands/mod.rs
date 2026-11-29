@@ -241,6 +241,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         library::create_virtual_copy,
         batch::merge_hdr,
         batch::merge_pano,
+        batch::merge_focus,
         photo::camera_profiles,
         library::delete_virtual_copy,
         catalog::collection_photos,

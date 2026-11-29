@@ -54,10 +54,10 @@ fn ray(frame: &CameraImage, x: f64, y: f64, focal: f64) -> V3 {
 }
 
 /// Deterministic random numbers (xorshift).
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn below(&mut self, n: usize) -> usize {
+    pub(crate) fn below(&mut self, n: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;

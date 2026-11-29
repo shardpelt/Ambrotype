@@ -333,6 +333,11 @@ USAGE:
                                             a panorama DNG (default: <first>-Pano.dng next to them),
                                             each corrected with its lens profile first; --no-crop keeps
                                             the uncovered edges (black)
+    amb merge focus <RAW>... [--out OUT.dng] [--no-align] [--json]
+                                            Stack raws of one scene focused at different distances into
+                                            one DNG sharp throughout (default: <first>-Focus.dng next to
+                                            them); aligns the change of scale refocusing brings unless
+                                            --no-align
     amb mcp                                 Serve the Model Context Protocol over stdio, so your own AI app
                                             (Claude Desktop, Claude Code, ...) can edit, preview and export
                                             photos with Ambrotype's commands (docs/ai/mcp.md)

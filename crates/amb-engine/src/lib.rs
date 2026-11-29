@@ -22,6 +22,7 @@ pub mod dust;
 pub mod effects;
 pub mod fade;
 pub mod filters;
+pub mod focus;
 pub mod glow;
 pub mod highlights;
 pub mod lens;

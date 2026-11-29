@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
+use crate::editor_control;
+
 const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS: &str = "Ambrotype is a raw photo editor that reads and writes Lightroom's own \
@@ -166,7 +168,7 @@ fn text(s: &str) -> Value {
 
 fn tools() -> Value {
     let photo = json!({ "type": "string", "description": "Path of the photo (raw, JPEG, ...) or of a virtual copy's .xmp" });
-    json!([
+    let mut list = json!([
         {
             "name": "describe_photo",
             "description": "Camera, lens, exposure and capture time of a photo, its rating, flag, label and keywords, and its current edit: the settings that differ from the defaults, masks, spots, and settings that don't render yet.",
@@ -297,7 +299,11 @@ fn tools() -> Value {
             "description": "The settings an edit can use: without a group, the list of groups; with a group (e.g. tone, color_grading, hsl, local), each setting's name, range, default, status and meaning.",
             "inputSchema": { "type": "object", "properties": { "group": { "type": "string" } } },
         },
-    ])
+    ]);
+    if let Some(tools) = list.as_array_mut() {
+        tools.extend(editor_control::tools());
+    }
+    list
 }
 
 fn arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -419,8 +425,16 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
             };
             Ok(vec![json_text(&v)])
         }
+        "editor_actions" => editor(name, args),
+        "editor_run" => editor(name, args),
+        "editor_state" => editor(name, args),
         _ => Err(format!("unknown tool {name:?}")),
     }
+}
+
+/// A tool for the open editor's agent control port (editor_control.rs).
+fn editor(name: &str, args: &Value) -> Result<Vec<Value>, String> {
+    editor_control::call(name, args).map(|v| vec![json_text(&v)])
 }
 
 fn json_text(v: &Value) -> Value {

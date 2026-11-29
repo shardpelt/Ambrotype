@@ -16,6 +16,9 @@
   "library/library.js",
   "library/place-field.js"
  ],
+ ") can list and run the editor's menu and key actions, one at a time; edits stay undoable with Undo. It reaches the editor over a port that only this computer can open, with a secret key kept in a file only you can read; the port closes when this is off or the editor quits. Deleting, quitting and starting other programs are left out. AI-free mode doesn't change this: it stops Ambrotype's own models.": [
+  "index.html"
+ ],
  "+ New preset…": [
   "index.html"
  ],
@@ -30,6 +33,9 @@
  ],
  "+{stops}": [
   "help/figures.js"
+ ],
+ ", or the editor_* tools of": [
+  "index.html"
  ],
  ". It opens in": [
   "index.html"
@@ -286,6 +292,12 @@
  ],
  "AI Remove: fill it with what belongs there (Settings → AI models; healed from a nearby area until its model is installed)": [
   "index.html"
+ ],
+ "AI agents can no longer drive the editor.": [
+  "core/agent-control.js"
+ ],
+ "AI agents can now drive the editor.": [
+  "core/agent-control.js"
  ],
  "AI fills where it was": [
   "index.html"
@@ -3641,6 +3653,10 @@
  "Lessons are a data file (lessons.json), so anyone can write or translate one.": [
   "index.html"
  ],
+ "Let AI agents drive the editor": [
+  "core/keys.js",
+  "index.html"
+ ],
  "Let this one go (D)": [
   "index.html"
  ],
@@ -4383,6 +4399,9 @@
  "No Rating": [
   "core/menu.js"
  ],
+ "No action “{id}”. Ask for the actions list.": [
+  "core/agent-control.js"
+ ],
  "No active photo": [
   "library/library.js"
  ],
@@ -4565,6 +4584,12 @@
  "Not a place: type latitude, longitude, or paste a map link.": [
   "library/place-field.js"
  ],
+ "Not allowed for agents: {why}": [
+  "core/agent-control.js"
+ ],
+ "Not available now: {action} ({why})": [
+  "core/agent-control.js"
+ ],
  "Not chosen yet": [
   "library/batch-export.js"
  ],
@@ -4640,6 +4665,12 @@
  ],
  "Odd frames (two stops or more off) keep their own": [
   "index.html"
+ ],
+ "Off by default. On, an AI agent on this computer (": [
+  "index.html"
+ ],
+ "Off by default. On, an AI agent on this computer (amb editor, the MCP tools) can run the menu and key actions; edits stay undoable. Settings → AI models.": [
+  "core/keys.js"
  ],
  "Off while AI-free mode is on": [
   "dialogs/ai-free.js"
@@ -8276,6 +8307,9 @@
  "is on or after": [
   "library/collections.js"
  ],
+ "it works in: {where}": [
+  "core/agent-control.js"
+ ],
  "kept": [
   "library/lrcat.js"
  ],
@@ -8379,6 +8413,9 @@
  ],
  "only the subject sharp": [
   "help/figures.js"
+ ],
+ "open a photo first": [
+  "core/agent-control.js"
  ],
  "orange": [
   "help/figures.js"

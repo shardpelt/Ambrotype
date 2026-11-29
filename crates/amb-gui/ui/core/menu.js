@@ -148,9 +148,17 @@ function runMenuItem(id) {
   }
   if (MENU_EXTRA[id]) return MENU_EXTRA[id]();
   if (id === "lib-all" && !libraryOn()) return;
-  const a = KEY_ACTIONS.find((x) => x.id === id);
-  if (a && menuItemOn(id)) a.run({ target: document.body, preventDefault() {} });
+  menuRunAction(id);
   requestAnimationFrame(syncMenu);
+}
+
+// Runs a key action as a chosen menu item does, if it can run now. Gives what
+// the action gave (a promise for a flow), or false when it didn't run. An AI
+// agent's request (agent-control.js) runs it the same way.
+function menuRunAction(id) {
+  const a = KEY_ACTIONS.find((x) => x.id === id);
+  if (!a || !menuItemOn(id)) return false;
+  return a.run({ target: document.body, preventDefault() {} });
 }
 
 // Windows and Linux: the Settings switch, kept in this computer's browser storage.

@@ -23,6 +23,7 @@ Not ready yet (need a decision before a brief):
 - **Rust's words** (`language-table` step 3): how errors carry a code and their values; the settings' texts per language wait on the first language ([design/language.md](design/language.md))
 
 ## Recently done
+- 2026-11-29: **Agents drive the editor** (`agent-drives-ui`): Settings → AI models → Let AI agents drive the editor (off by default) opens a local-only port (127.0.0.1, token in `agent-control.json`, 0600); `amb editor actions|run ID|state` and the MCP tools `editor_actions`, `editor_run`, `editor_state` list and run the menu and key actions, undoable (`src/agent_control.rs`, `ui/core/agent-control.js`, `amb-cli/src/editor_control.rs`)
 - 2026-11-29: **A second window** (`second-window`): Window → Second window opens the photo (Develop: as edited; library: the selected one) fit to a window of its own, for a second screen; double-click for full screen, F for the name and rating. Fit only, no zoom yet (`ui/core/second-window.js`, `ui/viewer/viewer.js`, `commands/window.rs`)
 
 - 2026-11-29: **Auto and Match look explain their changes** (`explain-edit`): a "Why these changes" card after Auto, Auto edit and Match look, a line per setting with the numbers behind it (words in `crates/amb-engine/data/explain.json`, `matching::explain`); Edit → Why these changes reopens it; `amb auto --explain`, `amb match --explain`. The Assistant's own explanations are still on the roadmap (`explain-assistant`).

@@ -25,6 +25,8 @@ pub(crate) struct AppState {
     /// The assistant's key for this run, when the keychain can't keep it.
     pub(crate) assistant_key: Mutex<Option<String>>,
     /// The menu bar's items by action id, to grey them out and tick them.
+    /// The agent control port (agent_control.rs), off unless the setting is on.
+    pub(crate) agent: crate::agent_control::AgentControl,
     pub(crate) menu_items: Mutex<std::collections::HashMap<String, crate::commands::menu::Handle>>,
 }
 

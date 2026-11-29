@@ -134,6 +134,9 @@ Your own ONNX model: a square RGB photo in, a map of the same side out (or one p
 .B amb models remove <ID>
 Delete it; its task goes back to its default
 .TP
+.B amb editor actions|run ID|state [\-\-json]
+Drive the open editor like its menus and keys: list the actions, run one (undo in the editor takes back its edits), or show what it has open. Needs Settings → AI models → Let AI agents drive the editor (off by default).
+.TP
 .B amb ai\-free [on|off] [\-\-json]
 AI\-free mode: with it on, no AI model runs on your photos by any route (masks, Remove, Denoise, search, bursts, the editor, `amb`, the MCP server); edits that hold AI parts render and export without them. No argument shows it.
 .TP

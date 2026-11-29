@@ -178,7 +178,7 @@ The `amb` commands, by kind:
 - Editing: `do` (the compact edit syntax), `edit`, `query`, `auto`, `match` (look matching, `amb_engine::matching`), `fuji`, `dust`, `negative`.
 - The library and files: `import`, `catalog`, `info`, `tag`, `place`, `duplicates`, `search`, `lrcat` (`import`, `open`, `close`, `list`, `sample`), and `move`, `rename`, `sort`, `trash`, `keywords`, `collection` (`src/organise.rs`).
 - Files out: `render`, `convert`, `merge` (`hdr`, `pano`, `focus`), `collage`, `contact`, `replay`, `share`, `slideshow` (opens the editor).
-- AI, MCP and plugins: `mcp` (the MCP server, `src/mcp.rs`), `ref` (the AI core card), `protocol schema`, `settings reference`, `models`, `plugin` (makes, builds, checks and runs plugins).
+- AI, MCP and plugins: `mcp` (the MCP server, `src/mcp.rs`), `ref` (the AI core card), `protocol schema`, `settings reference`, `models`, `plugin` (makes, builds, checks and runs plugins), `editor` (drives the open editor over its agent control port, `src/editor_control.rs`).
 - Measuring and tooling: `preset`, `stats`, `lens`, `profile`, `sweep`, `testimage`, `calibration`.
 
 ## Data flow of `amb render photo.nef out.jpg --preset look.xmp`
@@ -311,6 +311,7 @@ Speed today: a 24 MP raw with a typical edit renders in about 3.5 s on a 4-core 
     - Installed ones live in `<config>/interfaces/`; `--builtin-ui` ignores the choice.
     - Guide: [ai/custom-interface.md](ai/custom-interface.md).
   - **connect an AI app:** `ui/dialogs/connect.js` (Help → Connect an AI App…) shows `amb mcp` with the path found by `commands/connect.rs` (next to the editor, else on the PATH) and the setup for the apps in `ui/ai-apps.json`; `open_terminal` opens the system's terminal in the open photo's folder with `amb` first on the PATH, and with an app's `agent` command starts that agent there, told where the built-in guides are (`amb_protocol::guides`, written to the app's data folder; also `amb docs` and the MCP resources)
+  - **agents drive the editor:** `src/agent_control.rs` (off unless `Config::agent_control`): one thread on 127.0.0.1 and a free port, one JSON line per connection with the token from `<config>/agent-control.json` (0600, `amb_library::agent_control_file`); a request becomes the `agent-request` event, `ui/core/agent-control.js` answers via `agent_reply` (`actions` from `KEY_ACTIONS` + `menuItemOn`, `run` through `menuRunAction` as the menu does, `state`; `AGENT_DENY` lists what is refused). Client: `crates/amb-cli/src/editor_control.rs` (`amb editor`, MCP `editor_actions`, `editor_run`, `editor_state`). [design/ai-control.md](design/ai-control.md)
   - **Speed Edit:** `ui/develop/speed-edit.js` (Ctrl+drag changes the last slider `rows.js` noted).
   - **quick zoom:** `ui/develop/quickzoom.js` (box zoom, the loupe, peek on hover).
     - A right-drag box sets `ui.zoom.box`; `zoomScale` in `ui/develop/preview.js` turns it into a scale, and the zoomed view renders a region at 100% (at most 4096 px a side) that the page scales to fit.

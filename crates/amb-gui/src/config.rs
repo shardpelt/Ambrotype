@@ -95,6 +95,9 @@ pub(crate) struct Config {
     /// Which monitor profile the preview is shown in.
     #[serde(default)]
     pub(crate) monitor: monitor::Choice,
+    /// Let AI agents drive the editor's actions over a local port (off by default).
+    #[serde(default)]
+    pub(crate) agent_control: bool,
     /// A custom interface folder shown instead of the built-in one.
     #[serde(default)]
     pub(crate) interface: Option<PathBuf>,

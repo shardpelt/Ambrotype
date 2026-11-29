@@ -522,14 +522,14 @@ fn session_export_and_batch_render_agree() {
     let path = synthetic("edges");
     let mut state = DevelopState::new();
     for (name, value) in [
-        ("Exposure2012", 1.0),
-        ("LensProfileEnable", 1.0),
-        ("PerspectiveUpright", 1.0),
+        ("Exposure2012", serde_json::json!(1.0)),
+        ("LensProfileEnable", serde_json::json!(true)),
+        ("PerspectiveUpright", serde_json::json!(1)),
     ] {
         state
             .execute(&Command::SetParam {
                 name: name.into(),
-                value: serde_json::json!(value),
+                value,
             })
             .unwrap();
     }

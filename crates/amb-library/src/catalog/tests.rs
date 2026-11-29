@@ -160,3 +160,323 @@ fn photos_on_an_unplugged_drive_stay_listed_as_offline() {
     assert!(cat.all().iter().all(|e| !e.offline));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A fixture photo: name, title, rating, keywords, camera, capture time, country.
+type Row<'a> = (
+    &'a str,
+    &'a str,
+    u8,
+    &'a [&'a str],
+    &'a str,
+    &'a str,
+    &'a str,
+);
+
+/// Ten fake photos, stored without files (the catalogue answers from rows).
+fn fixture() -> Catalog {
+    let cat = Catalog::in_memory();
+    let rows: [Row; 10] = [
+        (
+            "IMG_0001.nef",
+            "Lisbon tram",
+            5,
+            &["travel", "city"],
+            "NIKON D750",
+            "2026-07-14 10:00:00",
+            "Portugal",
+        ),
+        (
+            "IMG_0002.nef",
+            "",
+            3,
+            &["sea"],
+            "NIKON D750",
+            "2026-07-15 11:00:00",
+            "Portugal",
+        ),
+        (
+            "DSC_0003.raf",
+            "Harbour at dusk",
+            4,
+            &["boat", "sea"],
+            "X-T5",
+            "2026-08-01 20:30:00",
+            "Norway",
+        ),
+        (
+            "DSC_0004.raf",
+            "",
+            1,
+            &[],
+            "X-T5",
+            "2026-08-02 09:00:00",
+            "",
+        ),
+        (
+            "wedding-01.dng",
+            "The kiss",
+            5,
+            &["wedding", "people"],
+            "Canon R5",
+            "2025-06-20 15:00:00",
+            "France",
+        ),
+        (
+            "wedding-02.dng",
+            "Cake 100% sweet",
+            2,
+            &["wedding"],
+            "Canon R5",
+            "2025-06-20 16:00:00",
+            "France",
+        ),
+        (
+            "a.jpg",
+            "",
+            0,
+            &["x"],
+            "iPhone 15",
+            "2024-01-01 00:00:00",
+            "",
+        ),
+        (
+            "b.jpg",
+            "Say \"cheese\"",
+            3,
+            &["kids"],
+            "iPhone 15",
+            "2024-02-10 12:00:00",
+            "Spain",
+        ),
+        (
+            "c.jpg",
+            "Éclair",
+            4,
+            &["food"],
+            "NIKON Z6",
+            "2026-07-30 08:00:00",
+            "France",
+        ),
+        ("d.jpg", "", 0, &[], "NIKON Z6", "2023-12-31 23:59:59", ""),
+    ];
+    let stamp = Stamp {
+        size: 1,
+        modified: 1,
+        sidecar_size: -1,
+        sidecar_modified: -1,
+    };
+    for (i, (name, title, rating, kw, camera, when, country)) in rows.into_iter().enumerate() {
+        let path = PathBuf::from(format!("/lib/{}/{name}", i % 3));
+        let record = Record {
+            info: PhotoInfo {
+                rating: Some(rating).filter(|r| *r > 0),
+                title: Some(title.to_string()).filter(|t| !t.is_empty()),
+                keywords: kw.iter().map(|k| k.to_string()).collect(),
+                country: Some(country.to_string()).filter(|c| !c.is_empty()),
+                ..Default::default()
+            },
+            shot: Shot {
+                camera: Some(camera.into()),
+                captured: Some(when.into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        cat.store(std::iter::once((&path, stamp, &record)));
+    }
+    cat
+}
+
+fn paths(entries: Vec<Entry>) -> Vec<PathBuf> {
+    entries.into_iter().map(|e| e.path).collect()
+}
+
+#[test]
+fn fts5_is_available() {
+    assert!(Catalog::in_memory().fts, "the bundled SQLite has FTS5");
+}
+
+#[test]
+fn find_gives_what_matching_every_photo_gives() {
+    let cat = fixture();
+    let text = |t: &str| Query {
+        text: Some(t.into()),
+        ..Default::default()
+    };
+    let queries = vec![
+        text("li"),
+        text("lis"),
+        text("LISBON"),
+        text("wedding"),
+        text("img_00"),
+        text("100%"),
+        text("cheese"),
+        text("\"cheese\""),
+        text("éclair"),
+        text("france"),
+        text("nothing like this"),
+        Query {
+            text: Some("boat".into()),
+            also: vec!["sea".into()],
+            ..Default::default()
+        },
+        Query {
+            text: Some("bo".into()),
+            also: vec!["sea".into()],
+            ..Default::default()
+        },
+        Query {
+            keyword: Some("sea".into()),
+            ..Default::default()
+        },
+        Query {
+            keyword: Some("Wedding".into()),
+            also: vec!["kids".into()],
+            ..Default::default()
+        },
+        Query {
+            camera: Some("nikon".into()),
+            ..Default::default()
+        },
+        Query {
+            camera: Some("x-t".into()),
+            ..Default::default()
+        },
+        Query {
+            lens: Some("50".into()),
+            ..Default::default()
+        },
+        Query {
+            rating: Some(4),
+            ..Default::default()
+        },
+        Query {
+            rating: Some(0),
+            ..Default::default()
+        },
+        Query {
+            from: Some("2026-07-15".into()),
+            ..Default::default()
+        },
+        Query {
+            until: Some("2025-06".into()),
+            ..Default::default()
+        },
+        Query {
+            until: Some("2026-07-14".into()),
+            ..Default::default()
+        },
+        Query {
+            from: Some("2025".into()),
+            until: Some("2026-07".into()),
+            ..Default::default()
+        },
+        Query {
+            text: Some("sea".into()),
+            camera: Some("nikon".into()),
+            rating: Some(3),
+            from: Some("2026-07".into()),
+            ..Default::default()
+        },
+        Query {
+            text: Some("ca".into()),
+            rating: Some(2),
+            ..Default::default()
+        },
+        Query::default(),
+    ];
+    for q in queries {
+        let expected = paths(cat.all().into_iter().filter(|e| q.matches(e)).collect());
+        assert_eq!(paths(cat.find(&q)), expected, "{q:?}");
+    }
+    assert_eq!(cat.find(&text("lisbon")).len(), 1);
+}
+
+#[test]
+fn text_results_follow_forgetting_and_changed_captions() {
+    let cat = fixture();
+    let q = |t: &str| Query {
+        text: Some(t.into()),
+        ..Default::default()
+    };
+    let kiss = PathBuf::from("/lib/1/wedding-01.dng");
+    assert_eq!(cat.find(&q("kiss")).len(), 1);
+    cat.forget(std::slice::from_ref(&kiss));
+    assert!(cat.find(&q("kiss")).is_empty());
+
+    // The caption changes: the old words go, the new ones are found.
+    let cake = PathBuf::from("/lib/2/wedding-02.dng");
+    let stamp = cat.stamp_of(&cake).unwrap();
+    let mut record = cat
+        .all()
+        .into_iter()
+        .find(|e| e.path == cake)
+        .unwrap()
+        .record;
+    record.info.title = Some("Tiramisu".into());
+    cat.store(std::iter::once((&cake, stamp, &record)));
+    assert!(cat.find(&q("sweet")).is_empty());
+    assert_eq!(paths(cat.find(&q("tiramisu"))), [cake]);
+    assert_eq!(cat.stats().photos, 9);
+
+    // Forgetting a folder takes its text rows too.
+    cat.forget_folder(Path::new("/lib/0"));
+    let rows: i64 = cat.with_db(|db| {
+        db.query_row("SELECT COUNT(*) FROM photos_text", [], |r| r.get(0))
+            .unwrap()
+    });
+    assert_eq!(rows, cat.stats().photos as i64);
+}
+
+#[test]
+fn smart_collections_come_from_the_catalogue_only_for_indexed_folders() {
+    use crate::smart::{self, Facts, Rule, SmartCollection};
+    let dir = temp_dir("smart");
+    let sub = dir.join("2026");
+    std::fs::create_dir_all(&sub).unwrap();
+    let files = [dir.join("a.jpg"), sub.join("b.jpg"), sub.join("c.jpg")];
+    for (p, stars) in files.iter().zip([5, 4, 2]) {
+        std::fs::write(p, b"x").unwrap();
+        write(p, &info(stars, "k"));
+    }
+    let mut s = SmartCollection::new("Best");
+    s.folders = vec![dir.clone()];
+    s.rules = vec![Rule {
+        field: "rating".into(),
+        op: ">=".into(),
+        value: 4.into(),
+    }];
+
+    let cat = Catalog::in_memory();
+    cat.records(&files); // read, but the folder was not indexed whole
+    assert!(smart::from_catalog(&cat, &s).is_none());
+
+    cat.index(&dir, &|_, _| {}).unwrap();
+    let mut got = smart::from_catalog(&cat, &s).unwrap();
+    got.sort();
+
+    // What walking the folder finds.
+    let mut walked: Vec<PathBuf> = crate::folder::tree_paths(&dir)
+        .unwrap()
+        .into_iter()
+        .map(|(p, _)| p)
+        .filter(|p| {
+            let r = read(p);
+            s.matches(&Facts {
+                rating: r.info.rating,
+                ..Default::default()
+            })
+        })
+        .collect();
+    walked.sort();
+    assert_eq!(got, walked);
+    assert_eq!(got.len(), 2);
+
+    // A folder below an indexed one is covered; forgetting a part uncovers it.
+    s.folders = vec![sub.clone()];
+    assert!(smart::from_catalog(&cat, &s).is_some());
+    cat.forget_folder(&sub);
+    s.folders = vec![dir.clone()];
+    assert!(smart::from_catalog(&cat, &s).is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

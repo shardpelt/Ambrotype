@@ -132,6 +132,19 @@ fn library_speed() {
     );
     assert_eq!(found.len(), with_sidecar);
 
+    // A word only a few photos have: the text table narrows it to those.
+    let t = Instant::now();
+    let found = cat.find(&Query {
+        text: Some(format!("img_{:06}", n / 2)),
+        ..Default::default()
+    });
+    step(
+        "find text, one photo",
+        t.elapsed().as_secs_f64(),
+        format!("{} found", found.len()),
+    );
+    assert_eq!(found.len(), 1);
+
     let t = Instant::now();
     let found = cat.find(&Query {
         keyword: Some(KEYWORD.into()),

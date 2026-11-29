@@ -238,6 +238,54 @@ impl SmartCollection {
     }
 }
 
+/// The collection's photos from the catalogue, without looking at the disk:
+/// `None` unless every folder it covers was indexed whole
+/// ([`crate::catalog::Catalog::is_indexed`]), when the caller walks the
+/// folders instead. Each photo once, the first folder's first; names start
+/// with the path below the folder, as a folder listing names them.
+pub fn from_catalog(
+    cat: &crate::catalog::Catalog,
+    smart: &SmartCollection,
+) -> Option<Vec<PathBuf>> {
+    if !smart.folders.iter().all(|f| cat.is_indexed(f)) {
+        return None;
+    }
+    let all = cat.all();
+    let mut seen = std::collections::HashSet::new();
+    let mut found = Vec::new();
+    for folder in &smart.folders {
+        for e in &all {
+            let Some(rel) = e.path.parent().and_then(|p| p.strip_prefix(folder).ok()) else {
+                continue;
+            };
+            let file = e.path.file_name().unwrap_or_default().to_string_lossy();
+            let name = if rel.as_os_str().is_empty() {
+                file.into_owned()
+            } else {
+                format!("{}/{file}", rel.display())
+            };
+            let (info, shot) = (&e.record.info, &e.record.shot);
+            let facts = Facts {
+                name: &name,
+                rating: info.rating,
+                label: info.label.as_deref(),
+                flag: info.flag.map(|f| f.name()),
+                keywords: &info.keywords,
+                edited: e.record.edited,
+                captured: shot.captured.as_deref(),
+                camera: shot.camera.as_deref(),
+                lens: shot.lens.as_deref(),
+                iso: shot.iso,
+                focal: shot.focal,
+            };
+            if seen.insert(e.path.clone()) && smart.matches(&facts) {
+                found.push(e.path.clone());
+            }
+        }
+    }
+    Some(found)
+}
+
 fn read(path: &Path) -> Option<SmartCollection> {
     let s: SmartCollection = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
     (s.format == FORMAT).then_some(s)

@@ -106,6 +106,18 @@ pub fn catalog_folder(dir: &Path, subfolders: bool) -> Vec<LibraryPhoto> {
 
 /// The photos under a smart collection's folders that meet its rules.
 pub fn smart_photos(s: &amb_library::smart::SmartCollection) -> Vec<LibraryPhoto> {
+    // Folders indexed whole are answered from the catalogue, no disk walk.
+    if let Some(found) = amb_library::smart::from_catalog(folder::catalog(), s) {
+        let want: std::collections::HashSet<String> =
+            found.iter().map(|p| p.display().to_string()).collect();
+        let mut seen = std::collections::HashSet::new();
+        return s
+            .folders
+            .iter()
+            .flat_map(|f| catalog_folder(f, true))
+            .filter(|p| want.contains(&p.photo.path) && seen.insert(p.photo.path.clone()))
+            .collect();
+    }
     let mut seen = std::collections::HashSet::new();
     s.folders
         .iter()

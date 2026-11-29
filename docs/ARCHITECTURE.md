@@ -105,7 +105,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 
 The library:
 
-- The catalogue (`catalog.rs`): a SQLite index, in the config folder, of what was read from each photo's sidecar and raw header. It is checked against file sizes and modified times, so it can't go stale and can be deleted. `amb catalog`.
+- The catalogue (`catalog.rs`): a SQLite index, in the config folder, of what was read from each photo's sidecar and raw header. It is checked against file sizes and modified times, so it can't go stale and can be deleted. `find` narrows with SQL (`catalog/search.rs`: rating, camera, lens, dates, and an FTS5 trigram table `photos_text` for free text; `Query::matches` still decides) and `smart::from_catalog` answers a smart collection from it for folders `index` read whole (the `indexed` table). `amb catalog`.
 - Which files in a folder are photos (`folder.rs`).
 - Keywords as a tree (`keywords/`): `parse_path`, the tree with counts, rename, move and remove on every sidecar (`Edit`), and synonyms in the config folder's `keywords.json` that `Query::with_synonyms` expands. The sidecar holds the paths as `PhotoInfo::keyword_paths` (`lr:hierarchicalSubject`). `amb keywords`, `commands/keywords.rs`, `ui/library/keyword-tree.js`.
 - Library safety (`safety/`): SHA-256 checksums in the catalogue's `checksums` table (never dropped with the cache), `verify` for silent corruption, `check_backup` against a backup folder, `space` from the catalogue's rows, and weekly copies of the catalogue file in `backups/` (`VACUUM INTO`, newest 5 kept). Writes only that table and that folder, never a photo. `amb safety`, Organise ▾ → Check library… (`ui/library/safety.js`, `commands/safety.rs`).

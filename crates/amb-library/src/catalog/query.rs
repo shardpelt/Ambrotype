@@ -2,8 +2,9 @@
 //! Asking the catalogue for photos: the filters and what comes back.
 
 use super::Record;
+use amb_protocol::sidecar::PhotoInfo;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// A photo in the catalogue, for searching across folders.
 #[derive(Debug, Clone, Serialize)]
@@ -36,6 +37,28 @@ pub struct Query {
     /// synonyms ([`Query::with_synonyms`]); a photo with one matches too.
     #[serde(skip)]
     pub also: Vec<String>,
+}
+
+/// What the full-text index holds for a photo: the fields [`Query::matches`]
+/// searches for free text (file name, keywords, title, caption, city, state,
+/// country), lowercased, one per line. Keep the two lists the same.
+pub(super) fn search_text(path: &Path, info: &PhotoInfo) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let mut parts: Vec<&str> = vec![&name];
+    parts.extend(info.keywords.iter().map(String::as_str));
+    parts.extend(
+        [
+            &info.title,
+            &info.caption,
+            &info.city,
+            &info.state,
+            &info.country,
+        ]
+        .into_iter()
+        .flatten()
+        .map(String::as_str),
+    );
+    parts.join("\n").to_lowercase()
 }
 
 impl Query {

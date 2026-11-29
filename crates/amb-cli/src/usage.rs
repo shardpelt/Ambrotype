@@ -187,6 +187,11 @@ USAGE:
                                             TensorFlow/MediaPipe models); checked that it runs.
                                             Guide: docs/own-models.md
     amb models remove <ID> [--json]         Delete it; its task goes back to its default
+    amb editor actions|run ID|state [--json]
+                                            Drive the open editor like its menus and keys: list the
+                                            actions, run one (undo in the editor takes back its edits),
+                                            or show what it has open. Needs Settings → AI models → Let AI
+                                            agents drive the editor (off by default).
     amb ai-free [on|off] [--json]           AI-free mode: with it on, no AI model runs on your photos by
                                             any route (masks, Remove, Denoise, search, bursts, the
                                             editor, `amb`, the MCP server); edits that hold AI parts

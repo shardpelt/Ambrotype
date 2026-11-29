@@ -48,6 +48,13 @@ pub fn editor_config_dir() -> Option<PathBuf> {
     Some(config.join("org.ambrotype.editor"))
 }
 
+/// Where the running editor says how to reach its agent control port
+/// (`{ "port", "token", "pid" }`), when "Let AI agents drive the editor" is on:
+/// the editor writes it, `amb editor` and the MCP tools read it.
+pub fn agent_control_file() -> Option<PathBuf> {
+    Some(editor_config_dir()?.join("agent-control.json"))
+}
+
 /// A file name made from a name people typed: lower case, letters and
 /// digits, dashes between words, at most 60 characters; `fallback` when
 /// nothing is left. Saved styles and the editor's looks use it.

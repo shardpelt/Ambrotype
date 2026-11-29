@@ -7,6 +7,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent_control;
 mod assistant;
 mod borders;
 #[cfg(test)]
@@ -206,6 +207,12 @@ fn main() {
                 if let Ok(mut p) = state.config_path.lock() {
                     *p = Some(path);
                 }
+                // "Let AI agents drive the editor" was left on.
+                if state.prefs(|p| p.agent_control).unwrap_or(false) {
+                    if let Err(e) = state.agent.start(app.handle()) {
+                        eprintln!("agent control: {e}");
+                    }
+                }
                 // The thumbnail cache kept within its size, out of the way of the start.
                 if let Ok(cache) = app.path().app_cache_dir() {
                     std::thread::spawn(move || {
@@ -227,6 +234,9 @@ fn main() {
         .run(|app, event| {
             // Quitting (closing the window, Cmd+Q) writes the open photo's
             // unsaved edits, and their history, to its sidecar.
+            if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
+                app.state::<AppState>().agent.stop();
+            }
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 let state = app.state::<AppState>();
                 if let Err(e) = save_open_edits(&state.session) {

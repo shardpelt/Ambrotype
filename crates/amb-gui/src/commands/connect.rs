@@ -247,6 +247,47 @@ fn which(name: &str, path: Option<&std::ffi::OsStr>) -> bool {
     std::env::split_paths(&paths).any(|d| d.join(name).is_file())
 }
 
+/// "Let AI agents drive the editor": the setting, whether the port listens, and
+/// whether its file is there (`agent_control.rs`).
+#[derive(Serialize)]
+pub(crate) struct AgentControlInfo {
+    pub(crate) on: bool,
+    pub(crate) listening: bool,
+    pub(crate) file: bool,
+}
+
+#[tauri::command]
+pub(crate) fn agent_control_get(state: tauri::State<'_, AppState>) -> Res<AgentControlInfo> {
+    Ok(AgentControlInfo {
+        on: state.prefs(|p| p.agent_control)?,
+        listening: state.agent.is_on(),
+        file: amb_library::agent_control_file().is_some_and(|f| f.is_file()),
+    })
+}
+
+/// Turns the setting on or off and the port with it. On: it listens and writes
+/// its file; off: it stops and deletes it. A port that can't start leaves it off.
+#[tauri::command]
+pub(crate) fn agent_control_set(
+    on: bool,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Res<AgentControlInfo> {
+    if on {
+        state.agent.start(&app)?;
+    } else {
+        state.agent.stop();
+    }
+    state.change_prefs(|p| p.agent_control = on)?;
+    agent_control_get(state)
+}
+
+/// The page's answer to an `agent-request` event.
+#[tauri::command]
+pub(crate) fn agent_reply(req: u64, json: String, state: tauri::State<'_, AppState>) {
+    state.agent.reply(req, json);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

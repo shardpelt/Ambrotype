@@ -13,6 +13,7 @@ mod convert;
 mod docs;
 mod dust;
 mod edit;
+mod editor_control;
 mod export_batch;
 mod fuji;
 mod keywords;
@@ -530,6 +531,7 @@ fn main() -> ExitCode {
         ["models", "use", id] => models_use(id, json),
         ["models", "remove", id] => models_remove(id, json),
         ["models", "add", file] => models_add(Path::new(file), &options, json),
+        ["editor", rest @ ..] => editor_control::run(rest, json),
         ["ai-free"] => ai_free::status(json),
         ["ai-free", "on"] => ai_free::set(true, json),
         ["ai-free", "off"] => ai_free::set(false, json),

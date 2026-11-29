@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The table stages on the GPU: a `.cube` LUT, highlight roll-off and a
+//! camera profile's hue/sat and look tables. Tables sit in one storage
+//! buffer (not 3D textures), so the lookups are the CPU's own, interpolated
+//! the same way.
+
+use amb_engine::plan::{LutPlan, ProfileTablesPlan};
+use amb_engine::profile::HsvTable;
+use amb_engine::rolloff;
+use bytemuck::{Pod, Zeroable};
+
+use crate::device::{Gpu, Kernel};
+
+/// Marks a table that isn't there.
+const NONE: u32 = u32::MAX;
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct TableDesc {
+    hues: u32,
+    sats: u32,
+    vals: u32,
+    srgb: u32,
+    at: u32,
+}
+
+const NO_TABLE: TableDesc = TableDesc {
+    hues: 0,
+    sats: 0,
+    vals: 0,
+    srgb: 0,
+    at: NONE,
+};
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct TableParams {
+    lut_amount: f32,
+    one_d_len: u32,
+    three_d_at: u32,
+    three_d_size: u32,
+    to_srgb: [f32; 9],
+    to_pro: [f32; 9],
+    domain_1d: [f32; 6],
+    domain_3d: [f32; 6],
+    ro_amount: f32,
+    ro_knee: f32,
+    ro_ceiling: f32,
+    ro_fade: f32,
+    lum: [f32; 3],
+    hue_sat: TableDesc,
+    look: TableDesc,
+    gain_before: f32,
+    gain_after: f32,
+    tint: u32,
+    tint_stops: f32,
+    tint_end: f32,
+}
+
+impl TableParams {
+    fn none() -> TableParams {
+        let mut p: TableParams = Zeroable::zeroed();
+        p.hue_sat = NO_TABLE;
+        p.look = NO_TABLE;
+        p.lum = amb_engine::buffer::luminance_weights();
+        p
+    }
+}
+
+pub(crate) struct TableKernels {
+    lut: Kernel,
+    rolloff: Kernel,
+    profile_tables: Kernel,
+}
+
+impl TableKernels {
+    pub(crate) fn new(gpu: &Gpu, common: &str) -> TableKernels {
+        let src = format!("{common}\n{}", include_str!("shaders/tables.wgsl"));
+        // Bindings: image, size, parameters, tables.
+        const BINDINGS: &[bool] = &[false, true, true, true];
+        let k = |entry: &str| Kernel::new(gpu, entry, &src, entry, BINDINGS);
+        TableKernels {
+            lut: k("lut"),
+            rolloff: k("rolloff"),
+            profile_tables: k("profile_tables"),
+        }
+    }
+}
+
+fn flat(m: &[[f32; 3]; 3]) -> [f32; 9] {
+    std::array::from_fn(|i| m[i / 3][i % 3])
+}
+
+fn domain(d: &[[f32; 3]; 2]) -> [f32; 6] {
+    std::array::from_fn(|i| d[i / 3][i % 3])
+}
+
+/// Add `t` to `floats` and say where and how it is shaped.
+fn place(floats: &mut Vec<f32>, t: &Option<HsvTable>) -> TableDesc {
+    let Some(t) = t else { return NO_TABLE };
+    let at = floats.len() as u32;
+    floats.extend(t.data.iter().flatten());
+    TableDesc {
+        hues: t.hues as u32,
+        sats: t.sats as u32,
+        vals: t.vals as u32,
+        srgb: t.srgb_values as u32,
+        at,
+    }
+}
+
+impl Gpu {
+    /// A `.cube` LUT on the image `img` of `n` pixels (`size`: the stage's
+    /// image size buffer).
+    pub(crate) fn lut_step(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        img: &wgpu::Buffer,
+        size: &wgpu::Buffer,
+        n: usize,
+        plan: &LutPlan,
+    ) {
+        let t = &plan.tables;
+        let mut floats = t.one_d.clone();
+        let three_d_at = floats.len() as u32;
+        floats.extend_from_slice(&t.three_d);
+        let mut p = TableParams::none();
+        p.lut_amount = plan.amount;
+        p.one_d_len = (t.one_d.len() / 3) as u32;
+        p.three_d_at = three_d_at;
+        p.three_d_size = t.size_3d as u32;
+        p.to_srgb = flat(&plan.to_srgb);
+        p.to_pro = flat(&plan.to_pro);
+        p.domain_1d = domain(&t.domain_1d);
+        p.domain_3d = domain(&t.domain_3d);
+        self.table_kernel(&self.kernels().tables.lut, enc, (img, size, n), &p, floats);
+    }
+
+    /// Highlight roll-off at `amount` 0..100.
+    pub(crate) fn rolloff_step(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        img: &wgpu::Buffer,
+        size: &wgpu::Buffer,
+        n: usize,
+        amount: f64,
+    ) {
+        let Some(r) = rolloff::numbers(amount) else {
+            return;
+        };
+        let mut p = TableParams::none();
+        p.ro_amount = r.amount;
+        p.ro_knee = r.knee;
+        p.ro_ceiling = r.ceiling;
+        p.ro_fade = r.fade;
+        let k = &self.kernels().tables.rolloff;
+        self.table_kernel(k, enc, (img, size, n), &p, Vec::new());
+    }
+
+    /// A camera profile's tables, the Exposure gain around the look table
+    /// and the shadow tint.
+    pub(crate) fn profile_tables_step(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        img: &wgpu::Buffer,
+        size: &wgpu::Buffer,
+        n: usize,
+        plan: &ProfileTablesPlan,
+    ) {
+        let mut floats = Vec::new();
+        let mut p = TableParams::none();
+        p.hue_sat = place(&mut floats, &plan.hue_sat_map);
+        p.look = place(&mut floats, &plan.look_table);
+        p.gain_before = plan.gain_before_look;
+        p.gain_after = plan.gain_after_look;
+        if let Some((stops, end)) = plan.shadow_tint {
+            p.tint = 1;
+            p.tint_stops = stops;
+            p.tint_end = end;
+        }
+        let k = &self.kernels().tables.profile_tables;
+        self.table_kernel(k, enc, (img, size, n), &p, floats);
+    }
+
+    fn table_kernel(
+        &self,
+        kernel: &Kernel,
+        enc: &mut wgpu::CommandEncoder,
+        (img, size, n): (&wgpu::Buffer, &wgpu::Buffer, usize),
+        params: &TableParams,
+        mut floats: Vec<f32>,
+    ) {
+        if floats.is_empty() {
+            floats.push(0.0);
+        }
+        let params = self.storage(params);
+        let tables = self.upload(&floats);
+        kernel.dispatch(self, enc, &[img, size, &params, &tables], n);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use amb_engine::pipeline;
+    use amb_presets::Value;
+
+    use crate::develop::tests::{check, compare, n, photo, pixel_stages, settings};
+
+    #[test]
+    fn highlight_roll_off() {
+        for amount in [60.0, 100.0] {
+            // Exposure pushes the highlights over the knee.
+            let tags = pixel_stages(&[
+                ("Exposure2012", n(2.5)),
+                ("amb:HighlightRolloff", n(amount)),
+            ]);
+            check("roll-off", &tags);
+            let img = photo(160, 120);
+            let with = pipeline::render(&img, &settings(&tags));
+            let without = pipeline::render(&img, &settings(&tags[..3]));
+            assert!(compare(&with.rgb, &without.rgb).1 > 1e-3);
+        }
+    }
+
+    #[test]
+    fn a_lut_with_a_shaper_and_a_domain() {
+        // A 1D shaper and a 3D table over a domain narrower than 0..1.
+        let path = std::env::temp_dir().join(format!("amb-gpu-lut2-{}.cube", std::process::id()));
+        let mut text = String::from(
+            "LUT_1D_SIZE 3\nLUT_3D_SIZE 3\nDOMAIN_MIN 0.0 0.0 0.0\nDOMAIN_MAX 0.9 1.0 0.8\n",
+        );
+        for v in [0.0, 0.7, 1.0] {
+            text += &format!("{v} {v} {v}\n");
+        }
+        for b in 0..3 {
+            for g in 0..3 {
+                for r in 0..3 {
+                    let (r, g, b) = (r as f32 / 2.0, g as f32 / 2.0, b as f32 / 2.0);
+                    text += &format!("{} {} {}\n", 0.1 + b * 0.8, r * 0.9, 1.0 - g * 0.7);
+                }
+            }
+        }
+        std::fs::write(&path, text).unwrap();
+        for amount in [100.0, 35.0] {
+            check(
+                "lut, shaper and domain",
+                &pixel_stages(&[
+                    ("Contrast2012", n(10.0)),
+                    ("amb:LUT", Value::Text(path.display().to_string())),
+                    ("amb:LUTAmount", n(amount)),
+                ]),
+            );
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+}

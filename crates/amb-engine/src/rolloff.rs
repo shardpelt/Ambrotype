@@ -40,6 +40,28 @@ fn shoulder(m: f32, k: f32) -> f32 {
     k + span * (1.0 - (-(m - k) / span).exp())
 }
 
+/// The numbers [`apply`] works with at `amount` 0..100, for a backend that
+/// runs the same maths; `None` when the roll-off does nothing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Numbers {
+    /// The amount, 0..1.
+    pub amount: f32,
+    pub knee: f32,
+    pub ceiling: f32,
+    pub fade: f32,
+}
+
+/// [`Numbers`] for `amount` 0..100.
+pub fn numbers(amount: f64) -> Option<Numbers> {
+    let a = (amount / 100.0).clamp(0.0, 1.0) as f32;
+    (a > 0.0).then(|| Numbers {
+        amount: a,
+        knee: knee(a),
+        ceiling: CEILING,
+        fade: FADE,
+    })
+}
+
 /// Apply the roll-off at `amount` 0..100 to `img` (scene-linear ProPhoto).
 pub fn apply(img: &mut Image, amount: f64) {
     let a = (amount / 100.0).clamp(0.0, 1.0) as f32;

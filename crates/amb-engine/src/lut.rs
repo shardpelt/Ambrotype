@@ -50,6 +50,20 @@ fn floats<const N: usize>(rest: &str, what: &str) -> Result<[f32; N], String> {
         .map_err(|_| format!("{what}: expected {N} numbers"))
 }
 
+/// A [`CubeLut`]'s tables as flat floats (red, green, blue per entry).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CubeTables {
+    /// Input range (low, high) of the 1D and 3D tables.
+    pub domain_1d: [[f32; 3]; 2],
+    pub domain_3d: [[f32; 3]; 2],
+    /// The 1D shaper, `3 * n` floats; empty without one.
+    pub one_d: Vec<f32>,
+    /// Points per side of the 3D table; 0 without one.
+    pub size_3d: usize,
+    /// `3 * size_3d³` floats, red changing fastest, then green, then blue.
+    pub three_d: Vec<f32>,
+}
+
 impl CubeLut {
     /// Read a `.cube` file's text.
     pub fn parse(text: &str) -> Result<CubeLut, String> {
@@ -142,6 +156,18 @@ impl CubeLut {
             size_3d: size,
             three_d: table,
         })
+    }
+
+    /// The tables as flat numbers, for a backend that looks them up itself.
+    pub fn tables(&self) -> CubeTables {
+        let flat = |v: &[[f32; 3]]| v.iter().flatten().copied().collect();
+        CubeTables {
+            domain_1d: self.domain_1d,
+            domain_3d: self.domain_3d,
+            one_d: flat(&self.one_d),
+            size_3d: self.size_3d,
+            three_d: flat(&self.three_d),
+        }
     }
 
     /// Map one display-encoded RGB value.

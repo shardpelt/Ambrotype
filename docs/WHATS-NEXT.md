@@ -23,6 +23,7 @@ Not ready yet (need a decision before a brief):
 - **Rust's words** (`language-table` step 3): how errors carry a code and their values; the settings' texts per language wait on the first language ([design/language.md](design/language.md))
 
 ## Recently done
+- 2026-11-29: **LUT, highlight roll-off and camera-profile tables on the GPU** (`gpu-preview-cpu-steps`, part): `Step::Lut`, `Step::Rolloff`, `Step::ProfileTables` run as kernels (`amb-gpu`'s `tables.rs`), matching the CPU within 1e-6; defringe, spots, masks and blank-edge fill stay on the CPU.
 - 2026-11-29: **A second window** (`second-window`): Window → Second window opens the photo (Develop: as edited; library: the selected one) fit to a window of its own, for a second screen; double-click for full screen, F for the name and rating. Fit only, no zoom yet (`ui/core/second-window.js`, `ui/viewer/viewer.js`, `commands/window.rs`)
 
 - 2026-11-29: **Auto and Match look explain their changes** (`explain-edit`): a "Why these changes" card after Auto, Auto edit and Match look, a line per setting with the numbers behind it (words in `crates/amb-engine/data/explain.json`, `matching::explain`); Edit → Why these changes reopens it; `amb auto --explain`, `amb match --explain`. The Assistant's own explanations are still on the roadmap (`explain-assistant`).

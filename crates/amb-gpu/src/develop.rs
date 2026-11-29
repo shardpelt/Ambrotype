@@ -153,6 +153,7 @@ struct ColorParams {
 pub(crate) struct Kernels {
     pub(crate) local: crate::local::LocalKernels,
     pub(crate) noise: crate::denoise::NoiseKernels,
+    pub(crate) tables: crate::tables::TableKernels,
     unclip_weights: Kernel,
     matrix: Kernel,
     base_look: Kernel,
@@ -197,6 +198,7 @@ impl Kernels {
         Kernels {
             local: crate::local::LocalKernels::new(gpu, COMMON),
             noise: crate::denoise::NoiseKernels::new(gpu, COMMON),
+            tables: crate::tables::TableKernels::new(gpu, COMMON),
             unclip_weights: Kernel::new(gpu, "unclip_weights", &matrix, "unclip_weights", MATRIX),
             matrix: Kernel::new(gpu, "matrix", &matrix, "matrix", MATRIX),
             base_look: Kernel::new(gpu, "base_look", &tone, "base_look", IMAGE),
@@ -479,6 +481,9 @@ impl Gpu {
                     k.curves
                         .dispatch(self, &mut enc, &[&img, &size, &params, &luts], n);
                 }
+                Step::Rolloff { amount } => self.rolloff_step(&mut enc, &img, &size, n, *amount),
+                Step::Lut(p) => self.lut_step(&mut enc, &img, &size, n, p),
+                Step::ProfileTables(p) => self.profile_tables_step(&mut enc, &img, &size, n, p),
                 Step::Cpu { run, .. } => {
                     // Finish what's queued, bring the image back, run the
                     // engine's stage on it and send it up again.
@@ -729,7 +734,7 @@ pub(crate) mod tests {
     }
 
     /// The GPU render of `tags` against the CPU's.
-    fn check(name: &str, tags: &[(&str, Value)]) {
+    pub(crate) fn check(name: &str, tags: &[(&str, Value)]) {
         check_at(name, tags, (160, 120));
     }
 
@@ -747,7 +752,7 @@ pub(crate) mod tests {
     }
 
     /// The per-pixel stages alone (no detail stages, which raws get by default).
-    fn pixel_stages(tags: &[(&'static str, Value)]) -> Vec<(&'static str, Value)> {
+    pub(crate) fn pixel_stages(tags: &[(&'static str, Value)]) -> Vec<(&'static str, Value)> {
         let mut t = vec![
             ("Sharpness", Value::Number(0.0)),
             ("ColorNoiseReduction", Value::Number(0.0)),
@@ -756,7 +761,7 @@ pub(crate) mod tests {
         t
     }
 
-    fn n(v: f64) -> Value {
+    pub(crate) fn n(v: f64) -> Value {
         Value::Number(v)
     }
 
@@ -986,7 +991,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_camera_profile_runs_between_the_gpu_stages() {
+    fn a_camera_profile_matches_the_cpu() {
         use amb_engine::pipeline::BaseLook;
         use amb_engine::profile::{Dcp, HsvTable, ToneCurve};
         let Some(gpu) = gpu() else { return };
@@ -1146,7 +1151,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_lut_runs_between_the_gpu_stages() {
+    fn a_lut_matches_the_cpu() {
         // A 2-point cube that warms and lifts the blacks a little.
         let path = std::env::temp_dir().join(format!("amb-gpu-lut-{}.cube", std::process::id()));
         let mut text = String::from("LUT_3D_SIZE 2\n");

@@ -25,6 +25,8 @@ pub mod embed;
 pub mod exif;
 pub mod fonts;
 pub mod geometry;
+pub mod paper;
+pub mod pdf;
 mod tiff_file;
 pub mod video;
 pub mod watermark;

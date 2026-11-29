@@ -88,7 +88,8 @@ Ctrl is ⌘ on a Mac. "Right-click" means on the photo, or on a thumbnail in the
 - **Colour cast from a sky or lamp, faded expired film** → **Film Negative**: Cast removal, Expired film; Auto Density and Auto Grade.
 - **Dust and hairs on a scan** → **Spot Removal** → **Find dust**; Shift-drag along a straight scratch. `amb dust PHOTO --apply`.
 - **Faint dust where you point** → **Spot Removal**: Alt-drag a box, or switch on **Find in stroke** (D) and brush over it; it looks harder there than Find dust. `amb dust PHOTO --area X0,Y0,X1,Y1 --apply`, or `--along X,Y;X,Y --radius R`.
-- **Contact sheet of a roll** → in the library, **Contact sheet…** (film strips with frame numbers, or a plain grid). `amb contact`.
+- **Contact sheet of a roll** → in the library, **Contact sheet…** (film strips with frame numbers, or a plain grid). `amb contact`; with `--out SHEET.pdf` all pages go into one PDF.
+- **Print photos on pages (a PDF)** → **File → Print…** (Ctrl+P): paper (A5 to 13 × 19 in), layout (one, two, four, six, nine or twelve to a page), margin, gap, captions, crop to fill; a page preview; **Save PDF…**, then **Open** and print from your system's viewer. `amb print PHOTO|DIR… --out FILE.pdf --layout 4-up`; `amb print --list` shows the papers and layouts.
 
 ## Library and organising
 

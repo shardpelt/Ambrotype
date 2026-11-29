@@ -32,7 +32,7 @@ pub(crate) fn contact(
     }
     if let Some(p) = options.get("--paper") {
         (sheet.width, sheet.height) =
-            paper(p).ok_or_else(|| format!("bad --paper {p:?} (a4, a3, letter, 8x10, 11x14)"))?;
+            paper(p).ok_or_else(|| format!("bad --paper {p:?} (see amb print --list)"))?;
     }
     if options.contains_key("--landscape") {
         (sheet.width, sheet.height) = (sheet.height, sheet.width);
@@ -41,7 +41,15 @@ pub(crate) fn contact(
         .get("--title")
         .map(|t| t.to_string())
         .unwrap_or_default();
-    let mut export = export_settings(out, options)?;
+    // A PDF takes its pages as JPEGs; the export settings matter for images.
+    let mut export = if out
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+    {
+        amb_export::ExportSettings::new(amb_export::Format::Jpeg)
+    } else {
+        export_settings(out, options)?
+    };
     export.resize = amb_export::Resize::None;
     let pages = amb_library::contact::write(&photos, &sheet, &export, out)?;
     Ok(pages

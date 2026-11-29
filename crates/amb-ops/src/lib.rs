@@ -12,6 +12,7 @@ pub mod export_batch;
 pub mod merge;
 pub mod negative;
 pub mod object;
+pub mod print;
 pub mod replay;
 pub mod snap;
 pub mod style;

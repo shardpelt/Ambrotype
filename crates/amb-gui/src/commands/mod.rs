@@ -24,6 +24,7 @@ pub(crate) mod plugins;
 pub(crate) mod preset_edit;
 pub(crate) mod presets;
 pub(crate) mod preview;
+pub(crate) mod print;
 pub(crate) mod safety;
 pub(crate) mod sample;
 pub(crate) mod select;
@@ -291,6 +292,9 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         batch::library_find_duplicates,
         batch::library_best_in_bursts,
         batch::library_cleanup,
+        print::print_options,
+        print::print_pdf,
+        print::print_open,
         safety::safety_verify,
         safety::safety_backup_check,
         safety::safety_space,

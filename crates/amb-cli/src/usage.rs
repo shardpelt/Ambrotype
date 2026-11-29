@@ -88,13 +88,24 @@ USAGE:
                                             Edit Replay: a short video of the photo's edit from its History,
                                             each step easing in and named, the before and the after held;
                                             AV1 in MP4, 1080 pixels on the long side by default
-    amb contact <PHOTO|DIR>... --out SHEET.jpg [--style film|plain] [--columns N]
-                [--paper a4|a3|letter|8x10|11x14] [--landscape] [--title TEXT]
+    amb contact <PHOTO|DIR>... --out SHEET.jpg|SHEET.pdf [--style film|plain] [--columns N]
+                [--paper ID] [--landscape] [--title TEXT]
                                             Contact sheets at 300 dpi: each photo small with its edit, as
                                             strips of 35 mm film (sprocket holes, frame numbers and the
                                             title as edge print; 6 frames a strip, a 36-frame roll on one
                                             A4 page) or a plain grid with file names. More photos than
-                                            fit make pages: SHEET-001.jpg, ...
+                                            fit make pages: SHEET-001.jpg, ... (with a .pdf the pages go
+                                            into one PDF). Papers: amb print --list
+    amb print <PHOTO|DIR>... --out FILE.pdf [--paper ID] [--landscape] [--layout ID]
+                [--margin MM] [--gap MM] [--dpi N] [--fill] [--no-rotate] [--captions] [--json]
+    amb print --list [--json]
+                                            Print layouts as a PDF: the photos, each with its edit, on
+                                            pages of a paper size (a4 by default; a5 to 13x19, see
+                                            --list) in a layout (1-up, 2-up, 2-across, 4-up, 6-up, 9-up,
+                                            12-up). Margin 10 mm, gap 5 mm, 300 dpi. Each photo fits
+                                            whole in its cell, or --fill crops it to fill; a photo turns
+                                            a quarter to suit its cell unless --no-rotate; --captions
+                                            puts the file name under each
     amb search <WORDS> <PHOTO|DIR>... [--json]
     amb search --like <PHOTO> <PHOTO|DIR>... [--json]
                                             Smart search: the photos ranked by what is in them (dog on a

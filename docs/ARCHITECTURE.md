@@ -20,9 +20,9 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 | `amb-engine` | Raw decode and develop | The pipeline below; every model constant is in `Calibration` (JSON, fitted later against Lightroom) |
 | `amb-ai` | Local AI models | `faces.rs`, `search.rs`, `net/`, `objects.rs`, `remove.rs`, `denoise.rs`, `archive.rs`, `data/models.json` |
 | `amb-gpu` | GPU preview and AI kernels | The pipeline's stages as wgpu compute shaders; `nn.rs` |
-| `amb-export` | Files out | `dng.rs`, `compare.rs`, `contact.rs`, `video.rs`, `embed.rs`, `border.rs`, `collage.rs`, `watermark.rs`, `fonts.rs` |
+| `amb-export` | Files out | `dng.rs`, `compare.rs`, `contact.rs`, `paper.rs`, `pdf.rs`, `video.rs`, `embed.rs`, `border.rs`, `collage.rs`, `watermark.rs`, `fonts.rs` |
 | `amb-library` | Library operations on folders and sidecars | `catalog.rs`, `folder.rs`, `lrcat.rs`, `lightroom.rs`, `files.rs`, `styles.rs`, `watermarks.rs`, `keywords/` |
-| `amb-ops` | Operations that render photos | `convert.rs`, `replay.rs`, `merge.rs`, `object.rs`, `snap.rs`, `burst.rs`, `cleanup.rs`, `style.rs`, `dust.rs`, `negative.rs`, `darkroom/` (`strip.rs`, `ring.rs`, `pick.rs`, `wedge.rs`, `zone.rs`: the test strip, the ring-around, Pick Better's pair, the step wedge and placing a spot in a zone: a photo printed several ways on one sheet), `export_batch.rs` (a folder tree to smaller copies, same structure; `amb render --recursive` and the editor's Batch export) |
+| `amb-ops` | Operations that render photos | `convert.rs`, `replay.rs`, `merge.rs`, `object.rs`, `snap.rs`, `burst.rs`, `cleanup.rs`, `print.rs` (photos on pages in a layout, as a PDF: `amb print`, File → Print…), `style.rs`, `dust.rs`, `negative.rs`, `darkroom/` (`strip.rs`, `ring.rs`, `pick.rs`, `wedge.rs`, `zone.rs`: the test strip, the ring-around, Pick Better's pair, the step wedge and placing a spot in a zone: a photo printed several ways on one sheet), `export_batch.rs` (a folder tree to smaller copies, same structure; `amb render --recursive` and the editor's Batch export) |
 | `amb-plugin` | The sandboxed plugin host | `manifest.rs`, `effect.rs`, `photo.rs`, `native.rs`, `fuji.rs` |
 | `amb-plugin-sdk` | What plugins are written with; MIT OR Apache-2.0 | `lib.rs` |
 | `amb-testkit` | Calibration tooling | Synthetic DNG targets (incl. a scanned negative), the Lightroom slider-sweep kit |
@@ -97,6 +97,9 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 - Contact sheets as film strips or a grid (`contact.rs`):
   - Filled by `amb_library::contact`.
   - `amb contact`, the library's Contact sheet….
+  - With a `.pdf` output the pages go into one PDF (`amb_library::contact::write`).
+- Paper sizes and print layouts as data (`paper.rs`, `data/papers.json`, `data/print-layouts.json`): one table for contact sheets and printing.
+- Our own PDF writer (`pdf.rs`): pages of JPEGs and Helvetica text, PDF 1.4, no dependency; written whole or not at all.
 - AV1 video in our own MP4 writer (`video.rs`, rav1e) for Edit Replay:
   - Frames come from `amb_ops::replay`.
   - `amb replay`, File → Export Edit Replay….

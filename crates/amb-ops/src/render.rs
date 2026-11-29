@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! One photo with its sidecar to a file, for the editor and `amb` alike: the
+//! edit read as the editor opens it, the lens profile, the camera profile
+//! and Upright found as the editor finds them, then the full render and the
+//! export. The editor's session keeps caches around the same helpers, so a
+//! batch export and the open photo give the same pixels.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use amb_engine::pipeline::DevelopSettings;
+use amb_engine::raw::CameraImage;
+use amb_engine::transform::Keystone;
+use amb_lens::lcp::LcpLibrary;
+use amb_lens::lensfun::LensfunDb;
+use amb_presets::Value;
+use amb_protocol::DevelopState;
+
+/// Lens and camera profile sources, loaded once per run.
+#[derive(Default)]
+pub struct Sources {
+    pub db: Option<LensfunDb>,
+    pub lcp: Option<LcpLibrary>,
+    /// The user's camera profiles (`.dcp`), read in place.
+    pub dcp: amb_engine::profile::ProfileLibrary,
+}
+
+impl Sources {
+    pub fn load_default() -> Sources {
+        let lcp = LcpLibrary::scan_default();
+        Sources {
+            db: LensfunDb::load_default(),
+            lcp: (!lcp.files.is_empty()).then_some(lcp),
+            dcp: amb_engine::profile::ProfileLibrary::load_default(),
+        }
+    }
+}
+
+/// What an Upright mode does when the photo has too few lines.
+pub const NO_UPRIGHT: Keystone = Keystone {
+    alpha: 0.0,
+    beta: 0.0,
+    theta: 0.0,
+    focal: 1.0,
+};
+
+/// A photo's edit as read from its sidecar: the develop state and the XMP
+/// text it came from (`None`: no sidecar, a fresh edit).
+pub struct Edit {
+    pub state: DevelopState,
+    pub xmp: Option<String>,
+}
+
+/// Read the edit of `path` (a photo or a virtual copy) whose pixels are
+/// `img`. An empty sidecar counts as none; a Lightroom catalogue opened in
+/// place may know the photo instead.
+pub fn read_edit(path: &Path, img: &CameraImage) -> Result<Edit, String> {
+    let (state, xmp) = match amb_engine::sidecar_text(path) {
+        Some(text) => {
+            let state = DevelopState::from_xmp_str(&text).map_err(|e| {
+                format!(
+                    "{} (next to the photo) isn't an XMP file Ambrotype can read: {e}. Move or rename it to open the photo without it.",
+                    amb_engine::sidecar_path(path).display()
+                )
+            })?;
+            (state, Some(text))
+        }
+        // No sidecar yet: a JPEG or TIFF may carry Lightroom's edits
+        // inside; metadata there that isn't readable is left alone.
+        None => img
+            .rendered
+            .then(|| std::fs::read(path).ok())
+            .flatten()
+            .and_then(|b| amb_presets::find_embedded_xmp(&b).map(str::to_string))
+            .and_then(|text| Some((DevelopState::from_xmp_str(&text).ok()?, Some(text))))
+            .unwrap_or_else(|| (DevelopState::new(), None)),
+    };
+    Ok(Edit { state, xmp })
+}
+
+/// The lens profile for `img`'s shot under `develop`'s profile choice. The
+/// camera's crop factor, when the file lacks it, is taken from the lensfun
+/// database and kept on `img`.
+pub fn lens_profile(
+    img: &mut CameraImage,
+    develop: &DevelopSettings,
+    sources: &Sources,
+) -> Option<amb_lens::Correction> {
+    let shot = &mut img.shot;
+    if shot.crop_factor.is_none() {
+        shot.crop_factor = sources
+            .db
+            .as_ref()
+            .and_then(|db| db.camera_crop(&shot.camera_make, &shot.camera_model));
+    }
+    let hint = amb_lens::ProfileHint {
+        name: develop.lens.profile_name.clone(),
+        filename: develop.lens.profile_filename.clone(),
+    };
+    amb_lens::resolve(shot, &hint, sources.lcp.as_ref(), sources.db.as_ref())
+}
+
+/// The camera profile called `name` for `img`'s camera (none for rendered
+/// images).
+pub fn camera_profile(
+    img: &CameraImage,
+    name: &str,
+    sources: &Sources,
+) -> Option<std::sync::Arc<amb_engine::profile::Dcp>> {
+    (!img.rendered)
+        .then(|| sources.dcp.find(&img.make, &img.model, name))
+        .flatten()
+}
+
+/// The Upright correction `develop`'s mode finds in `img`, through its lens
+/// corrections; `None` when the photo has too few lines.
+pub fn solve_upright(img: &CameraImage, develop: &DevelopSettings) -> Option<Keystone> {
+    let cal = &develop.calibration;
+    amb_engine::upright::analyse(
+        img,
+        &develop.lens,
+        &cal.lens,
+        develop.transform.upright_mode,
+        &cal.upright,
+    )
+}
+
+/// `develop` with its lens profile, camera profile and Upright found for
+/// `img`, without a cache. For settings built in other ways than from a
+/// settings map (a base look, a calibration file).
+pub fn resolve(img: &mut CameraImage, develop: &mut DevelopSettings, sources: &Sources) {
+    if develop.lens.profile_enable || develop.lens.auto_ca {
+        develop.lens.profile = lens_profile(img, develop, sources);
+    }
+    if let Some(name) = develop.profile_name.clone() {
+        develop.camera_profile = camera_profile(img, &name, sources);
+    }
+    if develop.transform.upright_mode.is_solved() {
+        // Too few lines stays uncorrected.
+        develop.transform.upright = Some(solve_upright(img, develop).unwrap_or(NO_UPRIGHT));
+    }
+}
+
+/// The develop settings for `settings` on `img`, with the lens profile,
+/// camera profile and Upright found: what the editor renders.
+pub fn develop(
+    img: &mut CameraImage,
+    settings: &BTreeMap<String, Value>,
+    sources: &Sources,
+) -> DevelopSettings {
+    let (mut develop, _) = DevelopSettings::from_settings(settings);
+    resolve(img, &mut develop, sources);
+    develop
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PhotoOptions {
+    /// Put the photo's rating, keywords, label, title, caption, creator,
+    /// copyright and place in the file's metadata.
+    pub include_tags: bool,
+}
+
+/// The tags of the file from a photo's info.
+pub fn tags(info: &amb_protocol::sidecar::PhotoInfo) -> amb_export::exif::Tags {
+    amb_export::exif::Tags {
+        rating: info.rating,
+        keywords: info.keywords.clone(),
+        label: info.label.clone(),
+        title: info.title.clone(),
+        caption: info.caption.clone(),
+        creator: info.creator.clone(),
+        copyright: info.copyright.clone(),
+        place: info.place(),
+    }
+}
+
+/// Render `photo` (or a virtual copy) with its own edit into `out`.
+pub fn photo(
+    photo: &Path,
+    out: &Path,
+    export: &amb_export::ExportSettings,
+    sources: &Sources,
+    o: &PhotoOptions,
+) -> Result<amb_export::ExportReport, String> {
+    let source = amb_engine::source_path(photo);
+    let mut img =
+        amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
+    let edit = read_edit(photo, &img)?;
+    let mut export = export.clone();
+    if o.include_tags {
+        let info = (edit.xmp.as_deref())
+            .map(amb_protocol::sidecar::read_info)
+            .unwrap_or_default();
+        export.tags = tags(&info);
+    }
+    let develop = develop(&mut img, edit.state.settings(), sources);
+    let (developed, _) = amb_gpu::full::render(amb_gpu::full::shared(), &img, &develop);
+    amb_export::export(&developed, &img.metadata, &export, out)
+        .map_err(|e| format!("{}: {e}", out.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decoded(path: &Path) -> image::RgbImage {
+        image::open(path).unwrap().to_rgb8()
+    }
+
+    #[test]
+    fn a_photos_sidecar_changes_its_render() {
+        let dir = std::env::temp_dir().join(format!("amb-ops-render-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = dir.join("edges.dng");
+        let img = amb_testkit::patterns::generate("edges").unwrap();
+        amb_testkit::dng::write(&raw, &img, &Default::default()).unwrap();
+        let export = amb_export::ExportSettings::new(amb_export::Format::Png);
+        let sources = Sources::default();
+        let o = PhotoOptions::default();
+        let plain = dir.join("plain.png");
+        photo(&raw, &plain, &export, &sources, &o).unwrap();
+
+        let mut state = DevelopState::new();
+        for (name, value) in [("Exposure2012", 1.0), ("PerspectiveUpright", 1.0)] {
+            state
+                .execute(&amb_protocol::Command::SetParam {
+                    name: name.into(),
+                    value: serde_json::json!(value),
+                })
+                .unwrap();
+        }
+        state.save(&amb_engine::sidecar_path(&raw)).unwrap();
+        let edited = dir.join("edited.png");
+        photo(&raw, &edited, &export, &sources, &o).unwrap();
+
+        let (a, b) = (decoded(&plain), decoded(&edited));
+        assert_eq!(a.dimensions(), b.dimensions());
+        assert_ne!(a.as_raw(), b.as_raw());
+        let mean = |i: &image::RgbImage| {
+            i.as_raw().iter().map(|&v| f64::from(v)).sum::<f64>() / i.as_raw().len() as f64
+        };
+        assert!(mean(&b) > mean(&a), "Exposure +1 brightens");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

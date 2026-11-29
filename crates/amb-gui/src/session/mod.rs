@@ -14,32 +14,13 @@ use std::time::Instant;
 
 use amb_engine::pipeline::{self, DevelopSettings};
 use amb_engine::raw::{self, CameraImage};
-use amb_lens::lcp::LcpLibrary;
-use amb_lens::lensfun::LensfunDb;
 use amb_presets::Value;
 use amb_protocol::{Command, DevelopState, Outcome};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 /// Lens and camera profile sources, loaded once per app run.
-#[derive(Default)]
-pub struct LensSources {
-    pub db: Option<LensfunDb>,
-    pub lcp: Option<LcpLibrary>,
-    /// The user's camera profiles (`.dcp`), read in place.
-    pub dcp: amb_engine::profile::ProfileLibrary,
-}
-
-impl LensSources {
-    pub fn load_default() -> LensSources {
-        let lcp = LcpLibrary::scan_default();
-        LensSources {
-            db: LensfunDb::load_default(),
-            lcp: (!lcp.files.is_empty()).then_some(lcp),
-            dcp: amb_engine::profile::ProfileLibrary::load_default(),
-        }
-    }
-}
+pub use amb_ops::render::Sources as LensSources;
 
 pub struct Session {
     pub path: PathBuf,
@@ -257,14 +238,6 @@ pub struct Preview {
     pub gpu: Option<Result<String, String>>,
 }
 
-/// What an Upright mode does when the photo has too few lines.
-const NO_UPRIGHT: amb_engine::transform::Keystone = amb_engine::transform::Keystone {
-    alpha: 0.0,
-    beta: 0.0,
-    theta: 0.0,
-    focal: 1.0,
-};
-
 pub use amb_engine::raw::downscale;
 
 /// Where a photo's edits are kept ([`amb_engine::sidecar_path`]).
@@ -306,29 +279,10 @@ impl Session {
         let source = amb_engine::source_path(path);
         let full = raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
         let sidecar = sidecar_path(path);
-        // An empty sidecar file counts as none; a Lightroom catalogue opened
-        // in place may know the photo instead.
-        let own = amb_engine::sidecar_text(path);
-        let (state, base_xmp) = match own {
-            Some(text) => {
-                let state = DevelopState::from_xmp_str(&text).map_err(|e| {
-                    format!(
-                        "{} (next to the photo) isn't an XMP file Ambrotype can read: {e}. Move or rename it to open the photo without it.",
-                        sidecar.display()
-                    )
-                })?;
-                (state, Some(text))
-            }
-            // No sidecar yet: a JPEG or TIFF may carry Lightroom's edits
-            // inside; metadata there that isn't readable is left alone.
-            None => full
-                .rendered
-                .then(|| std::fs::read(path).ok())
-                .flatten()
-                .and_then(|b| amb_presets::find_embedded_xmp(&b).map(str::to_string))
-                .and_then(|text| Some((DevelopState::from_xmp_str(&text).ok()?, Some(text))))
-                .unwrap_or_else(|| (DevelopState::new(), None)),
-        };
+        let amb_ops::render::Edit {
+            state,
+            xmp: base_xmp,
+        } = amb_ops::render::read_edit(path, &full)?;
         let saved = state.settings().clone();
         let saved_snapshots = state.snapshots().to_vec();
         Ok(Session {

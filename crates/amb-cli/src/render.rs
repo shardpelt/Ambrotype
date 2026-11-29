@@ -153,13 +153,20 @@ pub(crate) fn render(
 }
 
 /// One photo with its own edit (or `--preset`) into `out`, quietly, for the
-/// batch export (`export_batch.rs`).
+/// batch export (`export_batch.rs`). With its own edit it renders as the
+/// editor's batch export does ([`amb_ops::render::photo`]).
 pub(crate) fn render_quiet(
     input: &Path,
     out: &Path,
     export: &amb_export::ExportSettings,
     options: &BTreeMap<&str, &str>,
+    sources: &amb_ops::render::Sources,
 ) -> Result<(), String> {
+    let flags = ["--preset", "--amount", "--look", "--calibration"];
+    if !flags.iter().any(|f| options.contains_key(f)) {
+        let o = amb_ops::render::PhotoOptions::default();
+        return amb_ops::render::photo(input, out, export, sources, &o).map(|_| ());
+    }
     let source = amb_engine::source_path(input);
     let mut img =
         amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
@@ -179,6 +186,26 @@ pub(crate) fn render_quiet(
     amb_export::export(&developed, &img.metadata, export, out)
         .map(|_| ())
         .map_err(|e| format!("{}: {e}", out.display()))
+}
+
+/// The lens sources (`--lens-db`, `--lcp-dir`) when `lens`, and the camera
+/// profiles (`--dcp-dir`) when `dcp`; what isn't asked for stays empty, as
+/// loading it takes time.
+pub(crate) fn sources(
+    options: &BTreeMap<&str, &str>,
+    lens: bool,
+    dcp: bool,
+) -> Result<amb_ops::render::Sources, String> {
+    let mut sources = amb_ops::render::Sources::default();
+    if lens {
+        let (db, lcp) = lens_sources(options)?;
+        sources.db = db;
+        sources.lcp = (!lcp.files.is_empty()).then_some(lcp);
+    }
+    if dcp {
+        sources.dcp = profile_library(options);
+    }
+    Ok(sources)
 }
 
 /// The develop settings for `img` from a preset or sidecar (at `amount`),
@@ -257,26 +284,17 @@ pub(crate) fn develop_from(
         develop.calibration =
             amb_engine::calibration::Calibration::from_json_file(Path::new(path))?;
     }
-    if develop.lens.profile_enable || develop.lens.auto_ca {
-        let (db, lcp) = lens_sources(options)?;
-        if img.shot.crop_factor.is_none() {
-            img.shot.crop_factor = db
-                .as_ref()
-                .and_then(|db| db.camera_crop(&img.shot.camera_make, &img.shot.camera_model));
-        }
-        let hint = amb_lens::ProfileHint {
-            name: develop.lens.profile_name.clone(),
-            filename: develop.lens.profile_filename.clone(),
-        };
+    let wants_lens = develop.lens.profile_enable || develop.lens.auto_ca;
+    let wants_dcp = develop.profile_name.is_some() && !img.rendered;
+    let sources = sources(options, wants_lens, wants_dcp)?;
+    amb_ops::render::resolve(img, &mut develop, &sources);
+    if wants_lens {
         let lens = img.shot.lens_model.as_deref().unwrap_or("unknown lens");
-        match amb_lens::resolve(&img.shot, &hint, Some(&lcp), db.as_ref()) {
-            Some(c) => {
-                notes.push(format!("lens profile: {}", c.description));
-                develop.lens.profile = Some(c);
-            }
+        match &develop.lens.profile {
+            Some(c) => notes.push(format!("lens profile: {}", c.description)),
             None if develop.lens.profile_enable => notes.push(format!(
                 "lens profile: none found for {lens} ({}); profile corrections skipped",
-                if db.is_none() && lcp.files.is_empty() {
+                if sources.db.is_none() && sources.lcp.is_none() {
                     "no lensfun database or LCP files found, see `amb lens match`"
                 } else {
                     "not in the lensfun database or your LCP files"
@@ -285,11 +303,7 @@ pub(crate) fn develop_from(
             None => {}
         }
     }
-    if let Some(name) = develop.profile_name.clone() {
-        if !img.rendered {
-            let lib = profile_library(options);
-            develop.camera_profile = lib.find(&img.make, &img.model, &name);
-        }
+    if develop.profile_name.is_some() {
         match (&develop.camera_profile, develop.profile_note()) {
             (Some(p), _) => notes.push(format!("camera profile: {} ({})", p.name, p.camera)),
             (None, Some(note)) => notes.push(format!("camera profile: {note}")),

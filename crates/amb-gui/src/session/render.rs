@@ -7,12 +7,14 @@ use super::*;
 const NEGATIVE_CONVERT: &str = "amb:NegativeConvert";
 
 impl Session {
-    /// Develop settings for `settings`, with the lens profile resolved (cached).
+    /// Develop settings for `settings`, with the lens profile, camera profile
+    /// and Upright found as [`amb_ops::render::develop`] finds them (cached).
     pub(super) fn develop(
         &mut self,
         settings: &BTreeMap<String, Value>,
         lens: &LensSources,
     ) -> DevelopSettings {
+        use amb_ops::render;
         let (mut develop, _) = DevelopSettings::from_settings(settings);
         if develop.lens.profile_enable || develop.lens.auto_ca {
             let key = develop.lens.profile_filename.clone();
@@ -20,19 +22,7 @@ impl Session {
             let profile = match cached {
                 Some((_, p)) => p.clone(),
                 None => {
-                    let mut shot = self.full.shot.clone();
-                    if shot.crop_factor.is_none() {
-                        shot.crop_factor = lens
-                            .db
-                            .as_ref()
-                            .and_then(|db| db.camera_crop(&shot.camera_make, &shot.camera_model));
-                    }
-                    self.full.shot.crop_factor = shot.crop_factor;
-                    let hint = amb_lens::ProfileHint {
-                        name: develop.lens.profile_name.clone(),
-                        filename: key.clone(),
-                    };
-                    let p = amb_lens::resolve(&shot, &hint, lens.lcp.as_ref(), lens.db.as_ref());
+                    let p = render::lens_profile(&mut self.full, &develop, lens);
                     self.lens_cache = Some((key, p.clone()));
                     p
                 }
@@ -40,9 +30,7 @@ impl Session {
             develop.lens.profile = profile;
         }
         if let Some(name) = develop.profile_name.clone() {
-            develop.camera_profile = (!self.full.rendered)
-                .then(|| lens.dcp.find(&self.full.make, &self.full.model, &name))
-                .flatten();
+            develop.camera_profile = render::camera_profile(&self.full, &name, lens);
         }
         self.profile_note = develop.profile_note();
         let mode = develop.transform.upright_mode;
@@ -60,21 +48,14 @@ impl Session {
             let found = match self.upright_cache.as_ref().filter(|(k, _)| *k == key) {
                 Some((_, u)) => *u,
                 None => {
-                    let cal = &develop.calibration;
-                    let u = amb_engine::upright::analyse(
-                        &self.full,
-                        &develop.lens,
-                        &cal.lens,
-                        mode,
-                        &cal.upright,
-                    );
+                    let u = render::solve_upright(&self.full, &develop);
                     self.upright_cache = Some((key, u));
                     u
                 }
             };
             // `None` (too few lines) stays uncorrected rather than being
             // searched again on the preview.
-            develop.transform.upright = Some(found.unwrap_or(NO_UPRIGHT));
+            develop.transform.upright = Some(found.unwrap_or(render::NO_UPRIGHT));
         }
         develop
     }

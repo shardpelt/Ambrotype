@@ -54,8 +54,10 @@ pub(crate) fn render_dir(
     if jobs.is_empty() {
         return Err("no photos found (for the photos in subfolders, add --recursive)".into());
     }
+    // Loaded once for the batch, not per photo.
+    let sources = crate::render::sources(options, true, true)?;
     let render = |photo: &Path, out: &Path, export: &amb_export::ExportSettings| {
-        render_quiet(photo, out, export, options)
+        render_quiet(photo, out, export, options, &sources)
     };
     let progress = crate::progress::line(json, |done, total| format!("[{done}/{total}]"));
     let report = export_batch::run(

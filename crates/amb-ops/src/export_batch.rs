@@ -12,9 +12,9 @@
 //!   a stopped run never leaves a half file that `skip_existing` would take
 //!   for done: stop it, run it again, and it carries on.
 //!
-//! The render of one photo is the caller's ([`Render`]): `amb` and the editor
-//! each develop a photo with their own lens and profile sources, and the
-//! editor's session keeps more (Upright, masks) than a bare file does.
+//! The render of one photo is the caller's ([`Render`]), so each passes its
+//! own lens and profile sources; both call [`crate::render::photo`], so a
+//! photo and its sidecar give the same file from `amb` and the editor.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

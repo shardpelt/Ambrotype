@@ -668,23 +668,11 @@ pub(crate) async fn batch_export(
         let to = PathBuf::from(&options.to);
         let jobs = amb_ops::export_batch::plan(&[PathBuf::from(&options.from)], &to, &batch)?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        let tags = options.export.include_tags;
+        let o = amb_ops::render::PhotoOptions {
+            include_tags: options.export.include_tags,
+        };
         let render = |photo: &Path, out: &Path, settings: &amb_export::ExportSettings| {
-            let mut s = crate::session::Session::open(photo)?;
-            let mut settings = settings.clone();
-            if tags {
-                settings.tags = amb_export::exif::Tags {
-                    rating: s.info.rating,
-                    keywords: s.info.keywords.clone(),
-                    label: s.info.label.clone(),
-                    title: s.info.title.clone(),
-                    caption: s.info.caption.clone(),
-                    creator: s.info.creator.clone(),
-                    copyright: s.info.copyright.clone(),
-                    place: s.info.place(),
-                };
-            }
-            s.export(out, &settings, lens).map(|_| ())
+            amb_ops::render::photo(photo, out, settings, lens, &o).map(|_| ())
         };
         let progress = |done: usize, total: usize| {
             let _ = app.emit("batch-export-progress", [done, total]);

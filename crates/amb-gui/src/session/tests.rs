@@ -514,3 +514,36 @@ fn peeking_shows_the_scan_without_touching_the_edit() {
         Some(&Value::Bool(false))
     );
 }
+
+/// One renderer: the open photo's export and the batch export's
+/// `amb_ops::render::photo` give the same file for a photo and its sidecar.
+#[test]
+fn session_export_and_batch_render_agree() {
+    let path = synthetic("edges");
+    let mut state = DevelopState::new();
+    for (name, value) in [
+        ("Exposure2012", 1.0),
+        ("LensProfileEnable", 1.0),
+        ("PerspectiveUpright", 1.0),
+    ] {
+        state
+            .execute(&Command::SetParam {
+                name: name.into(),
+                value: serde_json::json!(value),
+            })
+            .unwrap();
+    }
+    state.save(&sidecar_path(&path)).unwrap();
+    let lens = LensSources::default();
+    let mut settings = amb_export::ExportSettings::new(amb_export::Format::Png);
+    settings.resize = amb_export::Resize::LongEdge(400);
+    let (a, b) = (path.with_extension("a.png"), path.with_extension("b.png"));
+    let mut s = Session::open(&path).unwrap();
+    assert!(s.info().sidecar_loaded);
+    s.export(&a, &settings, &lens).unwrap();
+    let o = amb_ops::render::PhotoOptions::default();
+    amb_ops::render::photo(&path, &b, &settings, &lens, &o).unwrap();
+    assert!(std::fs::read(&a).unwrap() == std::fs::read(&b).unwrap());
+    let _ = std::fs::remove_file(&a);
+    let _ = std::fs::remove_file(&b);
+}

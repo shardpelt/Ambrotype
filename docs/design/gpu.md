@@ -7,7 +7,7 @@ The editor's preview is rendered at the size of the screen: about 2560 pixels wi
 - **`amb-gpu`** is the only crate that touches wgpu (version 26, the newest that builds with the declared Rust 1.85). It works on Metal, Vulkan, DirectX 12 and OpenGL.
 - **`amb_engine::plan`** turns a photo and its settings into a `Plan`: camera RGB after stage 0 (Lens Corrections, Transform, crop, film negative; on the CPU, since it comes first, except its resample: see below), then the stages in the CPU pipeline's order as `Step`s. Their parameters (matrices, lookup tables, colour settings) come from the same code the CPU stages use.
 - **Steps** run on the GPU, one or a few kernels each, on one image buffer that stays there. Every stage after stage 0 has its kernels now. `Step::Cpu` runs a stage without one: the image comes back, the engine's own stage runs on it, and it goes back up.
-- **CPU steps inside the GPU preview:** a camera profile's tone curve (its matrix and tables run on the GPU), defringe, spot removal, masks and filling the edges a lens correction leaves run with the engine's own code between the GPU stages: masks are drawn once after spot removal, and each later mask stage (dehaze, tone, texture and colour, curves, detail, the overlay) runs the engine's own code right after its global stage. Every edit can be previewed on the GPU. 100% views stay on the CPU pipeline.
+- **CPU steps inside the GPU preview:** spot removal and masks run with the engine's own code between the GPU stages: masks are drawn once after spot removal, and each later mask stage (dehaze, tone, texture and colour, curves, detail, the overlay) runs the engine's own code right after its global stage. With masks on, Defringe is part of the mask step and stays on the CPU too. Every edit can be previewed on the GPU. 100% views stay on the CPU pipeline.
 - **The editor** sets up the GPU in the background at start and uses it once ready. The status bar (off unless Settings → General turns it on) says "on the GPU", and its tooltip names the GPU, or why a preview was made on the CPU. A software GPU (llvmpipe, lavapipe, WARP) is skipped: it is slower than the CPU pipeline. `AMB_GPU=off` turns the GPU off; `AMB_GPU=software` allows a software one (for testing).
 
 ## Stage 0's resample (2026-11-29)
@@ -19,7 +19,16 @@ Lens distortion, lateral CA, Transform, crop and straighten are one resampling p
 - **Still on the CPU:** the vignetting gains (on source pixels, before the resample), the Remove CA estimate, and the blank mask: a grid cell whose corners lie well inside the photo is covered, any other is checked pixel by pixel with the exact map, so `fill_blank` gets exactly the CPU's mask. A tile uploads only the part of the photo it maps to.
 - **Kept on the CPU:** with a film negative or Fade Restoration on, which measure the resampled photo.
 - **Speed:** the CPU's share is about 0.27 s per 24 MP and 0.09 s for a 2560 × 1704 preview (against 1.25 s and 0.27 s for the whole pass; release, 4 cores, 2026-11-29). On lavapipe the kernel itself is slower than the CPU; a real GPU is unmeasured.
-- **Tests:** `warp::tests` (the kernel within 5e-4 of the CPU pass on hard edges, tile and whole the same), `crop_straighten_and_transform_warp_on_the_gpu` and `a_lens_corrected_photo_renders_in_tiles_like_the_cpu`. Defringe stays a CPU step.
+- **Tests:** `warp::tests` (the kernel within 5e-4 of the CPU pass on hard edges, tile and whole the same), `crop_straighten_and_transform_warp_on_the_gpu` and `a_lens_corrected_photo_renders_in_tiles_like_the_cpu`.
+
+## Defringe, a profile's tone curve and the blank edges (2026-11-29)
+
+Three CPU steps that brought the image back are kernels now: `Step::Defringe(DefringePlan)`, `Step::ProfileCurve(ToneCurve)` and `Step::BlankFill(BlankFill)`. Each plan holds the numbers the engine's own code uses and an `apply_cpu` that runs it, so the CPU pipeline is unchanged.
+
+- **Defringe** (`crates/amb-gpu/src/fringe.rs`, `shaders/fringe.wgsl`; the plan is `lens::DefringePlan`): the Purple/Green pass, then Auto, on what the first left, as on the CPU. Kernels: OkLab planes of the image, the lightness window's max and min along rows, the window down the columns with the manual weights (one thread a pixel); for Auto the edge weight and the flat pixels' colour, a row blur of radius 3 × the search radius, then the column blur and the excess chroma removed. The CPU's running sums are windows summed directly here, so the two differ in rounding. With masks on, Defringe is inside the mask step and stays on the CPU.
+- **Tone curve** (`tables.rs`, `profile_curve` in `shaders/tables.wgsl`): the curve's 4096-entry table in the tables buffer, the hue-preserving rule (largest and smallest channel through the curve, the middle one between them) with a stable sort, so ties keep the CPU's order.
+- **Blank edges** (`fringe.rs`, `shaders/blank.wgsl`): the mask the CPU already works out, one bit a pixel, and the grey `LensStrengths::blank_fill`.
+- **Tests:** per kernel against its plan's `apply_cpu` on a synthetic image (purple and green lines along hard edges; a mask crossing word borders; a curve and colours with ties), and `defringe_the_profile_curve_and_lens_edges_are_plan_steps` in the engine. They need a GPU adapter and are skipped without one.
 
 ## Full-size exports
 
@@ -53,6 +62,7 @@ One full-size render runs at a time. The editor and its exports share one GPU (`
 | Highlight roll-off | yes |
 | A camera profile's hue/sat and look tables (with the Exposure gain between them and the shadow tint) | yes |
 | LUT (`.cube`: 1D shaper, 3D table, domain, amount) | yes |
+| Defringe (Purple/Green and Auto), a camera profile's tone curve, filling the lens edges | yes |
 | Grain | yes (the same noise as the CPU's, bit for bit: its 64-bit hash is done on pairs of 32-bit integers) |
 
 Highlights/Shadows and Texture/Clarity are built from plane filters that mirror `amb_engine::filters` and `local`: Gaussian blurs (an exact kernel up to sigma 3, three box blurs above), fractional box blurs, block downsampling and the fast guided filter's coefficients. The engine hands over their numbers (`filters::gaussian_plan`, `local::GuidedPlan`, `local::plan`, `local_tone::plan`), computed by the functions its own stages use. Where the CPU keeps running sums along a row, each GPU thread sums its own window, so the two differ only in rounding.

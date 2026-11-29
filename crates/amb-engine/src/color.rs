@@ -203,6 +203,12 @@ impl OkLab {
         }
     }
 
+    /// The four matrices (working space to LMS, LMS to working space, LMS'
+    /// to OkLab and back), for running these conversions elsewhere (the GPU).
+    pub fn matrices(&self) -> [[[f32; 3]; 3]; 4] {
+        [self.to_lms, self.from_lms, self.m2, self.m2_inv]
+    }
+
     pub fn from_working(&self, rgb: [f32; 3]) -> [f32; 3] {
         let lms = apply(&self.to_lms, rgb).map(f32::cbrt);
         apply(&self.m2, lms)

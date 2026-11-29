@@ -155,6 +155,7 @@ pub(crate) struct Kernels {
     pub(crate) noise: crate::denoise::NoiseKernels,
     pub(crate) tables: crate::tables::TableKernels,
     pub(crate) warp: crate::warp::WarpKernel,
+    pub(crate) fringe: crate::fringe::FringeKernels,
     unclip_weights: Kernel,
     matrix: Kernel,
     base_look: Kernel,
@@ -201,6 +202,7 @@ impl Kernels {
             noise: crate::denoise::NoiseKernels::new(gpu, COMMON),
             tables: crate::tables::TableKernels::new(gpu, COMMON),
             warp: crate::warp::WarpKernel::new(gpu, COMMON),
+            fringe: crate::fringe::FringeKernels::new(gpu, COMMON),
             unclip_weights: Kernel::new(gpu, "unclip_weights", &matrix, "unclip_weights", MATRIX),
             matrix: Kernel::new(gpu, "matrix", &matrix, "matrix", MATRIX),
             base_look: Kernel::new(gpu, "base_look", &tone, "base_look", IMAGE),
@@ -490,6 +492,11 @@ impl Gpu {
                 Step::Rolloff { amount } => self.rolloff_step(&mut enc, &img, &size, n, *amount),
                 Step::Lut(p) => self.lut_step(&mut enc, &img, &size, n, p),
                 Step::ProfileTables(p) => self.profile_tables_step(&mut enc, &img, &size, n, p),
+                Step::Defringe(p) => {
+                    self.defringe_step(&mut enc, &img, (plan.width, plan.height), p)
+                }
+                Step::ProfileCurve(c) => self.profile_curve_step(&mut enc, &img, &size, n, c),
+                Step::BlankFill(b) => self.blank_fill_step(&mut enc, &img, &size, n, b),
                 Step::Cpu { run, .. } => {
                     // Finish what's queued, bring the image back, run the
                     // engine's stage on it and send it up again.

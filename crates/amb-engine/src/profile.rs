@@ -595,6 +595,20 @@ impl ToneCurve {
         out[idx[2]] = lo2;
         out
     }
+
+    /// The curve's table (over 0..1), for a backend that looks it up itself.
+    pub fn table(&self) -> &[f32] {
+        &self.lut
+    }
+
+    /// [`apply_rgb`](Self::apply_rgb) on every pixel of `rgb` (interleaved).
+    pub fn apply_image(&self, rgb: &mut [f32]) {
+        use rayon::prelude::*;
+        rgb.par_chunks_mut(3).for_each(|p| {
+            let c = self.apply_rgb([p[0], p[1], p[2]]);
+            p.copy_from_slice(&c);
+        });
+    }
 }
 
 // ---------------------------------------------------------------- finding

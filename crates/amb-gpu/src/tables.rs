@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The table stages on the GPU: a `.cube` LUT, highlight roll-off and a
-//! camera profile's hue/sat and look tables. Tables sit in one storage
+//! camera profile's hue/sat and look tables and its tone curve. Tables sit in one storage
 //! buffer (not 3D textures), so the lookups are the CPU's own, interpolated
 //! the same way.
 
 use amb_engine::plan::{LutPlan, ProfileTablesPlan};
-use amb_engine::profile::HsvTable;
+use amb_engine::profile::{HsvTable, ToneCurve};
 use amb_engine::rolloff;
 use bytemuck::{Pod, Zeroable};
 
@@ -71,6 +71,7 @@ pub(crate) struct TableKernels {
     lut: Kernel,
     rolloff: Kernel,
     profile_tables: Kernel,
+    profile_curve: Kernel,
 }
 
 impl TableKernels {
@@ -83,6 +84,7 @@ impl TableKernels {
             lut: k("lut"),
             rolloff: k("rolloff"),
             profile_tables: k("profile_tables"),
+            profile_curve: k("profile_curve"),
         }
     }
 }
@@ -182,6 +184,20 @@ impl Gpu {
         self.table_kernel(k, enc, (img, size, n), &p, floats);
     }
 
+    /// A camera profile's tone curve, hue-preserving.
+    pub(crate) fn profile_curve_step(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        img: &wgpu::Buffer,
+        size: &wgpu::Buffer,
+        n: usize,
+        curve: &ToneCurve,
+    ) {
+        let k = &self.kernels().tables.profile_curve;
+        let floats = curve.table().to_vec();
+        self.table_kernel(k, enc, (img, size, n), &TableParams::none(), floats);
+    }
+
     fn table_kernel(
         &self,
         kernel: &Kernel,
@@ -220,6 +236,47 @@ mod tests {
             let without = pipeline::render(&img, &settings(&tags[..3]));
             assert!(compare(&with.rgb, &without.rgb).1 > 1e-3);
         }
+    }
+
+    /// Colours around 0..1 and beyond it, with ties between channels (greys,
+    /// two equal channels), for the hue-preserving curve's sort.
+    fn curve_probe() -> Vec<f32> {
+        let mut rgb = Vec::new();
+        for i in 0..2000 {
+            let v = i as f32 / 1000.0;
+            let c = [v, (v * 0.6 + 0.01) % 1.3, ((v * 3.0).sin().abs() * v) % 1.2];
+            rgb.extend_from_slice(&c);
+            rgb.extend_from_slice(&[c[1], c[1], c[0]]);
+            rgb.extend_from_slice(&[c[0]; 3]);
+        }
+        rgb
+    }
+
+    #[test]
+    fn a_profile_tone_curve_matches_the_cpu() {
+        use amb_engine::profile::ToneCurve;
+        let curve = ToneCurve::from_points(&[0.0, 0.0, 0.05, 0.2, 0.18, 0.5, 0.6, 0.85, 1.0, 1.0])
+            .expect("a valid curve");
+        let rgb = curve_probe();
+        let mut cpu = rgb.clone();
+        curve.apply_image(&mut cpu);
+        assert!(compare(&cpu, &rgb).0 > 0.1, "the curve does something");
+        let Some(gpu) = crate::device::tests::gpu() else {
+            return;
+        };
+        let n = rgb.len() / 3;
+        let img = gpu.upload(&rgb);
+        let size = gpu.upload(&[0.0; 4]);
+        let words = [n as u32, 1, n as u32, 0];
+        gpu.queue
+            .write_buffer(&size, 0, bytemuck::cast_slice(&words));
+        let mut enc = gpu.device.create_command_encoder(&Default::default());
+        gpu.profile_curve_step(&mut enc, &img, &size, n, &curve);
+        gpu.queue.submit([enc.finish()]);
+        let ours = gpu.download(&img, rgb.len());
+        let (max, mean) = compare(&ours, &cpu);
+        eprintln!("profile curve: max {max:.2e}, mean {mean:.2e}");
+        assert!(max < 1e-6, "max {max}, mean {mean}");
     }
 
     #[test]

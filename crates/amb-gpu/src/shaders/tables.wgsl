@@ -297,3 +297,53 @@ fn profile_tables(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_wor
     }
     store_px(i, o);
 }
+
+// ---------------------------------------------------------------- profile curve
+
+// A camera profile's tone curve (profile.rs `ToneCurve`): `tables` is its
+// lookup table over 0..1, applied the DNG way, which keeps the hue: the
+// largest and smallest channels go through it and the middle one keeps its
+// place between them.
+fn curve_eval(x: f32) -> f32 {
+    let len = arrayLength(&tables);
+    let pos = clamp(x, 0.0, 1.0) * f32(len - 1u);
+    let i = min(u32(pos), len - 2u);
+    let f = pos - f32(i);
+    return tables[i] * (1.0 - f) + tables[i + 1u] * f;
+}
+
+@compute @workgroup_size(256)
+fn profile_curve(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
+    let i = pixel_index(id, g);
+    if (i >= size.pixels) {
+        return;
+    }
+    var c = array<f32, 3>(img[i * 3u], img[i * 3u + 1u], img[i * 3u + 2u]);
+    // A stable sort, largest first: ties stay in channel order.
+    var idx = array<u32, 3>(0u, 1u, 2u);
+    for (var round = 0u; round < 2u; round++) {
+        for (var k = 0u; k < 2u - round; k++) {
+            if (c[idx[k + 1u]] > c[idx[k]]) {
+                let t = idx[k];
+                idx[k] = idx[k + 1u];
+                idx[k + 1u] = t;
+            }
+        }
+    }
+    let hi = c[idx[0]];
+    let mid = c[idx[1]];
+    let lo = c[idx[2]];
+    let hi2 = curve_eval(hi);
+    let lo2 = curve_eval(lo);
+    var mid2 = hi2;
+    if (hi > lo) {
+        mid2 = lo2 + (hi2 - lo2) * (mid - lo) / (hi - lo);
+    }
+    var out = array<f32, 3>(0.0, 0.0, 0.0);
+    out[idx[0]] = hi2;
+    out[idx[1]] = mid2;
+    out[idx[2]] = lo2;
+    img[i * 3u] = out[0];
+    img[i * 3u + 1u] = out[1];
+    img[i * 3u + 2u] = out[2];
+}

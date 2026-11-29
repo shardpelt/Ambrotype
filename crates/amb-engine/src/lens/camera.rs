@@ -342,6 +342,31 @@ pub(super) fn sample_bilinear(rgb: &[f32], w: usize, h: usize, c: usize, x: f64,
     top * (1.0 - fy) + bottom * fy
 }
 
+/// The edges a lens correction leaves and the grey that fills them, for a
+/// backend that fills them itself ([`fill_blank`] is the engine's own).
+#[derive(Debug, Clone)]
+pub struct BlankFill {
+    /// One flag per output pixel.
+    pub blank: Vec<bool>,
+    k: LensStrengths,
+}
+
+impl BlankFill {
+    pub fn new(blank: Vec<bool>, k: LensStrengths) -> BlankFill {
+        BlankFill { blank, k }
+    }
+
+    /// The display-linear grey the edges are painted.
+    pub fn value(&self) -> f32 {
+        self.k.blank_fill as f32
+    }
+
+    /// The engine's own fill.
+    pub fn apply_cpu(&self, img: &mut Image) {
+        fill_blank(img, &self.blank, &self.k);
+    }
+}
+
 /// Paint the blank areas left by the geometric corrections.
 pub fn fill_blank(img: &mut Image, blank: &[bool], k: &LensStrengths) {
     let v = k.blank_fill as f32;

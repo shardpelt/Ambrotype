@@ -101,6 +101,29 @@ pub(crate) struct Config {
     /// A custom interface folder shown instead of the built-in one.
     #[serde(default)]
     pub(crate) interface: Option<PathBuf>,
+    /// Indexing and thumbnails made in the background (background.rs).
+    #[serde(default)]
+    pub(crate) background: Background,
+}
+
+/// What the editor does by itself while it runs; both on until turned off.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Background {
+    /// Keep the library's folders indexed.
+    #[serde(default = "yes")]
+    pub(crate) auto_index: bool,
+    /// Make the grid's thumbnails ahead of time.
+    #[serde(default = "yes")]
+    pub(crate) prefetch_thumbnails: bool,
+}
+
+impl Default for Background {
+    fn default() -> Background {
+        Background {
+            auto_index: true,
+            prefetch_thumbnails: true,
+        }
+    }
 }
 
 /// Lightroom's "Edit in": the photo, as edited, goes to another app (an
@@ -193,6 +216,15 @@ mod tests {
         let c: Config = serde_json::from_str(r#"{"preset_favourites":["a.xmp"]}"#).unwrap();
         assert_eq!(c.preset_favourites, ["a.xmp"]);
         assert!(c.preset_hidden.is_empty() && c.preset_hidden_groups.is_empty());
+    }
+
+    /// Settings from before the background work load with it on.
+    #[test]
+    fn an_old_settings_file_has_the_background_work_on() {
+        let c: Config = serde_json::from_str("{}").unwrap();
+        assert!(c.background.auto_index && c.background.prefetch_thumbnails);
+        let c: Config = serde_json::from_str(r#"{"background":{"auto_index":false}}"#).unwrap();
+        assert!(!c.background.auto_index && c.background.prefetch_thumbnails);
     }
 
     /// Edit in settings from before stacking load with it on.

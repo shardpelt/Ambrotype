@@ -259,6 +259,10 @@ Free text is looked up in `photos_text`, an FTS5 table with the trigram tokenize
 - `crates/amb-library/src/lrcat.rs` and `crates/amb-gui/ui/library/lrcat.js`: moving from Lightroom Classic; `crates/amb-library/src/lightroom.rs`, `crates/amb-presets/src/linked.rs` and `crates/amb-gui/ui/library/lightroom.js`: a catalogue in place.
 - Labels and flags in `amb_protocol::sidecar::PhotoInfo` (`xmp:Label`, `amblib:Flag`); labels are exported as XMP (`amb_export::exif::Tags::label`), flags are not.
 
+## Background work
+
+The editor indexes the reachable library folders 20 s after start and every 30 minutes, then makes the missing 256 px thumbnails (newest first) until the thumbnail cache is 90 % full (`crates/amb-gui/src/background.rs`). A manual Index and the loop share one guard. Settings → General turns each off (`auto_index`, `prefetch_thumbnails`).
+
 ## Not yet
 
 - The extra folders aren't remembered after closing the app. Collection sets are one level deep (no sets in sets). A smart collection doesn't update by itself when a photo's rating changes while it is shown (↻ does).

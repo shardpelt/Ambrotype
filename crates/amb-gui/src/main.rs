@@ -9,6 +9,7 @@
 
 mod agent_control;
 mod assistant;
+mod background;
 mod borders;
 #[cfg(test)]
 mod checks;
@@ -213,6 +214,7 @@ fn main() {
                         eprintln!("agent control: {e}");
                     }
                 }
+                background::start(app.handle().clone());
                 // The thumbnail cache kept within its size, out of the way of the start.
                 if let Ok(cache) = app.path().app_cache_dir() {
                     std::thread::spawn(move || {

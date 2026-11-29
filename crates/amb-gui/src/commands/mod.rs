@@ -272,6 +272,8 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         catalog::add_library_folder,
         catalog::remove_library_folder,
         catalog::index_library,
+        catalog::library_background,
+        catalog::set_library_background,
         catalog::lightroom_catalogues,
         catalog::lightroom_open,
         catalog::lightroom_close,

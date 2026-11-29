@@ -6,7 +6,7 @@
 // stay, greyed out; showing one lists its photos as they were last read.
 "use strict";
 
-const tree = { roots: [], folders: [], open: new Set(), offline: new Set(), loaded: false, dropTimer: 0 };
+const tree = { roots: [], folders: [], open: new Set(), offline: new Set(), loaded: false, dropTimer: 0, autoIndex: true };
 
 // How often to look for a library drive that was plugged back in.
 const DRIVE_CHECK_MS = 30000;
@@ -23,7 +23,7 @@ async function loadFolderTree() {
     if (!tree.loaded) for (const x of r.roots) tree.open.add(x.path);
     tree.loaded = true;
     renderFolderTree();
-    if (back.length && !r.indexing) invoke("index_library");
+    if (back.length && !r.indexing && tree.autoIndex) invoke("index_library");
     loadLightroom();
   } catch (e) {
     console.warn("library folders:", e);
@@ -199,6 +199,36 @@ async function removeLibraryFolder(path) {
   }
 }
 
+// The two background settings in Settings → General: both saved in the
+// settings file, read by the loop on each pass.
+async function folderIndexPrefsShow() {
+  try {
+    const b = await invoke("library_background");
+    tree.autoIndex = b.auto_index;
+    $("settings-auto-index").checked = b.auto_index;
+    $("settings-prefetch").checked = b.prefetch_thumbnails;
+  } catch (e) {
+    console.warn("background settings:", e);
+  }
+}
+
+async function folderIndexPrefsSave() {
+  try {
+    await invoke("set_library_background", {
+      settings: { auto_index: $("settings-auto-index").checked, prefetch_thumbnails: $("settings-prefetch").checked },
+    });
+    await folderIndexPrefsShow();
+  } catch (e) {
+    showError(e);
+  }
+}
+
+function wireIndexPrefs() {
+  $("settings-auto-index").addEventListener("change", folderIndexPrefsSave);
+  $("settings-prefetch").addEventListener("change", folderIndexPrefsSave);
+  folderIndexPrefsShow();
+}
+
 function wireFolderTree() {
   wireLightroom();
   // Double-click a folder with folders inside: open or close it. On the list,
@@ -216,8 +246,12 @@ function wireFolderTree() {
   $("tree-mode-all").addEventListener("click", () => setTreeMode(true));
   const progress = $("tree-progress");
   tauri.event.listen("index-progress", (e) => {
-    const { folder, done, total } = e.payload;
+    const { folder, done, total, background } = e.payload;
     progress.hidden = false;
+    if (background) {
+      progress.textContent = t("Indexing in the background… {done} of {total}", { done: done.toLocaleString(), total: total.toLocaleString() });
+      return;
+    }
     progress.textContent = t("Indexing {name}: {done} of {total} photos", { name: folderName(folder) ?? folder, done: done.toLocaleString(), total: total.toLocaleString() });
   });
   tauri.event.listen("index-done", () => loadFolderTree());
@@ -228,7 +262,8 @@ function wireFolderTree() {
     if (libraryOn() && lib.dir && !lib.collection && lib.photos.some((p) => p.offline)) loadLibrary(lib.dir);
   });
   loadFolderTree();
-  // Indexed once the window is up, so the first photo opens first.
-  setTimeout(() => invoke("index_library"), 3000);
+  // Indexed in the background a little after start (src/background.rs), so
+  // the first photo opens first.
+  wireIndexPrefs();
   setInterval(loadFolderTree, DRIVE_CHECK_MS);
 }

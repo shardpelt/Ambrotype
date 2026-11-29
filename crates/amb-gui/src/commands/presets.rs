@@ -35,24 +35,36 @@ pub(crate) struct MatchProposal {
     pub(crate) before: f64,
     pub(crate) after: f64,
     pub(crate) renders: usize,
+    /// Why each setting moved (the "Why these changes" card).
+    pub(crate) reasons: Vec<amb_engine::matching::Reason>,
 }
 
-/// Auto for the open photo: the commands for its tone and/or white balance.
+/// What Auto proposes: the commands, and why each setting moved.
+#[derive(Serialize)]
+pub(crate) struct AutoProposal {
+    pub(crate) commands: Vec<Command>,
+    pub(crate) reasons: Vec<amb_engine::matching::Reason>,
+}
+
+/// Auto for the open photo: the commands for its tone and/or white balance,
+/// with the reasons for them.
 #[tauri::command]
 pub(crate) async fn auto_settings(
     tone: bool,
     white: bool,
     state: tauri::State<'_, AppState>,
-) -> Res<Vec<Command>> {
+) -> Res<AutoProposal> {
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut guard = slot.lock()?;
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        Ok(amb_library::look::commands(
-            &s.auto(tone, white, lens).changes,
-        ))
+        let result = s.auto(tone, white, lens);
+        Ok(AutoProposal {
+            commands: amb_library::look::commands(&result.changes),
+            reasons: result.reasons,
+        })
     })
     .await?
 }
@@ -119,6 +131,7 @@ pub(crate) async fn match_look(
             before: result.before,
             after: result.after,
             renders: result.evaluations,
+            reasons: result.reasons,
         })
     })
     .await?

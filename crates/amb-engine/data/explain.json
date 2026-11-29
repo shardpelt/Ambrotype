@@ -1,0 +1,74 @@
+{
+  "Exposure2012": {
+    "up": "The middle tones sat at {mid_before} of 100; this brightens them towards {mid_target}.",
+    "down": "The middle tones sat at {mid_before} of 100; this darkens them towards {mid_target}."
+  },
+  "Contrast2012": {
+    "up": "The darkest and brightest tones were {contrast_before} apart; this spreads them towards {contrast_target}.",
+    "down": "The darkest and brightest tones were {contrast_before} apart; this brings them together towards {contrast_target}."
+  },
+  "Highlights2012": {
+    "up": "The brightest tones sat at {white_before} of 100; this lifts the highlights towards {white_target}.",
+    "down": "The brightest tones sat at {white_before} of 100; this pulls the highlights down towards {white_target}."
+  },
+  "Shadows2012": {
+    "up": "The shadows sat at {black_before} of 100; this lifts them towards {black_target}.",
+    "down": "The shadows sat at {black_before} of 100; this deepens them towards {black_target}."
+  },
+  "Whites2012": {
+    "up": "The brightest tones sat at {white_before} of 100; this raises the white point towards {white_target}.",
+    "down": "The brightest tones sat at {white_before} of 100; this lowers the white point towards {white_target}."
+  },
+  "Blacks2012": {
+    "up": "The darkest tones sat at {black_before} of 100; this lifts the black point towards {black_target}.",
+    "down": "The darkest tones sat at {black_before} of 100; this deepens the black point towards {black_target}."
+  },
+  "Temperature": {
+    "up": "The grey tones read {warmth_before} on the blue-to-yellow scale; this warms them towards {warmth_target}.",
+    "down": "The grey tones read {warmth_before} on the blue-to-yellow scale; this cools them towards {warmth_target}."
+  },
+  "IncrementalTemperature": {
+    "up": "The grey tones read {warmth_before} on the blue-to-yellow scale; this warms them towards {warmth_target}.",
+    "down": "The grey tones read {warmth_before} on the blue-to-yellow scale; this cools them towards {warmth_target}."
+  },
+  "Tint": {
+    "up": "The grey tones read {green_before} on the magenta-to-green scale; this adds magenta, towards {green_target}.",
+    "down": "The grey tones read {green_before} on the magenta-to-green scale; this adds green, towards {green_target}."
+  },
+  "IncrementalTint": {
+    "up": "The grey tones read {green_before} on the magenta-to-green scale; this adds magenta, towards {green_target}.",
+    "down": "The grey tones read {green_before} on the magenta-to-green scale; this adds green, towards {green_target}."
+  },
+  "Vibrance": {
+    "up": "The colours in the middle tones had a strength of {chroma_before}; this raises it towards {chroma_target}.",
+    "down": "The colours in the middle tones had a strength of {chroma_before}; this lowers it towards {chroma_target}."
+  },
+  "Saturation": {
+    "up": "The colours in the middle tones had a strength of {chroma_before}; this raises it towards {chroma_target}.",
+    "down": "The colours in the middle tones had a strength of {chroma_before}; this lowers it towards {chroma_target}."
+  },
+  "Clarity2012": {
+    "up": "The local contrast was {detail_before}; this raises it towards {detail_target}.",
+    "down": "The local contrast was {detail_before}; this softens it towards {detail_target}."
+  },
+  "Texture": {
+    "up": "The fine detail was {fine_before}; this brings it out towards {fine_target}.",
+    "down": "The fine detail was {fine_before}; this smooths it towards {fine_target}."
+  },
+  "ParametricShadows": {
+    "up": "The shadows sat at {black_before} of 100; this lifts them towards {black_target}.",
+    "down": "The shadows sat at {black_before} of 100; this deepens them towards {black_target}."
+  },
+  "ParametricDarks": {
+    "up": "The dark tones sat at {dark_before} of 100; this lifts them towards {dark_target}.",
+    "down": "The dark tones sat at {dark_before} of 100; this deepens them towards {dark_target}."
+  },
+  "ParametricLights": {
+    "up": "The light tones sat at {light_before} of 100; this brightens them towards {light_target}.",
+    "down": "The light tones sat at {light_before} of 100; this darkens them towards {light_target}."
+  },
+  "ParametricHighlights": {
+    "up": "The brightest tones sat at {white_before} of 100; this brightens them towards {white_target}.",
+    "down": "The brightest tones sat at {white_before} of 100; this darkens them towards {white_target}."
+  }
+}

@@ -12,7 +12,7 @@
 const MENU_BAR = [
   ["Ambrotype", ["#about", "|", "settings", "|", "#services", "|", "#hide", "#hide_others", "#show_all", "|", "#quit"], "mac"],
   [tKey("File"), ["open", "open-folder", "import", "|", "save", "export", "convert-raws", "batch-export", "share-compare", "replay", "edit-in", "|", "collage", "watermark-maker", "|", "~settings", "|", "#close_window", "~#quit"]],
-  [tKey("Edit"), ["undo", "undo-all", "redo", "|", "#cut", "#copy", "#paste", "lib-all", "lib-none", "|", "lib-copy", "lib-paste"]],
+  [tKey("Edit"), ["undo", "undo-all", "redo", "explain-last", "|", "#cut", "#copy", "#paste", "lib-all", "lib-none", "|", "lib-copy", "lib-paste"]],
   [tKey("Photo"), [
     "crop", "masks", "spots", "wb", "|",
     [tKey("Rating"), ["rate-1", "rate-2", "rate-3", "rate-4", "rate-5", "|", "rate-0"]],

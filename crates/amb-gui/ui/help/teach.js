@@ -250,7 +250,7 @@ async function watchOwnFlow() {
   $("busy").hidden = false;
   const steps = [];
   try {
-    const commands = await invoke("auto_settings", { tone: true, white: true });
+    const { commands } = await invoke("auto_settings", { tone: true, white: true });
     for (const c of commands) steps.push({ name: c.name, commands: [c] });
     const set = (name, value) => steps.push({ name, commands: [{ cmd: "set_param", name, value }] });
     if (!currentValue("Vibrance")) set("Vibrance", 15);

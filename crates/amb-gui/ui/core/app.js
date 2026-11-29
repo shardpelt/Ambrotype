@@ -74,6 +74,7 @@ function setState(state) {
   spotsStateChanged();
   learnStateChanged();
   teachStateChanged(prev, shown);
+  explainStateChanged();
   aiFreeNote();
 }
 
@@ -355,6 +356,7 @@ async function init() {
   wireBoxZoom();
   wireLoupe();
   wireHoverPeek();
+  wireExplain();
   wirePeek();
   initLearn();
   wireKeyBadges();

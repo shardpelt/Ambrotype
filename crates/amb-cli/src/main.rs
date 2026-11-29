@@ -127,11 +127,12 @@ fn main() -> ExitCode {
             "--brief" => brief = true,
             "--progressive" | "--enlarge" | "--slides" | "--force" | "--no-subfolders"
             | "--no-align" | "--no-crop" | "--no-lens" | "--apply" | "--tone" | "--wb"
-            | "--watermark-tile" | "--sigmoid" | "--softmax" | "--nhwc" | "--invert"
-            | "--replace" | "--guess" | "--names" | "--stack" | "--reject" | "--shuffle"
-            | "--window" | "--subfolders" | "--no-scenes" | "--no-odd" | "--own-midtone"
-            | "--landscape" | "--no-edits" | "--best-of-bursts" | "--no-captions" | "--trash"
-            | "--recursive" | "--flat" | "--skip-existing" | "--move" | "--eject" => {
+            | "--explain" | "--watermark-tile" | "--sigmoid" | "--softmax" | "--nhwc"
+            | "--invert" | "--replace" | "--guess" | "--names" | "--stack" | "--reject"
+            | "--shuffle" | "--window" | "--subfolders" | "--no-scenes" | "--no-odd"
+            | "--own-midtone" | "--landscape" | "--no-edits" | "--best-of-bursts"
+            | "--no-captions" | "--trash" | "--recursive" | "--flat" | "--skip-existing"
+            | "--move" | "--eject" => {
                 options.insert(arg.as_str(), "true");
             }
             "--out"

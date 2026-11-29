@@ -796,6 +796,7 @@
   "library/browse.js"
  ],
  "Auto": [
+  "develop/presets.js",
   "index.html",
   "looks/layout.js"
  ],
@@ -809,6 +810,7 @@
   "index.html"
  ],
  "Auto edit": [
+  "develop/presets.js",
   "looks/editor.js",
   "tools/toolblocks.js"
  ],
@@ -838,6 +840,7 @@
   "develop/presets.js"
  ],
  "Auto white balance": [
+  "develop/presets.js",
   "tools/toolblocks.js"
  ],
  "Auto white balance…": [
@@ -1416,6 +1419,7 @@
   "index.html"
  ],
  "Close (Esc)": [
+  "develop/explain.js",
   "index.html"
  ],
  "Close (the conversation is kept)": [
@@ -1426,6 +1430,9 @@
  ],
  "Close the settings; the frame stays": [
   "index.html"
+ ],
+ "Close the “Why these changes” card": [
+  "core/keys.js"
  ],
  "Close this stack": [
   "library/library-grid.js"
@@ -1964,6 +1971,9 @@
  ],
  "Don't look here": [
   "library/collections.js"
+ ],
+ "Don't show again": [
+  "develop/explain.js"
  ],
  "Don't show tips": [
   "index.html"
@@ -3971,6 +3981,7 @@
   "library/library-actions.js"
  ],
  "Match look": [
+  "develop/presets.js",
   "index.html"
  ],
  "Match look…": [
@@ -4605,6 +4616,9 @@
  ],
  "Nothing to clean up here.": [
   "library/cleanup.js"
+ ],
+ "Nothing to explain yet: run Auto or Match look first.": [
+  "develop/explain.js"
  ],
  "November": [
   "library/browse.js"
@@ -6401,6 +6415,9 @@
   "index.html",
   "library/duplicates.js"
  ],
+ "Show \"Why these changes\" over the photo after Auto or Match look, with a line for each setting that moved": [
+  "index.html"
+ ],
  "Show (or select) a few photos first.": [
   "library/bursts.js"
  ],
@@ -6527,6 +6544,9 @@
  ],
  "Showing the JPEG of {name} (JPEG if there is one is on)": [
   "develop/photo.js"
+ ],
+ "Shows the card again, with one line for each setting that moved.": [
+  "core/keys.js"
  ],
  "Shows which steps merge into paper white or black and how the grade spreads the rest. For a converted negative.": [
   "core/keys.js"
@@ -7850,6 +7870,12 @@
  ],
  "Whole photo inside the frame (with an exact size, instead of cropping to fill)": [
   "index.html"
+ ],
+ "Why these changes": [
+  "develop/explain.js"
+ ],
+ "Why these changes: the reasons for the last Auto or Match look": [
+  "core/keys.js"
  ],
  "Widget": [
   "looks/editor-inspector.js"

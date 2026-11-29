@@ -1694,6 +1694,7 @@
         <label class="check"><input type="checkbox" id="settings-crop-view"> Opening the crop tool while zoomed in starts the crop from what you see</label>
         <label class="check"><input type="checkbox" id="settings-box-zoom"> Right-drag on the photo zooms to that box (Z or Space goes back); off, a right click exports</label>
         <label class="check"><input type="checkbox" id="settings-peek"> Peek on hover: a pointer resting on the photo shows the part under it at 100%, as the loupe (I) does</label>
+        <label class="check"><input type="checkbox" id="settings-explain"> Show "Why these changes" over the photo after Auto or Match look, with a line for each setting that moved</label>
         <label class="hub-url" id="settings-monitor-row">Monitor colour: show the preview in your monitor's own colours (for a wide-gamut or calibrated screen)
           <span class="folder-row"><select id="settings-monitor"><option value="auto">Automatic: the desktop's profile</option><option value="off">Off: plain sRGB</option><option value="file">A profile file</option></select><button type="button" class="small" id="settings-monitor-pick">Choose a profile…</button></span>
           <small class="hint" id="settings-monitor-note"></small>
@@ -2174,6 +2175,7 @@
   <script src="develop/preview.js"></script>
   <script src="tools/croptool.js"></script>
   <script src="develop/presets.js"></script>
+  <script src="develop/explain.js"></script>
   <script src="develop/styles.js"></script>
   <script src="develop/preset-grid.js"></script>
   <script src="develop/preset-hide.js"></script>

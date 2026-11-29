@@ -25,12 +25,14 @@ use serde::{Deserialize, Serialize};
 use crate::pipeline::DevelopSettings;
 
 mod auto;
+mod explain;
 mod solve;
 mod stats;
 #[cfg(test)]
 mod tests;
 
 pub use auto::{auto, auto_target};
+pub use explain::{Reason, explain};
 pub use solve::solve;
 pub use stats::{
     L_PERCENTILES, LookStats, NEUTRAL_CHROMA, average, distance, distance_with, look_stats,
@@ -191,6 +193,9 @@ pub struct MatchResult {
     pub before: f64,
     pub after: f64,
     pub evaluations: usize,
+    /// Why each numeric setting in `changes` moved.
+    #[serde(default)]
+    pub reasons: Vec<Reason>,
 }
 
 /// Settings as the pipeline renders them, with no lens or camera profiles.

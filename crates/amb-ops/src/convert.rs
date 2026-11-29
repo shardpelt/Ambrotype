@@ -262,6 +262,7 @@ fn no_change() -> matching::MatchResult {
         before: 0.0,
         after: 0.0,
         evaluations: 0,
+        reasons: Vec::new(),
     }
 }
 

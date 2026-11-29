@@ -51,18 +51,20 @@ USAGE:
                                             remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot, undo, redo)
                                             as one transaction,
                                             print the diff and write the sidecar (other XMP metadata kept)
-    amb match <PHOTO> <REF>... [--apply] [--parts wb,tone,curve,detail,color,grading,hsl] [--out PRESET.xmp] [--json]
+    amb match <PHOTO> <REF>... [--apply] [--parts wb,tone,curve,detail,color,grading,hsl] [--explain] [--out PRESET.xmp] [--json]
                                             Find the settings that make the photo look like the reference
                                             images (JPEGs, or raws with their edits): white balance, tone,
                                             the tone curve, Clarity/Texture, Vibrance/Saturation, Color
                                             Grading tints and the Color Mixer (HSL per colour), solved on
                                             small renders. Shows the changes; --apply makes them one undoable
-                                            step, --out also writes them as a preset
-    amb auto <PHOTO> [--tone] [--wb] [--apply] [--out PRESET.xmp] [--json]
+                                            step, --explain says why each setting moved, --out also writes
+                                            them as a preset
+    amb auto <PHOTO> [--tone] [--wb] [--apply] [--explain] [--out PRESET.xmp] [--json]
                                             Lightroom-style Auto: the tone sliders (and Vibrance for dull
                                             colour) and the white balance (as Auto), from the photo's own
                                             look; --tone or --wb for one of them. Shows the changes;
-                                            --apply makes them one undoable step
+                                            --apply makes them one undoable step; --explain says why
+                                            each setting moved
     amb fuji <RECIPE.txt|-> [PHOTO] [--sensor S] [--name N] [--out PRESET.xmp] [--apply] [--json]
                                             A Fujifilm-style camera recipe, pasted as it's written (Film
                                             Simulation, Dynamic Range, Highlight, Shadow, Color, Grain Effect,

@@ -357,7 +357,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     if !s.glow.is_neutral() {
         let glow = s.glow;
         steps.push(Step::Cpu {
-            name: "halation and bloom",
+            name: "glow",
             run: Box::new(move |img| crate::glow::apply_in(img, &glow, &tile)),
         });
     }

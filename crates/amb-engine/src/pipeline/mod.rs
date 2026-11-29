@@ -9,7 +9,7 @@
 //!    → Fade Restoration ([`crate::fade`], optional)          [sensor-linear]
 //! 1. camera RGB → white balance + camera matrix → XYZ → Bradford to D50 →
 //!    linear ProPhoto → Exposure (2^EV) → Defringe           [scene-linear]
-//! 2. Dehaze → halation and bloom ([`crate::glow`]) → highlight roll-off
+//! 2. Dehaze → glow ([`crate::glow`]) → highlight roll-off
 //!    ([`crate::rolloff`])                                   [scene-linear]
 //! 3. base look → Basic tone controls (luminance, hue-preserving) [display-linear]
 //! 4. Texture / Clarity (local contrast)

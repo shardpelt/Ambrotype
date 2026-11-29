@@ -1796,6 +1796,69 @@
    "status": "exact"
   },
   {
+   "name": "amb:Diffusion",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 0,
+   "status": "exact"
+  },
+  {
+   "name": "amb:GlowMotion",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 0,
+   "status": "exact"
+  },
+  {
+   "name": "amb:GlowStreak",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 0,
+   "status": "exact"
+  },
+  {
+   "name": "amb:GlowRange",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 50,
+   "status": "exact"
+  },
+  {
+   "name": "amb:GlowWarmth",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 50,
+   "status": "exact"
+  },
+  {
+   "name": "amb:GlowDirection",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 180,
+   "default": 0,
+   "status": "exact"
+  },
+  {
+   "name": "amb:GlowSoftness",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 50,
+   "status": "exact"
+  },
+  {
    "name": "amb:HighlightRolloff",
    "group": "effects",
    "kind": "number",

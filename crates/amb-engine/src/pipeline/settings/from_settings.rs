@@ -157,6 +157,13 @@ impl DevelopSettings {
             halation: num(settings, "amb:Halation").unwrap_or(gl.halation),
             bloom: num(settings, "amb:Bloom").unwrap_or(gl.bloom),
             size: num(settings, "amb:GlowSize").unwrap_or(gl.size),
+            diffusion: num(settings, "amb:Diffusion").unwrap_or(gl.diffusion),
+            motion: num(settings, "amb:GlowMotion").unwrap_or(gl.motion),
+            streak: num(settings, "amb:GlowStreak").unwrap_or(gl.streak),
+            range: num(settings, "amb:GlowRange").unwrap_or(gl.range),
+            warmth: num(settings, "amb:GlowWarmth").unwrap_or(gl.warmth),
+            direction: num(settings, "amb:GlowDirection").unwrap_or(gl.direction),
+            softness: num(settings, "amb:GlowSoftness").unwrap_or(gl.softness),
         };
         s.rolloff = num(settings, "amb:HighlightRolloff").unwrap_or(0.0);
         s.lens = lens_corrections(settings);

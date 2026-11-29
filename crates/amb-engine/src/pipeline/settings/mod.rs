@@ -128,7 +128,7 @@ pub struct DevelopSettings {
     pub sharpening: Sharpening,
     pub vignette: Vignette,
     pub grain: Grain,
-    /// Halation and bloom (`amb:Halation`, `amb:Bloom`, `amb:GlowSize`).
+    /// The glow styles and their shaping (`amb:Halation` …, see `glow`).
     pub glow: crate::glow::Glow,
     /// `amb:HighlightRolloff`, 0..100 ([`crate::rolloff`]).
     pub rolloff: f64,

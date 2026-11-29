@@ -113,7 +113,8 @@ fn size_factor(size: f64) -> f32 {
 fn range_threshold(t: f32, range: f64) -> f32 {
     let r = range.clamp(0.0, 100.0) as f32;
     if r <= 50.0 {
-        let lo = (RANGE_RAISE * t).min(RANGE_TOP);
+        // Never below `t`: a threshold already past the top stays where it is.
+        let lo = (RANGE_RAISE * t).min(RANGE_TOP).max(t);
         lo + (t - lo) * (r / 50.0)
     } else {
         t + (RANGE_LOWER * t - t) * ((r - 50.0) / 50.0)

@@ -49,11 +49,11 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 | S1 | files A did not read: `lrcat.rs`, `insights/advice.rs`, `places.rs`, `gpx.rs`, `watermarks.rs`, `lensdb.rs`, `contact.rs`, `duplicates.rs`, `import/eject.rs`, `import/template.rs` (amb-library); `convert.rs`, `schema.rs`, `masks/fields.rs`, `state/plan.rs`, `sidecar/write/names.rs` (amb-protocol) | ~6k | done 2026-11-30: [report](2026-11-30-S1.md) |
 | S2 | editor render and tools: `crates/amb-gui/src/session/`, `collages.rs`, `sizes.rs`, `borders.rs`, `schema.rs`, `lang.rs`, `monitor.rs`, `slideshow.rs`, `keys.rs`, `commands/{catalog,batch,library,select,tools,styles,places,keywords}.rs` | ~7k | done 2026-11-30: [report](2026-11-30-S2.md) |
 | S3 | the rest of `crates/amb-gui/src` (Rust) that neither B nor S2 has | ~9k | done 2026-11-30: [report](2026-11-30-S3.md) |
-| S4 | `crates/amb-ops` | ~7k | running 2026-11-30 (round 2) |
-| S5 | `crates/amb-export` | ~8k | running 2026-11-30 (round 2) |
-| S6 | `crates/amb-cli` (its tests last) | ~12k | running 2026-11-30 (round 2) |
-| S7 | `crates/amb-ai`, `crates/amb-presets` | ~8k | round 3 |
-| S8 | `plugins/`, `tools/`, the rest of `crates/amb-plugin`, `crates/amb-plugin-sdk` | ~7k | round 3 |
+| S4 | `crates/amb-ops` | ~7k | done 2026-11-30: [report](2026-11-30-S4.md) |
+| S5 | `crates/amb-export` | ~8k | done 2026-11-30: [report](2026-11-30-S5.md) |
+| S6 | `crates/amb-cli` (its tests last) | ~12k | done 2026-11-30: [report](2026-11-30-S6.md) |
+| S7 | `crates/amb-ai`, `crates/amb-presets` | ~8k | running 2026-11-30 (round 3) |
+| S8 | `plugins/`, `tools/`, the rest of `crates/amb-plugin`, `crates/amb-plugin-sdk` | ~7k | running 2026-11-30 (round 3) |
 | A2 | `crates/amb-library`, `crates/amb-protocol`, re-read with a file list | ~14k | later, as two slices |
 | UI | `crates/amb-gui/ui/` scripts, CSS, HTML | ~59k | later, about 7 slices |
 | Engine | `amb-engine`, `amb-gpu`, `amb-lens`, `amb-color`, `amb-testkit` | ~53k | later, bugs first |

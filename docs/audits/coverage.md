@@ -20,64 +20,64 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-ai/src/spec.rs` | 206 | S7 | — |
 | `crates/amb-ai/src/store.rs` | 368 | S7 | — |
 | `crates/amb-ai/src/tests.rs` | 148 | S7 | — |
-| `crates/amb-cli/src/ai_free.rs` | 33 | S6 | — |
-| `crates/amb-cli/src/ai_label.rs` | 33 | S6 | — |
-| `crates/amb-cli/src/cleanup.rs` | 106 | S6 | — |
-| `crates/amb-cli/src/contact.rs` | 78 | S6 | — |
-| `crates/amb-cli/src/convert.rs` | 105 | S6 | — |
-| `crates/amb-cli/src/docs.rs` | 54 | S6 | — |
-| `crates/amb-cli/src/dust.rs` | 121 | S6 | — |
-| `crates/amb-cli/src/edit.rs` | 97 | S6 | — |
-| `crates/amb-cli/src/editor_control.rs` | 229 | S6 | — |
-| `crates/amb-cli/src/export_batch.rs` | 114 | S6 | — |
-| `crates/amb-cli/src/flatfield.rs` | 59 | S6 | — |
-| `crates/amb-cli/src/fuji.rs` | 100 | S6 | — |
-| `crates/amb-cli/src/keywords.rs` | 143 | S6 | — |
-| `crates/amb-cli/src/lens.rs` | 351 | S6 | — |
-| `crates/amb-cli/src/library.rs` | 789 | S6 | — |
-| `crates/amb-cli/src/look.rs` | 194 | S6 | — |
-| `crates/amb-cli/src/main.rs` | 734 | S6 | — |
-| `crates/amb-cli/src/man.rs` | 143 | S6 | — |
-| `crates/amb-cli/src/mcp.rs` | 863 | S6 | — |
-| `crates/amb-cli/src/models.rs` | 210 | S6 | — |
-| `crates/amb-cli/src/negative.rs` | 479 | S6 | — |
-| `crates/amb-cli/src/organise.rs` | 621 | S6 | — |
-| `crates/amb-cli/src/places.rs` | 172 | S6 | — |
-| `crates/amb-cli/src/plugin.rs` | 516 | S6 | — |
-| `crates/amb-cli/src/presets.rs` | 186 | S6 | — |
-| `crates/amb-cli/src/print.rs` | 84 | S6 | — |
-| `crates/amb-cli/src/progress.rs` | 18 | S6 | — |
-| `crates/amb-cli/src/render.rs` | 599 | S6 | — |
-| `crates/amb-cli/src/safety.rs` | 149 | S6 | — |
-| `crates/amb-cli/src/search.rs` | 101 | S6 | — |
-| `crates/amb-cli/src/share.rs` | 55 | S6 | — |
-| `crates/amb-cli/src/style.rs` | 138 | S6 | — |
-| `crates/amb-cli/src/sweep.rs` | 127 | S6 | — |
-| `crates/amb-cli/src/usage.rs` | 449 | S6 | — |
-| `crates/amb-cli/src/watermark.rs` | 122 | S6 | — |
-| `crates/amb-cli/tests/ai_free.rs` | 78 | S6 | — |
-| `crates/amb-cli/tests/ai_label.rs` | 67 | S6 | — |
-| `crates/amb-cli/tests/code_health.rs` | 418 | S6 | — |
-| `crates/amb-cli/tests/code_size.rs` | 399 | S6 | — |
-| `crates/amb-cli/tests/docs_health.rs` | 161 | S6 | — |
-| `crates/amb-cli/tests/dust.rs` | 132 | S6 | — |
-| `crates/amb-cli/tests/explain.rs` | 44 | S6 | — |
-| `crates/amb-cli/tests/export_batch.rs` | 79 | S6 | — |
-| `crates/amb-cli/tests/flatfield.rs` | 101 | S6 | — |
-| `crates/amb-cli/tests/fuji.rs` | 58 | S6 | — |
-| `crates/amb-cli/tests/json_output.rs` | 122 | S6 | — |
-| `crates/amb-cli/tests/library.rs` | 425 | S6 | — |
-| `crates/amb-cli/tests/mcp.rs` | 165 | S6 | — |
-| `crates/amb-cli/tests/merge.rs` | 60 | S6 | — |
-| `crates/amb-cli/tests/negative.rs` | 347 | S6 | — |
-| `crates/amb-cli/tests/print.rs` | 101 | S6 | — |
-| `crates/amb-cli/tests/recipes.rs` | 89 | S6 | — |
-| `crates/amb-cli/tests/render.rs` | 142 | S6 | — |
-| `crates/amb-cli/tests/robustness.rs` | 231 | S6 | — |
-| `crates/amb-cli/tests/safety.rs` | 128 | S6 | — |
-| `crates/amb-cli/tests/share.rs` | 114 | S6 | — |
-| `crates/amb-cli/tests/style.rs` | 115 | S6 | — |
-| `crates/amb-cli/tests/watermark.rs` | 72 | S6 | — |
+| `crates/amb-cli/src/ai_free.rs` | 33 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/ai_label.rs` | 33 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/cleanup.rs` | 106 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/contact.rs` | 78 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/convert.rs` | 105 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/docs.rs` | 54 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/dust.rs` | 121 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/edit.rs` | 97 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/editor_control.rs` | 229 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/export_batch.rs` | 114 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/flatfield.rs` | 59 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/fuji.rs` | 100 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/keywords.rs` | 143 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/lens.rs` | 351 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/library.rs` | 789 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/look.rs` | 194 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/main.rs` | 734 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/man.rs` | 143 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/mcp.rs` | 863 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/models.rs` | 210 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/negative.rs` | 479 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/organise.rs` | 621 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/places.rs` | 172 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/plugin.rs` | 516 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/presets.rs` | 186 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/print.rs` | 84 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/progress.rs` | 18 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/render.rs` | 599 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/safety.rs` | 149 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/search.rs` | 101 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/share.rs` | 55 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/style.rs` | 138 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/sweep.rs` | 127 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/usage.rs` | 449 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/src/watermark.rs` | 122 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/ai_free.rs` | 78 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/ai_label.rs` | 67 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/code_health.rs` | 418 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/code_size.rs` | 399 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/docs_health.rs` | 161 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/dust.rs` | 132 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/explain.rs` | 44 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/export_batch.rs` | 79 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/flatfield.rs` | 101 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/fuji.rs` | 58 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/json_output.rs` | 122 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/library.rs` | 425 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/mcp.rs` | 165 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/merge.rs` | 60 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/negative.rs` | 347 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/print.rs` | 101 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/recipes.rs` | 89 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/render.rs` | 142 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/robustness.rs` | 231 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/safety.rs` | 128 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/share.rs` | 114 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/style.rs` | 115 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/watermark.rs` | 72 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-color/src/display.rs` | 113 | later | — |
 | `crates/amb-color/src/icc.rs` | 261 | later | — |
 | `crates/amb-color/src/lib.rs` | 10 | later | — |
@@ -188,27 +188,27 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/src/xtrans.rs` | 630 | later | — |
 | `crates/amb-engine/tests/dust_bench.rs` | 222 | later | — |
 | `crates/amb-engine/tests/synthetic_roundtrip.rs` | 140 | later | — |
-| `crates/amb-export/src/border.rs` | 763 | S5 | — |
-| `crates/amb-export/src/collage.rs` | 707 | S5 | — |
-| `crates/amb-export/src/compare.rs` | 119 | S5 | — |
-| `crates/amb-export/src/contact.rs` | 406 | S5 | — |
-| `crates/amb-export/src/dng.rs` | 408 | S5 | — |
-| `crates/amb-export/src/embed/avif.rs` | 504 | S5 | — |
-| `crates/amb-export/src/embed/bmff.rs` | 68 | S5 | — |
-| `crates/amb-export/src/embed/jxl.rs` | 32 | S5 | — |
-| `crates/amb-export/src/embed/mod.rs` | 347 | S5 | — |
-| `crates/amb-export/src/embed/tests.rs` | 172 | S5 | — |
-| `crates/amb-export/src/exif.rs` | 577 | S5 | — |
-| `crates/amb-export/src/fonts.rs` | 73 | S5 | — |
-| `crates/amb-export/src/geometry.rs` | 733 | S5 | — |
-| `crates/amb-export/src/lib.rs` | 1085 | S5 | — |
-| `crates/amb-export/src/master.rs` | 269 | S5 | — |
-| `crates/amb-export/src/paper.rs` | 144 | S5 | — |
-| `crates/amb-export/src/pdf.rs` | 340 | S5 | — |
-| `crates/amb-export/src/small.rs` | 72 | S5 | — |
-| `crates/amb-export/src/tiff_file.rs` | 153 | S5 | — |
-| `crates/amb-export/src/video.rs` | 435 | S5 | — |
-| `crates/amb-export/src/watermark.rs` | 625 | S5 | — |
+| `crates/amb-export/src/border.rs` | 763 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/collage.rs` | 707 | S5 | partly 2026-11-30 (S5: tests not read) |
+| `crates/amb-export/src/compare.rs` | 119 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/contact.rs` | 406 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/dng.rs` | 408 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/embed/avif.rs` | 504 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/embed/bmff.rs` | 68 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/embed/jxl.rs` | 32 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/embed/mod.rs` | 347 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/embed/tests.rs` | 172 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/exif.rs` | 577 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/fonts.rs` | 73 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/geometry.rs` | 733 | S5 | partly 2026-11-30 (S5: tests not read) |
+| `crates/amb-export/src/lib.rs` | 1085 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/master.rs` | 269 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/paper.rs` | 144 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/pdf.rs` | 340 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/small.rs` | 72 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/tiff_file.rs` | 153 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/video.rs` | 435 | S5 | read 2026-11-30 (S5) |
+| `crates/amb-export/src/watermark.rs` | 625 | S5 | partly 2026-11-30 (S5: tests not read) |
 | `crates/amb-gpu/src/denoise.rs` | 230 | later | — |
 | `crates/amb-gpu/src/develop.rs` | 1392 | later | — |
 | `crates/amb-gpu/src/device.rs` | 338 | later | — |
@@ -533,37 +533,37 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-library/src/virtual_copy.rs` | 63 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/watermarks.rs` | 232 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/tests/speed.rs` | 180 | later | — |
-| `crates/amb-ops/src/ai_label.rs` | 119 | S4 | — |
-| `crates/amb-ops/src/burst.rs` | 443 | S4 | — |
-| `crates/amb-ops/src/cleanup.rs` | 411 | S4 | — |
-| `crates/amb-ops/src/convert.rs` | 441 | S4 | — |
-| `crates/amb-ops/src/darkroom/mod.rs` | 220 | S4 | — |
-| `crates/amb-ops/src/darkroom/pick.rs` | 141 | S4 | — |
-| `crates/amb-ops/src/darkroom/ring.rs` | 135 | S4 | — |
-| `crates/amb-ops/src/darkroom/strip.rs` | 110 | S4 | — |
-| `crates/amb-ops/src/darkroom/tests.rs` | 327 | S4 | — |
-| `crates/amb-ops/src/darkroom/wedge.rs` | 179 | S4 | — |
-| `crates/amb-ops/src/darkroom/zone.rs` | 149 | S4 | — |
-| `crates/amb-ops/src/denoise.rs` | 92 | S4 | — |
-| `crates/amb-ops/src/dust.rs` | 298 | S4 | — |
-| `crates/amb-ops/src/export_batch.rs` | 598 | S4 | read 2026-11-30 (S2) |
-| `crates/amb-ops/src/flat_field.rs` | 76 | S4 | — |
-| `crates/amb-ops/src/frames.rs` | 314 | S4 | — |
-| `crates/amb-ops/src/lib.rs` | 21 | S4 | — |
-| `crates/amb-ops/src/merge.rs` | 475 | S4 | — |
-| `crates/amb-ops/src/negative.rs` | 364 | S4 | — |
-| `crates/amb-ops/src/object/geometry.rs` | 289 | S4 | — |
-| `crates/amb-ops/src/object/mod.rs` | 116 | S4 | — |
-| `crates/amb-ops/src/object/remove.rs` | 201 | S4 | — |
-| `crates/amb-ops/src/object/select.rs` | 138 | S4 | — |
-| `crates/amb-ops/src/object/tests.rs` | 160 | S4 | — |
-| `crates/amb-ops/src/object/words.rs` | 224 | S4 | — |
-| `crates/amb-ops/src/print.rs` | 372 | S4 | — |
-| `crates/amb-ops/src/render.rs` | 261 | S4 | — |
-| `crates/amb-ops/src/replay.rs` | 296 | S4 | — |
-| `crates/amb-ops/src/snap.rs` | 157 | S4 | — |
-| `crates/amb-ops/src/style.rs` | 121 | S4 | — |
-| `crates/amb-ops/tests/ai_free.rs` | 187 | S4 | — |
+| `crates/amb-ops/src/ai_label.rs` | 119 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/burst.rs` | 443 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/cleanup.rs` | 411 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/convert.rs` | 441 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/darkroom/mod.rs` | 220 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/darkroom/pick.rs` | 141 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/darkroom/ring.rs` | 135 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/darkroom/strip.rs` | 110 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/darkroom/tests.rs` | 327 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/darkroom/wedge.rs` | 179 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/darkroom/zone.rs` | 149 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/denoise.rs` | 92 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/dust.rs` | 298 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/export_batch.rs` | 598 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/flat_field.rs` | 76 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/frames.rs` | 314 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/lib.rs` | 21 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/merge.rs` | 475 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/negative.rs` | 364 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/object/geometry.rs` | 289 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/object/mod.rs` | 116 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/object/remove.rs` | 201 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/object/select.rs` | 138 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/object/tests.rs` | 160 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/object/words.rs` | 224 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/print.rs` | 372 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/render.rs` | 261 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/replay.rs` | 296 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/snap.rs` | 157 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/style.rs` | 121 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/tests/ai_free.rs` | 187 | S4 | read 2026-11-30 (S4) |
 | `crates/amb-plugin-sdk/src/lib.rs` | 584 | S8 | — |
 | `crates/amb-plugin/src/effect.rs` | 340 | S8 | partly 2026-11-30 (B) |
 | `crates/amb-plugin/src/fuji.rs` | 840 | S8 | — |

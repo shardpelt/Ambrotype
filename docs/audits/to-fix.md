@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -90,6 +90,58 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S3-18 | Nice | open | Start-up failures only reach stderr | `crates/amb-gui/src/folder.rs:113-115` | R4 |
 | S3-19 | Nice | open | One unreachable folder fails the whole multi-folder grid | `crates/amb-gui/src/library.rs:47-63` | R4 |
 | S3-20 | Nice | open | Three copies of parts that exist | see the report | R4 |
+| S4-1 | Must | open | Convert gives two photos the same output name | `crates/amb-ops/src/convert.rs:133-143` | R5 |
+| S4-2 | Must | open | Convert can put the wrong photo's picture into a file | `crates/amb-ops/src/convert.rs:290-297` | R5 |
+| S4-3 | Must | open | A cut-off JPEG counts as done, for ever | `crates/amb-ops/src/convert.rs:135-141` | R5 |
+| S4-4 | Must | open | A merge loads every frame at full size at the same time | `crates/amb-ops/src/merge.rs:90-96` | R5 |
+| S4-5 | Must | open | A merge or denoise can overwrite a file it should not, and leaves a half file when it fails | `crates/amb-ops/src/merge.rs:83-89` | R5 |
+| S4-6 | Should | open | Splitting a strip can stop half done and then refuse to run again, and can erase a sidecar it could not read | `crates/amb-ops/src/frames.rs:180-195` | R5 |
+| S4-7 | Should | open | Batch export silently exports without the edit when a sidecar can't be read | `crates/amb-ops/src/render.rs:58-77` | R5 |
+| S4-8 | Should | open | One panic in a worker thread kills the whole batch and loses its report | `crates/amb-ops/src/convert.rs:127-148` | R5 |
+| S4-9 | Should | open | "Skip existing" skips files made with other export settings | `crates/amb-ops/src/export_batch.rs:334-349` | R5 |
+| S4-10 | Should | open | Flat export names depend on which photos are in this run, so a later run can overwrite an earlier one | `crates/amb-ops/src/export_batch.rs:142-153` | R5 |
+| S4-11 | Should | open | Batch export drops unreadable subfolders without a word | `crates/amb-ops/src/export_batch.rs:220` | R5 |
+| S4-12 | Should | open | Print: one bad photo cancels the whole PDF, and all pages sit in memory | `crates/amb-ops/src/print.rs:242-258` | R5 |
+| S4-13 | Should | open | Edit Replay sizes have no limit in `amb` (and so for an agent) | `crates/amb-ops/src/replay.rs:24-25` | R5 |
+| S4-14 | Should | open | Clean up offers photos for the trash that it never looked at | `crates/amb-ops/src/cleanup.rs:234-252` | R5 |
+| S4-15 | Should | open | A film roll analysis loads every frame at full size at once, and one bad frame drops the roll | `crates/amb-ops/src/negative.rs:47-49` | R5 |
+| S4-16 | Should | open | "Blurry" in Clean up is measured against the median of whatever list is passed | `crates/amb-ops/src/cleanup.rs:256-258` | R5 |
+| S4-17 | Should | open | Tests missing for the risky paths of this crate | `crates/amb-ops/src/convert.rs` | R5 |
+| S4-18 | Nice | open | Slow first phase shows no progress | `crates/amb-ops/src/cleanup.rs:184` | R5 |
+| S4-19 | Nice | open | A guard that the other crates have is missing here: file headers | `crates/amb-ops/src/object/tests.rs:1` | R5 |
+| S4-20 | Nice | open | Moving an object by a huge distance can overflow | `crates/amb-ops/src/object/remove.rs:346` | R5 |
+| S5-1 | Must | open | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
+| S5-2 | Must | open | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
+| S5-3 | Must | open | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
+| S5-4 | Should | open | The smaller copy can leave a file over its limit, and loosens a small limit | `small.rs:186,192,204-213` | R6 |
+| S5-5 | Should | open | Nothing tests that "strip location" removes GPS in every format | `exif.rs:378` | R6 |
+| S5-6 | Should | open | Metadata that does not fit is dropped without a word, or fails the whole export | `embed/mod.rs:156-162,181,346` | R6 |
+| S5-7 | Should | open | A bad font or logo is parsed again for every label and every photo | `watermark.rs:171-175` | R6 |
+| S5-8 | Should | open | No test exports a tiny photo through the writers | `lib.rs:742` | R6 |
+| S5-9 | Nice | open | The AV1 colour patch trusts the header's own size | `embed/avif.rs:346-357` | R6 |
+| S5-10 | Nice | open | MP4 sizes and the picture width wrap silently | `video.rs:300-301,326,350,356` | R6 |
+| S5-11 | Nice | open | `draw_caption` can write past the canvas edge on a very narrow frame | `border.rs:554-566` | R6 |
+| S5-12 | Nice | open | A 32-bit TIFF export copies the whole picture twice | `lib.rs:439` | R6 |
+| S6-1 | Must | open | The export tool can overwrite the original photo | `crates/amb-cli/src/mcp.rs:609-634` | R7 |
+| S6-2 | Must | open | `list_photos` has no limit, so a big folder breaks it | `crates/amb-cli/src/mcp.rs:636-685` | R7 |
+| S6-3 | Must | open | A slow tool call blocks the whole server, and a call the client gave up on still writes later | `crates/amb-cli/src/mcp.rs:34-57` | R7 |
+| S6-4 | Must | open | `--dry-run` is accepted by every command, and many that write ignore it | `crates/amb-cli/src/main.rs:117-129` | R7 |
+| S6-5 | Must | open | AI-free switched on after `amb mcp` started is not seen | `crates/amb-cli/src/main.rs:104` | R7 |
+| S6-6 | Should | open | MCP can read or write any path on the disk | `crates/amb-cli/src/mcp.rs:317-323` | R7 |
+| S6-7 | Should | open | Three copies of "change a photo's info", and they disagree | `crates/amb-cli/src/mcp.rs:687-735` | R7 |
+| S6-8 | Should | open | `duplicates --stack` can join unrelated photos, and `--reject` overwrites the user's flags | `crates/amb-cli/src/organise.rs:307-326` | R7 |
+| S6-9 | Should | open | A typo in a photo name creates an orphan sidecar | `crates/amb-cli/src/edit.rs:69-97` | R7 |
+| S6-10 | Should | open | `amb place --guess` writes guessed places as facts | `crates/amb-cli/src/places.rs:125-131` | R7 |
+| S6-11 | Should | open | A flag's value can be the next flag | `crates/amb-cli/src/main.rs:264-271` | R7 |
+| S6-12 | Should | open | One panic, one bad byte or a closed stderr ends the MCP server | `crates/amb-cli/src/mcp.rs:37` | R7 |
+| S6-13 | Should | open | Renaming a keyword over 100k photos is quadratic, and stops half-way | `crates/amb-cli/src/keywords.rs:109-119` | R7 |
+| S6-14 | Should | open | `--json` output differs from the text, and the guard doesn't see it | `crates/amb-cli/src/library.rs:201-217` | R7 |
+| S6-15 | Should | open | The size and "may only fall" guards stop reading at the first `#[cfg(test)]`, so big files pass | `crates/amb-cli/tests/code_size.rs:56-67` | R7 |
+| S6-16 | Should | open | Missing tests on the paths an agent can reach | `crates/amb-cli/tests/mcp.rs` | R7 |
+| S6-17 | Should | open | Logic that lives in the CLI but belongs in a library | `crates/amb-cli/src/library.rs:9-131` | R7 |
+| S6-18 | Should | open | `amb plugin build` runs the plugin's own code, outside the sandbox | `crates/amb-cli/src/plugin.rs:155-180` | R7 |
+| S6-19 | Nice | open | Near-copies to merge | `crates/amb-cli/src/mcp.rs:485-558` | R7 |
+| S6-20 | Nice | open | Two small ones. | `crates/amb-cli/src/share.rs:27-42` | R7 |
 
 ## Codestyle rules proposed
 
@@ -97,19 +149,28 @@ For the owner. Each lands with its guard (a count that may only fall).
 
 | Rule | Seen in | Guard |
 |---|---|---|
-| An app-owned file is written only through one `atomic_write` (unique temp name, `sync_all`, rename, error shown) | R1 (A, B), R2, R4 | count of `fs::write(` in production code |
-| A read error is not "no file": only `NotFound` means absent | R1 (A), R2 | count of `read_to_string(..).ok()` |
+| An app-owned file is written only through one `atomic_write` (unique temp name, `sync_all`, rename, error shown) | R1 (A, B), R2, R4, R5, R6 (every export writer) | count of `fs::write(` in production code |
+| A read error is not "no file": only `NotFound` means absent | R1 (A), R2, R5 (six more places) | count of `read_to_string(..).ok()` |
 | No `.lock()?` or `.lock().ok()` on shared state: §4's `into_inner` helpers | R1 slice B | their count in `crates/amb-gui/src` |
 | A command does no long work while it holds `state.session`, and a sync editor command takes no session lock | R1 (B), R3, R4 | count of sync commands whose body locks `session` |
-| A name or path from the page passes one check before it is joined, read, written or opened | R1 (B), R4 | count of `.join(id)` / `.join(name)` on command arguments |
+| A name or path from the page passes one check before it is joined, read, written or opened | R1 (B), R4, R7 (MCP tool paths) | count of `.join(id)` / `.join(name)` on command arguments |
 | No `Catalog::all()` outside `catalog/` | R1 slice A | its count |
 | A name, key or text from outside (preset, catalogue, plugin, command) passes one XML-safe check where the writer builds it | R2 | count of places that format an XML name or text without the check |
-| Every list or size a command, file or the hub can make has a named `MAX_` cap, on area as well as sides | R2, R3 | review; a test per cap |
-| A command over many photos collects each photo's error and goes on: no `?` inside a loop over photos | R1 (A11), R3 | count of `?` in such loops in `crates/amb-gui/src/commands` |
+| Every list or size a command, file or the hub can make has a named `MAX_` cap, on area as well as sides | R2, R3, R5, R6 | review; a test per cap |
+| A command over many photos collects each photo's error and goes on: no `?` inside a loop over photos | R1 (A11), R3, R5, R7 | count of `?` in such loops in `crates/amb-gui/src/commands` |
 | Progress from Rust goes through `progress::throttled`, never a bare `emit("…-progress")` | R3 | count of bare progress emits |
 | Never `clamp` with a bound from data (it panics when lo > hi): `.min(hi).max(lo)` | R3 | count of `.clamp(` with non-literal bounds |
 | A URL's host is compared parsed, never with `starts_with` on the text | R4 | count of `starts_with("http` |
 | A failure the user should know about is shown, not `eprintln!` | R4 | count of `eprintln!` in `crates/amb-gui/src` |
-| A background thread survives one bad item (`catch_unwind`), and a guard clears any flag it set | R4 | review |
+| A background or worker thread survives one bad item (`catch_unwind`), and a guard clears any flag it set | R4, R5 | review |
 | A saved name that becomes a file name is checked for a clash before writing | R2, R4 | review |
 | A shell-out with a list of paths takes them in chunks, and its result is checked by effect | R2 | count of `Command::new` taking a joined path list |
+| A name made from a photo's file stem in a shared folder (output or temp) goes through `unique_name` | R5 | count of `file_stem()` joined to a folder outside `unique_name` |
+| A loop that loads full-size frames holds at most N of them at once | R5 | `par_iter()` near `raw::load(` |
+| Sizes and counts in an `Options` struct are checked by the operation, not only by its caller | R5 | review |
+| A flag a command does not act on is an error (`--dry-run`, `--apply`) | R7 | a test of usage against the flags each arm reads |
+| A photo's info is changed only through `amb_library::info::InfoChange` | R7 | count of `write_info(` outside it |
+| A child process has a time limit | R7 | count of `.output()` outside one `run_child` |
+| A guard test that cuts a file at `#[cfg(test)]` cuts only at the test module (today `effects.rs` counts 545 of 1969 lines) | R7 | the cut lives in one shared helper |
+| `--json` is checked by running each command with it | R7 | a table in `json_output.rs` |
+| A test that starts `amb` sets `HOME` and `XDG_CONFIG_HOME` | R7 | a test over `crates/amb-cli/tests/*.rs` |

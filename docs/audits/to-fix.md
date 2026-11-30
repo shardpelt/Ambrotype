@@ -84,7 +84,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S3-12 | Should | open | Smart collections parse the whole catalogue once per folder | `crates/amb-gui/src/library.rs:113-118` | R4 |
 | S3-13 | Should | open | An assistant request that fails half-way hides the edits it already made | `crates/amb-gui/src/assistant.rs:383` | R4 |
 | S3-14 | Should | open | AI-free is set late, inside the config-folder branch | `crates/amb-gui/src/main.rs:175-202` | R4 |
-| S3-15 | Should | open | In AI-free mode the assistant still uploads the photo to a cloud AI (owner question) | `crates/amb-gui/src/commands/assistant.rs:100-118` | R4 |
+| S3-15 | Should | not a bug: the owner decided 2026-11-30 that the purpose allows it (no pixels changed, no mark written; [design/ai-free.md](../design/ai-free.md)) | In AI-free mode the assistant still uploads the photo to a cloud AI (owner question) | `crates/amb-gui/src/commands/assistant.rs:100-118` | R4 |
 | S3-16 | Should | open | Commands that write or open a page-supplied path | `crates/amb-gui/src/commands/collage.rs:186-224` | R4 |
 | S3-17 | Nice | open | User-made looks and setups are written in place, and two setup names can share a file | `crates/amb-gui/src/looks/mod.rs:442` | R4 |
 | S3-18 | Nice | open | Start-up failures only reach stderr | `crates/amb-gui/src/folder.rs:113-115` | R4 |
@@ -177,20 +177,20 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 
 ## Codestyle rules proposed
 
-For the owner. Each lands with its guard (a count that may only fall).
+For the owner. Each lands with its guard (a count that may only fall). The adopted ones are in [codestyle.md](../codestyle.md); the rest wait until a fix touches their area.
 
 | Rule | Seen in | Guard |
 |---|---|---|
-| An app-owned file is written only through one `atomic_write` (unique temp name, `sync_all`, rename, error shown) | R1 (A, B), R2, R4, R5, R6 (every export writer), R8 | count of `fs::write(` in production code |
-| A read error is not "no file": only `NotFound` means absent | R1 (A), R2, R5 (six more places) | count of `read_to_string(..).ok()` |
-| No `.lock()?` or `.lock().ok()` on shared state: §4's `into_inner` helpers | R1 slice B | their count in `crates/amb-gui/src` |
-| A command does no long work while it holds `state.session`, and a sync editor command takes no session lock | R1 (B), R3, R4 | count of sync commands whose body locks `session` |
-| A name or path from the page passes one check before it is joined, read, written or opened | R1 (B), R4, R7 (MCP tool paths), R9 (paths from an index or the network stay inside their root) | count of `.join(id)` / `.join(name)` on command arguments |
+| **Adopted 2026-11-30 (codestyle §12).** An app-owned file is written only through one `atomic_write` (unique temp name, `sync_all`, rename, error shown) | R1 (A, B), R2, R4, R5, R6 (every export writer), R8 | count of `fs::write(` in production code |
+| **Adopted 2026-11-30 (codestyle §12).** A read error is not "no file": only `NotFound` means absent | R1 (A), R2, R5 (six more places) | count of `read_to_string(..).ok()` |
+| **Adopted 2026-11-30 (codestyle §4).** No `.lock()?` or `.lock().ok()` on shared state: §4's `into_inner` helpers | R1 slice B | their count in `crates/amb-gui/src` |
+| **Adopted 2026-11-30 (codestyle §12).** A command does no long work while it holds `state.session`, and a sync editor command takes no session lock | R1 (B), R3, R4 | count of sync commands whose body locks `session` |
+| **Adopted 2026-11-30 (codestyle §12).** A name or path from the page passes one check before it is joined, read, written or opened | R1 (B), R4, R7 (MCP tool paths), R9 (paths from an index or the network stay inside their root) | count of `.join(id)` / `.join(name)` on command arguments |
 | No `Catalog::all()` outside `catalog/` | R1 slice A | its count |
 | A name, key or text from outside (preset, catalogue, plugin, command) passes one XML-safe check where the writer builds it | R2 | count of places that format an XML name or text without the check |
-| Every list or size a command, file or the hub can make has a named `MAX_` cap, on area as well as sides | R2, R3, R5, R6, R8 (text before a loop) | review; a test per cap |
-| A command over many photos collects each photo's error and goes on: no `?` inside a loop over photos | R1 (A11), R3, R5, R7 | count of `?` in such loops in `crates/amb-gui/src/commands` |
-| Progress from Rust goes through `progress::throttled`, never a bare `emit("…-progress")` | R3 | count of bare progress emits |
+| **Adopted 2026-11-30 (codestyle §12).** Every list or size a command, file or the hub can make has a named `MAX_` cap, on area as well as sides | R2, R3, R5, R6, R8 (text before a loop) | review; a test per cap |
+| **Adopted 2026-11-30 (codestyle §12).** A command over many photos collects each photo's error and goes on: no `?` inside a loop over photos | R1 (A11), R3, R5, R7 | count of `?` in such loops in `crates/amb-gui/src/commands` |
+| **Adopted 2026-11-30 (codestyle §5).** Progress from Rust goes through `progress::throttled`, never a bare `emit("…-progress")` | R3 | count of bare progress emits |
 | Never `clamp` with a bound from data (it panics when lo > hi): `.min(hi).max(lo)` | R3 | count of `.clamp(` with non-literal bounds |
 | A URL's host is compared parsed, never with `starts_with` on the text | R4 | count of `starts_with("http` |
 | A failure the user should know about is shown, not `eprintln!` | R4 | count of `eprintln!` in `crates/amb-gui/src` |
@@ -203,7 +203,7 @@ For the owner. Each lands with its guard (a count that may only fall).
 | A flag a command does not act on is an error (`--dry-run`, `--apply`) | R7 | a test of usage against the flags each arm reads |
 | A photo's info is changed only through `amb_library::info::InfoChange` | R7 | count of `write_info(` outside it |
 | A child process has a time limit | R7 | count of `.output()` outside one `run_child` |
-| A guard test that cuts a file at `#[cfg(test)]` cuts only at the test module (today `effects.rs` counts 545 of 1969 lines) | R7 | the cut lives in one shared helper |
+| **Adopted 2026-11-30 (codestyle §3).** A guard test that cuts a file at `#[cfg(test)]` cuts only at the test module (today `effects.rs` counts 545 of 1969 lines) | R7 | the cut lives in one shared helper |
 | `--json` is checked by running each command with it | R7 | a table in `json_output.rs` |
 | A test that starts `amb` sets `HOME` and `XDG_CONFIG_HOME` | R7 | a test over `crates/amb-cli/tests/*.rs` |
 | A function that calls itself over an input tree takes a depth cap | R8 | review |

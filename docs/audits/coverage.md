@@ -143,24 +143,24 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/src/negative/frame.rs` | 145 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/negative/frames.rs` | 317 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/negative/meter.rs` | 40 | E3 | read 2026-11-30 (E3) |
-| `crates/amb-engine/src/negative/mod.rs` | 679 | E4 | — |
-| `crates/amb-engine/src/negative/paper.rs` | 404 | E4 | — |
-| `crates/amb-engine/src/negative/readout.rs` | 202 | E4 | — |
-| `crates/amb-engine/src/negative/tests.rs` | 930 | E4 | — |
-| `crates/amb-engine/src/orientation.rs` | 66 | E4 | — |
-| `crates/amb-engine/src/output.rs` | 68 | E4 | — |
-| `crates/amb-engine/src/pano/align.rs` | 525 | E4 | — |
-| `crates/amb-engine/src/pano/features.rs` | 245 | E4 | — |
-| `crates/amb-engine/src/pano/linalg.rs` | 237 | E4 | — |
-| `crates/amb-engine/src/pano/mod.rs` | 171 | E4 | — |
-| `crates/amb-engine/src/pano/render.rs` | 742 | E4 | — |
-| `crates/amb-engine/src/pipeline/camera.rs` | 500 | E4 | — |
-| `crates/amb-engine/src/pipeline/mod.rs` | 730 | E4 | — |
-| `crates/amb-engine/src/pipeline/readout.rs` | 52 | E4 | — |
-| `crates/amb-engine/src/pipeline/settings/from_settings.rs` | 435 | E4 | — |
-| `crates/amb-engine/src/pipeline/settings/mod.rs` | 248 | E4 | — |
-| `crates/amb-engine/src/pipeline/settings/tags.rs` | 333 | E4 | — |
-| `crates/amb-engine/src/pipeline/tests.rs` | 1407 | E4 | — |
+| `crates/amb-engine/src/negative/mod.rs` | 679 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/negative/paper.rs` | 404 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/negative/readout.rs` | 202 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/negative/tests.rs` | 930 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/orientation.rs` | 66 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/output.rs` | 68 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pano/align.rs` | 525 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pano/features.rs` | 245 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pano/linalg.rs` | 237 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pano/mod.rs` | 171 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pano/render.rs` | 742 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pipeline/camera.rs` | 500 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pipeline/mod.rs` | 730 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pipeline/readout.rs` | 52 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pipeline/settings/from_settings.rs` | 435 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pipeline/settings/mod.rs` | 248 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pipeline/settings/tags.rs` | 333 | E4 | read 2026-11-30 (E4) |
+| `crates/amb-engine/src/pipeline/tests.rs` | 1407 | E4 | read 2026-11-30 (E4) |
 | `crates/amb-engine/src/plan.rs` | 531 | E5 | read 2026-11-30 (E5) |
 | `crates/amb-engine/src/plugin_effects.rs` | 314 | E5 | read 2026-11-30 (E5) |
 | `crates/amb-engine/src/primaries.rs` | 219 | E5 | read 2026-11-30 (E5) |

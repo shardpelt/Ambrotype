@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -236,6 +236,15 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E5-14 | Nice | open | Upright can be solved again for every tile | `plan.rs:188` | R13 |
 | E5-15 | Nice | open | `stats::measure` repeats `stats::lab` | `stats.rs:56-65` | R13 |
 | E5-16 | Nice | open | The heal's correction samples the donor three times per band pixel | `retouch/heal.rs:240-250` | R13 |
+| E4-1 | Must | open | A sidecar or preset can make the editor read an endless file, or run any number of effects | `crates/amb-engine/src/pipeline/settings/from_settings.rs:213-234` | R14 |
+| E4-2 | Should | open | Negative readouts read the scan without its flat-field when the photo is not cropped or lens-corrected | `crates/amb-engine/src/pipeline/readout.rs:29-32` | R14 |
+| E4-3 | Should | open | A flat-field copies the whole scan three times per render, and again for every colour-range sample | `crates/amb-engine/src/pipeline/camera.rs:232-236` | R14 |
+| E4-4 | Should | open | `write_srgb` is dead code that would write badly, and `srgb_oetf` copies a function that exists | `crates/amb-engine/src/output.rs:13-20, 36-68` | R14 |
+| E4-5 | Should | open | A partly set group of settings is dropped without a word | `crates/amb-engine/src/pipeline/settings/from_settings.rs:337-362, 385-387` | R14 |
+| E4-6 | Should | open | The panorama writes the whole cropped canvas in one array, and its cap counts pixels, not bytes | `crates/amb-engine/src/pano/render.rs:91, 262-265, 507` | R14 |
+| E4-7 | Should | open | Tests are missing for the paths above and for the readouts | `crates/amb-engine/src/negative/tests.rs` | R14 |
+| E4-8 | Nice | open | Three per-pixel stages do many `powf`, `log10` and `exp` calls | `crates/amb-engine/src/negative/mod.rs:654-666` | R14 |
+| E4-9 | Nice | open | Panorama cost grows with the square of the frame count, and nothing checks the frame set | `crates/amb-engine/src/pano/align.rs:176-179, 443-449` | R14 |
 
 ## Codestyle rules proposed
 

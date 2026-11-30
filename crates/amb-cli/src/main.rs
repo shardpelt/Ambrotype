@@ -181,6 +181,7 @@ fn main() -> ExitCode {
             | "--metadata"
             | "--max-size"
             | "--small-copy"
+            | "--master"
             | "--avif-speed"
             | "--border"
             | "--border-caption"

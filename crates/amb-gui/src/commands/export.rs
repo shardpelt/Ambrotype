@@ -38,6 +38,11 @@ pub(crate) fn caption_preview(
 
 #[derive(Deserialize)]
 pub(crate) struct ExportOptions {
+    /// A flat master ("log" or "linear"): a 16-bit TIFF at the end of
+    /// stage 2 (`amb_export::master`); format, depth and colour space are
+    /// then ignored.
+    #[serde(default)]
+    pub(crate) master: Option<String>,
     pub(crate) format: String,
     pub(crate) quality: u8,
     pub(crate) bits: Option<u32>,
@@ -308,6 +313,13 @@ pub(crate) fn export_settings(options: &ExportOptions) -> Res<amb_export::Export
         let format = Format::from_name(&options.format)
             .ok_or(format!("unknown format {}", options.format))?;
         let mut s = ExportSettings::new(format);
+        if let Some(m) = options.master.as_deref().filter(|m| !m.is_empty()) {
+            s.master = Some(
+                amb_export::MasterCurve::from_name(m)
+                    .ok_or(format!("unknown master {m:?} (log or linear)"))?,
+            );
+            s.format = Format::Tiff;
+        }
         s.quality = options.quality.clamp(1, 100);
         s.bit_depth = options.bits.and_then(BitDepth::from_bits);
         s.color_space = amb_color::space::OutputSpace::from_id(&options.color_space)

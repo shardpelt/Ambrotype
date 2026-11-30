@@ -196,7 +196,7 @@ function resizeLongEdge() {
 
 // Export presets: the dialog's choices under a name (kept in the app's
 // settings, src/commands/export.rs `export_presets`).
-const EXPORT_FIELDS = ["format", "quality", "bits", "color_space", "exact_w", "exact_h", "resize_mode", "resize_value",
+const EXPORT_FIELDS = ["master", "format", "quality", "bits", "color_space", "exact_w", "exact_h", "resize_mode", "resize_value",
   "sharpen", "metadata", "max_mb", "border_preset", "name_template",
   "wm_text", "wm_image", "wm_anchor", "wm_size", "wm_opacity", "wm_color", "wm_shadow", "wm_rotate", "wm_tile",
   "subsampling", "progressive", "avif_speed", "after", "small_copy", "small_mb"];
@@ -264,6 +264,24 @@ async function fillExportPresets(selected = null) {
   $("export-preset-delete").disabled = !f.export_preset.value;
 }
 
+// A master is a 16-bit TIFF of the whole photo, flat: what doesn't apply
+// to it is greyed (the export refuses a frame, size or sharpening).
+const MASTER_OFF = ["format", "bits", "color_space", "size_preset", "exact_w", "exact_h", "resize_mode", "resize_value",
+  "sharpen", "border_preset", "wm_text", "small_copy", "small_mb"];
+
+function updateMasterForm() {
+  const f = $("export-form");
+  const on = Boolean(f.master.value);
+  for (const n of MASTER_OFF) if (f[n]) f[n].disabled = false;
+  if (on) f.format.value = "tiff";
+  updateExportForm();
+  updateSmallCopy();
+  if (on) {
+    f.bits.value = "16";
+    for (const n of MASTER_OFF) if (f[n]) f[n].disabled = true;
+  }
+}
+
 // The smaller copy's size only matters once it is on.
 function updateSmallCopy() {
   const f = $("export-form");
@@ -296,6 +314,7 @@ function applyExportPreset(name) {
   if (!("max_mb" in p.fields) && p.fields.max_kb) f.max_mb.value = Number(p.fields.max_kb) / 1000;
   updateWatermarkForm();
   updateSmallCopy();
+  updateMasterForm();
   updateQualityName();
   f.quality.dispatchEvent(new Event("input"));
   f.border_preset.dispatchEvent(new Event("change"));
@@ -307,6 +326,7 @@ function wireExportPresets() {
   const f = $("export-form");
   f.export_preset.addEventListener("change", () => applyExportPreset(f.export_preset.value));
   f.small_copy.addEventListener("change", updateSmallCopy);
+  f.master.addEventListener("change", updateMasterForm);
   f.max_mb_pick.addEventListener("change", () => {
     const v = f.max_mb_pick.value;
     if (v) f.max_mb.value = v === "none" ? "" : v;
@@ -370,7 +390,8 @@ async function afterExport(paths, action) {
   }
 }
 
-async function exportFlow(batch = null) {
+// `master`: "log" or "linear" to start with that master chosen.
+async function exportFlow(batch = null, master = "") {
   if (!batch && libraryOn()) return libraryExport();
   if (!batch && !ui.info) return;
   // Export what the crop tool shows.
@@ -406,6 +427,8 @@ async function exportFlow(batch = null) {
   await wmkFillExport();
   updateWatermarkForm();
   updateSmallCopy();
+  if (master) $("export-form").master.value = master;
+  updateMasterForm();
   updateQualityName();
   updateExportSize();
   aiFreeExportNote(!batch);
@@ -413,24 +436,26 @@ async function exportFlow(batch = null) {
   const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
   if (choice !== "ok") return;
   const f = $("export-form");
+  const flat = f.master.value || null;
   const options = {
+    master: flat,
     format: f.format.value,
     quality: Number(f.quality.value),
     bits: Number(f.bits.value),
     color_space: f.color_space.value,
-    resize: exportResize(),
-    exact: Number(f.exact_w.value) > 0 && Number(f.exact_h.value) > 0
+    resize: flat ? null : exportResize(),
+    exact: !flat && Number(f.exact_w.value) > 0 && Number(f.exact_h.value) > 0
       ? [Number(f.exact_w.value), Number(f.exact_h.value)] : null,
-    sharpen: f.sharpen.value || null,
+    sharpen: flat ? null : f.sharpen.value || null,
     metadata: f.metadata.value,
     max_kb: Number(f.max_mb.value) > 0 ? Math.round(Number(f.max_mb.value) * 1000) : null,
-    border: borderOn() ? readBorder() : null,
+    border: !flat && borderOn() ? readBorder() : null,
     name_template: batch && f.name_template.value.trim() ? f.name_template.value.trim() : null,
-    watermark: readWatermark(),
+    watermark: flat ? null : readWatermark(),
     subsampling: f.subsampling.value || null,
     progressive: f.progressive.checked,
     avif_speed: Number(f.avif_speed.value) || null,
-    small_mb: f.small_copy.checked && Number(f.small_mb.value) > 0 ? Number(f.small_mb.value) : null,
+    small_mb: !flat && f.small_copy.checked && Number(f.small_mb.value) > 0 ? Number(f.small_mb.value) : null,
   };
   const after = f.after.value;
   if (batch) return batch.run(options, after);

@@ -1313,3 +1313,39 @@ fn defringe_the_profile_curve_and_lens_edges_are_plan_steps() {
     }
     assert_eq!(found, 3, "{names:?}");
 }
+
+#[test]
+fn a_master_stops_after_stage_2() {
+    let img = busy(64, 48);
+    let flat = DevelopSettings {
+        exposure_ev: 0.5,
+        ..Default::default()
+    };
+    // Everything after stage 2 (tone, colour, detail, effects) is left out.
+    let finished = DevelopSettings {
+        tone: ToneControls {
+            contrast: 40.0,
+            ..flat.tone
+        },
+        vignette: Vignette {
+            amount: -50.0,
+            ..flat.vignette
+        },
+        ..flat.clone()
+    };
+    let (a, b) = (render_master(&img, &flat), render_master(&img, &finished));
+    assert_eq!(a.rgb, b.rgb);
+    assert_ne!(render(&img, &finished).rgb, b.rgb);
+    // What stage 1 does is in it.
+    let darker = DevelopSettings {
+        exposure_ev: -0.5,
+        ..flat.clone()
+    };
+    assert_ne!(render_master(&img, &darker).rgb, a.rgb);
+    // And it is the image `measure_only` stops at.
+    let pass = Pass {
+        measure_only: true,
+        ..Pass::default()
+    };
+    assert_eq!(develop(&img, &flat, pass).0.rgb, a.rgb);
+}

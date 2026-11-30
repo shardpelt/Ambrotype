@@ -554,7 +554,7 @@ impl Session {
     ) -> Result<amb_export::ExportReport, String> {
         let current = self.state.settings().clone();
         let develop = self.develop(&current, lens);
-        let (developed, _) = amb_gpu::full::render(amb_gpu::full::shared(), &self.full, &develop);
+        let developed = amb_ops::render::developed(&self.full, &develop, settings);
         amb_export::export(&developed, &self.full.metadata, settings, out)
             .map_err(|e| format!("{}: {e}", out.display()))
     }

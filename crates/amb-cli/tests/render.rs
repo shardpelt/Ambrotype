@@ -84,3 +84,59 @@ fn export_options_shape_the_file() {
     work.amb(&["render", "a.dng", "high.jpg", "--quality", "95"]);
     assert!(work.size("low.jpg") < work.size("high.jpg"));
 }
+
+/// The tags of a little-endian TIFF's first directory: (tag, type, count, value-or-offset).
+fn tiff_tags(bytes: &[u8]) -> Vec<(u16, u16, u32, u32)> {
+    assert_eq!(&bytes[..4], b"II*\0", "a little-endian TIFF");
+    let u16_at = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
+    let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+    let ifd = u32_at(4) as usize;
+    (0..u16_at(ifd) as usize)
+        .map(|i| {
+            let e = ifd + 2 + 12 * i;
+            (u16_at(e), u16_at(e + 2), u32_at(e + 4), u32_at(e + 8))
+        })
+        .collect()
+}
+
+#[test]
+fn a_master_is_a_16_bit_tiff_with_its_profile() {
+    let work = Work::new("master");
+    for curve in ["log", "linear"] {
+        let name = format!("{curve}.tif");
+        work.amb(&["render", "a.dng", &name, "--master", curve]);
+        let bytes = std::fs::read(work.dir.join(&name)).unwrap();
+        let tags = tiff_tags(&bytes);
+        // BitsPerSample: three values, so the value is an offset to them.
+        let bits = tags.iter().find(|t| t.0 == 258).expect("BitsPerSample");
+        let at = bits.3 as usize;
+        assert_eq!(u16::from_le_bytes([bytes[at], bytes[at + 1]]), 16);
+        // The ICC profile: ProPhoto primaries, with its tone curve.
+        let icc = tags.iter().find(|t| t.0 == 34675).expect("the ICC tag");
+        let profile = &bytes[icc.3 as usize..(icc.3 + icc.2) as usize];
+        assert_eq!(&profile[36..40], b"acsp");
+    }
+    // What a master doesn't take, and a name that isn't a TIFF, are said plainly.
+    let refuse = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+            .args(args)
+            .current_dir(&work.dir)
+            .env("HOME", &work.dir)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{args:?}");
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+    let resized = refuse(&[
+        "render",
+        "a.dng",
+        "r.tif",
+        "--master",
+        "log",
+        "--long-edge",
+        "300",
+    ]);
+    assert!(resized.contains("A master is the whole photo"), "{resized}");
+    let jpeg = refuse(&["render", "a.dng", "r.jpg", "--master", "log"]);
+    assert!(jpeg.contains("16-bit TIFF"), "{jpeg}");
+}

@@ -157,6 +157,19 @@ pub fn render(img: &CameraImage, s: &DevelopSettings) -> ProPhotoImage {
     develop(img, s, Pass::default()).0
 }
 
+/// The photo with its edit up to the end of stage 2 (crop, lens, film
+/// negative, Fade Restoration, white balance, Exposure, Defringe, spots, the
+/// masks' light, Dehaze, glow, highlight roll-off) and nothing after: flat,
+/// scene-linear ProPhoto, for a master other editors continue from. It is the
+/// pass `measure_globals` stops at, so the two cannot differ.
+pub fn render_master(img: &CameraImage, s: &DevelopSettings) -> ProPhotoImage {
+    let pass = Pass {
+        measure_only: true,
+        ..Pass::default()
+    };
+    develop(img, s, pass).0
+}
+
 /// Long side of the small copy [`measure_globals`] renders.
 pub const GLOBALS_LONG_SIDE: usize = 1600;
 

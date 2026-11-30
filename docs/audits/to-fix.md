@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -220,6 +220,22 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E3-13 | Nice | open | Block averaging drops the right and bottom remainder | `math.rs:280-290` | R12 |
 | E3-14 | Nice | open | Plane copies in the soften branch are single-threaded | `mask/apply.rs:435-441` | R12 |
 | E3-15 | Nice | open | Curve masks and the overlay copy their plane | `mask/apply.rs:128-134` | R12 |
+| E5-1 | Must | open | A raw with a crop or active area outside the picture panics our loader | `crates/amb-engine/src/raw/mod.rs:299-331` | R13 |
+| E5-2 | Must | open | A panic inside a decoder library is never caught | `raw/mod.rs:88` | R13 |
+| E5-3 | Must | open | A picture's size is checked nowhere before it is decoded | `raster.rs:31-50` | R13 |
+| E5-4 | Must | open | A sidecar with many spots hangs the render; every spot copies the whole photo | `retouch/mod.rs:88-126` | R13 |
+| E5-5 | Should | open | A white level that is not above the black level gives a NaN or all-black picture | `raw/mod.rs:97-115` | R13 |
+| E5-6 | Should | open | A damaged camera profile can put NaN or infinity into every pixel | `profile.rs:330` | R13 |
+| E5-7 | Should | open | The first profile lookup reads and parses every `.dcp` under a lock | `profile.rs:719-726` | R13 |
+| E5-8 | Should | open | Effect plugins allocate for every pixel and run on one thread | `plugin_effects.rs:236-279` | R13 |
+| E5-9 | Should | open | The effects list has no cap, and a misspelt `where` quietly applies the effect everywhere | `plugin_effects.rs:115-120` | R13 |
+| E5-10 | Should | open | A very thin picture gives a zero-size copy or a panic, and the code exists twice | `raw/mod.rs:373-398` | R13 |
+| E5-11 | Should | open | Retouch edges and the decoders have no tests | `retouch/tests.rs` | R13 |
+| E5-12 | Nice | open | `rolloff::apply` turns the picture to NaN for a NaN amount | `rolloff.rs:286-290` | R13 |
+| E5-13 | Nice | open | Locks that panic or give up when poisoned | `plan.rs:337` | R13 |
+| E5-14 | Nice | open | Upright can be solved again for every tile | `plan.rs:188` | R13 |
+| E5-15 | Nice | open | `stats::measure` repeats `stats::lab` | `stats.rs:56-65` | R13 |
+| E5-16 | Nice | open | The heal's correction samples the donor three times per band pixel | `retouch/heal.rs:240-250` | R13 |
 
 ## Codestyle rules proposed
 

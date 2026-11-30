@@ -161,30 +161,30 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/src/pipeline/settings/mod.rs` | 248 | E4 | — |
 | `crates/amb-engine/src/pipeline/settings/tags.rs` | 333 | E4 | — |
 | `crates/amb-engine/src/pipeline/tests.rs` | 1407 | E4 | — |
-| `crates/amb-engine/src/plan.rs` | 531 | E5 | — |
-| `crates/amb-engine/src/plugin_effects.rs` | 314 | E5 | — |
-| `crates/amb-engine/src/primaries.rs` | 219 | E5 | — |
-| `crates/amb-engine/src/profile.rs` | 1009 | E5 | — |
-| `crates/amb-engine/src/raster.rs` | 289 | E5 | — |
-| `crates/amb-engine/src/raw/metadata.rs` | 172 | E5 | — |
-| `crates/amb-engine/src/raw/mod.rs` | 661 | E5 | — |
-| `crates/amb-engine/src/raw/preview.rs` | 91 | E5 | — |
-| `crates/amb-engine/src/raw_denoise.rs` | 197 | E5 | — |
-| `crates/amb-engine/src/rcd.rs` | 460 | E5 | — |
-| `crates/amb-engine/src/retouch/heal.rs` | 323 | E5 | — |
-| `crates/amb-engine/src/retouch/inpaint.rs` | 244 | E5 | — |
-| `crates/amb-engine/src/retouch/mod.rs` | 321 | E5 | — |
-| `crates/amb-engine/src/retouch/source.rs` | 131 | E5 | — |
-| `crates/amb-engine/src/retouch/tests.rs` | 278 | E5 | — |
-| `crates/amb-engine/src/rolloff.rs` | 135 | E5 | — |
-| `crates/amb-engine/src/scopes.rs` | 111 | E5 | — |
-| `crates/amb-engine/src/sony.rs` | 382 | E5 | — |
-| `crates/amb-engine/src/stats.rs` | 206 | E5 | — |
-| `crates/amb-engine/src/subject.rs` | 169 | E5 | — |
-| `crates/amb-engine/src/table_plans.rs` | 76 | E5 | — |
-| `crates/amb-engine/src/tone.rs` | 346 | E5 | — |
-| `crates/amb-engine/src/transform.rs` | 473 | E5 | — |
-| `crates/amb-engine/src/upright.rs` | 876 | E5 | — |
+| `crates/amb-engine/src/plan.rs` | 531 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/plugin_effects.rs` | 314 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/primaries.rs` | 219 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/profile.rs` | 1009 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/raster.rs` | 289 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/raw/metadata.rs` | 172 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/raw/mod.rs` | 661 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/raw/preview.rs` | 91 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/raw_denoise.rs` | 197 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/rcd.rs` | 460 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/retouch/heal.rs` | 323 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/retouch/inpaint.rs` | 244 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/retouch/mod.rs` | 321 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/retouch/source.rs` | 131 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/retouch/tests.rs` | 278 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/rolloff.rs` | 135 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/scopes.rs` | 111 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/sony.rs` | 382 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/stats.rs` | 206 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/subject.rs` | 169 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/table_plans.rs` | 76 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/tone.rs` | 346 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/transform.rs` | 473 | E5 | read 2026-11-30 (E5) |
+| `crates/amb-engine/src/upright.rs` | 876 | E5 | read 2026-11-30 (E5) |
 | `crates/amb-engine/src/xtrans.rs` | 630 | E6 | — |
 | `crates/amb-engine/tests/dust_bench.rs` | 222 | E6 | — |
 | `crates/amb-engine/tests/synthetic_roundtrip.rs` | 140 | E6 | — |

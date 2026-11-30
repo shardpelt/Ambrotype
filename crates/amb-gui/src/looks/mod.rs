@@ -206,10 +206,23 @@ pub const COLOR_TOKENS: [&str; 16] = [
     "thumb",
     "track",
 ];
-/// Number tokens (in px) with their allowed range. `glass` above 0 makes
-/// panels frosted glass, blurring what's behind them by that much; their
-/// colours then want some see-through (`#rrggbbaa`).
-pub const NUMBER_TOKENS: [(&str, f64, f64); 2] = [("radius", 0.0, 16.0), ("glass", 0.0, 40.0)];
+/// Number tokens (in px) with their allowed range. `radius` rounds controls
+/// (buttons, fields); `radius-box` lists, tiles and cards; `radius-pop`
+/// dialogs, menus and toasts. The last two fall back to `radius` when left
+/// out. `glass` above 0 makes panels frosted glass, blurring what's behind
+/// them by that much; their colours then want some see-through (`#rrggbbaa`).
+pub const NUMBER_TOKENS: [(&str, f64, f64); 4] = [
+    ("radius", 0.0, 16.0),
+    ("radius-box", 0.0, 24.0),
+    ("radius-pop", 0.0, 24.0),
+    ("glass", 0.0, 40.0),
+];
+/// The longest a theme's own `css` may be, in characters.
+pub const MAX_THEME_CSS: usize = 20_000;
+/// What a theme's `css` may not contain: anything that loads a file or reaches
+/// the network (`url(`, `@import`, `image-set(`), a backslash (CSS escapes could
+/// spell those out in disguise) and `<` (it can't close the style element).
+pub const THEME_CSS_BANNED: [&str; 5] = ["url(", "@import", "image-set(", "\\", "<"];
 /// The widest a side column may be, in px.
 const MAX_WIDTH: f64 = 800.0;
 

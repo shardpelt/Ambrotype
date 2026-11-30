@@ -668,10 +668,10 @@
       "kind": "theme",
       "name": "Van Gogh",
       "author": "Ambrotype",
-      "description": "Night-sky blue panels, warm paper-white text and one chrome-yellow accent, with small corners and no glow or glass: a painter's palette that keeps the photo the brightest thing on screen. Built from the anti-template advice of the unslop-anything skill (erkamyaman/unslop-anything, MIT).",
+      "description": "Night-sky blue panels, warm paper-white text and one chrome-yellow accent, with small corners on controls, rounder ones on dialogs, plain-case headers and no glow or glass: a painter's palette that keeps the photo the brightest thing on screen. Built from the anti-template advice of the unslop-anything skill (erkamyaman/unslop-anything, MIT).",
       "license": "CC0-1.0",
       "path": "looks/themes/van-gogh.json",
-      "sha256": "eb5498399706d9874e50ef45739d49a05dbe900e45cc87b3df4b68fdc5b0f54b"
+      "sha256": "e7a77cd6a7f192202fd19b75874d96b507bac4449ebe6fd7b11efff88ff9e3d5"
     },
     {
       "id": "preset-blue-hour",

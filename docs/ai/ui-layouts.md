@@ -194,8 +194,10 @@ A widget of the wrong type (for example `toggle` on Exposure) is an error. An un
   ```
 - **`scheme`:** `dark` or `light`; when missing, it follows the background's brightness; it sets the colour of native controls such as scrollbars and drop-downs.
 - **Colour token values:** hex colours (`#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`).
-- **`radius`:** the corner rounding in px, 0–16.
+- **`radius`:** the corner rounding of controls (buttons, fields) in px, 0–16.
+- **`radius-box`** and **`radius-pop`** (optional, default `radius`): the rounding of lists, tiles and cards, and of dialogs, menus and toasts, in px, 0–24.
 - **`glass`** (optional, default 0): frosted panels, blurring what is behind them by this many px, 0–40 (Glass Light and Glass Dark use 24). Give panel colours some see-through (`#rrggbbaa`) so it shows.
+- **`css`** (optional, beside `tokens`, not in it): the theme's own CSS rules as one string, drawn over the editor's, for what tokens can't say (header case, borders, spacing). Up to 20000 characters. It may not load anything: `url(`, `@import`, `image-set(`, a backslash or `<` makes the theme unusable. Class names can change between versions, so keep it short.
 - **Missing tokens** are worked out from `bg`, `text` and `accent` (those three come from Dark, or Light for a light theme, when missing too).
 - **What each token colours:**
 

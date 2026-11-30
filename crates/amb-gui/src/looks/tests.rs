@@ -36,8 +36,8 @@ fn builtins_are_clean() {
             .iter()
             .copied()
             .chain(NUMBER_TOKENS.iter().map(|t| t.0))
-            // Glass is a choice, off when left out.
-            .filter(|t| *t != "glass")
+            // Glass is a choice, off when left out; the extra radii fall back to `radius`.
+            .filter(|t| !matches!(*t, "glass" | "radius-box" | "radius-pop"))
         {
             assert!(tokens.contains_key(t), "{} misses {t}", theme.id);
         }
@@ -116,6 +116,23 @@ fn layout_problems_are_specific() {
         "{m:?}"
     );
     assert!(!m.iter().any(|m| m.contains("Exposure2012")), "{m:?}");
+}
+
+#[test]
+fn theme_css_may_not_load_anything() {
+    let theme =
+        |css: &str| json!({ "format": THEME_FORMAT, "name": "x", "tokens": {}, "css": css });
+    let errors = |css: &str| check_theme(&theme(css)).iter().filter(|p| p.error).count();
+    assert_eq!(errors("h2 { text-transform: none; letter-spacing: 0 }"), 0);
+    assert_eq!(errors("body { background: URL(https://x.y/a.png) }"), 1);
+    assert_eq!(errors("@import 'x.css';"), 1);
+    assert_eq!(errors("body { background: u\\72l(x) }"), 1);
+    assert_eq!(errors("</style><script>"), 1);
+    assert_eq!(errors(&"a".repeat(MAX_THEME_CSS + 1)), 1);
+    assert_eq!(
+        check_theme(&json!({ "format": THEME_FORMAT, "name": "x", "tokens": {}, "css": 3 })).len(),
+        1
+    );
 }
 
 #[test]

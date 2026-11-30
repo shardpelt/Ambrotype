@@ -1,0 +1,28 @@
+# Decisions, rejections and lessons
+
+What the owner settled, what was turned down, and mistakes that cost a round of fixes. Read the lines your work touches before proposing something; don't propose a rejected idea again.
+
+Only the owner adds or changes a line here, in their own words where possible. An agent may suggest a line in its report; it writes it only when the owner says so. If the owner says otherwise now, the owner wins: update the line. Each line has a date and links to its longer home, if it has one.
+
+## Decided
+
+- 2026-10-03: **GPL-3.0-or-later** (the plugin SDK MIT OR Apache-2.0), so proven GPL algorithms can be ported. [SCOPE.md](SCOPE.md)
+- 2026-10-03: **Mobile is out of scope.** The engine stays free of UI dependencies, so an Android app stays possible. [SCOPE.md](SCOPE.md)
+- **The UI is plain HTML, CSS and JS:** no npm, no build step. [AGENTS.md](../AGENTS.md)
+- **AI-free mode is a promise:** with it on, no AI model touches a photo, by any path. [design/ai-free.md](design/ai-free.md)
+- **Models that imitate Lightroom are ours:** black-box measurement only, never Adobe code or data files. [legal.md](legal.md)
+- **AI models we offer to install are freely licensed** (Apache-2.0, MIT). [design/masks.md](design/masks.md)
+- **No third-party code, another repo's content, skills or plugins** added to the project without asking first. [CLAUDE.md](../CLAUDE.md)
+- 2026-10-16: **Third-party agent tools** (RepoMapper, a rust-analyzer LSP plugin) may be used in sessions but stay out of the repo. [design/agent-navigation.md](design/agent-navigation.md)
+- 2026-11-04: **Plugin kinds:** action, effect and task. [design/plugin-kinds.md](design/plugin-kinds.md)
+- **The Fuji preset group** keeps that name, so people find their recipes. [ai/film-recipes.md](ai/film-recipes.md)
+
+## Rejected (don't propose again)
+
+None recorded yet. Format: `- <date>: Rejected: <idea>. "<owner's words>". Why.`
+
+## Traps and lessons
+
+A mistake that a test can catch becomes a test ([codestyle.md](codestyle.md) §7). The rest go here, one or two lines each: what happened, then the rule.
+
+None recorded yet. Format: `- <date>: <what happened>. Lesson: <the rule>.`

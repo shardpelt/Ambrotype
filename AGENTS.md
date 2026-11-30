@@ -22,6 +22,13 @@ Ambrotype is a free, open-source Lightroom alternative in Rust. Start with [docs
 ## Common changes
 [docs/recipes.md](docs/recipes.md) lists, step by step, what adding a setting, a toolbar button, a CLI or protocol command, or a hub item kind touches. **Done means the commands the request names work as written: run them.**
 
+## Proof, not "done"
+- Before proposing a feature or a change of direction, check [docs/decisions.md](docs/decisions.md): don't bring back a rejected idea. Only the owner adds lines there; suggest one in your report.
+- A bug: find the cause before changing anything. The fix comes with a test that fails on the old code and passes on the new.
+- Never change or delete a test just to make it pass. A test failing outside what you changed: stop and say so; don't fix it in passing.
+- Report which checks ran and what they gave (read a check's last line, not only its exit code), what you couldn't check, and when a bug didn't reproduce.
+- Several agents in one folder: stage files by name, never `git add -A`; never `git stash` (it takes their work too).
+
 Keeping it lean: [docs/codestyle.md](docs/codestyle.md) has the size budget and the standing rules, and how to split a file (§11). A test (`crates/amb-cli/tests/code_size.rs`) fails when a file passes the budget: split it along its sections rather than raising the limit. `python3 tools/code-metrics.py` measures.
 
 ## Before you commit

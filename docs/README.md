@@ -23,6 +23,7 @@ One home per fact. If something is written in two places, one of them goes out o
 | Focus stacking: alignment, fusion, limits | [design/focus-stacking.md](design/focus-stacking.md) | focus stacking changes |
 | What is a tab, a mode, a view, a tool, a dialog | [design/tabs.md](design/tabs.md) | a tab is proposed |
 | Why the project exists and what was decided at the start | [SCOPE.md](SCOPE.md) | never: it is dated |
+| What the owner decided or turned down since, and lessons that cost a round of fixes | [decisions.md](decisions.md) | the owner settles something |
 | Legal and licence questions | [legal.md](legal.md) | a question is settled |
 | Building, releasing, setting up a desktop | [desktop-setup.md](desktop-setup.md), [releasing.md](releasing.md), [release-notes/](release-notes/) | a release |
 | Measuring Lightroom during a trial | [lightroom-trial-plan.md](lightroom-trial-plan.md), [design/calibration.md](design/calibration.md) | the plan changes |

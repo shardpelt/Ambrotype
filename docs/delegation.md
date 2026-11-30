@@ -53,6 +53,16 @@ A builder stops, writes down the question (in the card, or as a row in [GAPS.md]
 
 A wrong guess costs more than the question.
 
+## An audit
+
+A read-only review of part of the code for bugs, security, data loss, scale, missing tests and code to delete (the ponytail-audit method).
+
+1. **Slices** of about 15–20k lines, one medium-tier session each, at most three at once. Each gets its slice as a list of folders, the load to assume, and what to look at first.
+2. **Each slice reports** at most 20 findings, each with `path:line` and a concrete case; the problem classes it saw in two or more places, as rules for [codestyle.md](codestyle.md) with a guard; and the files it did not read.
+3. **The lead** checks every must-fix finding against the code before reporting it.
+4. **Always saved:** the merged report as `docs/audits/<date>-<slices>.md` (dated, never edited after), each open finding as a row in [GAPS.md](GAPS.md) §16 that links it. Proposed codestyle rules go to the owner; a rule lands with its guard.
+5. **The next audit** starts with the previous report's "Not read" list.
+
 ## Spending fewer tokens
 
 - **One task, one session.** Start a new session (or `/clear`) for the next task. A long session re-reads everything it has seen, and compacting is itself a large request.

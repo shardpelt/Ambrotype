@@ -34,7 +34,7 @@ pub const THEME_FORMAT: &str = "ambrotype-theme/1";
 pub const DEFAULT_LAYOUT: &str = "builtin:classic";
 pub const DEFAULT_THEME: &str = "builtin:dark";
 
-const BUILTIN_LAYOUTS: [(&str, &str); 15] = [
+const BUILTIN_LAYOUTS: [(&str, &str); 16] = [
     (
         "classic",
         include_str!("../../data/hub/looks/layouts/classic.json"),
@@ -95,8 +95,12 @@ const BUILTIN_LAYOUTS: [(&str, &str); 15] = [
         "minimalism",
         include_str!("../../data/hub/looks/layouts/minimalism.json"),
     ),
+    (
+        "van-gogh",
+        include_str!("../../data/hub/looks/layouts/van-gogh.json"),
+    ),
 ];
-const BUILTIN_THEMES: [(&str, &str); 15] = [
+const BUILTIN_THEMES: [(&str, &str); 16] = [
     (
         "dark",
         include_str!("../../data/hub/looks/themes/dark.json"),
@@ -156,6 +160,10 @@ const BUILTIN_THEMES: [(&str, &str); 15] = [
     (
         "glass-dark",
         include_str!("../../data/hub/looks/themes/glass-dark.json"),
+    ),
+    (
+        "van-gogh",
+        include_str!("../../data/hub/looks/themes/van-gogh.json"),
     ),
 ];
 

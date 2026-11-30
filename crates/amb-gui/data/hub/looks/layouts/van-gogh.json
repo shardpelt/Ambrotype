@@ -1,0 +1,32 @@
+{
+  "format": "ambrotype-layout/1",
+  "name": "Van Gogh",
+  "description": "The photo gets the room: no left column, the filmstrip on, a toolbar of the tools you reach for while painting light (crop, masks, spots, before), and one column of panels in three tabs, Light, Colour and Finish, instead of a long stack.",
+  "author": "Ambrotype",
+  "density": "normal",
+  "filmstrip": true,
+  "toolbar": ["open", "export", "|", "undo", "redo", "|", "auto", "search", "|", "before", "crop", "masks", "spots", "zoom", "|", "looks", "settings"],
+  "left": { "width": 0, "items": [] },
+  "right": {
+    "width": 310,
+    "items": [
+      "histogram",
+      { "tab": "Light" },
+      { "panel": "basic", "open": true },
+      { "panel": "tone_curve" },
+      { "tab": "Colour" },
+      { "panel": "color_grading", "open": true },
+      { "panel": "color_mixer" },
+      { "panel": "black_white" },
+      { "panel": "calibration" },
+      { "tab": "Finish" },
+      { "panel": "detail" },
+      { "panel": "effects" },
+      { "panel": "lens" },
+      { "panel": "transform" },
+      { "panel": "negative" },
+      "presets",
+      "history"
+    ]
+  }
+}

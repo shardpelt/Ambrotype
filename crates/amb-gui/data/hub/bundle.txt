@@ -6,6 +6,7 @@ layout-big-controls
 layout-studio
 layout-left-handed
 layout-focus
+layout-van-gogh
 layout-console
 layout-two-benches
 layout-film-lab
@@ -61,6 +62,7 @@ preset-poster
 preset-pop-art
 theme-glass-light
 theme-glass-dark
+theme-van-gogh
 preset-blue-hour
 preset-cinematic
 preset-crisp-morning

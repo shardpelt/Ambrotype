@@ -38,6 +38,9 @@ function applyTheme(theme) {
   }
   root.style.colorScheme = theme?.scheme === "light" ? "light" : "dark";
   document.body.classList.toggle("glass", (theme?.tokens?.glass ?? 0) > 0);
+  // The theme's own CSS, checked in Rust (no files, no network), drawn last so it wins.
+  $("theme-css")?.remove();
+  if (typeof theme?.css === "string" && theme.css) document.head.append(el("style", { id: "theme-css" }, theme.css));
   // Canvases read the tokens when they draw.
   requestAnimationFrame(redrawCanvases);
 }

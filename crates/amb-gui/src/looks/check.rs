@@ -463,9 +463,13 @@ pub fn check_theme(v: &Value) -> Vec<Problem> {
             "source",
             "scheme",
             "tokens",
+            "css",
         ],
         "theme",
     );
+    if let Some(css) = obj.get("css") {
+        check_theme_css(&mut c, css);
+    }
     if let Some(s) = obj.get("scheme") {
         if !matches!(s.as_str(), Some("dark" | "light")) {
             c.error("\"scheme\" must be \"dark\" or \"light\"");
@@ -491,6 +495,26 @@ pub fn check_theme(v: &Value) -> Vec<Problem> {
         }
     }
     c.problems
+}
+
+/// A theme's own CSS is drawn over the editor's, so it may restyle anything,
+/// but never load a file or reach the network.
+fn check_theme_css(c: &mut Checker, css: &Value) {
+    let Some(css) = css.as_str() else {
+        c.error("\"css\" must be a string of CSS rules");
+        return;
+    };
+    if css.chars().count() > MAX_THEME_CSS {
+        c.error(format!("\"css\" is longer than {MAX_THEME_CSS} characters"));
+    }
+    let lower = css.to_ascii_lowercase();
+    for banned in THEME_CSS_BANNED {
+        if lower.contains(banned) {
+            c.error(format!(
+                "\"css\" may not contain {banned}: a theme can't load files or reach the network"
+            ));
+        }
+    }
 }
 
 /// Parse `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` into 0–255 RGB (alpha is dropped).

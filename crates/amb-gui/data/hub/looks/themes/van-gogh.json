@@ -1,7 +1,7 @@
 {
   "format": "ambrotype-theme/1",
   "name": "Van Gogh",
-  "description": "Night-sky blue panels, warm paper-white text and one chrome-yellow accent, with small corners and no glow or glass: a painter's palette that keeps the photo the brightest thing on screen. Built from the anti-template advice of the unslop-anything skill (erkamyaman/unslop-anything, MIT).",
+  "description": "Night-sky blue panels, warm paper-white text and one chrome-yellow accent, with small corners on controls, rounder ones on dialogs, plain-case headers and no glow or glass: a painter's palette that keeps the photo the brightest thing on screen. Built from the anti-template advice of the unslop-anything skill (erkamyaman/unslop-anything, MIT).",
   "author": "Ambrotype",
   "scheme": "dark",
   "tokens": {
@@ -21,6 +21,9 @@
     "danger": "#f08166",
     "thumb": "#f2c230",
     "track": "#3a4a75",
-    "radius": 3
-  }
+    "radius": 3,
+    "radius-box": 6,
+    "radius-pop": 10
+  },
+  "css": "h2, .section-label, #looks-dialog h3, .palette-list h3, .keys-list h3 { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--text); }"
 }

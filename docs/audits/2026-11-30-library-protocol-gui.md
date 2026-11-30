@@ -1,6 +1,6 @@
 # Audit 2026-11-30: library, protocol, editor (Rust), plugin host
 
-A dated snapshot: it stays as written. Open findings are rows in [GAPS.md](../GAPS.md) §16; fix those rows, not this file.
+A dated snapshot: it stays as written. Open findings are rows in [to-fix.md](to-fix.md); fix those rows, not this file.
 
 Read-only audit with the ponytail-audit method: two slices, each one medium-tier session, then the lead checked the must-fix findings against the code. Nothing was built or run. Load assumed: one person on a desktop, a library of 100k+ photos, the editor, `amb` and AI agents (MCP) on the same folder at once; editor-command arguments, hub content and plugins are untrusted.
 

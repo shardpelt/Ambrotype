@@ -28,7 +28,7 @@ One home per fact. If something is written in two places, one of them goes out o
 | Building, releasing, setting up a desktop | [desktop-setup.md](desktop-setup.md), [releasing.md](releasing.md), [release-notes/](release-notes/) | a release |
 | Measuring Lightroom during a trial | [lightroom-trial-plan.md](lightroom-trial-plan.md), [design/calibration.md](design/calibration.md) | the plan changes |
 | Other projects, and when we last looked | [research/watchlist.md](research/watchlist.md); the numbered files in [research/](research/) are dated and not updated | the monthly recheck |
-| Code audits: what each found, what it read and skipped | [audits/](audits/), one dated file per audit; open findings are rows in GAPS §16 | an audit runs |
+| Code audits: how they run, the plan, what has been read, the findings to fix | [audits/README.md](audits/README.md), [audits/coverage.md](audits/coverage.md), [audits/to-fix.md](audits/to-fix.md); one dated report per slice in [audits/](audits/) | an audit runs; a finding is fixed |
 
 **For people using the app:** [make-it-yours.md](make-it-yours.md) (layouts, themes, the hub), [own-models.md](own-models.md) (your own AI models).
 
@@ -40,6 +40,6 @@ One home per fact. If something is written in two places, one of them goes out o
 2. **Open work has three homes, by time:** now is WHATS-NEXT, later is ROADMAP, missing-in-what-exists is GAPS. A design doc may say what its own feature doesn't do yet; the roadmap or GAPS row links to it and doesn't repeat it.
 3. **Done work leaves the planning docs.** It becomes a line in WHATS-NEXT's "Recently done" (the last 15 stay), a row in FEATURES and, if it changed how the code is built, a line in ARCHITECTURE. Git has the rest.
 4. **No counts by hand.** Line counts, test counts and file sizes go stale in a week. Say "run `python3 tools/code-metrics.py`", or date the number.
-5. **A dated doc stays as it was.** SCOPE, the numbered research files, `design/structure.md` and the audits in `audits/` are snapshots. They start with a line saying so, and what is current instead.
+5. **A dated doc stays as it was.** SCOPE, the numbered research files, `design/structure.md` and the dated audit reports in `audits/` are snapshots. They start with a line saying so, and what is current instead.
 6. **Paths are written in full** from the repository's root (`crates/amb-gui/ui/tools/crop.js`, not `tools/crop.js`), so a search and a test can find them.
 7. **Plain, short sentences.** No model names. A new doc gets a row in the table above (a test checks).

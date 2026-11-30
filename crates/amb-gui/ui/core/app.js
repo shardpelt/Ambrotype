@@ -354,6 +354,7 @@ async function init() {
   wireDarkroom();
   wirePrintAids();
   wirePickBetter();
+  wireSplitFrames();
   wireBoxZoom();
   wireLoupe();
   wireHoverPeek();

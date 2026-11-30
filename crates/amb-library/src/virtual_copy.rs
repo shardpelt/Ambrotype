@@ -43,7 +43,11 @@ pub fn create_from_sidecar(photo: &Path) -> Result<PathBuf, String> {
 
 /// The virtual copies of `photo` that exist (their sidecars), in number order.
 pub fn copies_of(photo: &Path) -> Vec<PathBuf> {
-    let dir = photo.parent().unwrap_or(Path::new("."));
+    // A bare file name has an empty parent: that is the current folder.
+    let dir = photo
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     let mut found: Vec<(u32, PathBuf)> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -51,7 +55,7 @@ pub fn copies_of(photo: &Path) -> Vec<PathBuf> {
         .map(|e| e.path())
         .filter_map(|p| {
             let (source, n) = amb_engine::virtual_copy_of(&p)?;
-            (source == photo).then_some((n, p))
+            (source.file_name() == photo.file_name()).then_some((n, p))
         })
         .collect();
     found.sort();

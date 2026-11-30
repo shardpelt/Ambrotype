@@ -142,6 +142,16 @@ amb negative stocks                                  # list the looks
 
   These rules and numbers are ours.
 
+## Splitting a scan into frames
+
+A half-frame pair or a strip shot in one go becomes one photo per frame (2026-11-30; `negative/frames.rs`, `amb_ops::frames`, Film Negative → Split into frames…, `amb negative split`).
+
+- **Border** is `detect_frame`'s: a block of the scan (about 250 000 blocks) is border when it is near the film base, nearly black or clipped (`negative/frame.rs`, `Border`). The rebate along the long sides is trimmed first, then each column (row, for a tall scan) along the long side gets the share of it that is border. A run of columns at least 85 % border (`GAP_SHARE`) is a gap; a run at either end is the scan's edge, not a gap.
+- **Half-frame:** the gap nearest the middle, searched in the middle 30 % of the long side (`HALF_SEARCH`); with none, the exact middle. Two frames, each trimmed on its short sides as `detect_frame` trims.
+- **Strip:** with the count known, frames are placed at an even pitch (frame plus gap) fitted by least squares to the gaps found, each gap taken to be the nearest of the count's gaps, so a faint gap (the photo running into it) does not lose a frame. Without it, the count is the content's length plus a gap over the median spacing of the gaps found (at least one more than the gaps; one gap makes two frames, none one). A frame that is over 90 % border (`UNEXPOSED`) is an unexposed end and is dropped.
+- **The edit:** crops are fractions of the scan as stored, found on the 1600 px copy a render measures on, and written as `HasCrop` and `CropLeft/Top/Right/Bottom` (angle 0). The photo gets frame 1, each other frame a virtual copy with the photo's edit and keywords. A photo that is a virtual copy, or has copies, is refused. The editor makes the copies from the open edit (unsaved steps included) and crops the open photo as one undo step.
+- **Not done:** a frame tilted in the holder (the crop has no angle yet), and frames the gaps of which are not at the border colour (a holder with a bright bar).
+
 ## Darkroom aids
 
 Readouts that tell you what a scan holds, so you can fix the scan before the print (`negative/readout.rs`, `pipeline::negative_readout`; the editor's `negative_readout` reads the session's preview-size copy, never the full raw).

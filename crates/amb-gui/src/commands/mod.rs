@@ -226,6 +226,8 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         photo::lens_db_state,
         photo::fetch_lens_db,
         tools::negative_frame,
+        darkroom::negative_split_preview,
+        darkroom::negative_split_copies,
         tools::guided_upright,
         tools::upright_guides,
         batch::negative_sync,

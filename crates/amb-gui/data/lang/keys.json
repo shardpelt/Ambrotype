@@ -230,6 +230,9 @@
  "A raw with an edit already made: step through its History to see what each slider does.": [
   "core/keys.js"
  ],
+ "A scan of a half-frame pair or a strip shot in one go, one photo per frame. The photo keeps frame 1; each other frame becomes a virtual copy with the same edit.": [
+  "index.html"
+ ],
  "A second copy of the originals, as they are named on the card, in a dated folder": [
   "index.html"
  ],
@@ -2835,6 +2838,12 @@
  "Forward again, after Back": [
   "core/keys.js"
  ],
+ "Found only one frame. Try Half-frame pair, or give the number of frames.": [
+  "develop/split-frames.js"
+ ],
+ "Found {n}. The photo keeps frame 1; the others become virtual copies.": [
+  "develop/split-frames.js"
+ ],
  "Found {photos}": [
   "library/organise.js"
  ],
@@ -2863,6 +2872,9 @@
  ],
  "Frame: border and text around the photo": [
   "core/keys.js"
+ ],
+ "Frames": [
+  "index.html"
  ],
  "Frames in different light (daylight, lamps) get their own conversion": [
   "index.html"
@@ -3084,6 +3096,9 @@
  ],
  "HSL tabs": [
   "looks/editor-inspector.js"
+ ],
+ "Half-frame pair": [
+  "index.html"
  ],
  "Has edits": [
   "develop/filmstrip.js",
@@ -3882,6 +3897,9 @@
  "Looking at the pictures… {done} of {total}": [
   "library/cleanup.js",
   "library/duplicates.js"
+ ],
+ "Looking for frames…": [
+  "develop/split-frames.js"
  ],
  "Looking for photos like it…": [
   "library/library-actions.js"
@@ -4897,6 +4915,7 @@
   "develop/pick-better.js",
   "develop/presets.js",
   "develop/print-aids.js",
+  "develop/split-frames.js",
   "dialogs/assistant.js",
   "library/library-actions.js",
   "library/slideshow.js",
@@ -6205,6 +6224,9 @@
  "Scales all of this mask's sliders": [
   "tools/mask-panel.js"
  ],
+ "Scan": [
+  "index.html"
+ ],
  "Scanned film negatives": [
   "core/tasks.js"
  ],
@@ -6892,10 +6914,27 @@
   "index.html"
  ],
  "Split": [
+  "index.html",
   "library/cull.js"
+ ],
+ "Split a scan of a half-frame pair or a strip into one photo per frame: the photo keeps frame 1, the others are virtual copies": [
+  "looks/layout.js"
  ],
  "Split by ": [
   "library/insights.js"
+ ],
+ "Split into frames": [
+  "develop/split-frames.js",
+  "index.html"
+ ],
+ "Split into frames: a half-frame or strip scan, one photo per frame": [
+  "core/keys.js"
+ ],
+ "Split into frames…": [
+  "looks/layout.js"
+ ],
+ "Split into {n}": [
+  "develop/split-frames.js"
  ],
  "Split the panel here": [
   "looks/editor-inspector.js"
@@ -7079,6 +7118,9 @@
   "tools/toolblocks.js"
  ],
  "Strength": [
+  "index.html"
+ ],
+ "Strip of frames": [
   "index.html"
  ],
  "Strong colours": [
@@ -7398,6 +7440,9 @@
  ],
  "The photo already matches: nothing to change.": [
   "develop/presets.js"
+ ],
+ "The photo keeps frame 1; each other frame becomes a virtual copy with the same edit. For a scan of several frames.": [
+  "core/keys.js"
  ],
  "The photo kept instead": [
   "index.html"
@@ -9029,6 +9074,9 @@
  ],
  "{n} frames. Each is analysed; the roll then shares one film base and levels, with Auto off, so a frame exposed a stop more prints a stop brighter.": [
   "library/library-actions.js"
+ ],
+ "{n} frame|{n} frames": [
+  "develop/split-frames.js"
  ],
  "{n} groups have fewer than {per} photos and are left out.": [
   "collage/collage-tray.js"

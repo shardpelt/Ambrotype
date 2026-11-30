@@ -1180,7 +1180,9 @@ button.tool-icon.active { color: var(--accent); }
 .aids-stage img { display: block; max-width: 100%; max-height: 66vh; border-radius: 4px; }
 .aids-cell { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); padding: 0; border: 2px solid transparent; border-radius: 0; background: transparent; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; }
 .aids-cell span { background: color-mix(in srgb, var(--bg-deep) 75%, transparent); color: var(--text); font-size: 11px; padding: 1px 6px; margin-bottom: 4px; border-radius: 3px; }
-.aids-cell:hover, .aids-cell:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.split-box { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); border: 2px solid var(--accent); box-sizing: border-box; pointer-events: none; display: flex; align-items: flex-start; justify-content: flex-start; }
+.split-box span { background: var(--accent); color: var(--bg-deep); font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 0 0 3px 0; }
+.aids-cell:hover,.aids-cell:focus-visible { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .aids-read { pointer-events: none; }
 .aids-read span { writing-mode: vertical-rl; transform: rotate(180deg); padding: 6px 1px; }
 .darkroom-clip.warn { color: var(--danger); font-weight: 600; }

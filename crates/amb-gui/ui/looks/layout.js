@@ -263,6 +263,7 @@ const SECTION_ACTIONS = [
   { section: "Conversion", cls: "pick-base", label: tKey("Pick base"), title: tKey("Click the clear film between frames to set the film base (before Crop to frame, or with the crop off). Alt-click to measure it from the scan again"), run: (ev) => pickBaseFlow(ev.altKey) },
   { section: "Conversion", cls: "pick-meter", label: tKey("Meter area"), title: tKey("Drag a box round the part Auto measures, to leave out a sky, a light leak or a holder's edge; the crop stays. Alt-click to meter the whole crop again"), run: (ev) => meterAreaFlow(ev.altKey) },
   { section: "Conversion", label: tKey("Crop to frame"), title: tKey("Crop away the film rebate and the scanner holder's edges (one undo step)"), run: () => cropToFrame() },
+  { section: "Conversion", label: tKey("Split into frames…"), title: tKey("Split a scan of a half-frame pair or a strip into one photo per frame: the photo keeps frame 1, the others are virtual copies"), run: () => splitOpen() },
   // Keep this frame's film base and levels, so later edits don't move them.
   { section: "Conversion", label: tKey("Freeze"), title: tKey("Store the film base and levels this photo shows now and turn Auto off (one undo step). For a whole roll: Sync negative roll in the library"), run: () => freezeNegative() },
 ];

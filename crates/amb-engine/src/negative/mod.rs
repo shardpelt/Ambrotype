@@ -32,6 +32,7 @@
 mod analysis;
 mod cast;
 mod frame;
+pub mod frames;
 mod meter;
 mod paper;
 mod readout;

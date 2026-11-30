@@ -9,6 +9,7 @@ pub mod darkroom;
 pub mod denoise;
 pub mod dust;
 pub mod export_batch;
+pub mod flat_field;
 pub mod merge;
 pub mod negative;
 pub mod object;

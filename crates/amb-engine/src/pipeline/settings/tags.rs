@@ -147,6 +147,7 @@ pub const RENDERED_TAGS: &[&str] = &[
     "amb:WBShiftBlue",
     "amb:LUT",
     "amb:LUTAmount",
+    "amb:FlatField",
     "amb:GrainFilm",
     "amb:HighlightRolloff",
     "amb:Halation",

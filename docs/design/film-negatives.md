@@ -142,6 +142,12 @@ amb negative stocks                                  # list the looks
 
   These rules and numbers are ours.
 
+## Flat-field (ours, 2026-11-30)
+
+A copy stand or light panel is brighter in the middle, and a lens vignettes. Shoot the bare light (no film), and `amb flatfield make` (or Film Negative → Scan → Flat-field → Make from a shot…) measures it: the shot is decoded to sensor-linear light, averaged into a grid of 64 cells on the long side (by area, so each cell's centre is exact), blurred once over the inner cells, and each cell's gain is the brightest cell's value over its own, per channel, at most 8. A shot whose brightest cell averages under 0.05 is too dark, and one with more than a tenth of its cells over 0.98 is clipped; both are refused in words (`flat_field.rs`: `MIN_LEVEL`, `CLIP_LEVEL`, `CLIP_SHARE`, `MAX_GAIN`).
+
+The profile is JSON (`version`, grid `width` and `height`, `gains`) in the config folder's `flat-fields/`; `amb:FlatField` holds its path, like `amb:LUT`. The engine applies it first, to the camera RGB of the whole sensor, before Lens Corrections, the crop and the conversion, so it works on any scan. Between cells the light (1 / gain) is interpolated, and past the outer cell centres it continues the last two cells' line; the grid is laid over the whole frame in fractions, so a small preview copy, a region render and the full render agree (tests: a vignetted light comes out within 1 %, a region equals the full render). A profile that can't be read is reported like a missing LUT.
+
 ## Darkroom aids
 
 Readouts that tell you what a scan holds, so you can fix the scan before the print (`negative/readout.rs`, `pipeline::negative_readout`; the editor's `negative_readout` reads the session's preview-size copy, never the full raw).

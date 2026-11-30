@@ -226,6 +226,25 @@ impl CameraStage {
 
 /// Stage 0 for `img` developed with `s`.
 pub(crate) fn camera_stage(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> CameraStage {
+    // 0a. Flat-field: the light's unevenness out of the whole sensor image
+    // (so a crop, a region and a preview copy agree), then the rest of the
+    // stage runs on the corrected copy.
+    let flat = s.flat_field.as_ref().map(|f| {
+        let mut rgb = img.rgb.clone();
+        f.apply(&mut rgb, img.width, img.height);
+        CameraImage { rgb, ..img.clone() }
+    });
+    let mut stage = camera_stage_on(flat.as_ref().unwrap_or(img), s, pass);
+    // The stage's RGB would otherwise be the uncorrected image.
+    if let Some(f) = flat {
+        if stage.film_rgb.is_none() && stage.lens_pass.is_none() && stage.warp.is_none() {
+            stage.film_rgb = Some(f.rgb);
+        }
+    }
+    stage
+}
+
+fn camera_stage_on(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> CameraStage {
     let cal = &s.calibration;
     let lens = s.lens.for_image(&img.shot);
     let crop = s.crop.geometry(img.width, img.height);
@@ -264,6 +283,7 @@ pub(crate) fn camera_stage(img: &CameraImage, s: &DevelopSettings, pass: &Pass) 
     // A film negative and Fade Restoration measure the resampled photo, so
     // the resample stays here for them.
     let deferred = pass.defer_warp && !s.negative.enabled && s.fade_restore <= 0.0;
+    let deferred = deferred && s.flat_field.is_none();
     let (lens_pass, warp_plan) = match needs_pass.then(|| {
         if deferred {
             lens::plan_camera(&input)

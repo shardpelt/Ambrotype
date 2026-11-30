@@ -14,6 +14,7 @@
   "A look from a .cube file (the 3D LUT format of Resolve and many look packs), applied after the colour and curves. Our own feature (amb: namespace); Lightroom has no LUT setting and ignores these.",
   "A look in the character of a type of film: warm portrait, pastel, vivid, golden, cinema, or one of several black-and-white films. Our own looks, named by character.",
   "A red-orange halo around bright highlights, as film makes when light bounces off its base into the red layer. 0 = off.",
+  "A scan lit evenly from corner to corner, with the unevenness of your light taken out.",
   "A short flash of plain light on the paper before printing, as darkroom printers do: the brightest highlights get a trace of tone and detail.",
   "A soft glow of their own colour around bright parts, as light scattering in the lens and emulsion makes. 0 = off.",
   "A soft mist over the whole picture, as a diffusion filter makes: shadows lift a little and highlights spread. 0 = off.",
@@ -262,6 +263,7 @@
   "Film stock amount",
   "Film stock look applied during the conversion: neutral, warm-portrait-400, pastel-portrait-160, vivid-100, golden-200, everyday-400, cinema-500t, cinema-50d, bw-classic-400, bw-fine-100, bw-high-contrast, bw-red-filter, bw-orthochromatic. Our own looks, named by character. Picking a stock also sets its grain, halation and bloom; change them after. A sidecar with an unknown name converts as neutral.",
   "Fixed range",
+  "Flat-field",
   "Flow",
   "For old or badly stored colour film, whose colour layers age unevenly: a grey then shows one colour in the shadows and another in the midtones. This matches the layers again from shadows to highlights.",
   "Free-text description of the preset.",
@@ -562,6 +564,7 @@
   "Parametric curve region slider for the lighter middle region. Negative darkens, positive lightens.",
   "Pastel Portrait 160",
   "Path of a .cube file whose look is applied after the colour and curves, on sRGB-encoded values (colours outside sRGB are clipped for the table). Empty or unset: no LUT. The path is stored as is, so a sidecar moved to another computer needs the file there too.",
+  "Path of a flat-field profile, made from a shot of the bare light source (`amb flatfield make`). It evens out the light of a copy stand or light panel and a lens's vignetting on a scan, in sensor light before the crop and the film conversion. Empty or unset: none. The path is stored as is, so a sidecar moved to another computer needs the file there too.",
   "Photo / video",
   "Picks how the colour of the light is taken out: as the camera recorded it, measured from the photo (Auto), or set by hand.",
   "Pinterest",
@@ -692,6 +695,7 @@
   "Scale factor of Super Resolution.",
   "Scale of the profile's chromatic-aberration correction, 100 = as profiled. Not described in Adobe's help.",
   "Scales the transformed image up or down; 100 = unchanged.",
+  "Scan",
   "Sets where the very brightest tones sit: how close to pure white they go. Hold Alt (Option) while dragging in Lightroom to see clipping; here, watch the histogram's right edge.",
   "Sets where the very darkest tones sit: how close to pure black they go. It gives a photo its depth.",
   "Shadow",
@@ -973,6 +977,7 @@
   "a frame with a coloured light or sky has a cast in its greys after conversion.",
   "a graphic, poster-like look, or to undo a muted profile.",
   "a lighter, airier frame; positive values brighten the edges.",
+  "a profile made from another light or lens height leaves its own unevenness in.",
   "a recipe asks for more blue, or the photo looks too warm.",
   "a recipe asks for more red, or the photo looks too cold.",
   "a thin coloured detail at an edge loses its colour.",
@@ -1259,5 +1264,6 @@
   "you want the tonality of a real print, or to work with paper grades, split grade or preflash.",
   "you want to add mist or a soft, glowing atmosphere. Negative values work well for fog and backlight.",
   "you want to set highlights and shadows separately.",
-  "you want uneven, organic grain."
+  "you want uneven, organic grain.",
+  "your scans are brighter in the middle than at the edges (or the other way round) with the same light each time."
 ]

@@ -12,6 +12,7 @@ pub(crate) mod darkroom;
 pub(crate) mod export;
 pub(crate) mod features;
 pub(crate) mod files;
+pub(crate) mod flatfield;
 pub(crate) mod hub;
 pub(crate) mod keywords;
 pub(crate) mod language;
@@ -214,6 +215,9 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         plugins::run_plugin_many,
         photo::trial_overrides,
         presets::luts_list,
+        flatfield::flat_fields_list,
+        flatfield::pick_flat_shot,
+        flatfield::make_flat_field,
         export::pick_watermark_image,
         watermarks::watermarks,
         watermarks::save_watermark,

@@ -2407,6 +2407,15 @@
    "status": "metadata"
   },
   {
+   "name": "amb:FlatField",
+   "group": "negative",
+   "kind": "text",
+   "min": null,
+   "max": null,
+   "default": null,
+   "status": "exact"
+  },
+  {
    "name": "amb:NegativeConvert",
    "group": "negative",
    "kind": "bool",

@@ -221,6 +221,12 @@ impl DevelopSettings {
                 Err(e) => not_rendered.push(format!("amb:LUT ({e})")),
             }
         }
+        if let Some(path) = text(settings, "amb:FlatField") {
+            match crate::flat_field::load(std::path::Path::new(&path)) {
+                Ok(f) => s.flat_field = Some(f),
+                Err(e) => not_rendered.push(format!("amb:FlatField ({e})")),
+            }
+        }
         if let Some(effects) = text(settings, "amb:Effects") {
             let (active, notes) = crate::plugin_effects::active(&effects);
             s.effects = active;

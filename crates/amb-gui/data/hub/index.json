@@ -152,6 +152,16 @@
       "sha256": "0c7cb47279ff5f1a4760b11eea9bc2278eb72a57a2808c4ea05c5b10db0f79bd"
     },
     {
+      "id": "layout-van-gogh",
+      "kind": "layout",
+      "name": "Van Gogh",
+      "author": "Ambrotype",
+      "description": "The photo gets the room: no left column, the filmstrip on, a toolbar of the tools you reach for while painting light (crop, masks, spots, before), and one column of panels in three tabs, Light, Colour and Finish, instead of a long stack.",
+      "license": "CC0-1.0",
+      "path": "looks/layouts/van-gogh.json",
+      "sha256": "f5e55102d2cf23e667e3aadf2c2ed21ef93d7a5952cf0a70aa05d45aa0d146eb"
+    },
+    {
       "id": "theme-dark",
       "kind": "theme",
       "name": "Dark",
@@ -652,6 +662,16 @@
       "license": "CC0-1.0",
       "path": "looks/themes/glass-dark.json",
       "sha256": "13a47d738b9f937286dd997e7134e2cfc567437ee911583c21d092ec5dd5f67d"
+    },
+    {
+      "id": "theme-van-gogh",
+      "kind": "theme",
+      "name": "Van Gogh",
+      "author": "Ambrotype",
+      "description": "Night-sky blue panels, warm paper-white text and one chrome-yellow accent, with small corners and no glow or glass: a painter's palette that keeps the photo the brightest thing on screen. Built from the anti-template advice of the unslop-anything skill (erkamyaman/unslop-anything, MIT).",
+      "license": "CC0-1.0",
+      "path": "looks/themes/van-gogh.json",
+      "sha256": "eb5498399706d9874e50ef45739d49a05dbe900e45cc87b3df4b68fdc5b0f54b"
     },
     {
       "id": "preset-blue-hour",

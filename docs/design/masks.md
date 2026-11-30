@@ -75,6 +75,7 @@ Shapes, evaluated per output pixel at its frame position (through the crop's map
 | after white balance and Exposure (scene-linear) | Defringe | above 0, a Defringe of its own (both colours at `MaskStrengths.defringe` × the slider, the global hue ranges) weighted by alpha; below 0, the global Defringe weakened by alpha × the slider |
 | after white balance and Exposure (scene-linear) | Exposure, Temp, Tint | gain 2^(EV × alpha); Temp/Tint as red/blue and green gains that keep luminance |
 | after global Dehaze | Dehaze | a dehazed copy blended in |
+| after the global Glow | Glow (`amb:LocalGlow`, ours) | a copy with Bloom at the slider (the global Glow's Size, Range and Softness), blended in |
 | after the global tone controls | Contrast, Highlights, Shadows, Whites, Blacks | the tone curve with the local values, as a luminance ratio raised to alpha (hue-preserving) |
 | after Texture/Clarity | Texture, Clarity; Saturation and Color (toning) | a copy through the local-contrast filter blended in; chroma scale and an OkLab tint |
 | after sharpening | Sharpness (below 0: a soft blur), Noise | a sharpened, blurred or denoised copy blended in |

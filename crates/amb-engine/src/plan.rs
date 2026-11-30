@@ -378,6 +378,12 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
             run: Box::new(move |img| crate::glow::apply_in(img, &glow, &tile)),
         });
     }
+    if any(|a| a.glow > 0.0) {
+        let glow = s.glow;
+        steps.push(masked(&drawn, "mask glow", move |m, img| {
+            m.apply_glow(img, &glow);
+        }));
+    }
     if s.rolloff > 0.0 {
         steps.push(Step::Rolloff { amount: s.rolloff });
     }

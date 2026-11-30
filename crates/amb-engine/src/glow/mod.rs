@@ -78,6 +78,22 @@ impl Glow {
     }
 }
 
+/// The glow a mask adds inside itself: the global glow's shape (Size, Range,
+/// Warmth, Direction, Softness) with Bloom at `amount` (0..100) and every
+/// other amount off. Bloom because it is the plain glow: a highlight's own
+/// colour spread over its surroundings, which needs no colour or direction
+/// choice that a single Amount slider could not give.
+pub fn local(global: &Glow, amount: f64) -> Glow {
+    Glow {
+        halation: 0.0,
+        bloom: amount,
+        diffusion: 0.0,
+        motion: 0.0,
+        streak: 0.0,
+        ..*global
+    }
+}
+
 /// Scene-linear level (18 % grey = 0.18) above which light makes a halo:
 /// about 2.5 stops over the midtones.
 const HALATION_THRESHOLD: f32 = 1.0;

@@ -122,6 +122,17 @@ pub const LOCAL_SLIDERS: &[LocalSlider] = &[
     slider("LocalTexture", "Texture", "Effects", true),
     slider("LocalClarity2012", "Clarity", "Effects", true),
     slider("LocalDehaze", "Dehaze", "Effects", true),
+    // Ours: Lightroom's own local Glow tag is not known. Bloom's amount.
+    LocalSlider {
+        tag: "amb:LocalGlow",
+        label: "Glow",
+        min: 0.0,
+        max: 100.0,
+        step: 1.0,
+        scale: 100.0,
+        section: "Effects",
+        rendered: true,
+    },
     slider("LocalSaturation", "Saturation", "Color", true),
     LocalSlider {
         tag: "LocalToningHue",
@@ -657,6 +668,15 @@ mod tests {
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())
         );
         assert_ne!(id, new_sync_id());
+    }
+
+    #[test]
+    fn our_local_glow_slider_is_listed() {
+        let s = local_slider("amb:LocalGlow").expect("listed");
+        assert_eq!(
+            (s.label, s.min, s.max, s.section),
+            ("Glow", 0.0, 100.0, "Effects")
+        );
     }
 
     #[test]

@@ -622,3 +622,34 @@ fn auto_mask_keeps_a_stroke_to_the_colour_it_starts_on() {
     let plain = draw("false");
     assert!(plain[25 * w + 45] > 0.99 && plain[25 * w + 55] > 0.99);
 }
+
+#[test]
+fn local_glow_brightens_around_a_highlight_inside_the_mask_only() {
+    // A dark frame with a lamp at the top; the mask covers the top half.
+    // The glow spreads the lamp's light into its surroundings inside the
+    // mask, and leaves the bottom, far beyond the glow's reach, as it was.
+    let (w, h) = (64, 200);
+    let mut img = Image::from_fn(w, h, |_, _| [0.05; 3]);
+    for y in 18..22 {
+        for x in 30..34 {
+            img.rgb[(y * w + x) * 3..][..3].copy_from_slice(&[8.0; 3]);
+        }
+    }
+    let mut c = correction(vec![linear("0.55", "0.45")]);
+    if let Value::Struct(m) = &mut c {
+        m.remove("LocalExposure2012");
+        m.insert("amb:LocalGlow".into(), text("1"));
+    }
+    let (m, _) = Masks::from_settings(&settings(vec![c]));
+    assert_eq!(m.corrections[0].adjust.glow, 100.0);
+    let global = crate::glow::Glow {
+        size: 0.0,
+        ..Default::default()
+    };
+    let before = img.clone();
+    let drawn = draw(&m, &img, (w, h), None, |v| v, &MaskStrengths::default());
+    drawn.apply_glow(&mut img, &global);
+    assert!(img.get(29, 20)[0] > before.get(29, 20)[0] + 1e-3);
+    assert_eq!(img.get(10, 190), before.get(10, 190));
+    assert!(reach(&m, &Calibration::default(), &global, 1.0) < 190 - 22);
+}

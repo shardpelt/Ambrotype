@@ -334,7 +334,7 @@ pub(crate) fn region_plan(img: &CameraImage, s: &DevelopSettings, window: Rect) 
         + local::reach(&s.local, &cal.local, scale)
         + detail::noise_reduction_reach(&s.noise_reduction, &cal.detail)
         + detail::sharpening_reach(&s.sharpening, &cal.detail)
-        + mask::reach(&s.masks, cal, scale);
+        + mask::reach(&s.masks, cal, &s.glow, scale);
     plan(img, s, window, reach)
 }
 
@@ -587,6 +587,9 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     }
     stages.mark("dehaze");
     crate::glow::apply_in(&mut out, &s.glow, &tile);
+    if let Some(m) = &masks {
+        m.apply_glow(&mut out, &s.glow);
+    }
     crate::rolloff::apply(&mut out, s.rolloff);
     stages.mark("glow+roll-off");
     if pass.measure_only {

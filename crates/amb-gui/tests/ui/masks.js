@@ -93,6 +93,21 @@ await t.step("a mask's slider sets its correction, as one step", async () => {
   await t.until("undone", () => !selectedMask()?.sliders[tag] && t.historyLength() === steps);
 });
 
+await t.step("a mask has a Glow slider, and moving it sets amb:LocalGlow", async () => {
+  const steps = t.historyLength();
+  const tag = "amb:LocalGlow";
+  const input = $("mask-sliders").querySelector(`label[title="${tag}"]`)?.closest(".row")?.querySelector('input[type="range"]');
+  t.expect(input, "a Glow slider on the mask");
+  t.expect(!selectedMask().sliders[tag], "no glow to begin with");
+  input.value = "40";
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await t.until("the mask's glow", () => selectedMask()?.sliders[tag] === 40, 30000);
+  t.expect(t.setting(MASK_TAG)[mk.selected][tag] !== undefined, "the edit holds the correction");
+  t.key("Ctrl+Z");
+  await t.until("undone", () => !selectedMask()?.sliders[tag] && t.historyLength() === steps);
+});
+
 await t.step("rename, hide and invert a mask, each one step", async () => {
   const i = masks0;
   const row = () => $("mask-list").querySelectorAll(".mask-row")[i];

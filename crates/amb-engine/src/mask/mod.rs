@@ -39,6 +39,7 @@ use crate::color::OkLab;
 use crate::crop::CropGeometry;
 use crate::detail::{NoiseReduction, Sharpening};
 use crate::filters::{gaussian_blur, gaussian_reach};
+use crate::glow::Glow;
 use crate::lens::{self, Defringe};
 use crate::local::LocalContrast;
 use crate::math::smoothstep_f64 as smoothstep;
@@ -96,6 +97,8 @@ pub struct LocalAdjustments {
     pub texture: f64,
     pub clarity: f64,
     pub dehaze: f64,
+    /// Glow Amount 0..100 (`amb:LocalGlow`).
+    pub glow: f64,
     pub saturation: f64,
     pub toning_hue: f64,
     pub toning_saturation: f64,
@@ -125,6 +128,7 @@ impl LocalAdjustments {
             texture: scaled("LocalTexture"),
             clarity: scaled("LocalClarity2012"),
             dehaze: scaled("LocalDehaze"),
+            glow: scaled("amb:LocalGlow"),
             saturation: scaled("LocalSaturation"),
             toning_hue: ui("LocalToningHue"),
             toning_saturation: scaled("LocalToningSaturation"),

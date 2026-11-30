@@ -778,6 +778,49 @@ fn region_with_measured_globals_is_close() {
 }
 
 #[test]
+fn region_matches_the_full_render_with_a_masks_glow() {
+    // The glow's reach comes from the mask, not from the global Glow.
+    let img = busy(640, 480);
+    let t = |v: &str| Value::Text(v.into());
+    let mask = Value::Struct(
+        [
+            ("What", t("Correction")),
+            ("CorrectionAmount", t("1")),
+            ("CorrectionActive", t("true")),
+            ("amb:LocalGlow", t("0.8")),
+            (
+                "CorrectionMasks",
+                Value::Seq(vec![Value::Struct(
+                    [
+                        ("What", t("Mask/Gradient")),
+                        ("MaskBlendMode", t("0")),
+                        ("MaskValue", t("1")),
+                        ("ZeroX", t("0.5")),
+                        ("ZeroY", t("0.0")),
+                        ("FullX", t("0.5")),
+                        ("FullY", t("0.1")),
+                    ]
+                    .into_iter()
+                    .map(|(k, v)| (k.to_string(), v))
+                    .collect(),
+                )]),
+            ),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect(),
+    );
+    let s = edit(
+        &[("amb:GlowRange", "100")],
+        &[("MaskGroupBasedCorrections", Value::Seq(vec![mask]))],
+    );
+    let plain = edit(&[("amb:GlowRange", "100")], &[]);
+    assert_ne!(render(&img, &s).rgb, render(&img, &plain).rgb);
+    let (max, _) = region_error(&img, &s, WINDOW);
+    assert!(max < 1e-4, "{max}");
+}
+
+#[test]
 fn region_plan_holds_the_window_and_aligns() {
     let img = busy(640, 480);
     let s = edit(&[("Clarity2012", "50")], &[]);

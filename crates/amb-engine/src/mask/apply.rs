@@ -146,7 +146,7 @@ pub fn draw_in(
 
 /// How far (pixels) the masks' local adjustments reach at `scale` (the
 /// shapes themselves are drawn per pixel).
-pub fn reach(masks: &Masks, cal: &Calibration, scale: f32) -> usize {
+pub fn reach(masks: &Masks, cal: &Calibration, glow: &Glow, scale: f32) -> usize {
     let k = &cal.masks;
     masks
         .corrections
@@ -178,7 +178,13 @@ pub fn reach(masks: &Masks, cal: &Calibration, scale: f32) -> usize {
             } else {
                 0
             };
+            let glow_reach = if a.glow > 0.0 {
+                crate::glow::reach(&crate::glow::local(glow, a.glow), scale)
+            } else {
+                0
+            };
             local::reach(&contrast, &cal.local, scale)
+                + glow_reach
                 + noise.map_or(0, |n| detail::noise_reduction_reach(&n, &cal.detail))
                 + sharpness
         })
@@ -315,6 +321,16 @@ impl Drawn {
                         }
                     }
                 });
+        }
+    }
+
+    /// Local Glow: each mask's own glow pass (see [`crate::glow::local`]),
+    /// run on a copy of the image and blended in through the mask.
+    pub fn apply_glow(&self, img: &mut Image, global: &Glow) {
+        for (a, alpha) in self.each(|a| a.glow > 0.0) {
+            let mut alt = img.clone();
+            crate::glow::apply_in(&mut alt, &crate::glow::local(global, a.glow), &self.tile);
+            blend(img, &alt, alpha);
         }
     }
 

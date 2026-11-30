@@ -23,6 +23,9 @@ Not ready yet (need a decision before a brief):
 - **Rust's words** (`language-table` step 3): how errors carry a code and their values; the settings' texts per language wait on the first language ([design/language.md](design/language.md))
 
 ## Recently done
+
+The newest 15. Older ones are in [CHANGELOG.md](CHANGELOG.md): look there for anything not listed here. When a new line goes in, move the oldest there.
+
 - 2026-11-30: **A flat 16-bit master** (`print-layouts`, its last item): Export → Master for other editors (or File → Export Flat Master…, `amb render PHOTO --master log|linear --out X.tif`) writes the photo at the end of stage 2 (`pipeline::render_master`: crop, lens, negative, white balance, Exposure, Dehaze, roll-off; no tone, colour, detail or effects) as a 16-bit TIFF, linear or ACEScct log, ProPhoto, with an ICC profile of the curve (`amb-export`'s `master.rs`). Made on the CPU (the GPU plan has no stop point there); the ICC's 16-bit curve table is coarse in deep shadows, the pixels are exact. Untried in Resolve, Photoshop or Lightroom.
 - 2026-11-30: **Split a scan into frames** (`film-scans-in`, part): a half-frame pair or a strip shot in one go becomes one photo per frame; the photo keeps frame 1, each other frame is a virtual copy with the same edit (`negative/frames.rs`, `amb_ops::frames`, `amb negative split`, Film Negative → Split into frames…, `tests/ui/split.js`). Virtual copies are made in `amb_library::virtual_copy`. Left in the row: flat-field, channel bleed, stitching.
 - 2026-11-30: **Channel bleed** (`film-scans-in`, part): six `amb:Bleed**` settings (−50 to 50 percent) take dye crosstalk out of a negative's densities, inside the conversion and in the levels' measurement (`negative/bleed.rs`); Film Negative → Channel bleed. No per-film table and no colour-chart measuring yet ([GAPS.md](GAPS.md)).

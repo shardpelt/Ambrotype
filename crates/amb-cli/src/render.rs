@@ -90,7 +90,13 @@ pub(crate) fn render(
         println!("{n}");
     }
     let export = export_settings(out, options)?;
-    let (developed, on) = amb_gpu::full::render(amb_gpu::full::shared(), &img, &develop);
+    let (developed, on) = match export.master {
+        Some(_) => (
+            amb_ops::render::developed(&img, &develop, &export),
+            Err("a master is made on the CPU".to_string()),
+        ),
+        None => amb_gpu::full::render(amb_gpu::full::shared(), &img, &develop),
+    };
     let report = amb_export::export(&developed, &img.metadata, &export, out)
         .map_err(|e| format!("{}: {e}", out.display()))?;
     println!(
@@ -182,7 +188,7 @@ pub(crate) fn render_quiet(
         options.get("--calibration").copied(),
         options,
     )?;
-    let (developed, _) = amb_gpu::full::render(amb_gpu::full::shared(), &img, &develop);
+    let developed = amb_ops::render::developed(&img, &develop, export);
     amb_export::export(&developed, &img.metadata, export, out)
         .map(|_| ())
         .map_err(|e| format!("{}: {e}", out.display()))
@@ -390,11 +396,44 @@ pub(crate) fn render_many(
     }
 }
 
+/// `--master`: the flat master's curve, refusing what doesn't go with one.
+fn master_option(
+    out: &Path,
+    options: &BTreeMap<&str, &str>,
+) -> Result<Option<amb_export::MasterCurve>, String> {
+    use amb_export::Format;
+    let master = match options.get("--master") {
+        Some(m) => Some(
+            amb_export::MasterCurve::from_name(m)
+                .ok_or_else(|| format!("bad --master {m:?} (log or linear)"))?,
+        ),
+        None => None,
+    };
+    if master.is_some() {
+        if let Some(f) = ["--format", "--bits", "--color-space", "--quality"]
+            .into_iter()
+            .find(|f| options.contains_key(f))
+        {
+            return Err(format!(
+                "--master writes a 16-bit TIFF in ProPhoto; {f} doesn't apply to it"
+            ));
+        }
+        if Format::from_path(out) != Some(Format::Tiff) {
+            return Err(format!(
+                "{}: a master is a 16-bit TIFF; name the file .tif",
+                out.display()
+            ));
+        }
+    }
+    Ok(master)
+}
+
 pub(crate) fn export_settings(
     out: &Path,
     options: &BTreeMap<&str, &str>,
 ) -> Result<amb_export::ExportSettings, String> {
     use amb_export::{BitDepth, ExportSettings, Format, MetadataPolicy, Resize, Subsampling};
+    let master = master_option(out, options)?;
     let format = match options.get("--format") {
         Some(f) => Format::from_name(f).ok_or_else(|| format!("unknown --format {f:?}"))?,
         None => Format::from_path(out).ok_or_else(|| {
@@ -405,6 +444,7 @@ pub(crate) fn export_settings(
         })?,
     };
     let mut s = ExportSettings::new(format);
+    s.master = master;
     let int = |key: &str| -> Result<Option<u32>, String> {
         options
             .get(key)

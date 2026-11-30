@@ -153,6 +153,21 @@ pub fn develop(
     develop
 }
 
+/// `img` developed at full size for `export`: the whole edit (on the GPU
+/// when there is one), or, for a flat master (`export.master`), the edit up
+/// to the end of stage 2 ([`amb_engine::pipeline::render_master`]). A master
+/// is made on the CPU: the GPU's plan has no stop point there yet.
+pub fn developed(
+    img: &CameraImage,
+    develop: &DevelopSettings,
+    export: &amb_export::ExportSettings,
+) -> amb_engine::buffer::Image {
+    if export.master.is_some() {
+        return amb_engine::pipeline::render_master(img, develop);
+    }
+    amb_gpu::full::render(amb_gpu::full::shared(), img, develop).0
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct PhotoOptions {
     /// Put the photo's rating, keywords, label, title, caption, creator,
@@ -194,7 +209,7 @@ pub fn photo(
         export.tags = tags(&info);
     }
     let develop = develop(&mut img, edit.state.settings(), sources);
-    let (developed, _) = amb_gpu::full::render(amb_gpu::full::shared(), &img, &develop);
+    let developed = developed(&img, &develop, &export);
     amb_export::export(&developed, &img.metadata, &export, out)
         .map_err(|e| format!("{}: {e}", out.display()))
 }

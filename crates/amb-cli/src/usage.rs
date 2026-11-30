@@ -411,6 +411,12 @@ EXPORT OPTIONS (amb render):
     --max-size 500k|2M                      JPEG: lower the quality until the file fits
     --small-copy 3M                         Also write NAME-small.jpg, at most that size (as sharp as fits,
                                             smaller in pixels only when it must be), for sharing
+    --master log|linear                     A flat 16-bit TIFF master for other editors: the photo with its
+                                            edit up to white balance, Exposure, Dehaze and highlight
+                                            roll-off, and no tone, colour, detail or effects (scene-linear
+                                            ProPhoto; log is ACEScct, which keeps highlights; linear clips
+                                            above scene white). Needs a .tif name; takes no resize,
+                                            border, watermark or sharpening
     --subsampling 444|422|420  --progressive  --avif-speed 1-10
     --rating 1-5  --keywords \"beach, sunset\"   Put a rating and keywords in the file (XMP, IPTC in JPEG,
                                             EXIF), with the all / no-location metadata policies

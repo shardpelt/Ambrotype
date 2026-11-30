@@ -135,6 +135,7 @@ Ctrl is ⌘ on a Mac. "Right-click" means on the photo, or on a thumbnail in the
 - **Name batch files by a template** → **Export** → file name ({name}, {seq}, the date, {camera}). `amb render PHOTOS… --out-dir DIR --name TEMPLATE`.
 - **JPEG chroma subsampling, progressive JPEG** → **Export**; AVIF has a speed.
 - **File too big to send (WhatsApp, email)** → **Export** → Keep under (MB); 16 MB is WhatsApp's maximum. `amb render … --max-size 16M`.
+- **A flat 16-bit master for another editor (Resolve, Photoshop)** → **Export** → Master for other editors (Flat log or Linear), or File → Export Flat Master…: the photo before its tone, colour, detail and effects, as a 16-bit ProPhoto TIFF with its ICC profile. Log (ACEScct) keeps highlights far above white; linear clips at scene white. No frame, size or sharpening. `amb render PHOTO --master log|linear --out X.tif`.
 - **A big file and a small one for social media** → **Export** → Also a smaller copy, up to N MB (saves NAME-small.jpg beside it). `amb render … --small-copy 3M`.
 - **Exactly 1080 × 1350 for Instagram** → **Export** → Size preset, or Exact size (the crop's size presets cover Instagram, TikTok, YouTube, print and more). `amb render --exact 1080x1350`.
 - **Shot RAW by mistake, want JPEGs like the camera makes** → **Convert raws** (library, File menu, or right-click): as the camera would have saved them, Auto, like one photo you edited (pick which from the edited ones), or a saved style at an Amount. `amb convert CARD --to JPEGS` (`--look style:NAME --amount 80`).

@@ -161,6 +161,9 @@
  ": nothing is written, and the library shows the catalogue's folders and collections as they are, in step with Lightroom.": [
   "index.html"
  ],
+ "A 16-bit TIFF of the photo before its tone, colour, detail and effects, in log (keeps highlights) or linear, to continue in another editor.": [
+  "core/keys.js"
+ ],
  "A blank canvas: empty columns and toolbar, filled from Add.": [
   "core/keys.js"
  ],
@@ -172,6 +175,9 @@
  ],
  "A bug, an idea, or a photo that looks different from Lightroom.": [
   "core/keys.js"
+ ],
+ "A flat 16-bit TIFF of the photo before its tone, colour, detail and effects, for another editor to continue from: no frame, size or sharpening": [
+  "index.html"
  ],
  "A folder of photos, in the library (Ctrl+Shift+O)": [
   "index.html"
@@ -2448,6 +2454,12 @@
  "Export Edit Replay…": [
   "core/menu.js"
  ],
+ "Export Flat Master…": [
+  "core/menu.js"
+ ],
+ "Export a flat 16-bit master for other editors": [
+  "core/keys.js"
+ ],
  "Export pages…": [
   "index.html"
  ],
@@ -2755,6 +2767,9 @@
  ],
  "Flagged as rejected": [
   "develop/info.js"
+ ],
+ "Flat log (ACEScct, keeps highlights)": [
+  "index.html"
  ],
  "Flip horizontal": [
   "core/keys.js"
@@ -3819,6 +3834,9 @@
  "Linear": [
   "tools/masks.js"
  ],
+ "Linear (clips above white)": [
+  "index.html"
+ ],
  "Lit up on your photo. Click for more": [
   "help/help.js"
  ],
@@ -4077,6 +4095,9 @@
  ],
  "Masks: {hint}": [
   "tools/masks.js"
+ ],
+ "Master for other editors": [
+  "index.html"
  ],
  "Match GPX track…": [
   "library/browse.js"
@@ -4624,6 +4645,9 @@
  ],
  "No snapshots yet": [
   "develop/history.js"
+ ],
+ "No, a finished photo": [
+  "index.html"
  ],
  "None": [
   "core/app.js",

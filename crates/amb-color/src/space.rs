@@ -196,8 +196,26 @@ impl OutputSpace {
             self.profile_name(),
             &self.to_xyz_d50(),
             xy_to_xyz(wx, wy),
-            self.transfer(),
+            curve_tag(self.transfer()),
         )
+    }
+
+    /// An ICC v2.1 profile with this space's primaries and a tone curve of
+    /// our own: `decode` is the table from the encoded value (evenly spaced
+    /// over 0..1) to linear light divided by `scale`, each entry 0..1 (an
+    /// empty table is the identity). A TRC cannot say more than 1.0, so a
+    /// curve that reaches `scale` times white has its colorants multiplied
+    /// by `scale`: encoded 1.0 then reads as `scale` times white. Used by
+    /// the flat master (`amb-export`'s `master`).
+    pub fn icc_profile_table(self, name: &str, decode: &[f64], scale: f64) -> Vec<u8> {
+        let (_, (wx, wy)) = self.chromaticities();
+        let colorants = self.to_xyz_d50().map(|row| row.map(|v| v * scale));
+        let mut trc = b"curv\0\0\0\0".to_vec();
+        trc.extend_from_slice(&(decode.len() as u32).to_be_bytes());
+        for v in decode {
+            trc.extend_from_slice(&((v.clamp(0.0, 1.0) * 65535.0).round() as u16).to_be_bytes());
+        }
+        icc_v2(name, &colorants, xy_to_xyz(wx, wy), trc)
     }
 }
 
@@ -270,9 +288,8 @@ fn text_tag(text: &str) -> Vec<u8> {
     t
 }
 
-fn icc_v2(name: &str, colorants: &Mat3, white: [f64; 3], transfer: Transfer) -> Vec<u8> {
+fn icc_v2(name: &str, colorants: &Mat3, white: [f64; 3], trc: Vec<u8>) -> Vec<u8> {
     let column = |c: usize| [colorants[0][c], colorants[1][c], colorants[2][c]];
-    let trc = curve_tag(transfer);
     // (signature, data); identical data blocks are shared by offset.
     let tags: Vec<(&[u8; 4], Vec<u8>)> = vec![
         (b"desc", desc_tag(name)),

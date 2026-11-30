@@ -25,8 +25,10 @@ pub mod embed;
 pub mod exif;
 pub mod fonts;
 pub mod geometry;
+pub mod master;
 pub mod paper;
 pub mod pdf;
+mod small;
 mod tiff_file;
 pub mod video;
 pub mod watermark;
@@ -42,6 +44,9 @@ use rayon::prelude::*;
 
 pub use exif::MetadataPolicy;
 pub use geometry::{Resize, SharpenAmount, SharpenFor, parse_sharpen};
+pub use master::MasterCurve;
+use small::export_small;
+pub use small::{SMALL_MIN_QUALITY, small_path};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -184,6 +189,10 @@ pub struct ExportSettings {
     /// Also write a smaller copy at most this many bytes ([`small_path`]):
     /// a JPEG for sharing, as sharp as fits.
     pub small_copy: Option<u64>,
+    /// A flat master ([`master`]): a 16-bit TIFF of the photo at the end of
+    /// stage 2 in this encoding. Format, bit depth and colour space are
+    /// then ignored; the caller renders with `render_master`.
+    pub master: Option<MasterCurve>,
 }
 
 impl ExportSettings {
@@ -205,6 +214,7 @@ impl ExportSettings {
             watermark: None,
             tags: exif::Tags::default(),
             small_copy: None,
+            master: None,
         }
     }
 }
@@ -231,17 +241,6 @@ pub struct SmallCopy {
     pub bytes: u64,
     pub quality: u8,
 }
-
-/// Where the smaller copy of an export to `path` goes: "photo-small.jpg"
-/// beside "photo.tif".
-pub fn small_path(path: &Path) -> PathBuf {
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-    path.with_file_name(format!("{stem}-small.jpg"))
-}
-
-/// The lowest JPEG quality the smaller copy goes to before it is made
-/// smaller in pixels instead (below it, JPEG blocks start to show).
-pub const SMALL_MIN_QUALITY: u8 = 85;
 
 /// Small deterministic dither in [-0.5, 0.5) code values.
 fn dither(i: usize) -> f32 {
@@ -317,68 +316,14 @@ pub fn export(
     s: &ExportSettings,
     path: &Path,
 ) -> Result<ExportReport, Error> {
+    if let Some(curve) = s.master {
+        return master::export(img, meta, s, curve, path);
+    }
     let mut report = export_one(img, meta, s, path)?;
     if let Some(limit) = s.small_copy {
         report.small = Some(export_small(img, meta, s, &small_path(path), limit)?);
     }
     Ok(report)
-}
-
-/// The smaller copy: a JPEG in sRGB, full size when it fits at quality
-/// [`SMALL_MIN_QUALITY`] or more, else made smaller in pixels until it does,
-/// at the highest quality that fits.
-fn export_small(
-    img: &Image,
-    meta: &PhotoMetadata,
-    s: &ExportSettings,
-    path: &Path,
-    limit: u64,
-) -> Result<SmallCopy, Error> {
-    let mut small = s.clone();
-    small.format = Format::Jpeg;
-    small.bit_depth = None;
-    small.color_space = OutputSpace::Srgb;
-    small.small_copy = None;
-    small.quality = 100;
-    small.max_bytes = Some(limit.max(10_000));
-    let mut long: Option<u32> = None;
-    for _ in 0..8 {
-        if let Some(l) = long {
-            small.resize = Resize::LongEdge(l);
-        }
-        match export_one(img, meta, &small, path) {
-            Ok(r) if r.quality >= SMALL_MIN_QUALITY => {
-                return Ok(SmallCopy {
-                    path: path.to_path_buf(),
-                    width: r.width,
-                    height: r.height,
-                    bytes: r.bytes,
-                    quality: r.quality,
-                });
-            }
-            // Too large at a good quality: fewer pixels. Measure it at the
-            // lowest good quality; JPEG size goes roughly with pixel count.
-            Ok(r) => {
-                let mut at = small.clone();
-                at.quality = SMALL_MIN_QUALITY;
-                at.max_bytes = None;
-                let m = export_one(img, meta, &at, path)?;
-                let edge = m.width.max(m.height) as f64;
-                let ratio = (m.bytes as f64 / limit as f64).max(1.02);
-                long = Some(((edge / ratio.sqrt()) * 0.97).max(64.0) as u32);
-                let _ = r;
-            }
-            Err(Error::Encode(_)) => {
-                let edge =
-                    long.map_or_else(|| f64::from(img.width.max(img.height) as u32), f64::from);
-                long = Some((edge * 0.6).max(64.0) as u32);
-            }
-            Err(e) => return Err(e),
-        }
-    }
-    Err(Error::Encode(format!(
-        "cannot make a copy under {limit} bytes; choose a larger size"
-    )))
 }
 
 /// Refuses a format that can't hold this bit depth or colour space.

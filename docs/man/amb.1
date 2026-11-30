@@ -348,6 +348,9 @@ JPEG: lower the quality until the file fits
 .B \-\-small\-copy 3M
 Also write NAME\-small.jpg, at most that size (as sharp as fits, smaller in pixels only when it must be), for sharing
 .TP
+.B \-\-master log|linear
+A flat 16\-bit TIFF master for other editors: the photo with its edit up to white balance, Exposure, Dehaze and highlight roll\-off, and no tone, colour, detail or effects (scene\-linear ProPhoto; log is ACEScct, which keeps highlights; linear clips above scene white). Needs a .tif name; takes no resize, border, watermark or sharpening
+.TP
 .B \-\-subsampling 444|422|420
 \-\-progressive  \-\-avif\-speed 1\-10
 .TP

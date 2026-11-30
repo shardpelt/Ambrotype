@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -205,6 +205,21 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-14 | Nice | open | Calibration constants are not checked, and two can divide by zero or loop for ever | `crates/amb-engine/src/lens/ca.rs:116-117` | R11 |
 | E2-15 | Nice | open | A zero-width window underflows the warp grid | `crates/amb-engine/src/lens/warp.rs:149-150` | R11 |
 | E2-16 | Nice | open | `apply_vignette_in` panics if the tile reaches past the frame | `crates/amb-engine/src/effects.rs:494` | R11 |
+| E3-1 | Must | open | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
+| E3-2 | Must | open | A strip's frame count has no limit | `negative/frames.rs:161-172` | R12 |
+| E3-3 | Should | open | Empty masks still cost a full-frame pass each, and the effect code is written five times | `mask/apply.rs:121-136` | R12 |
+| E3-4 | Should | open | A LUT file can carry NaN or infinity, and it ends up in the picture | `lut.rs:41-51` | R12 |
+| E3-5 | Should | open | Colour masks lose their colour when the crop removes the sample point | `mask/geometry.rs:288-309` | R12 |
+| E3-6 | Should | open | Subject and Sky maps can swap places after a model error | `mask/geometry.rs:190-250` | R12 |
+| E3-7 | Should | open | Colour cast removal is quadratic in the number of colours and written twice | `negative/cast.rs:107-121` | R12 |
+| E3-8 | Should | open | An HDR merge has no frame limit | `merge.rs:114-133` | R12 |
+| E3-9 | Should | open | The parsers and edge cases of this slice have almost no tests | `lut.rs:316-338` | R12 |
+| E3-10 | Nice | open | The reference's alignment pictures are rebuilt for every other frame | `merge.rs:148-156` | R12 |
+| E3-11 | Nice | open | One non-finite pixel makes a whole look NaN | `matching/stats.rs:109-144` | R12 |
+| E3-12 | Nice | open | The LUT cache never lets go of a table | `lut.rs:228-250` | R12 |
+| E3-13 | Nice | open | Block averaging drops the right and bottom remainder | `math.rs:280-290` | R12 |
+| E3-14 | Nice | open | Plane copies in the soften branch are single-threaded | `mask/apply.rs:435-441` | R12 |
+| E3-15 | Nice | open | Curve masks and the overlay copy their plane | `mask/apply.rs:128-134` | R12 |
 
 ## Codestyle rules proposed
 

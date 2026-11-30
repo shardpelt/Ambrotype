@@ -120,29 +120,29 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/src/lens/tests.rs` | 561 | E2 | read 2026-11-30 (E2) |
 | `crates/amb-engine/src/lens/warp.rs` | 373 | E2 | read 2026-11-30 (E2) |
 | `crates/amb-engine/src/lib.rs` | 208 | E2 | read 2026-11-30 (E2) |
-| `crates/amb-engine/src/local.rs` | 1410 | E3 | — |
-| `crates/amb-engine/src/local_tone.rs` | 218 | E3 | — |
-| `crates/amb-engine/src/lut.rs` | 353 | E3 | — |
-| `crates/amb-engine/src/mask/apply.rs` | 461 | E3 | — |
-| `crates/amb-engine/src/mask/geometry.rs` | 382 | E3 | — |
-| `crates/amb-engine/src/mask/mod.rs` | 611 | E3 | — |
-| `crates/amb-engine/src/mask/polygon.rs` | 75 | E3 | — |
-| `crates/amb-engine/src/mask/sky.rs` | 123 | E3 | — |
+| `crates/amb-engine/src/local.rs` | 1410 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/local_tone.rs` | 218 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/lut.rs` | 353 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/mask/apply.rs` | 461 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/mask/geometry.rs` | 382 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/mask/mod.rs` | 611 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/mask/polygon.rs` | 75 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/mask/sky.rs` | 123 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/mask/tests.rs` | 655 | E3 | — |
-| `crates/amb-engine/src/matching/auto.rs` | 140 | E3 | — |
-| `crates/amb-engine/src/matching/explain.rs` | 243 | E3 | — |
-| `crates/amb-engine/src/matching/mod.rs` | 204 | E3 | — |
-| `crates/amb-engine/src/matching/solve.rs` | 458 | E3 | — |
-| `crates/amb-engine/src/matching/stats.rs` | 315 | E3 | — |
+| `crates/amb-engine/src/matching/auto.rs` | 140 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/matching/explain.rs` | 243 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/matching/mod.rs` | 204 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/matching/solve.rs` | 458 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/matching/stats.rs` | 315 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/matching/tests.rs` | 307 | E3 | — |
-| `crates/amb-engine/src/math.rs` | 91 | E3 | — |
-| `crates/amb-engine/src/merge.rs` | 677 | E3 | — |
-| `crates/amb-engine/src/negative/analysis.rs` | 319 | E3 | — |
-| `crates/amb-engine/src/negative/bleed.rs` | 56 | E3 | — |
-| `crates/amb-engine/src/negative/cast.rs` | 232 | E3 | — |
-| `crates/amb-engine/src/negative/frame.rs` | 145 | E3 | — |
-| `crates/amb-engine/src/negative/frames.rs` | 317 | E3 | — |
-| `crates/amb-engine/src/negative/meter.rs` | 40 | E3 | — |
+| `crates/amb-engine/src/math.rs` | 91 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/merge.rs` | 677 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/negative/analysis.rs` | 319 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/negative/bleed.rs` | 56 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/negative/cast.rs` | 232 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/negative/frame.rs` | 145 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/negative/frames.rs` | 317 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/negative/meter.rs` | 40 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/negative/mod.rs` | 679 | E4 | — |
 | `crates/amb-engine/src/negative/paper.rs` | 404 | E4 | — |
 | `crates/amb-engine/src/negative/readout.rs` | 202 | E4 | — |

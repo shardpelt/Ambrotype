@@ -56,7 +56,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 | S8 | `plugins/`, `tools/`, the rest of `crates/amb-plugin`, `crates/amb-plugin-sdk` | ~7k | done 2026-11-30: [report](2026-11-30-S8.md) |
 | A21 | `crates/amb-library` and the start of `crates/amb-protocol`, re-read with a file list (slice A gave none) | ~8.5k | to do |
 | A22 | the rest of `crates/amb-protocol`, with its tests | ~6k | to do |
-| E1–E7 | `amb-color`, `amb-engine`, `amb-gpu`, `amb-lens`, `amb-testkit`, in path order (Slice column of [coverage.md](coverage.md)) | ~53k | E1, E2 done 2026-11-30: [report E1](2026-11-30-E1.md), [report E2](2026-11-30-E2.md); E3 running |
+| E1–E7 | `amb-color`, `amb-engine`, `amb-gpu`, `amb-lens`, `amb-testkit`, in path order (Slice column of [coverage.md](coverage.md)) | ~53k | E1–E3 done 2026-11-30: [E1](2026-11-30-E1.md), [E2](2026-11-30-E2.md), [E3](2026-11-30-E3.md); E4 running |
 | U1–U5 | the editor's UI scripts, CSS and HTML, its UI tests, `examples/` | ~37k | to do |
 | X1 | leftovers: the test parts of three `amb-export` files, `crates/amb-gui/build.rs`, `crates/amb-plugin/tests/builtin.rs` | ~2k | to do |
 
@@ -75,7 +75,7 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 |---|---|---|
 | F1 | **Done 2026-11-30 (c6fd077).** Never write over a sidecar we can't read; one atomic write (`amb-presets`), used by the library | A1, S1-13, A5, A4, S1-15 (write), A12 (tests) |
 | F2 | The editor's own files: settings, quit, thumbnails, looks | B1, S3-2, S3-3, B7, S3-17 |
-| F3 | Caps on sizes from outside in the protocol, presets and AI; one check at the door for every number read from a sidecar or preset (finite, clamped to the registry's range), which also closes the engine's NaN, crop and lens rows | A2, S1-2, S7-1, S7-2, E1-2, E1-4, E1-5, E1-6, E2-3, E2-5 |
+| F3 | Caps on sizes from outside in the protocol, presets and AI; one check at the door for every number read from a sidecar or preset (finite, clamped to the registry's range), which also closes the engine's NaN, crop and lens rows | A2, S1-2, S7-1, S7-2, E1-2, E1-4, E1-5, E1-6, E2-3, E2-5, E3-1, E3-2, E3-4 |
 | F4 | Caps on picture sizes in the editor and export | S2-3, S5-2 |
 | F5 | The plugin sandbox and plugin commands | B4, S8-2, B5, B10 |
 | F6 | Paths and keys from the page | S3-1, S3-6, S3-16, B9, S3-7 |

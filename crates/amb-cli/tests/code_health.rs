@@ -2,6 +2,8 @@
 //! Guard tests: the help text against the dispatch and the features list,
 //! and the counts that may only fall (docs/codestyle.md).
 
+mod common;
+
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -61,9 +63,9 @@ fn every_features_command_is_in_usage() {
 }
 
 /// Every `.rs` file under `crates/*/src` and `plugins/*/src`, with its
-/// production lines (those before its first `#[cfg(test)]`; test files have none:
+/// production lines, raw and with comments and literals blanked (all but its `#[cfg(test)]` items; test files have none:
 /// `tests/`, `tests.rs` and the editor's `checks.rs`, a module only tests build).
-fn production_sources() -> Vec<(String, String)> {
+fn production_sources() -> Vec<(String, String, String)> {
     let mut found = Vec::new();
     for top in ["crates", "plugins"] {
         for entry in std::fs::read_dir(root().join(top)).unwrap().flatten() {
@@ -83,11 +85,10 @@ fn production_sources() -> Vec<(String, String)> {
                         && !name.ends_with("/amb-gui/src/checks.rs")
                     {
                         let text = std::fs::read_to_string(&p).unwrap();
-                        let production: Vec<&str> = text
-                            .lines()
-                            .take_while(|l| !l.starts_with("#[cfg(test)]"))
-                            .collect();
-                        found.push((name, production.join("\n")));
+                        let production = common::production_lines(&text);
+                        let raw = production.join("\n");
+                        let quiet = common::quiet(&raw, true);
+                        found.push((name, raw, quiet));
                     }
                 }
             }
@@ -106,7 +107,7 @@ fn counts_may_only_fall() {
     let count = |needles: &[&str]| -> Vec<(String, usize)> {
         sources
             .iter()
-            .map(|(f, t)| {
+            .map(|(f, _, t)| {
                 (
                     f.clone(),
                     needles.iter().map(|n| t.matches(n).count()).sum::<usize>(),
@@ -212,7 +213,7 @@ fn every_model_path_passes_ai_free_mode() {
     }
 
     // 2. Model loading.
-    for (file, text) in &sources {
+    for (file, text, _) in &sources {
         if !file.contains("/amb-ai/src/")
             && (text.contains("model_for_path(") || text.contains("tract_onnx::onnx()"))
         {
@@ -415,4 +416,204 @@ fn every_command_takes_json_or_says_why_not() {
             "{key:?} takes --json now: take it off TEXT_ONLY"
         );
     }
+}
+
+// ---------------------------------------------------------------- safety
+// The counts that hold docs/codestyle.md §12 (atomic writes, read errors,
+// bulk jobs, names from outside, sync commands on the session), §4 (locks)
+// and §5 (progress). Each may only fall: old code is fixed over time, new
+// code adds none. Lower a limit when you remove some, never raise it.
+const WRITE_LIMIT: usize = 48;
+const READ_OK_LIMIT: usize = 19;
+const LOOP_TRY_LIMIT: usize = 34;
+const JOIN_LIMIT: usize = 15;
+const LOCK_LIMIT: usize = 102;
+const SYNC_SESSION_LIMIT: usize = 25;
+const PROGRESS_LIMIT: usize = 13;
+
+/// `text` with comments and literals blanked, line breaks kept.
+fn quieted(text: &str) -> String {
+    common::quiet(text, true)
+}
+
+/// Lines of `text` from `start` to the one where braces (in `quiet`, the
+/// same text quieted) balance after the first `{`, as one string.
+fn body_from(quiet_lines: &[&str], start: usize) -> String {
+    let (mut depth, mut started) = (0i64, false);
+    let mut body = String::new();
+    for l in &quiet_lines[start..] {
+        depth += l.matches('{').count() as i64 - l.matches('}').count() as i64;
+        started |= l.contains('{');
+        body.push_str(l);
+        body.push('\n');
+        if started && depth <= 0 {
+            break;
+        }
+    }
+    body
+}
+
+/// `read_to_string(` statements (up to 3 lines, to the next `;`) with `.ok()`.
+fn read_ok(text: &str) -> usize {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut n = 0;
+    for (i, l) in lines.iter().enumerate() {
+        for (at, _) in l.match_indices("read_to_string(") {
+            let mut stmt = l[at..].to_string();
+            let mut j = i;
+            while !stmt.contains(';') && j + 1 < lines.len() && j < i + 2 {
+                j += 1;
+                stmt.push_str(lines[j]);
+            }
+            let stmt = stmt.split(';').next().unwrap_or("");
+            n += usize::from(stmt.contains(".ok()"));
+        }
+    }
+    n
+}
+
+/// `?` followed by `;`, `.`, `)` or `,` in the body of each `for … in … {`
+/// loop whose expression names `paths` or `photos`.
+fn loop_tries(text: &str) -> usize {
+    let quiet = quieted(text);
+    let quiet_lines: Vec<&str> = quiet.lines().collect();
+    let mut n = 0;
+    for (i, l) in quiet_lines.iter().enumerate() {
+        let t = l.trim();
+        let Some(rest) = t.strip_prefix("for ") else {
+            continue;
+        };
+        let Some((_, expr)) = rest.split_once(" in ") else {
+            continue;
+        };
+        if !expr.ends_with('{') || !(expr.contains("paths") || expr.contains("photos")) {
+            continue;
+        }
+        let body = body_from(&quiet_lines, i);
+        n += body
+            .as_bytes()
+            .windows(2)
+            .filter(|w| w[0] == b'?' && b";.),".contains(&w[1]))
+            .count();
+    }
+    n
+}
+
+/// Sync `#[tauri::command]` fns (not `async`, not `(async)`) whose body
+/// mentions `session`.
+fn sync_session(text: &str) -> usize {
+    let quiet = quieted(text);
+    let quiet_lines: Vec<&str> = quiet.lines().collect();
+    let mut n = 0;
+    for (i, l) in quiet_lines.iter().enumerate() {
+        if l.trim() != "#[tauri::command]" {
+            continue;
+        }
+        let Some(f) =
+            (i + 1..quiet_lines.len().min(i + 6)).find(|&j| quiet_lines[j].contains("fn "))
+        else {
+            continue;
+        };
+        if quiet_lines[f].contains("async fn") {
+            continue;
+        }
+        n += usize::from(body_from(&quiet_lines, f).contains("session"));
+    }
+    n
+}
+
+/// `emit(` calls (found in `quiet`) whose first string literal, read from
+/// `raw` on that line or the next two, ends in `-progress"`.
+fn progress_emits(raw: &str, quiet: &str) -> usize {
+    let raw_lines: Vec<&str> = raw.lines().collect();
+    let mut n = 0;
+    for (i, l) in quiet.lines().enumerate() {
+        for (at, _) in l.match_indices("emit(") {
+            let mut text = raw_lines[i][at..].to_string();
+            for next in raw_lines.iter().skip(i + 1).take(2) {
+                text.push('\n');
+                text.push_str(next);
+            }
+            let rest = &text["emit(".len()..];
+            n += usize::from(
+                rest.split_once('"')
+                    .and_then(|(_, r)| r.split_once('"'))
+                    .is_some_and(|(lit, _)| lit.ends_with("-progress")),
+            );
+        }
+    }
+    n
+}
+
+#[test]
+fn safety_counts_may_only_fall() {
+    let sources = production_sources();
+    let report = |name: &str, limit: usize, hint: &str, per: Vec<(String, usize)>| {
+        let per: Vec<_> = per.into_iter().filter(|(_, n)| *n > 0).collect();
+        let total: usize = per.iter().map(|(_, n)| n).sum();
+        assert!(
+            total <= limit,
+            "{name} count {total} is past {limit}: {hint}. In: {per:?}"
+        );
+    };
+    let each = |scope: &[&str], f: &dyn Fn(&str, &str) -> usize| -> Vec<(String, usize)> {
+        sources
+            .iter()
+            .filter(|(p, _, _)| scope.is_empty() || scope.iter().any(|s| p.contains(s)))
+            .map(|(p, _, quiet)| (p.clone(), f(p, quiet)))
+            .collect()
+    };
+    report(
+        "fs::write(",
+        WRITE_LIMIT,
+        "write a file the app owns atomically (docs/codestyle.md §12)",
+        each(&[], &|_, t| t.matches("fs::write(").count()),
+    );
+    report(
+        "read_to_string(..).ok()",
+        READ_OK_LIMIT,
+        "only NotFound means no file; return other errors (docs/codestyle.md §12)",
+        each(&[], &|_, t| read_ok(t)),
+    );
+    report(
+        "? in a loop over paths or photos",
+        LOOP_TRY_LIMIT,
+        "put each photo's error in the Report and carry on (docs/codestyle.md §12)",
+        each(&[], &|_, t| loop_tries(t)),
+    );
+    report(
+        ".join(id) / .join(name)",
+        JOIN_LIMIT,
+        "check a name from outside once before joining it (docs/codestyle.md §12)",
+        each(&["crates/amb-gui/src", "crates/amb-cli/src"], &|_, t| {
+            [".join(id)", ".join(&id)", ".join(name)", ".join(&name)"]
+                .iter()
+                .map(|n| t.matches(n).count())
+                .sum()
+        }),
+    );
+    report(
+        ".lock()? / .lock().ok()",
+        LOCK_LIMIT,
+        "take a lock with unwrap_or_else(|e| e.into_inner()) (docs/codestyle.md §4)",
+        each(&[], &|_, t| {
+            t.matches(".lock()?").count() + t.matches(".lock().ok()").count()
+        }),
+    );
+    report(
+        "sync editor commands using session",
+        SYNC_SESSION_LIMIT,
+        "make it `async` or `#[tauri::command(async)]` (docs/codestyle.md §12)",
+        each(&["crates/amb-gui/src"], &|_, t| sync_session(t)),
+    );
+    report(
+        "-progress events emitted without throttled",
+        PROGRESS_LIMIT,
+        "emit progress through `throttled` in progress.rs (docs/codestyle.md §5)",
+        sources
+            .iter()
+            .filter(|(p, _, _)| p.contains("crates/amb-gui/src") && !p.ends_with("/progress.rs"))
+            .map(|(p, raw, quiet)| (p.clone(), progress_emits(raw, quiet)))
+            .collect(),
+    );
 }

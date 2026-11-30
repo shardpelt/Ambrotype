@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The size budget (docs/design/structure.md): a Rust file of at most 800
-//! production lines (the lines before its `#[cfg(test)]` part), a UI script
+//! production lines (all but its `#[cfg(test)]` items), a UI script
 //! of at most 700, a function of at most 150 lines. Test files don't count.
 //! Files and functions already past it are listed with their own limit until
 //! they are split (docs/codestyle.md §3 and §11).
 
 use std::path::{Path, PathBuf};
+
+mod common;
+use common::{production_lines, quiet};
 
 const RUST_BUDGET: usize = 800;
 const JS_BUDGET: usize = 700;
@@ -14,7 +17,10 @@ const JS_BUDGET: usize = 700;
 /// day the limit was set (2026-11-12) rounded up to the next 50. Splitting a
 /// file takes it off this list. A file that grows past its number is split
 /// (docs/codestyle.md §11 says how), not given a bigger number.
-const OVER_BUDGET: &[(&str, usize)] = &[];
+const OVER_BUDGET: &[(&str, usize)] = &[
+    // Measured 2026-11-30, when the count stopped skipping code after a #[cfg(test)]; split it (docs/codestyle.md §11).
+    ("crates/amb-engine/src/effects.rs", 984),
+];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -51,15 +57,13 @@ fn files(dir: &str, ext: &str) -> Vec<String> {
     found
 }
 
-/// A Rust file's production lines: those before its first `#[cfg(test)]`
-/// at the start of a line. Test files have none.
+/// A Rust file's production lines: all but its `#[cfg(test)]` items.
+/// Test files have none.
 fn rust_lines(rel: &str, text: &str) -> usize {
     if rel.contains("/tests/") || rel.ends_with("/tests.rs") {
         return 0;
     }
-    text.lines()
-        .position(|l| l.starts_with("#[cfg(test)]"))
-        .unwrap_or_else(|| text.lines().count())
+    production_lines(text).len()
 }
 
 #[test]
@@ -117,6 +121,8 @@ const LONG_FUNCTIONS: &[(&str, &str, usize)] = &[
         160,
     ),
     ("crates/amb-export/src/exif.rs", "export_dirs", 153),
+    // Measured 2026-11-30, when the count stopped skipping code after a #[cfg(test)].
+    ("crates/amb-gui/src/main.rs", "main", 173),
     ("crates/amb-ops/src/object/words.rs", "select_words", 197),
     ("crates/amb-plugin/src/fuji.rs", "parse", 180),
     ("crates/amb-plugin/src/manifest.rs", "validate", 187),
@@ -182,95 +188,6 @@ const GROWING_FUNCTIONS: &[(&str, &str, &str)] = &[
         "the toolbar's click handlers",
     ),
 ];
-
-/// `src` with comments, strings and character literals blanked, their line
-/// breaks kept, so the braces left are the code's (as tools/code-metrics.py).
-fn quiet(src: &str, rust: bool) -> String {
-    let b = src.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        match literal_end(b, i, rust) {
-            Some(end) => {
-                out.extend(b[i..end].iter().filter(|&&c| c == b'\n'));
-                i = end;
-            }
-            None => {
-                out.push(b[i]);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// Where the comment or literal that starts at `i` ends, if one starts there.
-fn literal_end(b: &[u8], i: usize, rust: bool) -> Option<usize> {
-    let at = |from: usize, s: &[u8]| b[from..].starts_with(s);
-    let past = |from: usize, s: &[u8]| {
-        b[from..]
-            .windows(s.len())
-            .position(|w| w == s)
-            .map_or(b.len(), |p| from + p + s.len())
-    };
-    // A quoted literal from its opening quote at `q`, with `\` escapes.
-    let quoted = |q: usize, multiline: bool| {
-        let mut j = q + 1;
-        while j < b.len() {
-            match b[j] {
-                b'\\' => j += 2,
-                b'\n' if !multiline => return None,
-                c if c == b[q] => return Some(j + 1),
-                _ => j += 1,
-            }
-        }
-        multiline.then_some(b.len())
-    };
-    if at(i, b"//") {
-        return Some(past(i, b"\n") - usize::from(b[..past(i, b"\n")].ends_with(b"\n")));
-    }
-    if at(i, b"/*") {
-        return Some(past(i + 2, b"*/"));
-    }
-    if !rust {
-        return match b[i] {
-            b'`' => quoted(i, true),
-            b'\'' | b'"' => quoted(i, false),
-            _ => None,
-        };
-    }
-    let word_before = i > 0 && (b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_');
-    let raw = if at(i, b"br") { i + 2 } else { i + 1 };
-    if !word_before && (at(i, b"r") || at(i, b"br")) {
-        let hashes = b[raw..].iter().take_while(|&&c| c == b'#').count();
-        if b.get(raw + hashes) == Some(&b'"') {
-            let close: Vec<u8> = std::iter::once(b'"')
-                .chain(std::iter::repeat_n(b'#', hashes))
-                .collect();
-            return Some(past(raw + hashes + 1, &close));
-        }
-    }
-    let q = if at(i, b"b\"") || at(i, b"b'") {
-        i + 1
-    } else {
-        i
-    };
-    match b[q] {
-        b'"' => quoted(q, true),
-        // A character literal ('x', '\n'), not a lifetime ('a).
-        b'\'' if b.get(q + 1) == Some(&b'\\') => (b.get(q + 3) == Some(&b'\'')).then_some(q + 4),
-        b'\'' => {
-            let len = match b.get(q + 1)? {
-                c if *c < 0x80 => 1,
-                c if *c >= 0xF0 => 4,
-                c if *c >= 0xE0 => 3,
-                _ => 2,
-            };
-            (*b.get(q + 1)? != b'\'' && b.get(q + 1 + len) == Some(&b'\'')).then_some(q + 2 + len)
-        }
-        _ => None,
-    }
-}
 
 /// The name a line starts a function of, as tools/code-metrics.py reads it:
 /// `[pub[(…)]] [const] [async] [unsafe] fn name` in Rust,
@@ -350,8 +267,9 @@ fn functions_stay_within_their_budget() {
     for dir in ["crates", "plugins"] {
         for rel in files(dir, "rs") {
             let text = std::fs::read_to_string(root().join(&rel)).unwrap();
-            let quiet = quiet(&text, true);
-            let lines: Vec<&str> = quiet.lines().take(rust_lines(&rel, &text)).collect();
+            let production = production_lines(&text).join("\n");
+            let quiet = quiet(&production, true);
+            let lines: Vec<&str> = quiet.lines().collect();
             long.extend(
                 functions(&lines, true)
                     .into_iter()

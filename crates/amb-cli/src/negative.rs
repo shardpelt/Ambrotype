@@ -431,3 +431,49 @@ pub(crate) fn negative_place(
         }
     ))
 }
+
+/// `amb negative split`: a half-frame or strip scan into its frames.
+pub(crate) fn negative_split(
+    photo: &Path,
+    options: &BTreeMap<&str, &str>,
+    dry_run: bool,
+    json: bool,
+) -> Result<(), String> {
+    use amb_engine::negative::frames::Layout;
+    let count = match options.get("--frames") {
+        Some(v) => Some(
+            v.parse::<usize>()
+                .ok()
+                .filter(|n| *n >= 1)
+                .ok_or_else(|| format!("--frames {v:?}: a number, 1 or more"))?,
+        ),
+        None => None,
+    };
+    let layout = if options.contains_key("--half") {
+        if count.is_some() {
+            return Err("--half is two frames; leave out --frames".into());
+        }
+        Layout::Half
+    } else {
+        Layout::Strip { count }
+    };
+    let report = amb_ops::frames::split(photo, &amb_ops::frames::Options { layout, dry_run })?;
+    if json {
+        return print_json(&serde_json::to_value(&report).map_err(|e| e.to_string())?);
+    }
+    for (i, f) in report.frames.iter().enumerate() {
+        println!(
+            "frame {}: {}  crop {:.4} {:.4} {:.4} {:.4}",
+            i + 1,
+            f.path.display(),
+            f.crop[0],
+            f.crop[1],
+            f.crop[2],
+            f.crop[3]
+        );
+    }
+    if dry_run {
+        println!("dry run: nothing written");
+    }
+    Ok(())
+}

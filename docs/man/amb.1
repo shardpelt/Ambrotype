@@ -113,6 +113,9 @@ A step wedge printed as a converted negative prints: 21 steps, 0.15 density apar
 .B amb negative pick <PHOTO> \-\-out SHEET.png [\-\-setting NAME] [\-\-value N] [\-\-step N] [\-\-size PX] [\-\-json]
 Pick Better's pair: the photo a step down (A) and a step up (B) in one setting (exposure by default), side by side
 .TP
+.B amb negative split <PHOTO> [\-\-half] [\-\-frames N] [\-\-dry\-run] [\-\-json]
+Split a scan of a half\-frame pair or a strip into its frames: the photo gets the first frame's crop, each other frame is a virtual copy with its crop; \-\-frames N when the number is known
+.TP
 .B amb negative stocks [\-\-json]
 List the film stock looks, with the grain and glow each brings
 .TP

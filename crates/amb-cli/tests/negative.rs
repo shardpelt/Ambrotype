@@ -299,3 +299,49 @@ fn place_finds_the_exposure_for_a_zone_and_writes_nothing() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("0 to 10"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_strip_is_split_into_frames() {
+    let dir = std::env::temp_dir().join(format!("amb-cli-split-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // Four dark photos on film base, 1000 x 250.
+    let spans = [(0.02, 0.22), (0.265, 0.465), (0.51, 0.71), (0.755, 0.955)];
+    let img = image::RgbImage::from_fn(1000, 250, |x, y| {
+        let (fx, fy) = (x as f64 / 1000.0, y as f64 / 250.0);
+        let photo = (0.1..0.9).contains(&fy) && spans.iter().any(|s| fx >= s.0 && fx < s.1);
+        let t = if photo {
+            0.15 + 0.2 * ((x * 7 + y * 3) % 50) as f64 / 50.0
+        } else {
+            1.0
+        };
+        image::Rgb([(204.0 * t) as u8, (128.0 * t) as u8, (77.0 * t) as u8])
+    });
+    img.save(dir.join("strip.png")).unwrap();
+    let args = ["negative", "split", "strip.png", "--frames", "4"];
+    let mut dry = args.to_vec();
+    dry.extend(["--dry-run", "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&amb(&dir, &dry)).unwrap();
+    assert_eq!(report["dry_run"], true);
+    let frames = report["frames"].as_array().unwrap();
+    assert_eq!(frames.len(), 4, "{report}");
+    for (f, want) in frames.iter().zip(spans) {
+        assert!(
+            (f["crop"][0].as_f64().unwrap() - want.0).abs() < 0.015,
+            "{f}"
+        );
+    }
+    assert!(!dir.join("strip.xmp").exists() && !dir.join("strip.png.xmp").exists());
+    let text = amb(&dir, &args);
+    assert!(text.contains("frame 4:"), "{text}");
+    assert!(dir.join("strip.png.copy-4.xmp").exists());
+    // A second split is refused.
+    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        .args(args)
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("virtual copies"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

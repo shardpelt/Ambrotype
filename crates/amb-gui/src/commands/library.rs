@@ -241,23 +241,11 @@ pub(crate) async fn create_virtual_copy(
                 .filter(|s| s.path == photo)
                 .map(|s| (s.state.settings().clone(), s.info.keywords.clone()))
         };
-        let (settings, keywords) = match open {
-            Some(found) => found,
-            None => {
-                let text = amb_engine::sidecar_text(&photo);
-                let settings = text
-                    .as_deref()
-                    .and_then(|t| amb_presets::xmp::parse_crs(t).ok())
-                    .unwrap_or_default();
-                let keywords = text
-                    .as_deref()
-                    .map(amb_protocol::sidecar::read_info)
-                    .unwrap_or_default()
-                    .keywords;
-                (settings, keywords)
-            }
-        };
-        library::create_virtual_copy(&photo, &settings, keywords).map(|p| p.display().to_string())
+        match open {
+            Some((settings, keywords)) => library::create_virtual_copy(&photo, &settings, keywords),
+            None => amb_library::virtual_copy::create_from_sidecar(&photo),
+        }
+        .map(|p| p.display().to_string())
     })
     .await?
     .map_err(Into::into)

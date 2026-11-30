@@ -134,7 +134,8 @@ fn main() -> ExitCode {
             | "--shuffle" | "--window" | "--subfolders" | "--no-scenes" | "--no-odd"
             | "--own-midtone" | "--landscape" | "--no-edits" | "--best-of-bursts"
             | "--no-captions" | "--trash" | "--recursive" | "--flat" | "--skip-existing"
-            | "--move" | "--eject" | "--fill" | "--captions" | "--list" | "--no-rotate" => {
+            | "--move" | "--eject" | "--fill" | "--captions" | "--list" | "--no-rotate"
+            | "--half" => {
                 options.insert(arg.as_str(), "true");
             }
             "--out"
@@ -173,6 +174,7 @@ fn main() -> ExitCode {
             | "--short-edge"
             | "--width"
             | "--height"
+            | "--frames"
             | "--fit"
             | "--exact"
             | "--megapixels"
@@ -516,6 +518,7 @@ fn main() -> ExitCode {
         ["negative", "pick", photo] => {
             negative_aid("pick", Path::new(photo), &options, json).map(|t| println!("{t}"))
         }
+        ["negative", "split", photo] => negative_split(Path::new(photo), &options, dry_run, json),
         ["negative", "stocks"] => {
             negative_stocks(json);
             Ok(())

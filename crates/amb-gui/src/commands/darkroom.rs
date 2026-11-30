@@ -117,3 +117,74 @@ pub(crate) async fn darkroom_place(
     .await?
     .map_err(Into::into)
 }
+
+/// The frames found in the open scan, with the scan to draw them on.
+#[derive(Serialize)]
+pub(crate) struct SplitPreview {
+    /// The scan as a `data:` URL.
+    pub(crate) image: String,
+    /// Left, top, right, bottom, as fractions of the scan.
+    pub(crate) frames: Vec<[f64; 4]>,
+}
+
+/// The frames in the open scan: `layout` "half" or "strip", `count` the
+/// strip's number of frames when known. Nothing is written.
+#[tauri::command]
+pub(crate) async fn negative_split_preview(
+    layout: String,
+    count: Option<usize>,
+    state: tauri::State<'_, AppState>,
+) -> Res<SplitPreview> {
+    use amb_engine::negative::frames::Layout;
+    let layout = match layout.as_str() {
+        "half" => Layout::Half,
+        "strip" => Layout::Strip {
+            count: count.filter(|n| *n >= 1),
+        },
+        other => return Err(format!("unknown layout {other:?} (half, strip)").into()),
+    };
+    let photo = {
+        let guard = state.session.lock()?;
+        guard.as_ref().ok_or("open a photo first")?.path.clone()
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = amb_ops::frames::preview(&photo, layout)?;
+        Ok::<_, String>(SplitPreview {
+            image: format!("data:image/png;base64,{}", plugins::base64(&p.png)),
+            frames: p.crops,
+        })
+    })
+    .await?
+    .map_err(Into::into)
+}
+
+/// Virtual copies of the open photo for the frames after the first, each
+/// with the edit as it is now (unsaved steps included) and its crop. The
+/// page crops the open photo itself, as one undo step. Returns the copies'
+/// paths.
+#[tauri::command]
+pub(crate) async fn negative_split_copies(
+    crops: Vec<[f64; 4]>,
+    state: tauri::State<'_, AppState>,
+) -> Res<Vec<String>> {
+    let (photo, settings, keywords) = {
+        let guard = state.session.lock()?;
+        let s = guard.as_ref().ok_or("open a photo first")?;
+        (
+            s.path.clone(),
+            s.state.settings().clone(),
+            s.info.keywords.clone(),
+        )
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let copies = amb_ops::frames::make_copies(&photo, &settings, &keywords, &crops)?;
+        Ok::<_, String>(
+            copies
+                .into_iter()
+                .map(|f| f.path.display().to_string())
+                .collect(),
+        )
+    })
+    .await?
+    .map_err(Into::into)
+}

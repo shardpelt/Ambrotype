@@ -160,7 +160,11 @@ USAGE:
     amb negative pick <PHOTO> --out SHEET.png [--setting NAME] [--value N] [--step N] [--size PX] [--json]
                                             Pick Better's pair: the photo a step down (A) and a step up (B)
                                             in one setting (exposure by default), side by side
-    amb negative stocks [--json]            List the film stock looks, with the grain and glow each brings
+    amb negative split <PHOTO> [--half] [--frames N] [--dry-run] [--json]
+                                            Split a scan of a half-frame pair or a strip into its frames:
+                                            the photo gets the first frame's crop, each other frame is a
+                                            virtual copy with its crop; --frames N when the number is known
+    amb negative stocks [--json]           List the film stock looks, with the grain and glow each brings
     amb lens info <RAW> [--lens-db DIR] [--lcp-dir DIR] [--json]
                                             Show a raw's lens metadata and the profile it gets
     amb lens match --camera-make X --camera-model Y --lens-model M [--lens-make L] [--focal F]

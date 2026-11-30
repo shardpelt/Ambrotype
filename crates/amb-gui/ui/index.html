@@ -1191,6 +1191,22 @@
     </menu>
   </dialog>
 
+  <!-- Split into frames (develop/split-frames.js). -->
+  <dialog id="split-dialog" class="aids-dialog">
+    <h2>Split into frames</h2>
+    <p class="hint">A scan of a half-frame pair or a strip shot in one go, one photo per frame. The photo keeps frame 1; each other frame becomes a virtual copy with the same edit.</p>
+    <div class="dupes-options">
+      <label>Scan <select id="split-layout"><option value="strip">Strip of frames</option><option value="half">Half-frame pair</option></select></label>
+      <label>Frames <input id="split-count" type="number" min="1" max="36" step="1" placeholder="Auto"></label>
+    </div>
+    <p id="split-status" class="hint"></p>
+    <div id="split-stage" class="aids-stage" hidden><img id="split-img" alt=""></div>
+    <menu>
+      <button type="button" id="split-go" disabled>Split</button>
+      <button type="button" id="split-cancel">Cancel</button>
+    </menu>
+  </dialog>
+
   <!-- Pick Better (develop/pick-better.js). -->
   <dialog id="better-dialog" class="aids-dialog">
     <h2>Pick Better</h2>
@@ -2238,6 +2254,7 @@
   <script src="develop/darkroom.js"></script>
   <script src="develop/print-aids.js"></script>
   <script src="develop/pick-better.js"></script>
+  <script src="develop/split-frames.js"></script>
   <script src="core/app.js"></script>
 </body>
 </html>

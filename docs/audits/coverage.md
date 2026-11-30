@@ -102,24 +102,24 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/src/detail/tests.rs` | 1209 | E1 | — |
 | `crates/amb-engine/src/detail/util.rs` | 338 | E1 | read 2026-11-30 (E1) |
 | `crates/amb-engine/src/dng_opcodes.rs` | 425 | E1 | read 2026-11-30 (E1) |
-| `crates/amb-engine/src/dust.rs` | 971 | E2 | — |
-| `crates/amb-engine/src/effects.rs` | 1969 | E2 | — |
-| `crates/amb-engine/src/fade.rs` | 369 | E2 | — |
-| `crates/amb-engine/src/filters.rs` | 305 | E2 | — |
-| `crates/amb-engine/src/flat_field.rs` | 344 | E2 | — |
-| `crates/amb-engine/src/focus.rs` | 705 | E2 | — |
-| `crates/amb-engine/src/glow/diffusion.rs` | 31 | E2 | — |
-| `crates/amb-engine/src/glow/directional.rs` | 161 | E2 | — |
-| `crates/amb-engine/src/glow/mod.rs` | 522 | E2 | — |
-| `crates/amb-engine/src/highlights.rs` | 201 | E2 | — |
-| `crates/amb-engine/src/lens/ca.rs` | 168 | E2 | — |
-| `crates/amb-engine/src/lens/camera.rs` | 381 | E2 | — |
-| `crates/amb-engine/src/lens/defringe.rs` | 293 | E2 | — |
-| `crates/amb-engine/src/lens/map.rs` | 234 | E2 | — |
-| `crates/amb-engine/src/lens/mod.rs` | 255 | E2 | — |
-| `crates/amb-engine/src/lens/tests.rs` | 561 | E2 | — |
-| `crates/amb-engine/src/lens/warp.rs` | 373 | E2 | — |
-| `crates/amb-engine/src/lib.rs` | 208 | E2 | — |
+| `crates/amb-engine/src/dust.rs` | 971 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/effects.rs` | 1969 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/fade.rs` | 369 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/filters.rs` | 305 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/flat_field.rs` | 344 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/focus.rs` | 705 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/glow/diffusion.rs` | 31 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/glow/directional.rs` | 161 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/glow/mod.rs` | 522 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/highlights.rs` | 201 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/lens/ca.rs` | 168 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/lens/camera.rs` | 381 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/lens/defringe.rs` | 293 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/lens/map.rs` | 234 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/lens/mod.rs` | 255 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/lens/tests.rs` | 561 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/lens/warp.rs` | 373 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/lib.rs` | 208 | E2 | read 2026-11-30 (E2) |
 | `crates/amb-engine/src/local.rs` | 1410 | E3 | — |
 | `crates/amb-engine/src/local_tone.rs` | 218 | E3 | — |
 | `crates/amb-engine/src/lut.rs` | 353 | E3 | — |

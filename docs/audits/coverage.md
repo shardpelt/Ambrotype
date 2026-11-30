@@ -4,22 +4,22 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 
 | File | Lines | Slice | Read |
 |---|---|---|---|
-| `crates/amb-ai/src/archive.rs` | 117 | S7 | — |
-| `crates/amb-ai/src/denoise.rs` | 435 | S7 | — |
-| `crates/amb-ai/src/faces.rs` | 258 | S7 | — |
-| `crates/amb-ai/src/hooks.rs` | 22 | S7 | — |
-| `crates/amb-ai/src/lib.rs` | 98 | S7 | — |
-| `crates/amb-ai/src/model.rs` | 257 | S7 | — |
-| `crates/amb-ai/src/net/mod.rs` | 214 | S7 | — |
-| `crates/amb-ai/src/net/plan.rs` | 700 | S7 | — |
-| `crates/amb-ai/src/net/run.rs` | 293 | S7 | — |
-| `crates/amb-ai/src/net/tests.rs` | 151 | S7 | — |
-| `crates/amb-ai/src/objects.rs` | 290 | S7 | — |
-| `crates/amb-ai/src/remove.rs` | 222 | S7 | — |
-| `crates/amb-ai/src/search.rs` | 547 | S7 | — |
-| `crates/amb-ai/src/spec.rs` | 206 | S7 | — |
-| `crates/amb-ai/src/store.rs` | 368 | S7 | — |
-| `crates/amb-ai/src/tests.rs` | 148 | S7 | — |
+| `crates/amb-ai/src/archive.rs` | 117 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/denoise.rs` | 435 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/faces.rs` | 258 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/hooks.rs` | 22 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/lib.rs` | 98 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/model.rs` | 257 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/net/mod.rs` | 214 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/net/plan.rs` | 700 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/net/run.rs` | 293 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/net/tests.rs` | 151 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/objects.rs` | 290 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/remove.rs` | 222 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/search.rs` | 547 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/spec.rs` | 206 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/store.rs` | 368 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-ai/src/tests.rs` | 148 | S7 | read 2026-11-30 (S7) |
 | `crates/amb-cli/src/ai_free.rs` | 33 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/src/ai_label.rs` | 33 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/src/cleanup.rs` | 106 | S6 | read 2026-11-30 (S6) |
@@ -564,29 +564,29 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-ops/src/snap.rs` | 157 | S4 | read 2026-11-30 (S4) |
 | `crates/amb-ops/src/style.rs` | 121 | S4 | read 2026-11-30 (S4) |
 | `crates/amb-ops/tests/ai_free.rs` | 187 | S4 | read 2026-11-30 (S4) |
-| `crates/amb-plugin-sdk/src/lib.rs` | 584 | S8 | — |
-| `crates/amb-plugin/src/effect.rs` | 340 | S8 | partly 2026-11-30 (B) |
-| `crates/amb-plugin/src/fuji.rs` | 840 | S8 | — |
-| `crates/amb-plugin/src/lib.rs` | 515 | B | read 2026-11-30 (B) |
-| `crates/amb-plugin/src/manifest.rs` | 471 | S8 | partly 2026-11-30 (B) |
-| `crates/amb-plugin/src/native.rs` | 39 | S8 | — |
-| `crates/amb-plugin/src/photo.rs` | 77 | S8 | — |
-| `crates/amb-plugin/src/tests.rs` | 436 | S8 | — |
-| `crates/amb-plugin/tests/builtin.rs` | 34 | S8 | — |
-| `crates/amb-presets/src/ai_free.rs` | 221 | S7 | — |
-| `crates/amb-presets/src/amount.rs` | 135 | S7 | — |
-| `crates/amb-presets/src/lib.rs` | 238 | S7 | — |
-| `crates/amb-presets/src/linked.rs` | 121 | S7 | — |
-| `crates/amb-presets/src/lrtemplate.rs` | 452 | S7 | — |
-| `crates/amb-presets/src/masks.rs` | 694 | S7 | — |
-| `crates/amb-presets/src/registry.rs` | 184 | S7 | — |
-| `crates/amb-presets/src/report.rs` | 231 | S7 | — |
-| `crates/amb-presets/src/retouch.rs` | 238 | S7 | — |
-| `crates/amb-presets/src/stocks.rs` | 187 | S7 | — |
-| `crates/amb-presets/src/value.rs` | 147 | S7 | — |
-| `crates/amb-presets/src/xmp.rs` | 417 | S7 | — |
-| `crates/amb-presets/src/xmp_writer.rs` | 281 | S7 | — |
-| `crates/amb-presets/tests/parse_fixtures.rs` | 65 | S7 | — |
+| `crates/amb-plugin-sdk/src/lib.rs` | 584 | S8 | read 2026-11-30 (S8) |
+| `crates/amb-plugin/src/effect.rs` | 340 | S8 | read 2026-11-30 (S8) |
+| `crates/amb-plugin/src/fuji.rs` | 840 | S8 | read 2026-11-30 (S8) |
+| `crates/amb-plugin/src/lib.rs` | 515 | B | read 2026-11-30 (S8) |
+| `crates/amb-plugin/src/manifest.rs` | 471 | S8 | read 2026-11-30 (S8) |
+| `crates/amb-plugin/src/native.rs` | 39 | S8 | read 2026-11-30 (S8) |
+| `crates/amb-plugin/src/photo.rs` | 77 | S8 | read 2026-11-30 (S8) |
+| `crates/amb-plugin/src/tests.rs` | 436 | S8 | read 2026-11-30 (S8) |
+| `crates/amb-plugin/tests/builtin.rs` | 34 | S8 | — (S8 did not read it) |
+| `crates/amb-presets/src/ai_free.rs` | 221 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/amount.rs` | 135 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/lib.rs` | 238 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/linked.rs` | 121 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/lrtemplate.rs` | 452 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/masks.rs` | 694 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/registry.rs` | 184 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/report.rs` | 231 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/retouch.rs` | 238 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/stocks.rs` | 187 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/value.rs` | 147 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/xmp.rs` | 417 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/src/xmp_writer.rs` | 281 | S7 | read 2026-11-30 (S7) |
+| `crates/amb-presets/tests/parse_fixtures.rs` | 65 | S7 | read 2026-11-30 (S7) |
 | `crates/amb-protocol/src/card.rs` | 177 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/catalog.rs` | 346 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/command.rs` | 337 | A | partly 2026-11-30 (A, no file list) |
@@ -619,29 +619,29 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `examples/interfaces/minimal/app.js` | 105 | later | — |
 | `examples/interfaces/minimal/index.html` | 24 | later | — |
 | `examples/interfaces/minimal/style.css` | 17 | later | — |
-| `plugins/auto-tone/src/lib.rs` | 161 | S8 | — |
-| `plugins/duotone/src/lib.rs` | 71 | S8 | — |
-| `plugins/film-recipe/src/lib.rs` | 513 | S8 | — |
-| `plugins/glitch/src/blocks.rs` | 167 | S8 | — |
-| `plugins/glitch/src/lib.rs` | 263 | S8 | — |
-| `plugins/glitch/src/shift.rs` | 241 | S8 | — |
-| `plugins/glitch/src/sort.rs` | 142 | S8 | — |
-| `plugins/halftone/src/lib.rs` | 186 | S8 | — |
-| `plugins/halftone/src/rainbow.rs` | 88 | S8 | — |
-| `plugins/halftone/src/screens.rs` | 178 | S8 | — |
-| `plugins/heat-camera/src/lib.rs` | 107 | S8 | — |
-| `plugins/holographic/src/lib.rs` | 145 | S8 | — |
-| `plugins/hue-trip/src/lib.rs` | 92 | S8 | — |
-| `plugins/kaleidoscope/src/lib.rs` | 175 | S8 | — |
-| `plugins/light-leak/src/lib.rs` | 131 | S8 | — |
-| `plugins/paint/src/lib.rs` | 325 | S8 | — |
-| `plugins/random-look/src/lib.rs` | 312 | S8 | — |
-| `plugins/tilt-shift/src/lib.rs` | 105 | S8 | — |
-| `tools/code-metrics.py` | 151 | S8 | — |
-| `tools/lang-table.py` | 128 | S8 | — |
-| `tools/lightroom-kit/ambrotype-kit.lrplugin/Info.lua` | 16 | S8 | — |
-| `tools/lightroom-kit/ambrotype-kit.lrplugin/Kit.lua` | 203 | S8 | — |
-| `tools/lightroom-kit/ambrotype-kit.lrplugin/ReadSliders.lua` | 81 | S8 | — |
-| `tools/lightroom-kit/ambrotype-kit.lrplugin/RunSession.lua` | 225 | S8 | — |
-| `tools/lightroom-kit/test-plugin.lua` | 380 | S8 | — |
-| `tools/sync-hub.py` | 66 | S8 | — |
+| `plugins/auto-tone/src/lib.rs` | 161 | S8 | read 2026-11-30 (S8) |
+| `plugins/duotone/src/lib.rs` | 71 | S8 | read 2026-11-30 (S8) |
+| `plugins/film-recipe/src/lib.rs` | 513 | S8 | read 2026-11-30 (S8) |
+| `plugins/glitch/src/blocks.rs` | 167 | S8 | read 2026-11-30 (S8) |
+| `plugins/glitch/src/lib.rs` | 263 | S8 | read 2026-11-30 (S8) |
+| `plugins/glitch/src/shift.rs` | 241 | S8 | read 2026-11-30 (S8) |
+| `plugins/glitch/src/sort.rs` | 142 | S8 | read 2026-11-30 (S8) |
+| `plugins/halftone/src/lib.rs` | 186 | S8 | read 2026-11-30 (S8) |
+| `plugins/halftone/src/rainbow.rs` | 88 | S8 | read 2026-11-30 (S8) |
+| `plugins/halftone/src/screens.rs` | 178 | S8 | read 2026-11-30 (S8) |
+| `plugins/heat-camera/src/lib.rs` | 107 | S8 | read 2026-11-30 (S8) |
+| `plugins/holographic/src/lib.rs` | 145 | S8 | read 2026-11-30 (S8) |
+| `plugins/hue-trip/src/lib.rs` | 92 | S8 | read 2026-11-30 (S8) |
+| `plugins/kaleidoscope/src/lib.rs` | 175 | S8 | read 2026-11-30 (S8) |
+| `plugins/light-leak/src/lib.rs` | 131 | S8 | read 2026-11-30 (S8) |
+| `plugins/paint/src/lib.rs` | 325 | S8 | read 2026-11-30 (S8) |
+| `plugins/random-look/src/lib.rs` | 312 | S8 | read 2026-11-30 (S8) |
+| `plugins/tilt-shift/src/lib.rs` | 105 | S8 | read 2026-11-30 (S8) |
+| `tools/code-metrics.py` | 151 | S8 | read 2026-11-30 (S8) |
+| `tools/lang-table.py` | 128 | S8 | read 2026-11-30 (S8) |
+| `tools/lightroom-kit/ambrotype-kit.lrplugin/Info.lua` | 16 | S8 | read 2026-11-30 (S8) |
+| `tools/lightroom-kit/ambrotype-kit.lrplugin/Kit.lua` | 203 | S8 | read 2026-11-30 (S8) |
+| `tools/lightroom-kit/ambrotype-kit.lrplugin/ReadSliders.lua` | 81 | S8 | read 2026-11-30 (S8) |
+| `tools/lightroom-kit/ambrotype-kit.lrplugin/RunSession.lua` | 225 | S8 | read 2026-11-30 (S8) |
+| `tools/lightroom-kit/test-plugin.lua` | 380 | S8 | read 2026-11-30 (S8) |
+| `tools/sync-hub.py` | 66 | S8 | read 2026-11-30 (S8) |

@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -142,6 +142,38 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S6-18 | Should | open | `amb plugin build` runs the plugin's own code, outside the sandbox | `crates/amb-cli/src/plugin.rs:155-180` | R7 |
 | S6-19 | Nice | open | Near-copies to merge | `crates/amb-cli/src/mcp.rs:485-558` | R7 |
 | S6-20 | Nice | open | Two small ones. | `crates/amb-cli/src/share.rs:27-42` | R7 |
+| S7-1 | Must | open | A deeply nested XMP file crashes the editor every time it is read | `crates/amb-presets/src/xmp.rs:160-242` | R8 |
+| S7-2 | Must | open | A long search query hangs the program | `crates/amb-ai/src/search.rs:348-414` | R8 |
+| S7-3 | Should | open | The user's own model can be added for a task whose code assumes a shape, and then panics | `crates/amb-ai/src/store.rs:289-350` | R8 |
+| S7-4 | Should | open | A custom model's description file on disk is trusted | `crates/amb-ai/src/store.rs:38-54` | R8 |
+| S7-5 | Should | open | The user's own ONNX file has no size cap and no panic guard when it loads | `crates/amb-ai/src/store.rs:289-359` | R8 |
+| S7-6 | Should | open | After a failed model load, "install it first" stays for 5 minutes even after it is installed | `crates/amb-ai/src/model.rs:617-650` | R8 |
+| S7-7 | Should | open | AI Remove and Select Object keep results from the model you switched away from | `crates/amb-ai/src/remove.rs:336-345` | R8 |
+| S7-8 | Should | open | A model counts as installed by its file size only, and two programs share one temp name | `crates/amb-ai/src/store.rs:27-36` | R8 |
+| S7-9 | Should | open | The XMP writer still writes files other readers reject or change, beyond S1-1 and S1-17 | `crates/amb-presets/src/xmp_writer.rs:15-27` | R8 |
+| S7-10 | Should | open | A setting written as `nan` or `inf` reaches the render | `crates/amb-presets/src/value.rs:34` | R8 |
+| S7-11 | Should | open | Install and unpack have no tests for the paths that matter | `crates/amb-ai/src/tests.rs` | R8 |
+| S7-12 | Nice | open | The zip reader allocates and inflates by the header's size | `crates/amb-ai/src/archive.rs:140-142` | R8 |
+| S7-13 | Nice | open | Small JSON files in the models folder are written in place and read leniently | `crates/amb-ai/src/store.rs:76-80` | R8 |
+| S7-14 | Nice | open | AI Denoise computes `w - ox` before it checks the size | `crates/amb-ai/src/denoise.rs:216-220` | R8 |
+| S7-15 | Nice | open | The preset reader reads each preset file twice | `crates/amb-presets/src/lib.rs:280-285` | R8 |
+| S7-16 | Nice | open | The preset report calls a mask "AI" because of a name the user typed | `crates/amb-presets/src/report.rs:73-90` | R8 |
+| S7-17 | Nice | open | Select Object loads one decoder for each number of points and keeps them all | `crates/amb-ai/src/objects.rs:110-117` | R8 |
+| S8-1 | Must | open | The hub sync script can write outside its folder | `tools/sync-hub.py:45` | R9 |
+| S8-2 | Must | open | An effect plugin can run for hours: the "one billion instructions" limit is per call, and an export makes thousands of calls | `crates/amb-plugin/src/effect.rs:142-168` | R9 |
+| S8-3 | Should | open | Fuji recipe "DR200 (ISO 400+)" becomes DR400 | `crates/amb-plugin/src/fuji.rs:320-323` | R9 |
+| S8-4 | Should | open | "Monochrome Color: WC +2 & MG -1" is read as Color Chrome | `crates/amb-plugin/src/fuji.rs:349` | R9 |
+| S8-5 | Should | open | A folder can make the editor run built-in native code with its own manifest | `crates/amb-plugin/src/native.rs:16-24` | R9 |
+| S8-6 | Should | open | A whole-photo plugin effect fails with an unclear error on any photo over about 4 MP | `crates/amb-plugin/src/effect.rs:119-139` | R9 |
+| S8-7 | Should | open | The export does not look like the preview for big photos | `plugins/tilt-shift/src/lib.rs` | R9 |
+| S8-8 | Should | open | The native-against-wasm test compares only default parameters | `crates/amb-plugin/src/tests.rs:347-397` | R9 |
+| S8-9 | Should | open | A task plugin can bind a button to any editor action, with no prompt | `crates/amb-gui/ui/core/tasks.js:51-54` | R9 |
+| S8-10 | Should | open | The Lightroom plug-in changes the user's open catalogue and photo without asking | `tools/lightroom-kit/ambrotype-kit.lrplugin/RunSession.lua:90-98` | R9 |
+| S8-11 | Should | open | `make-kit.sh` deletes before it checks its arguments | `tools/lightroom-kit/make-kit.sh` | R9 |
+| S8-12 | Nice | open | `film-r.sh` trusts file names from the network | `tools/film-r.sh:19-24` | R9 |
+| S8-13 | Nice | open | The SDK casts a byte buffer to `f32` | `crates/amb-plugin-sdk/src/lib.rs:400-404` | R9 |
+| S8-14 | Nice | open | `docs/ai/plugins.md` says Film recipe uses `photo-info`; it does not | `plugins/film-recipe/plugin.json` | R9 |
+| S8-15 | Nice | open | A `wasm` name like `C:x.wasm` passes the manifest check | `crates/amb-plugin/src/manifest.rs:344-352` | R9 |
 
 ## Codestyle rules proposed
 
@@ -149,14 +181,14 @@ For the owner. Each lands with its guard (a count that may only fall).
 
 | Rule | Seen in | Guard |
 |---|---|---|
-| An app-owned file is written only through one `atomic_write` (unique temp name, `sync_all`, rename, error shown) | R1 (A, B), R2, R4, R5, R6 (every export writer) | count of `fs::write(` in production code |
+| An app-owned file is written only through one `atomic_write` (unique temp name, `sync_all`, rename, error shown) | R1 (A, B), R2, R4, R5, R6 (every export writer), R8 | count of `fs::write(` in production code |
 | A read error is not "no file": only `NotFound` means absent | R1 (A), R2, R5 (six more places) | count of `read_to_string(..).ok()` |
 | No `.lock()?` or `.lock().ok()` on shared state: §4's `into_inner` helpers | R1 slice B | their count in `crates/amb-gui/src` |
 | A command does no long work while it holds `state.session`, and a sync editor command takes no session lock | R1 (B), R3, R4 | count of sync commands whose body locks `session` |
-| A name or path from the page passes one check before it is joined, read, written or opened | R1 (B), R4, R7 (MCP tool paths) | count of `.join(id)` / `.join(name)` on command arguments |
+| A name or path from the page passes one check before it is joined, read, written or opened | R1 (B), R4, R7 (MCP tool paths), R9 (paths from an index or the network stay inside their root) | count of `.join(id)` / `.join(name)` on command arguments |
 | No `Catalog::all()` outside `catalog/` | R1 slice A | its count |
 | A name, key or text from outside (preset, catalogue, plugin, command) passes one XML-safe check where the writer builds it | R2 | count of places that format an XML name or text without the check |
-| Every list or size a command, file or the hub can make has a named `MAX_` cap, on area as well as sides | R2, R3, R5, R6 | review; a test per cap |
+| Every list or size a command, file or the hub can make has a named `MAX_` cap, on area as well as sides | R2, R3, R5, R6, R8 (text before a loop) | review; a test per cap |
 | A command over many photos collects each photo's error and goes on: no `?` inside a loop over photos | R1 (A11), R3, R5, R7 | count of `?` in such loops in `crates/amb-gui/src/commands` |
 | Progress from Rust goes through `progress::throttled`, never a bare `emit("…-progress")` | R3 | count of bare progress emits |
 | Never `clamp` with a bound from data (it panics when lo > hi): `.min(hi).max(lo)` | R3 | count of `.clamp(` with non-literal bounds |
@@ -174,3 +206,8 @@ For the owner. Each lands with its guard (a count that may only fall).
 | A guard test that cuts a file at `#[cfg(test)]` cuts only at the test module (today `effects.rs` counts 545 of 1969 lines) | R7 | the cut lives in one shared helper |
 | `--json` is checked by running each command with it | R7 | a table in `json_output.rs` |
 | A test that starts `amb` sets `HOME` and `XDG_CONFIG_HOME` | R7 | a test over `crates/amb-cli/tests/*.rs` |
+| A function that calls itself over an input tree takes a depth cap | R8 | review |
+| A cache's key holds everything that changes its result, the chosen model included | R3, R8 | review |
+| Numbers parsed from file text pass one finite check | R8 | count of `as_f64()` and `parse::<f` outside it |
+| A custom or user-added model or plugin is checked against the contract of the code that uses it | R8, R9 | review |
+| A committed `plugin.wasm` is tested against its source for every choice of every parameter | R9 | the native-vs-wasm test |

@@ -52,8 +52,8 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 | S4 | `crates/amb-ops` | ~7k | done 2026-11-30: [report](2026-11-30-S4.md) |
 | S5 | `crates/amb-export` | ~8k | done 2026-11-30: [report](2026-11-30-S5.md) |
 | S6 | `crates/amb-cli` (its tests last) | ~12k | done 2026-11-30: [report](2026-11-30-S6.md) |
-| S7 | `crates/amb-ai`, `crates/amb-presets` | ~8k | running 2026-11-30 (round 3) |
-| S8 | `plugins/`, `tools/`, the rest of `crates/amb-plugin`, `crates/amb-plugin-sdk` | ~7k | running 2026-11-30 (round 3) |
+| S7 | `crates/amb-ai`, `crates/amb-presets` | ~8k | done 2026-11-30: [report](2026-11-30-S7.md) |
+| S8 | `plugins/`, `tools/`, the rest of `crates/amb-plugin`, `crates/amb-plugin-sdk` | ~7k | done 2026-11-30: [report](2026-11-30-S8.md) |
 | A2 | `crates/amb-library`, `crates/amb-protocol`, re-read with a file list | ~14k | later, as two slices |
 | UI | `crates/amb-gui/ui/` scripts, CSS, HTML | ~59k | later, about 7 slices |
 | Engine | `amb-engine`, `amb-gpu`, `amb-lens`, `amb-color`, `amb-testkit` | ~53k | later, bugs first |

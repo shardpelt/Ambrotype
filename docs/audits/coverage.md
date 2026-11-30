@@ -78,30 +78,30 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-cli/tests/share.rs` | 114 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/tests/style.rs` | 115 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/tests/watermark.rs` | 72 | S6 | read 2026-11-30 (S6) |
-| `crates/amb-color/src/display.rs` | 113 | E1 | — |
-| `crates/amb-color/src/icc.rs` | 261 | E1 | — |
-| `crates/amb-color/src/lib.rs` | 10 | E1 | — |
-| `crates/amb-color/src/matrix.rs` | 113 | E1 | — |
-| `crates/amb-color/src/space.rs` | 455 | E1 | — |
-| `crates/amb-color/src/temperature.rs` | 199 | E1 | — |
-| `crates/amb-engine/src/ai_free.rs` | 33 | E1 | — |
-| `crates/amb-engine/src/brush.rs` | 315 | E1 | — |
-| `crates/amb-engine/src/buffer.rs` | 156 | E1 | — |
-| `crates/amb-engine/src/calibration.rs` | 71 | E1 | — |
-| `crates/amb-engine/src/color.rs` | 564 | E1 | — |
-| `crates/amb-engine/src/crop.rs` | 269 | E1 | — |
-| `crates/amb-engine/src/curve.rs` | 131 | E1 | — |
-| `crates/amb-engine/src/dehaze/filters.rs` | 206 | E1 | — |
-| `crates/amb-engine/src/dehaze/mod.rs` | 586 | E1 | — |
-| `crates/amb-engine/src/dehaze/tests.rs` | 609 | E1 | — |
-| `crates/amb-engine/src/detail/color_nr.rs` | 437 | E1 | — |
-| `crates/amb-engine/src/detail/luminance_nr.rs` | 217 | E1 | — |
-| `crates/amb-engine/src/detail/mod.rs` | 415 | E1 | — |
-| `crates/amb-engine/src/detail/noise.rs` | 224 | E1 | — |
-| `crates/amb-engine/src/detail/sharpen.rs` | 231 | E1 | — |
+| `crates/amb-color/src/display.rs` | 113 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-color/src/icc.rs` | 261 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-color/src/lib.rs` | 10 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-color/src/matrix.rs` | 113 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-color/src/space.rs` | 455 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-color/src/temperature.rs` | 199 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/ai_free.rs` | 33 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/brush.rs` | 315 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/buffer.rs` | 156 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/calibration.rs` | 71 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/color.rs` | 564 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/crop.rs` | 269 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/curve.rs` | 131 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/dehaze/filters.rs` | 206 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/dehaze/mod.rs` | 586 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/dehaze/tests.rs` | 609 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/detail/color_nr.rs` | 437 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/detail/luminance_nr.rs` | 217 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/detail/mod.rs` | 415 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/detail/noise.rs` | 224 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/detail/sharpen.rs` | 231 | E1 | read 2026-11-30 (E1) |
 | `crates/amb-engine/src/detail/tests.rs` | 1209 | E1 | — |
-| `crates/amb-engine/src/detail/util.rs` | 338 | E1 | — |
-| `crates/amb-engine/src/dng_opcodes.rs` | 425 | E1 | — |
+| `crates/amb-engine/src/detail/util.rs` | 338 | E1 | read 2026-11-30 (E1) |
+| `crates/amb-engine/src/dng_opcodes.rs` | 425 | E1 | read 2026-11-30 (E1) |
 | `crates/amb-engine/src/dust.rs` | 971 | E2 | — |
 | `crates/amb-engine/src/effects.rs` | 1969 | E2 | — |
 | `crates/amb-engine/src/fade.rs` | 369 | E2 | — |

@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -176,6 +176,19 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S8-13 | Nice | open | The SDK casts a byte buffer to `f32` | `crates/amb-plugin-sdk/src/lib.rs:400-404` | R9 |
 | S8-14 | Nice | open | `docs/ai/plugins.md` says Film recipe uses `photo-info`; it does not | `plugins/film-recipe/plugin.json` | R9 |
 | S8-15 | Nice | open | A `wasm` name like `C:x.wasm` passes the manifest check | `crates/amb-plugin/src/manifest.rs:344-352` | R9 |
+| E1-1 | Must | open | A broken ICC profile or colour matrix crashes the loader | `crates/amb-color/src/matrix.rs:147` | R10 |
+| E1-2 | Must | open | A crop with huge edges asks for an unbounded picture | `crates/amb-engine/src/crop.rs:455-493` | R10 |
+| E1-3 | Must | open | A linear DNG can hang the loader through a gain map's plane count | `crates/amb-engine/src/dng_opcodes.rs:216-222` | R10 |
+| E1-4 | Should | open | A white balance of 0 K, a negative value or a tiny one gives a NaN or absurd white point | `crates/amb-color/src/temperature.rs:537-553` | R10 |
+| E1-5 | Should | open | One NaN or infinite curve point turns the whole tone curve into NaN | `crates/amb-engine/src/curve.rs:280-317` | R10 |
+| E1-6 | Should | open | DNG opcode numbers are never checked for sense | `crates/amb-engine/src/dng_opcodes.rs:62-83` | R10 |
+| E1-7 | Should | open | A brush stroke from a file has no dab cap and a slow inner loop | `crates/amb-engine/src/brush.rs:97-132` | R10 |
+| E1-8 | Should | open | The same plane helpers are written three times | `crates/amb-engine/src/dehaze/filters.rs:10-36` | R10 |
+| E1-9 | Nice | open | A typo in a calibration file is silently ignored | `crates/amb-engine/src/calibration.rs:213-240` | R10 |
+| E1-10 | Nice | open | Dehaze's blur radius is not capped like Detail's | `crates/amb-engine/src/dehaze/mod.rs:298-300` | R10 |
+| E1-11 | Nice | open | `soft_proof` panics on a buffer whose length is not a multiple of 3 | `crates/amb-color/src/space.rs:175` | R10 |
+| E1-12 | Nice | open | `Image::from_fn` with width 0 panics; `Image::new` multiplies unchecked | `crates/amb-engine/src/buffer.rs:126-149` | R10 |
+| E1-13 | Nice | open | Luminance noise reduction keeps about 7 full-size planes alive at once | `crates/amb-engine/src/detail/luminance_nr.rs:335-376` | R10 |
 
 ## Codestyle rules proposed
 

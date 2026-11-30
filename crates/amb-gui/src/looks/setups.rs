@@ -70,9 +70,21 @@ pub fn save_setup(dir: &Path, name: &str, layout: &str, theme: &str) -> Result<S
         theme: part(Kind::Theme, theme)?,
     };
     let path = setup_path(dir, name);
+    // Two names can make one file name: never write over the other's.
+    if let Some(old) = amb_presets::files::read_existing(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))?
+        .and_then(|t| serde_json::from_str::<Setup>(&t).ok())
+        .filter(|o| o.name != name)
+    {
+        return Err(format!(
+            "A setup with a name like that exists already: {}. Pick another name.",
+            old.name
+        ));
+    }
     std::fs::create_dir_all(dir.join("setups")).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&setup).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
+    amb_presets::files::write_atomic(&path, (text + "\n").as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(setup)
 }
 

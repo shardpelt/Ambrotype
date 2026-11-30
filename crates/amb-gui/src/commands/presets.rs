@@ -430,7 +430,7 @@ pub(crate) async fn save_preset_to(
             dirs.push(folder);
         }
     }
-    save_config(state.inner());
+    save_config(state.inner())?;
     presets(state).await.map(Some)
 }
 
@@ -485,7 +485,7 @@ pub(crate) async fn add_preset_folder(
                 dirs.push(dir);
             }
         }
-        save_config(state.inner());
+        save_config(state.inner())?;
     }
     presets(state).await
 }

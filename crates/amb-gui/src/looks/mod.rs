@@ -439,7 +439,8 @@ pub fn save(dir: &Path, kind: Kind, id: Option<&str>, mut data: Value) -> Result
         }
     };
     let text = serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text + "\n").map_err(|e| e.to_string())?;
+    amb_presets::files::write_atomic(&path, (text + "\n").as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     let stem = path
         .file_stem()
         .and_then(|s| s.to_str())

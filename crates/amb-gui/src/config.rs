@@ -3,12 +3,28 @@
 
 use crate::*;
 
-/// The saved settings at `path`, or the defaults.
-pub(crate) fn read_config(path: &Path) -> Config {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+/// What the person is told when the settings file couldn't be read.
+pub(crate) const BAD_SETTINGS_NOTICE: &str = "Your settings file couldn't be read, so Ambrotype started with its default settings. The old file is kept as settings.json.bad.";
+
+/// The saved settings at `path`, or the defaults. No file means defaults;
+/// a file that can't be read or parsed is moved to `<name>.bad` (so the next
+/// save can't overwrite it), and the notice to show comes back with defaults.
+pub(crate) fn read_config(path: &Path) -> (Config, Option<String>) {
+    let parsed = amb_presets::files::read_existing(path)
+        .map_err(|e| e.to_string())
+        .and_then(|t| {
+            t.map(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+                .transpose()
+        });
+    match parsed {
+        Ok(config) => (config.unwrap_or_default(), None),
+        Err(_) => {
+            let mut bad = path.as_os_str().to_owned();
+            bad.push(".bad");
+            let _ = std::fs::rename(path, bad);
+            (Config::default(), Some(BAD_SETTINGS_NOTICE.into()))
+        }
+    }
 }
 
 /// Puts the saved settings into the app's state, and gives back the
@@ -16,7 +32,8 @@ pub(crate) fn read_config(path: &Path) -> Config {
 pub(crate) fn apply_config(state: &AppState, mut config: Config) -> Option<PathBuf> {
     if let Ok(mut dirs) = state.preset_dirs.lock() {
         for d in &config.preset_dirs {
-            if d.is_dir() && !dirs.contains(d) {
+            // Kept even while its drive is away: only the scan skips it.
+            if !dirs.contains(d) {
                 dirs.push(d.clone());
             }
         }
@@ -176,34 +193,33 @@ pub(crate) struct MaskEffect {
 
 pub(crate) const BUILTIN_MASK_EFFECTS: &str = include_str!("../data/mask-effects.json");
 
-pub(crate) fn save_config(state: &AppState) {
-    let Ok(path) = state.config_path.lock() else {
-        return;
-    };
-    let Some(path) = path.as_ref() else {
-        return;
+pub(crate) fn save_config(state: &AppState) -> Res<()> {
+    let path = state
+        .config_path
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    let Some(path) = path else {
+        return Ok(());
     };
     let dirs = state
         .preset_dirs
         .lock()
-        .map(|d| d.clone())
-        .unwrap_or_default();
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     // Lightroom's own folders are found automatically; store only added ones.
     let defaults = preset_files::default_preset_dirs();
     let dirs: Vec<PathBuf> = dirs.into_iter().filter(|d| !defaults.contains(d)).collect();
     let text = {
-        let Ok(mut prefs) = state.prefs.lock() else {
-            return;
-        };
+        let mut prefs = state.prefs.lock().unwrap_or_else(|e| e.into_inner());
         prefs.preset_dirs = dirs;
-        serde_json::to_string_pretty(&*prefs)
+        serde_json::to_string_pretty(&*prefs)?
     };
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        std::fs::create_dir_all(dir)?;
     }
-    if let Ok(text) = text {
-        let _ = std::fs::write(path, text);
-    }
+    amb_presets::files::write_atomic(&path, text.as_bytes())?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -232,5 +248,48 @@ mod tests {
     fn an_old_edit_in_stacks_with_the_original() {
         let e: EditIn = serde_json::from_str(r#"{"bits":8}"#).unwrap();
         assert!(e.stack && e.bits == 8);
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("amb-config-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// A cut-off settings file is kept as `.bad`, not written over.
+    #[test]
+    fn a_cut_off_settings_file_is_kept_and_defaults_start() {
+        let d = temp("bad");
+        let f = d.join("settings.json");
+        std::fs::write(&f, br#"{"layout":"user:mi"#).unwrap();
+        let (c, notice) = read_config(&f);
+        assert!(c.layout.is_none());
+        assert_eq!(notice.as_deref(), Some(BAD_SETTINGS_NOTICE));
+        assert!(!f.exists());
+        assert_eq!(
+            std::fs::read(d.join("settings.json.bad")).unwrap(),
+            br#"{"layout":"user:mi"#
+        );
+        // No file at all is just defaults, no notice.
+        assert!(read_config(&f).1.is_none());
+    }
+
+    /// A preset folder on a drive that isn't plugged in stays in the settings.
+    #[test]
+    fn saving_keeps_a_preset_folder_that_is_missing_now() {
+        let d = temp("away");
+        let away = d.join("unplugged");
+        let state = AppState::default();
+        *state.config_path.lock().unwrap() = Some(d.join("settings.json"));
+        let config = Config {
+            preset_dirs: vec![away.clone()],
+            ..Config::default()
+        };
+        apply_config(&state, config);
+        save_config(&state).unwrap_or_else(|e| panic!("{}", e.text()));
+        let (back, notice) = read_config(&d.join("settings.json"));
+        assert!(notice.is_none());
+        assert_eq!(back.preset_dirs, [away]);
     }
 }

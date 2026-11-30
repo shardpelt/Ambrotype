@@ -266,6 +266,22 @@ fn slugs() {
 }
 
 #[test]
+fn a_setup_name_that_makes_another_setups_file_is_refused() {
+    let dir = std::env::temp_dir().join(format!("amb-setups-clash-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let lay = builtins(Kind::Layout)[0].id.clone();
+    save_setup(&dir, "Work", &lay, "builtin:light").unwrap();
+    let file = dir.join("setups").join("work.json");
+    let before = std::fs::read(&file).unwrap();
+    let err = save_setup(&dir, "work!", &lay, "builtin:dark").unwrap_err();
+    assert!(err.contains("Work"), "{err}");
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    // The same name still replaces its own file.
+    save_setup(&dir, "Work", &lay, "builtin:dark").unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn three_colours_make_a_theme() {
     // Derived from Dark's own three colours, the rest come out close to Dark.
     let dark: Value = serde_json::from_str(BUILTIN_THEMES[0].1).unwrap();

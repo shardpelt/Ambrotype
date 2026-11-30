@@ -318,7 +318,7 @@ pub fn thumbnail(path: &Path, edge: u32, cache: Option<&Path>) -> Result<Vec<u8>
         if let Some(dir) = k.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = std::fs::write(&k, &jpeg);
+        let _ = amb_presets::files::write_atomic(&k, &jpeg);
     }
     Ok(jpeg)
 }
@@ -356,7 +356,7 @@ pub fn edited_thumbnail(
         if let Some(dir) = k.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = std::fs::write(&k, &jpeg);
+        let _ = amb_presets::files::write_atomic(&k, &jpeg);
     }
     Ok(jpeg)
 }

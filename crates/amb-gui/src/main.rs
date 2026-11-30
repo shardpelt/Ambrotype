@@ -178,7 +178,8 @@ fn main() {
             // Load saved settings (added preset folders) from the config folder.
             if let Ok(dir) = app.path().app_config_dir() {
                 let path = dir.join("settings.json");
-                let config = config::read_config(&path);
+                let (config, notice) = config::read_config(&path);
+                notice.iter().for_each(|t| warn_person(app.handle(), t));
                 let state = app.state::<AppState>();
                 let interface = config::apply_config(&state, config);
                 // A custom interface, unless this run keeps to the built-in one.
@@ -242,11 +243,8 @@ fn main() {
             if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
                 app.state::<AppState>().agent.stop();
             }
-            if let tauri::RunEvent::ExitRequested { .. } = event {
-                let state = app.state::<AppState>();
-                if let Err(e) = save_open_edits(&state.session) {
-                    eprintln!("could not save the open photo's edits: {}", e.text());
-                }
+            if let tauri::RunEvent::ExitRequested { api, .. } = &event {
+                save_before_quit(app, api);
             }
             // Moved to another monitor: show the preview in its colours.
             if let tauri::RunEvent::WindowEvent {
@@ -259,6 +257,45 @@ fn main() {
                 if changed {
                     let _ = app.emit("monitor-changed", status);
                 }
+            }
+        });
+}
+
+/// A native message the person reads once (no answer needed).
+fn warn_person(app: &tauri::AppHandle, text: &str) {
+    app.dialog()
+        .message(text)
+        .kind(tauri_plugin_dialog::MessageDialogKind::Warning)
+        .show(|_| {});
+}
+
+/// Writes the open photo's unsaved edits at quit. When that fails, the quit
+/// is held back and the person chooses: quit anyway, or stay.
+fn save_before_quit(app: &tauri::AppHandle, api: &tauri::ExitRequestApi) {
+    let state = app.state::<AppState>();
+    // "Quit anyway" was chosen: this second request skips the save.
+    if state.quit_anyway.load(std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let Err(e) = save_open_edits(&state.session) else {
+        return;
+    };
+    api.prevent_exit();
+    let handle = app.clone();
+    app.dialog()
+        .message(format!(
+            "Couldn't save the open photo's edits: {}. Quit anyway?",
+            e.text()
+        ))
+        .kind(tauri_plugin_dialog::MessageDialogKind::Warning)
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancel)
+        .show(move |quit| {
+            if quit {
+                handle
+                    .state::<AppState>()
+                    .quit_anyway
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                handle.exit(0);
             }
         });
 }

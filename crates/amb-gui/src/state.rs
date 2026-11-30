@@ -27,6 +27,8 @@ pub(crate) struct AppState {
     /// The menu bar's items by action id, to grey them out and tick them.
     /// The agent control port (agent_control.rs), off unless the setting is on.
     pub(crate) agent: crate::agent_control::AgentControl,
+    /// Set once the person chose "Quit anyway" after a failed save, so the second quit request skips the save.
+    pub(crate) quit_anyway: std::sync::atomic::AtomicBool,
     pub(crate) menu_items: Mutex<std::collections::HashMap<String, crate::commands::menu::Handle>>,
 }
 
@@ -46,7 +48,7 @@ impl AppState {
             let mut prefs = self.prefs.lock()?;
             change(&mut prefs)
         };
-        save_config(self);
+        save_config(self)?;
         Ok(out)
     }
 }

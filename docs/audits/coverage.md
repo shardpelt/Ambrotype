@@ -243,76 +243,76 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gpu/src/warp.rs` | 213 | later | — |
 | `crates/amb-gui/build.rs` | 29 | later | — |
 | `crates/amb-gui/src/agent_control.rs` | 362 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/assistant.rs` | 636 | S3 | — |
-| `crates/amb-gui/src/background.rs` | 243 | S3 | — |
-| `crates/amb-gui/src/borders.rs` | 153 | S2 | — |
-| `crates/amb-gui/src/checks.rs` | 468 | S3 | — |
-| `crates/amb-gui/src/collages.rs` | 499 | S2 | — |
-| `crates/amb-gui/src/commands/appearance.rs` | 196 | S3 | — |
+| `crates/amb-gui/src/assistant.rs` | 636 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/background.rs` | 243 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/borders.rs` | 153 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/checks.rs` | 468 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/collages.rs` | 499 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/commands/appearance.rs` | 196 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/commands/assistant.rs` | 234 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/batch.rs` | 694 | S2 | — |
-| `crates/amb-gui/src/commands/catalog.rs` | 619 | S2 | — |
-| `crates/amb-gui/src/commands/collage.rs` | 288 | S3 | — |
+| `crates/amb-gui/src/commands/batch.rs` | 694 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/commands/catalog.rs` | 619 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/commands/collage.rs` | 288 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/commands/connect.rs` | 319 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/darkroom.rs` | 190 | S3 | — |
+| `crates/amb-gui/src/commands/darkroom.rs` | 190 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/commands/export.rs` | 647 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/features.rs` | 129 | S3 | — |
+| `crates/amb-gui/src/commands/features.rs` | 129 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/commands/files.rs` | 185 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/flatfield.rs` | 41 | S3 | — |
+| `crates/amb-gui/src/commands/flatfield.rs` | 41 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/commands/hub.rs` | 241 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/keywords.rs` | 101 | S2 | — |
-| `crates/amb-gui/src/commands/language.rs` | 16 | S3 | — |
-| `crates/amb-gui/src/commands/library.rs` | 278 | S2 | — |
-| `crates/amb-gui/src/commands/menu.rs` | 352 | S3 | — |
-| `crates/amb-gui/src/commands/mod.rs` | 350 | S3 | — |
+| `crates/amb-gui/src/commands/keywords.rs` | 101 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/commands/language.rs` | 16 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/commands/library.rs` | 278 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/commands/menu.rs` | 352 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/commands/mod.rs` | 350 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/commands/models.rs` | 256 | B | read 2026-11-30 (B) |
 | `crates/amb-gui/src/commands/photo.rs` | 421 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/places.rs` | 200 | S2 | — |
+| `crates/amb-gui/src/commands/places.rs` | 200 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/commands/plugins.rs` | 346 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/preset_edit.rs` | 106 | S3 | — |
-| `crates/amb-gui/src/commands/presets.rs` | 718 | S3 | — |
+| `crates/amb-gui/src/commands/preset_edit.rs` | 106 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/commands/presets.rs` | 718 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/commands/preview.rs` | 188 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/print.rs` | 92 | S3 | — |
-| `crates/amb-gui/src/commands/safety.rs` | 71 | S3 | — |
+| `crates/amb-gui/src/commands/print.rs` | 92 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/commands/safety.rs` | 71 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/commands/sample.rs` | 76 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/select.rs` | 393 | S2 | — |
-| `crates/amb-gui/src/commands/settings.rs` | 521 | S3 | — |
-| `crates/amb-gui/src/commands/styles.rs` | 171 | S2 | — |
-| `crates/amb-gui/src/commands/tools.rs` | 269 | S2 | — |
+| `crates/amb-gui/src/commands/select.rs` | 393 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/commands/settings.rs` | 521 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/commands/styles.rs` | 171 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/commands/tools.rs` | 269 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/commands/watermarks.rs` | 76 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/commands/window.rs` | 60 | S3 | — |
+| `crates/amb-gui/src/commands/window.rs` | 60 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/config.rs` | 236 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/error.rs` | 33 | S3 | — |
-| `crates/amb-gui/src/folder.rs` | 473 | S3 | — |
-| `crates/amb-gui/src/hub/check.rs` | 69 | S3 | — |
+| `crates/amb-gui/src/error.rs` | 33 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/folder.rs` | 473 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/hub/check.rs` | 69 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/hub/kinds.rs` | 605 | B | read 2026-11-30 (B) |
 | `crates/amb-gui/src/hub/mod.rs` | 442 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/hub/submit.rs` | 129 | S3 | — |
-| `crates/amb-gui/src/hub/tests.rs` | 447 | S3 | — |
+| `crates/amb-gui/src/hub/submit.rs` | 129 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/hub/tests.rs` | 447 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/interface.rs` | 313 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/keys.rs` | 101 | S2 | — |
-| `crates/amb-gui/src/lang.rs` | 198 | S2 | — |
-| `crates/amb-gui/src/library.rs` | 554 | S3 | — |
-| `crates/amb-gui/src/looks/check.rs` | 683 | S3 | — |
-| `crates/amb-gui/src/looks/mod.rs` | 481 | S3 | — |
-| `crates/amb-gui/src/looks/setups.rs` | 108 | S3 | — |
-| `crates/amb-gui/src/looks/tests.rs` | 294 | S3 | — |
-| `crates/amb-gui/src/main.rs` | 408 | S3 | — |
-| `crates/amb-gui/src/monitor.rs` | 194 | S2 | — |
+| `crates/amb-gui/src/keys.rs` | 101 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/lang.rs` | 198 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/library.rs` | 554 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/looks/check.rs` | 683 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/looks/mod.rs` | 481 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/looks/setups.rs` | 108 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/looks/tests.rs` | 294 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/main.rs` | 408 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/monitor.rs` | 194 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/plugins.rs` | 716 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/preset_files.rs` | 690 | S3 | — |
-| `crates/amb-gui/src/progress.rs` | 19 | S3 | — |
-| `crates/amb-gui/src/schema.rs` | 588 | S2 | — |
-| `crates/amb-gui/src/session/context.rs` | 115 | S2 | — |
-| `crates/amb-gui/src/session/mod.rs` | 564 | S2 | — |
-| `crates/amb-gui/src/session/render.rs` | 542 | S2 | — |
-| `crates/amb-gui/src/session/retouch.rs` | 111 | S2 | — |
-| `crates/amb-gui/src/session/tests.rs` | 549 | S2 | — |
-| `crates/amb-gui/src/session/tools.rs` | 437 | S2 | — |
-| `crates/amb-gui/src/sizes.rs` | 226 | S2 | — |
-| `crates/amb-gui/src/slideshow.rs` | 148 | S2 | — |
-| `crates/amb-gui/src/state.rs` | 85 | B | read 2026-11-30 (B) |
-| `crates/amb-gui/src/uitest.rs` | 81 | S3 | — |
+| `crates/amb-gui/src/preset_files.rs` | 690 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/progress.rs` | 19 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/schema.rs` | 588 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/session/context.rs` | 115 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/session/mod.rs` | 564 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/session/render.rs` | 542 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/session/retouch.rs` | 111 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/session/tests.rs` | 549 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/session/tools.rs` | 437 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/sizes.rs` | 226 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/slideshow.rs` | 148 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/state.rs` | 85 | B | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/uitest.rs` | 81 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/tests/ui/agent-control.js` | 124 | later | — |
 | `crates/amb-gui/tests/ui/ai-free.js` | 78 | later | — |
 | `crates/amb-gui/tests/ui/batch-export.js` | 54 | later | — |
@@ -497,30 +497,30 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-library/src/catalog/search.rs` | 153 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/catalog/tests.rs` | 482 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/collections.rs` | 339 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/contact.rs` | 124 | S1 | — |
-| `crates/amb-library/src/duplicates.rs` | 473 | S1 | — |
-| `crates/amb-library/src/files.rs` | 619 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/contact.rs` | 124 | S1 | read 2026-11-30 (S1) |
+| `crates/amb-library/src/duplicates.rs` | 473 | S1 | read 2026-11-30 (S1) |
+| `crates/amb-library/src/files.rs` | 619 | A | read 2026-11-30 (S1) |
 | `crates/amb-library/src/flat_fields.rs` | 96 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/folder.rs` | 318 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/gpx.rs` | 194 | S1 | — |
-| `crates/amb-library/src/import/eject.rs` | 216 | S1 | — |
+| `crates/amb-library/src/gpx.rs` | 194 | S1 | read 2026-11-30 (S1) |
+| `crates/amb-library/src/import/eject.rs` | 216 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/src/import/mod.rs` | 144 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/import/plan.rs` | 155 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/import/run.rs` | 243 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/import/source.rs` | 125 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/import/template.rs` | 130 | S1 | — |
+| `crates/amb-library/src/import/template.rs` | 130 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/src/import/tests.rs` | 451 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/info.rs` | 242 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/insights/advice.rs` | 928 | S1 | — |
+| `crates/amb-library/src/insights/advice.rs` | 928 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/src/insights/mod.rs` | 292 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/keywords/mod.rs` | 462 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/keywords/tests.rs` | 229 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/lensdb.rs` | 200 | S1 | — |
+| `crates/amb-library/src/lensdb.rs` | 200 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/src/lib.rs` | 74 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/lightroom.rs` | 377 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/look.rs` | 113 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/lrcat.rs` | 1045 | S1 | — |
-| `crates/amb-library/src/places.rs` | 612 | S1 | — |
+| `crates/amb-library/src/lrcat.rs` | 1045 | S1 | read 2026-11-30 (S1) |
+| `crates/amb-library/src/places.rs` | 612 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/src/roots.rs` | 110 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/safety/backup.rs` | 230 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/safety/checksums.rs` | 196 | A | partly 2026-11-30 (A, no file list) |
@@ -531,7 +531,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-library/src/smart.rs` | 505 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/styles.rs` | 212 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/virtual_copy.rs` | 63 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/watermarks.rs` | 232 | S1 | — |
+| `crates/amb-library/src/watermarks.rs` | 232 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/tests/speed.rs` | 180 | later | — |
 | `crates/amb-ops/src/ai_label.rs` | 119 | S4 | — |
 | `crates/amb-ops/src/burst.rs` | 443 | S4 | — |
@@ -546,7 +546,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-ops/src/darkroom/zone.rs` | 149 | S4 | — |
 | `crates/amb-ops/src/denoise.rs` | 92 | S4 | — |
 | `crates/amb-ops/src/dust.rs` | 298 | S4 | — |
-| `crates/amb-ops/src/export_batch.rs` | 598 | S4 | — |
+| `crates/amb-ops/src/export_batch.rs` | 598 | S4 | read 2026-11-30 (S2) |
 | `crates/amb-ops/src/flat_field.rs` | 76 | S4 | — |
 | `crates/amb-ops/src/frames.rs` | 314 | S4 | — |
 | `crates/amb-ops/src/lib.rs` | 21 | S4 | — |
@@ -591,25 +591,25 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-protocol/src/catalog.rs` | 346 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/command.rs` | 337 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/compact.rs` | 321 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/convert.rs` | 429 | S1 | — |
+| `crates/amb-protocol/src/convert.rs` | 429 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-protocol/src/edit.rs` | 213 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/guides.rs` | 205 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/lib.rs` | 104 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/masks/describe.rs` | 145 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/masks/fields.rs` | 627 | S1 | — |
+| `crates/amb-protocol/src/masks/fields.rs` | 627 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-protocol/src/masks/mod.rs` | 540 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/masks/tests.rs` | 422 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/reference.rs` | 221 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/schema.rs` | 570 | S1 | — |
+| `crates/amb-protocol/src/schema.rs` | 570 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-protocol/src/sidecar/mod.rs` | 267 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/sidecar/read.rs` | 235 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/sidecar/tests.rs` | 401 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/sidecar/write.rs` | 584 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/sidecar/write/names.rs` | 137 | S1 | — |
+| `crates/amb-protocol/src/sidecar/write/names.rs` | 137 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-protocol/src/spots.rs` | 672 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/state/files.rs` | 261 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/state/mod.rs` | 397 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/state/plan.rs` | 449 | S1 | — |
+| `crates/amb-protocol/src/state/plan.rs` | 449 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-protocol/src/state/query.rs` | 140 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/state/snapshots.rs` | 105 | A | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/tests/protocol.rs` | 1014 | later | — |

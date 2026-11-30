@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md).
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -34,6 +34,62 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | B11 | Nice | open | `save_config` writes the file while holding locks; `config_path` could be a `OnceLock` | `crates/amb-gui/src/config.rs:179` | R1 |
 | B12 | Nice | open | Fixed file names in `/tmp`, one a script that is then run | `crates/amb-gui/src/commands/connect.rs:167` | R1 |
 | B13 | Nice | open | Three near-copy hub install commands | `crates/amb-gui/src/commands/hub.rs:100` | R1 |
+| S1-1 | Must | open | A preset or catalogue can make a sidecar that no program can read | `crates/amb-protocol/src/state/plan.rs:207-211` | R2 |
+| S1-2 | Must | open | One agent call can make a photo that hangs the editor every time it opens | `crates/amb-protocol/src/masks/fields.rs:515-529` | R2 |
+| S1-3 | Must | open | Deleting 100 photos or more fails on Windows, and may "succeed" with files left | `crates/amb-library/src/files.rs:376-394` | R2 |
+| S1-4 | Should | open | Reading a catalogue of 100k photos holds several GB in memory | `crates/amb-library/src/lrcat.rs:173-205` | R2 |
+| S1-5 | Should | open | Flat and near-flat photos are all "similar", and chains join unrelated photos | `crates/amb-library/src/duplicates.rs:278-288` | R2 |
+| S1-6 | Should | open | Bursts are broken when two cameras shoot together | `crates/amb-library/src/duplicates.rs:196-207` | R2 |
+| S1-7 | Should | open | Grouping 100k photos is quadratic in two places | `crates/amb-library/src/duplicates.rs:213-227` | R2 |
+| S1-8 | Should | open | Hashing reads the whole library when raws have a fixed size | `crates/amb-library/src/duplicates.rs:83-91` | R2 |
+| S1-9 | Should | open | Eject may try to unmount a disk that is not removable | `crates/amb-library/src/import/eject.rs:88-91` | R2 |
+| S1-10 | Should | open | Windows eject reports success when nothing was ejected | `crates/amb-library/src/import/eject.rs:36-43` | R2 |
+| S1-11 | Should | open | Migration keeps an old sidecar and drops the catalogue's newer edits without saying which | `crates/amb-library/src/lrcat.rs:456-462` | R2 |
+| S1-12 | Should | open | "Guess by look" compares every unplaced photo with every placed one | `crates/amb-library/src/places.rs:104-110` | R2 |
+| S1-13 | Should | open | Writing place names can replace a sidecar that could not be read | `crates/amb-library/src/places.rs:424-437` | R2 |
+| S1-14 | Should | open | One unreadable photo cancels the whole contact sheet | `crates/amb-library/src/contact.rs:83-91` | R2 |
+| S1-15 | Should | open | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
+| S1-16 | Should | open | The published command schema rejects commands the program accepts | `crates/amb-protocol/src/schema.rs:123-128` | R2 |
+| S1-17 | Should | open | Text from a command can hold characters XML 1.0 forbids | `crates/amb-protocol/src/convert.rs:159-166` | R2 |
+| S1-18 | Should | open | Zero f-number counts as "wide open" in Insights | `crates/amb-library/src/insights/advice.rs:338-352` | R2 |
+| S1-19 | Should | open | The GPX reader accepts positions that are not on Earth | `crates/amb-library/src/gpx.rs:38-44` | R2 |
+| S1-20 | Should | open | The lens database installer has no size limit on unpacking, and keeps stale files | `crates/amb-library/src/lensdb.rs:137-141` | R2 |
+| S2-1 | Must | open | A bulk job stops at the first bad photo, and the page is told nothing changed | `crates/amb-gui/src/commands/library.rs:192-196` | R3 |
+| S2-2 | Must | open | Another writer's snapshots are dropped at the next Save | `crates/amb-gui/src/session/mod.rs:483-500` | R3 |
+| S2-3 | Must | open | A size preset or collage template can ask for a picture too big for memory, and the editor aborts | `crates/amb-gui/src/sizes.rs:13` | R3 |
+| S2-4 | Should | open | The open photo's lens profile goes stale after the lens database is downloaded | `crates/amb-gui/src/session/render.rs:19-31` | R3 |
+| S2-5 | Should | open | A tiny image or tiny crop panics in the 100% view and poisons the session lock | `crates/amb-gui/src/session/render.rs:237-240` | R3 |
+| S2-6 | Should | open | Long jobs have no Stop, and a second start runs alongside the first | `crates/amb-gui/src/commands/batch.rs:10-133` | R3 |
+| S2-7 | Should | open | Whole-library payloads cross the IPC in one message | `crates/amb-gui/src/commands/catalog.rs:146-154` | R3 |
+| S2-8 | Should | open | Seconds of compute run with the session lock held | `crates/amb-gui/src/commands/select.rs:36` | R3 |
+| S2-9 | Should | open | Keyword edits read the whole catalogue once per keyword and copy `kw::apply` | `crates/amb-gui/src/commands/keywords.rs:22-36` | R3 |
+| S2-10 | Should | open | The commands of this slice have almost no tests | `commands/batch.rs` | R3 |
+| S2-11 | Should | open | Progress events are sent for every photo, with no throttle | `crates/amb-gui/src/commands/batch.rs:80-82` | R3 |
+| S2-12 | Nice | open | A style's Amount is not clamped | `crates/amb-gui/src/commands/styles.rs:81-97` | R3 |
+| S2-13 | Nice | open | A folder that can't be watched is silently not watched | `crates/amb-gui/src/commands/library.rs:129-132` | R3 |
+| S2-14 | Nice | open | Encoding a preview drops the encoder's error and narrows the size to 16 bits | `crates/amb-gui/src/session/render.rs:533-541` | R3 |
+| S2-15 | Nice | open | The same upsert and remove code is written three times, and ids are reused | `crates/amb-gui/src/borders.rs:84-111` | R3 |
+| S2-16 | Nice | open | Near-copies in this slice | `commands/batch.rs:24-32` | R3 |
+| S3-1 | Must | open | The assistant can send your API key to any host | `crates/amb-gui/src/assistant.rs:61-66` | R4 |
+| S3-2 | Must | open | One bad field in `settings.json`, or an unplugged drive, wipes the user's settings | `crates/amb-gui/src/config.rs:7-12` | R4 |
+| S3-3 | Must | open | Quitting with a failed save loses the open photo's edits without a word | `crates/amb-gui/src/main.rs:245-250` | R4 |
+| S3-4 | Must | open | Long commands hold the session lock; the window freezes | `crates/amb-gui/src/commands/presets.rs:608-614` | R4 |
+| S3-5 | Must | open | The background worker has no panic guard; one odd raw stops it and the Index button for the rest of the session | `crates/amb-gui/src/background.rs:64-99` | R4 |
+| S3-6 | Should | open | `preset_submit` reads any file and puts it in a GitHub link | `crates/amb-gui/src/commands/presets.rs:441-461` | R4 |
+| S3-7 | Should | open | Sharing to the hub has no server-side gate | `crates/amb-gui/src/commands/settings.rs:346-369` | R4 |
+| S3-8 | Should | open | The background thumbnail fill re-checks the whole library every 30 minutes and retries bad files for ever | `crates/amb-gui/src/background.rs:137-155` | R4 |
+| S3-9 | Should | open | "Save as preset" silently overwrites a preset of the same name | `crates/amb-gui/src/preset_files.rs:121-129` | R4 |
+| S3-10 | Should | open | A preview image next to a preset hides the preset; the scan is quadratic | `crates/amb-gui/src/preset_files.rs:375-396` | R4 |
+| S3-11 | Should | open | "Apply to many photos" writes a sidecar for a photo that is not there | `crates/amb-gui/src/library.rs:247-257` | R4 |
+| S3-12 | Should | open | Smart collections parse the whole catalogue once per folder | `crates/amb-gui/src/library.rs:113-118` | R4 |
+| S3-13 | Should | open | An assistant request that fails half-way hides the edits it already made | `crates/amb-gui/src/assistant.rs:383` | R4 |
+| S3-14 | Should | open | AI-free is set late, inside the config-folder branch | `crates/amb-gui/src/main.rs:175-202` | R4 |
+| S3-15 | Should | open | In AI-free mode the assistant still uploads the photo to a cloud AI (owner question) | `crates/amb-gui/src/commands/assistant.rs:100-118` | R4 |
+| S3-16 | Should | open | Commands that write or open a page-supplied path | `crates/amb-gui/src/commands/collage.rs:186-224` | R4 |
+| S3-17 | Nice | open | User-made looks and setups are written in place, and two setup names can share a file | `crates/amb-gui/src/looks/mod.rs:442` | R4 |
+| S3-18 | Nice | open | Start-up failures only reach stderr | `crates/amb-gui/src/folder.rs:113-115` | R4 |
+| S3-19 | Nice | open | One unreachable folder fails the whole multi-folder grid | `crates/amb-gui/src/library.rs:47-63` | R4 |
+| S3-20 | Nice | open | Three copies of parts that exist | see the report | R4 |
 
 ## Codestyle rules proposed
 
@@ -41,9 +97,19 @@ For the owner. Each lands with its guard (a count that may only fall).
 
 | Rule | Seen in | Guard |
 |---|---|---|
-| An app-owned file is written only through one `atomic_write` (unique temp name, `sync_all`, rename, error shown) | R1, both slices | count of `fs::write(` in production code |
-| A read error is not "no file": only `NotFound` means absent | R1 slice A | count of `read_to_string(..).ok()` |
+| An app-owned file is written only through one `atomic_write` (unique temp name, `sync_all`, rename, error shown) | R1 (A, B), R2, R4 | count of `fs::write(` in production code |
+| A read error is not "no file": only `NotFound` means absent | R1 (A), R2 | count of `read_to_string(..).ok()` |
 | No `.lock()?` or `.lock().ok()` on shared state: §4's `into_inner` helpers | R1 slice B | their count in `crates/amb-gui/src` |
-| A sync editor command takes no session lock | R1 slice B | count of sync commands whose body locks `session` |
-| A name from the page passes one `valid_id()` before `dir.join` | R1 slice B | count of `.join(id)` / `.join(name)` on command arguments |
+| A command does no long work while it holds `state.session`, and a sync editor command takes no session lock | R1 (B), R3, R4 | count of sync commands whose body locks `session` |
+| A name or path from the page passes one check before it is joined, read, written or opened | R1 (B), R4 | count of `.join(id)` / `.join(name)` on command arguments |
 | No `Catalog::all()` outside `catalog/` | R1 slice A | its count |
+| A name, key or text from outside (preset, catalogue, plugin, command) passes one XML-safe check where the writer builds it | R2 | count of places that format an XML name or text without the check |
+| Every list or size a command, file or the hub can make has a named `MAX_` cap, on area as well as sides | R2, R3 | review; a test per cap |
+| A command over many photos collects each photo's error and goes on: no `?` inside a loop over photos | R1 (A11), R3 | count of `?` in such loops in `crates/amb-gui/src/commands` |
+| Progress from Rust goes through `progress::throttled`, never a bare `emit("…-progress")` | R3 | count of bare progress emits |
+| Never `clamp` with a bound from data (it panics when lo > hi): `.min(hi).max(lo)` | R3 | count of `.clamp(` with non-literal bounds |
+| A URL's host is compared parsed, never with `starts_with` on the text | R4 | count of `starts_with("http` |
+| A failure the user should know about is shown, not `eprintln!` | R4 | count of `eprintln!` in `crates/amb-gui/src` |
+| A background thread survives one bad item (`catch_unwind`), and a guard clears any flag it set | R4 | review |
+| A saved name that becomes a file name is checked for a clash before writing | R2, R4 | review |
+| A shell-out with a list of paths takes them in chunks, and its result is checked by effect | R2 | count of `Command::new` taking a joined path list |

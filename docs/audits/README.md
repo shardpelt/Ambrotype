@@ -46,12 +46,12 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 |---|---|---|---|
 | A | `crates/amb-library`, `crates/amb-protocol` | ~14k | done 2026-11-30, without a "Read in full" list: [report](2026-11-30-library-protocol-gui.md). Its files count as partly read; a re-read with a file list is slice A2 |
 | B | the editor's Rust: state, config, hub, plugins and core commands; `crates/amb-plugin/src/lib.rs` | ~6k | done 2026-11-30, same report |
-| S1 | files A did not read: `lrcat.rs`, `insights/advice.rs`, `places.rs`, `gpx.rs`, `watermarks.rs`, `lensdb.rs`, `contact.rs`, `duplicates.rs`, `import/eject.rs`, `import/template.rs` (amb-library); `convert.rs`, `schema.rs`, `masks/fields.rs`, `state/plan.rs`, `sidecar/write/names.rs` (amb-protocol) | ~6k | round 1 |
-| S2 | editor render and tools: `crates/amb-gui/src/session/`, `collages.rs`, `sizes.rs`, `borders.rs`, `schema.rs`, `lang.rs`, `monitor.rs`, `slideshow.rs`, `keys.rs`, `commands/{catalog,batch,library,select,tools,styles,places,keywords}.rs` | ~7k | round 1 |
-| S3 | the rest of `crates/amb-gui/src` (Rust) that neither B nor S2 has | ~9k | round 1 |
-| S4 | `crates/amb-ops` | ~7k | round 2 |
-| S5 | `crates/amb-export` | ~8k | round 2 |
-| S6 | `crates/amb-cli` (its tests last) | ~12k | round 2 |
+| S1 | files A did not read: `lrcat.rs`, `insights/advice.rs`, `places.rs`, `gpx.rs`, `watermarks.rs`, `lensdb.rs`, `contact.rs`, `duplicates.rs`, `import/eject.rs`, `import/template.rs` (amb-library); `convert.rs`, `schema.rs`, `masks/fields.rs`, `state/plan.rs`, `sidecar/write/names.rs` (amb-protocol) | ~6k | done 2026-11-30: [report](2026-11-30-S1.md) |
+| S2 | editor render and tools: `crates/amb-gui/src/session/`, `collages.rs`, `sizes.rs`, `borders.rs`, `schema.rs`, `lang.rs`, `monitor.rs`, `slideshow.rs`, `keys.rs`, `commands/{catalog,batch,library,select,tools,styles,places,keywords}.rs` | ~7k | done 2026-11-30: [report](2026-11-30-S2.md) |
+| S3 | the rest of `crates/amb-gui/src` (Rust) that neither B nor S2 has | ~9k | done 2026-11-30: [report](2026-11-30-S3.md) |
+| S4 | `crates/amb-ops` | ~7k | running 2026-11-30 (round 2) |
+| S5 | `crates/amb-export` | ~8k | running 2026-11-30 (round 2) |
+| S6 | `crates/amb-cli` (its tests last) | ~12k | running 2026-11-30 (round 2) |
 | S7 | `crates/amb-ai`, `crates/amb-presets` | ~8k | round 3 |
 | S8 | `plugins/`, `tools/`, the rest of `crates/amb-plugin`, `crates/amb-plugin-sdk` | ~7k | round 3 |
 | A2 | `crates/amb-library`, `crates/amb-protocol`, re-read with a file list | ~14k | later, as two slices |

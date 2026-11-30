@@ -11,6 +11,8 @@ A short running list, kept up to date as work lands. Newest decisions first. Eve
 4. **Your sample raw** to replace the stand-in sample photo, after the release.
 5. **A Lightroom 16 preset with Glow** (2026-11-19): in the Lightroom trial, save a preset with Glow on (any style, Range and Warmth moved off their defaults), or one of Adobe's ten Glow presets, and send the `.xmp`. Its setting names let us read Lightroom 16's Glow (`glow-styles`).
 6. **The first language** (2026-11-25): which language comes first, and who checks the draft. Every text is ready to translate, but no language file exists yet (`first-language`).
+7. **The audit and fix run** (2026-11-30, running on its own, [audits/README.md](audits/README.md)): what it needs from you is listed here as it comes up. To stop it, delete the scheduled task "Resume audit and fix run".
+   - **AI-free, a photo that was AI before it came in** ([design/ai-free.md](design/ai-free.md), "Not yet"): a pixel detector can be wrong, so what may a person do about a false "AI"? Should an export of a photo labelled AI keep the source's AI mark instead of dropping it? The switch is one setting today; your idea makes it answer per photo: is that what you want?
 
 ## Up next
 

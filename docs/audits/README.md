@@ -54,6 +54,38 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 | S6 | `crates/amb-cli` (its tests last) | ~12k | done 2026-11-30: [report](2026-11-30-S6.md) |
 | S7 | `crates/amb-ai`, `crates/amb-presets` | ~8k | done 2026-11-30: [report](2026-11-30-S7.md) |
 | S8 | `plugins/`, `tools/`, the rest of `crates/amb-plugin`, `crates/amb-plugin-sdk` | ~7k | done 2026-11-30: [report](2026-11-30-S8.md) |
-| A2 | `crates/amb-library`, `crates/amb-protocol`, re-read with a file list | ~14k | later, as two slices |
-| UI | `crates/amb-gui/ui/` scripts, CSS, HTML | ~59k | later, about 7 slices |
-| Engine | `amb-engine`, `amb-gpu`, `amb-lens`, `amb-color`, `amb-testkit` | ~53k | later, bugs first |
+| A21 | `crates/amb-library` and the start of `crates/amb-protocol`, re-read with a file list (slice A gave none) | ~8.5k | to do |
+| A22 | the rest of `crates/amb-protocol`, with its tests | ~6k | to do |
+| E1–E7 | `amb-color`, `amb-engine`, `amb-gpu`, `amb-lens`, `amb-testkit`, in path order (Slice column of [coverage.md](coverage.md)) | ~53k | to do |
+| U1–U5 | the editor's UI scripts, CSS and HTML, its UI tests, `examples/` | ~37k | to do |
+| X1 | leftovers: the test parts of three `amb-export` files, `crates/amb-gui/build.rs`, `crates/amb-plugin/tests/builtin.rs` | ~2k | to do |
+
+## Autonomous run (started 2026-11-30)
+
+The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
+
+**How it runs.** At most three agents at once: one fixer and up to two scanners.
+- **The fixer** works in the main checkout, one card at a time, with `CARGO_TARGET_DIR=$HOME/amb-target-main` under the shared `flock` (AGENTS.md). Each fix comes with a test that fails on the old code, lowers the guard counts it removes (`crates/amb-cli/tests/code_health.rs`), sets its to-fix rows to `fixed <commit>`, and runs the checks of the crates it touched.
+- **The lead** reads the report, checks the risky part of the diff, runs the whole workspace's checks every few cards, and pushes.
+- **Scanners** are read-only and write only their report. They take slices away from the fixer's files.
+
+**Fix cards, in order** (the rows are in [to-fix.md](to-fix.md)):
+
+| Card | What | Rows |
+|---|---|---|
+| F1 | Never write over a sidecar we can't read; one atomic write (`amb-presets`), used by the library | A1, S1-13, A5, A4, S1-15 (write), A12 (tests) |
+| F2 | The editor's own files: settings, quit, thumbnails, looks, presets | B1, S3-2, S3-3, B7, S3-17, S3-9 |
+| F3 | Caps on sizes from outside in the protocol, presets and AI | A2, S1-2, S7-1, S7-2 |
+| F4 | Caps on picture sizes in the editor and export | S2-3, S5-2 |
+| F5 | The plugin sandbox and plugin commands | B4, S8-2, B5, B10 |
+| F6 | Paths and keys from the page | S3-1, S3-6, S3-16, B9, S3-7 |
+| F7 | `amb` and the MCP server; AI-free read fresh | S6-1, S6-2, S6-4, S6-5, S3-14 |
+| F8 | Convert and export write safely | S4-1, S4-2, S4-3, S4-5, S5-1 |
+| F9 | Locks and the UI thread | B2, B3, S3-4 |
+| F10 | Bulk jobs carry on; threads survive one bad item; reload keeps snapshots | S2-1, A11, S3-5, S2-2 |
+| F11 | Smaller must-fix: XML-safe names, EXIF text, trash in chunks | S1-1, S1-17, S5-3, S1-3 |
+| F12 | AI-free lets models that only look run (the owner's purpose decides) | GAPS row |
+
+After F12: the remaining Should rows, grouped the same way, a card at a time.
+
+**Scan order:** E1–E7 first (away from F1's files), then A21–A22 once F1 has landed, then U1–U5 and X1.

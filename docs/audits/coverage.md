@@ -78,118 +78,118 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-cli/tests/share.rs` | 114 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/tests/style.rs` | 115 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/tests/watermark.rs` | 72 | S6 | read 2026-11-30 (S6) |
-| `crates/amb-color/src/display.rs` | 113 | later | — |
-| `crates/amb-color/src/icc.rs` | 261 | later | — |
-| `crates/amb-color/src/lib.rs` | 10 | later | — |
-| `crates/amb-color/src/matrix.rs` | 113 | later | — |
-| `crates/amb-color/src/space.rs` | 455 | later | — |
-| `crates/amb-color/src/temperature.rs` | 199 | later | — |
-| `crates/amb-engine/src/ai_free.rs` | 33 | later | — |
-| `crates/amb-engine/src/brush.rs` | 315 | later | — |
-| `crates/amb-engine/src/buffer.rs` | 156 | later | — |
-| `crates/amb-engine/src/calibration.rs` | 71 | later | — |
-| `crates/amb-engine/src/color.rs` | 564 | later | — |
-| `crates/amb-engine/src/crop.rs` | 269 | later | — |
-| `crates/amb-engine/src/curve.rs` | 131 | later | — |
-| `crates/amb-engine/src/dehaze/filters.rs` | 206 | later | — |
-| `crates/amb-engine/src/dehaze/mod.rs` | 586 | later | — |
-| `crates/amb-engine/src/dehaze/tests.rs` | 609 | later | — |
-| `crates/amb-engine/src/detail/color_nr.rs` | 437 | later | — |
-| `crates/amb-engine/src/detail/luminance_nr.rs` | 217 | later | — |
-| `crates/amb-engine/src/detail/mod.rs` | 415 | later | — |
-| `crates/amb-engine/src/detail/noise.rs` | 224 | later | — |
-| `crates/amb-engine/src/detail/sharpen.rs` | 231 | later | — |
-| `crates/amb-engine/src/detail/tests.rs` | 1209 | later | — |
-| `crates/amb-engine/src/detail/util.rs` | 338 | later | — |
-| `crates/amb-engine/src/dng_opcodes.rs` | 425 | later | — |
-| `crates/amb-engine/src/dust.rs` | 971 | later | — |
-| `crates/amb-engine/src/effects.rs` | 1969 | later | — |
-| `crates/amb-engine/src/fade.rs` | 369 | later | — |
-| `crates/amb-engine/src/filters.rs` | 305 | later | — |
-| `crates/amb-engine/src/flat_field.rs` | 344 | later | — |
-| `crates/amb-engine/src/focus.rs` | 705 | later | — |
-| `crates/amb-engine/src/glow/diffusion.rs` | 31 | later | — |
-| `crates/amb-engine/src/glow/directional.rs` | 161 | later | — |
-| `crates/amb-engine/src/glow/mod.rs` | 522 | later | — |
-| `crates/amb-engine/src/highlights.rs` | 201 | later | — |
-| `crates/amb-engine/src/lens/ca.rs` | 168 | later | — |
-| `crates/amb-engine/src/lens/camera.rs` | 381 | later | — |
-| `crates/amb-engine/src/lens/defringe.rs` | 293 | later | — |
-| `crates/amb-engine/src/lens/map.rs` | 234 | later | — |
-| `crates/amb-engine/src/lens/mod.rs` | 255 | later | — |
-| `crates/amb-engine/src/lens/tests.rs` | 561 | later | — |
-| `crates/amb-engine/src/lens/warp.rs` | 373 | later | — |
-| `crates/amb-engine/src/lib.rs` | 208 | later | — |
-| `crates/amb-engine/src/local.rs` | 1410 | later | — |
-| `crates/amb-engine/src/local_tone.rs` | 218 | later | — |
-| `crates/amb-engine/src/lut.rs` | 353 | later | — |
-| `crates/amb-engine/src/mask/apply.rs` | 461 | later | — |
-| `crates/amb-engine/src/mask/geometry.rs` | 382 | later | — |
-| `crates/amb-engine/src/mask/mod.rs` | 611 | later | — |
-| `crates/amb-engine/src/mask/polygon.rs` | 75 | later | — |
-| `crates/amb-engine/src/mask/sky.rs` | 123 | later | — |
-| `crates/amb-engine/src/mask/tests.rs` | 655 | later | — |
-| `crates/amb-engine/src/matching/auto.rs` | 140 | later | — |
-| `crates/amb-engine/src/matching/explain.rs` | 243 | later | — |
-| `crates/amb-engine/src/matching/mod.rs` | 204 | later | — |
-| `crates/amb-engine/src/matching/solve.rs` | 458 | later | — |
-| `crates/amb-engine/src/matching/stats.rs` | 315 | later | — |
-| `crates/amb-engine/src/matching/tests.rs` | 307 | later | — |
-| `crates/amb-engine/src/math.rs` | 91 | later | — |
-| `crates/amb-engine/src/merge.rs` | 677 | later | — |
-| `crates/amb-engine/src/negative/analysis.rs` | 319 | later | — |
-| `crates/amb-engine/src/negative/bleed.rs` | 56 | later | — |
-| `crates/amb-engine/src/negative/cast.rs` | 232 | later | — |
-| `crates/amb-engine/src/negative/frame.rs` | 145 | later | — |
-| `crates/amb-engine/src/negative/frames.rs` | 317 | later | — |
-| `crates/amb-engine/src/negative/meter.rs` | 40 | later | — |
-| `crates/amb-engine/src/negative/mod.rs` | 679 | later | — |
-| `crates/amb-engine/src/negative/paper.rs` | 404 | later | — |
-| `crates/amb-engine/src/negative/readout.rs` | 202 | later | — |
-| `crates/amb-engine/src/negative/tests.rs` | 930 | later | — |
-| `crates/amb-engine/src/orientation.rs` | 66 | later | — |
-| `crates/amb-engine/src/output.rs` | 68 | later | — |
-| `crates/amb-engine/src/pano/align.rs` | 525 | later | — |
-| `crates/amb-engine/src/pano/features.rs` | 245 | later | — |
-| `crates/amb-engine/src/pano/linalg.rs` | 237 | later | — |
-| `crates/amb-engine/src/pano/mod.rs` | 171 | later | — |
-| `crates/amb-engine/src/pano/render.rs` | 742 | later | — |
-| `crates/amb-engine/src/pipeline/camera.rs` | 500 | later | — |
-| `crates/amb-engine/src/pipeline/mod.rs` | 730 | later | — |
-| `crates/amb-engine/src/pipeline/readout.rs` | 52 | later | — |
-| `crates/amb-engine/src/pipeline/settings/from_settings.rs` | 435 | later | — |
-| `crates/amb-engine/src/pipeline/settings/mod.rs` | 248 | later | — |
-| `crates/amb-engine/src/pipeline/settings/tags.rs` | 333 | later | — |
-| `crates/amb-engine/src/pipeline/tests.rs` | 1407 | later | — |
-| `crates/amb-engine/src/plan.rs` | 531 | later | — |
-| `crates/amb-engine/src/plugin_effects.rs` | 314 | later | — |
-| `crates/amb-engine/src/primaries.rs` | 219 | later | — |
-| `crates/amb-engine/src/profile.rs` | 1009 | later | — |
-| `crates/amb-engine/src/raster.rs` | 289 | later | — |
-| `crates/amb-engine/src/raw/metadata.rs` | 172 | later | — |
-| `crates/amb-engine/src/raw/mod.rs` | 661 | later | — |
-| `crates/amb-engine/src/raw/preview.rs` | 91 | later | — |
-| `crates/amb-engine/src/raw_denoise.rs` | 197 | later | — |
-| `crates/amb-engine/src/rcd.rs` | 460 | later | — |
-| `crates/amb-engine/src/retouch/heal.rs` | 323 | later | — |
-| `crates/amb-engine/src/retouch/inpaint.rs` | 244 | later | — |
-| `crates/amb-engine/src/retouch/mod.rs` | 321 | later | — |
-| `crates/amb-engine/src/retouch/source.rs` | 131 | later | — |
-| `crates/amb-engine/src/retouch/tests.rs` | 278 | later | — |
-| `crates/amb-engine/src/rolloff.rs` | 135 | later | — |
-| `crates/amb-engine/src/scopes.rs` | 111 | later | — |
-| `crates/amb-engine/src/sony.rs` | 382 | later | — |
-| `crates/amb-engine/src/stats.rs` | 206 | later | — |
-| `crates/amb-engine/src/subject.rs` | 169 | later | — |
-| `crates/amb-engine/src/table_plans.rs` | 76 | later | — |
-| `crates/amb-engine/src/tone.rs` | 346 | later | — |
-| `crates/amb-engine/src/transform.rs` | 473 | later | — |
-| `crates/amb-engine/src/upright.rs` | 876 | later | — |
-| `crates/amb-engine/src/xtrans.rs` | 630 | later | — |
-| `crates/amb-engine/tests/dust_bench.rs` | 222 | later | — |
-| `crates/amb-engine/tests/synthetic_roundtrip.rs` | 140 | later | — |
+| `crates/amb-color/src/display.rs` | 113 | E1 | — |
+| `crates/amb-color/src/icc.rs` | 261 | E1 | — |
+| `crates/amb-color/src/lib.rs` | 10 | E1 | — |
+| `crates/amb-color/src/matrix.rs` | 113 | E1 | — |
+| `crates/amb-color/src/space.rs` | 455 | E1 | — |
+| `crates/amb-color/src/temperature.rs` | 199 | E1 | — |
+| `crates/amb-engine/src/ai_free.rs` | 33 | E1 | — |
+| `crates/amb-engine/src/brush.rs` | 315 | E1 | — |
+| `crates/amb-engine/src/buffer.rs` | 156 | E1 | — |
+| `crates/amb-engine/src/calibration.rs` | 71 | E1 | — |
+| `crates/amb-engine/src/color.rs` | 564 | E1 | — |
+| `crates/amb-engine/src/crop.rs` | 269 | E1 | — |
+| `crates/amb-engine/src/curve.rs` | 131 | E1 | — |
+| `crates/amb-engine/src/dehaze/filters.rs` | 206 | E1 | — |
+| `crates/amb-engine/src/dehaze/mod.rs` | 586 | E1 | — |
+| `crates/amb-engine/src/dehaze/tests.rs` | 609 | E1 | — |
+| `crates/amb-engine/src/detail/color_nr.rs` | 437 | E1 | — |
+| `crates/amb-engine/src/detail/luminance_nr.rs` | 217 | E1 | — |
+| `crates/amb-engine/src/detail/mod.rs` | 415 | E1 | — |
+| `crates/amb-engine/src/detail/noise.rs` | 224 | E1 | — |
+| `crates/amb-engine/src/detail/sharpen.rs` | 231 | E1 | — |
+| `crates/amb-engine/src/detail/tests.rs` | 1209 | E1 | — |
+| `crates/amb-engine/src/detail/util.rs` | 338 | E1 | — |
+| `crates/amb-engine/src/dng_opcodes.rs` | 425 | E1 | — |
+| `crates/amb-engine/src/dust.rs` | 971 | E2 | — |
+| `crates/amb-engine/src/effects.rs` | 1969 | E2 | — |
+| `crates/amb-engine/src/fade.rs` | 369 | E2 | — |
+| `crates/amb-engine/src/filters.rs` | 305 | E2 | — |
+| `crates/amb-engine/src/flat_field.rs` | 344 | E2 | — |
+| `crates/amb-engine/src/focus.rs` | 705 | E2 | — |
+| `crates/amb-engine/src/glow/diffusion.rs` | 31 | E2 | — |
+| `crates/amb-engine/src/glow/directional.rs` | 161 | E2 | — |
+| `crates/amb-engine/src/glow/mod.rs` | 522 | E2 | — |
+| `crates/amb-engine/src/highlights.rs` | 201 | E2 | — |
+| `crates/amb-engine/src/lens/ca.rs` | 168 | E2 | — |
+| `crates/amb-engine/src/lens/camera.rs` | 381 | E2 | — |
+| `crates/amb-engine/src/lens/defringe.rs` | 293 | E2 | — |
+| `crates/amb-engine/src/lens/map.rs` | 234 | E2 | — |
+| `crates/amb-engine/src/lens/mod.rs` | 255 | E2 | — |
+| `crates/amb-engine/src/lens/tests.rs` | 561 | E2 | — |
+| `crates/amb-engine/src/lens/warp.rs` | 373 | E2 | — |
+| `crates/amb-engine/src/lib.rs` | 208 | E2 | — |
+| `crates/amb-engine/src/local.rs` | 1410 | E3 | — |
+| `crates/amb-engine/src/local_tone.rs` | 218 | E3 | — |
+| `crates/amb-engine/src/lut.rs` | 353 | E3 | — |
+| `crates/amb-engine/src/mask/apply.rs` | 461 | E3 | — |
+| `crates/amb-engine/src/mask/geometry.rs` | 382 | E3 | — |
+| `crates/amb-engine/src/mask/mod.rs` | 611 | E3 | — |
+| `crates/amb-engine/src/mask/polygon.rs` | 75 | E3 | — |
+| `crates/amb-engine/src/mask/sky.rs` | 123 | E3 | — |
+| `crates/amb-engine/src/mask/tests.rs` | 655 | E3 | — |
+| `crates/amb-engine/src/matching/auto.rs` | 140 | E3 | — |
+| `crates/amb-engine/src/matching/explain.rs` | 243 | E3 | — |
+| `crates/amb-engine/src/matching/mod.rs` | 204 | E3 | — |
+| `crates/amb-engine/src/matching/solve.rs` | 458 | E3 | — |
+| `crates/amb-engine/src/matching/stats.rs` | 315 | E3 | — |
+| `crates/amb-engine/src/matching/tests.rs` | 307 | E3 | — |
+| `crates/amb-engine/src/math.rs` | 91 | E3 | — |
+| `crates/amb-engine/src/merge.rs` | 677 | E3 | — |
+| `crates/amb-engine/src/negative/analysis.rs` | 319 | E3 | — |
+| `crates/amb-engine/src/negative/bleed.rs` | 56 | E3 | — |
+| `crates/amb-engine/src/negative/cast.rs` | 232 | E3 | — |
+| `crates/amb-engine/src/negative/frame.rs` | 145 | E3 | — |
+| `crates/amb-engine/src/negative/frames.rs` | 317 | E3 | — |
+| `crates/amb-engine/src/negative/meter.rs` | 40 | E3 | — |
+| `crates/amb-engine/src/negative/mod.rs` | 679 | E4 | — |
+| `crates/amb-engine/src/negative/paper.rs` | 404 | E4 | — |
+| `crates/amb-engine/src/negative/readout.rs` | 202 | E4 | — |
+| `crates/amb-engine/src/negative/tests.rs` | 930 | E4 | — |
+| `crates/amb-engine/src/orientation.rs` | 66 | E4 | — |
+| `crates/amb-engine/src/output.rs` | 68 | E4 | — |
+| `crates/amb-engine/src/pano/align.rs` | 525 | E4 | — |
+| `crates/amb-engine/src/pano/features.rs` | 245 | E4 | — |
+| `crates/amb-engine/src/pano/linalg.rs` | 237 | E4 | — |
+| `crates/amb-engine/src/pano/mod.rs` | 171 | E4 | — |
+| `crates/amb-engine/src/pano/render.rs` | 742 | E4 | — |
+| `crates/amb-engine/src/pipeline/camera.rs` | 500 | E4 | — |
+| `crates/amb-engine/src/pipeline/mod.rs` | 730 | E4 | — |
+| `crates/amb-engine/src/pipeline/readout.rs` | 52 | E4 | — |
+| `crates/amb-engine/src/pipeline/settings/from_settings.rs` | 435 | E4 | — |
+| `crates/amb-engine/src/pipeline/settings/mod.rs` | 248 | E4 | — |
+| `crates/amb-engine/src/pipeline/settings/tags.rs` | 333 | E4 | — |
+| `crates/amb-engine/src/pipeline/tests.rs` | 1407 | E4 | — |
+| `crates/amb-engine/src/plan.rs` | 531 | E5 | — |
+| `crates/amb-engine/src/plugin_effects.rs` | 314 | E5 | — |
+| `crates/amb-engine/src/primaries.rs` | 219 | E5 | — |
+| `crates/amb-engine/src/profile.rs` | 1009 | E5 | — |
+| `crates/amb-engine/src/raster.rs` | 289 | E5 | — |
+| `crates/amb-engine/src/raw/metadata.rs` | 172 | E5 | — |
+| `crates/amb-engine/src/raw/mod.rs` | 661 | E5 | — |
+| `crates/amb-engine/src/raw/preview.rs` | 91 | E5 | — |
+| `crates/amb-engine/src/raw_denoise.rs` | 197 | E5 | — |
+| `crates/amb-engine/src/rcd.rs` | 460 | E5 | — |
+| `crates/amb-engine/src/retouch/heal.rs` | 323 | E5 | — |
+| `crates/amb-engine/src/retouch/inpaint.rs` | 244 | E5 | — |
+| `crates/amb-engine/src/retouch/mod.rs` | 321 | E5 | — |
+| `crates/amb-engine/src/retouch/source.rs` | 131 | E5 | — |
+| `crates/amb-engine/src/retouch/tests.rs` | 278 | E5 | — |
+| `crates/amb-engine/src/rolloff.rs` | 135 | E5 | — |
+| `crates/amb-engine/src/scopes.rs` | 111 | E5 | — |
+| `crates/amb-engine/src/sony.rs` | 382 | E5 | — |
+| `crates/amb-engine/src/stats.rs` | 206 | E5 | — |
+| `crates/amb-engine/src/subject.rs` | 169 | E5 | — |
+| `crates/amb-engine/src/table_plans.rs` | 76 | E5 | — |
+| `crates/amb-engine/src/tone.rs` | 346 | E5 | — |
+| `crates/amb-engine/src/transform.rs` | 473 | E5 | — |
+| `crates/amb-engine/src/upright.rs` | 876 | E5 | — |
+| `crates/amb-engine/src/xtrans.rs` | 630 | E6 | — |
+| `crates/amb-engine/tests/dust_bench.rs` | 222 | E6 | — |
+| `crates/amb-engine/tests/synthetic_roundtrip.rs` | 140 | E6 | — |
 | `crates/amb-export/src/border.rs` | 763 | S5 | read 2026-11-30 (S5) |
-| `crates/amb-export/src/collage.rs` | 707 | S5 | partly 2026-11-30 (S5: tests not read) |
+| `crates/amb-export/src/collage.rs` | 707 | X1 | partly 2026-11-30 (S5: tests not read) |
 | `crates/amb-export/src/compare.rs` | 119 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/contact.rs` | 406 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/dng.rs` | 408 | S5 | read 2026-11-30 (S5) |
@@ -200,7 +200,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-export/src/embed/tests.rs` | 172 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/exif.rs` | 577 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/fonts.rs` | 73 | S5 | read 2026-11-30 (S5) |
-| `crates/amb-export/src/geometry.rs` | 733 | S5 | partly 2026-11-30 (S5: tests not read) |
+| `crates/amb-export/src/geometry.rs` | 733 | X1 | partly 2026-11-30 (S5: tests not read) |
 | `crates/amb-export/src/lib.rs` | 1085 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/master.rs` | 269 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/paper.rs` | 144 | S5 | read 2026-11-30 (S5) |
@@ -208,40 +208,40 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-export/src/small.rs` | 72 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/tiff_file.rs` | 153 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/video.rs` | 435 | S5 | read 2026-11-30 (S5) |
-| `crates/amb-export/src/watermark.rs` | 625 | S5 | partly 2026-11-30 (S5: tests not read) |
-| `crates/amb-gpu/src/denoise.rs` | 230 | later | — |
-| `crates/amb-gpu/src/develop.rs` | 1392 | later | — |
-| `crates/amb-gpu/src/device.rs` | 338 | later | — |
-| `crates/amb-gpu/src/fringe.rs` | 334 | later | — |
-| `crates/amb-gpu/src/full.rs` | 267 | later | — |
-| `crates/amb-gpu/src/lib.rs` | 22 | later | — |
-| `crates/amb-gpu/src/local.rs` | 462 | later | — |
-| `crates/amb-gpu/src/memory.rs` | 109 | later | — |
-| `crates/amb-gpu/src/nn/kernels.rs` | 113 | later | — |
-| `crates/amb-gpu/src/nn/mod.rs` | 21 | later | — |
-| `crates/amb-gpu/src/nn/ops.rs` | 238 | later | — |
-| `crates/amb-gpu/src/nn/session.rs` | 499 | later | — |
-| `crates/amb-gpu/src/nn/tests.rs` | 160 | later | — |
-| `crates/amb-gpu/src/shaders/blank.wgsl` | 27 | later | — |
-| `crates/amb-gpu/src/shaders/cnr.wgsl` | 296 | later | — |
-| `crates/amb-gpu/src/shaders/color.wgsl` | 154 | later | — |
-| `crates/amb-gpu/src/shaders/common.wgsl` | 37 | later | — |
-| `crates/amb-gpu/src/shaders/dehaze.wgsl` | 128 | later | — |
-| `crates/amb-gpu/src/shaders/effects.wgsl` | 117 | later | — |
-| `crates/amb-gpu/src/shaders/fringe.wgsl` | 278 | later | — |
-| `crates/amb-gpu/src/shaders/grain.wgsl` | 145 | later | — |
-| `crates/amb-gpu/src/shaders/lnr.wgsl` | 206 | later | — |
-| `crates/amb-gpu/src/shaders/local.wgsl` | 190 | later | — |
-| `crates/amb-gpu/src/shaders/matrix.wgsl` | 101 | later | — |
-| `crates/amb-gpu/src/shaders/nn.wgsl` | 520 | later | — |
-| `crates/amb-gpu/src/shaders/planes.wgsl` | 144 | later | — |
-| `crates/amb-gpu/src/shaders/sharpen.wgsl` | 151 | later | — |
-| `crates/amb-gpu/src/shaders/tables.wgsl` | 349 | later | — |
-| `crates/amb-gpu/src/shaders/tone.wgsl` | 88 | later | — |
-| `crates/amb-gpu/src/shaders/warp.wgsl` | 111 | later | — |
-| `crates/amb-gpu/src/tables.rs` | 313 | later | — |
-| `crates/amb-gpu/src/warp.rs` | 213 | later | — |
-| `crates/amb-gui/build.rs` | 29 | later | — |
+| `crates/amb-export/src/watermark.rs` | 625 | X1 | partly 2026-11-30 (S5: tests not read) |
+| `crates/amb-gpu/src/denoise.rs` | 230 | E6 | — |
+| `crates/amb-gpu/src/develop.rs` | 1392 | E6 | — |
+| `crates/amb-gpu/src/device.rs` | 338 | E6 | — |
+| `crates/amb-gpu/src/fringe.rs` | 334 | E6 | — |
+| `crates/amb-gpu/src/full.rs` | 267 | E6 | — |
+| `crates/amb-gpu/src/lib.rs` | 22 | E6 | — |
+| `crates/amb-gpu/src/local.rs` | 462 | E6 | — |
+| `crates/amb-gpu/src/memory.rs` | 109 | E6 | — |
+| `crates/amb-gpu/src/nn/kernels.rs` | 113 | E6 | — |
+| `crates/amb-gpu/src/nn/mod.rs` | 21 | E6 | — |
+| `crates/amb-gpu/src/nn/ops.rs` | 238 | E6 | — |
+| `crates/amb-gpu/src/nn/session.rs` | 499 | E6 | — |
+| `crates/amb-gpu/src/nn/tests.rs` | 160 | E6 | — |
+| `crates/amb-gpu/src/shaders/blank.wgsl` | 27 | E6 | — |
+| `crates/amb-gpu/src/shaders/cnr.wgsl` | 296 | E6 | — |
+| `crates/amb-gpu/src/shaders/color.wgsl` | 154 | E6 | — |
+| `crates/amb-gpu/src/shaders/common.wgsl` | 37 | E6 | — |
+| `crates/amb-gpu/src/shaders/dehaze.wgsl` | 128 | E6 | — |
+| `crates/amb-gpu/src/shaders/effects.wgsl` | 117 | E6 | — |
+| `crates/amb-gpu/src/shaders/fringe.wgsl` | 278 | E6 | — |
+| `crates/amb-gpu/src/shaders/grain.wgsl` | 145 | E6 | — |
+| `crates/amb-gpu/src/shaders/lnr.wgsl` | 206 | E6 | — |
+| `crates/amb-gpu/src/shaders/local.wgsl` | 190 | E6 | — |
+| `crates/amb-gpu/src/shaders/matrix.wgsl` | 101 | E6 | — |
+| `crates/amb-gpu/src/shaders/nn.wgsl` | 520 | E6 | — |
+| `crates/amb-gpu/src/shaders/planes.wgsl` | 144 | E6 | — |
+| `crates/amb-gpu/src/shaders/sharpen.wgsl` | 151 | E6 | — |
+| `crates/amb-gpu/src/shaders/tables.wgsl` | 349 | E6 | — |
+| `crates/amb-gpu/src/shaders/tone.wgsl` | 88 | E6 | — |
+| `crates/amb-gpu/src/shaders/warp.wgsl` | 111 | E6 | — |
+| `crates/amb-gpu/src/tables.rs` | 313 | E7 | — |
+| `crates/amb-gpu/src/warp.rs` | 213 | E7 | — |
+| `crates/amb-gui/build.rs` | 29 | X1 | — |
 | `crates/amb-gui/src/agent_control.rs` | 362 | B | read 2026-11-30 (B) |
 | `crates/amb-gui/src/assistant.rs` | 636 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/background.rs` | 243 | S3 | read 2026-11-30 (S3) |
@@ -313,226 +313,226 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gui/src/slideshow.rs` | 148 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/state.rs` | 85 | B | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/uitest.rs` | 81 | S3 | read 2026-11-30 (S3) |
-| `crates/amb-gui/tests/ui/agent-control.js` | 124 | later | — |
-| `crates/amb-gui/tests/ui/ai-free.js` | 78 | later | — |
-| `crates/amb-gui/tests/ui/batch-export.js` | 54 | later | — |
-| `crates/amb-gui/tests/ui/browse.js` | 661 | later | — |
-| `crates/amb-gui/tests/ui/cleanup.js` | 29 | later | — |
-| `crates/amb-gui/tests/ui/collage.js` | 42 | later | — |
-| `crates/amb-gui/tests/ui/connect.js` | 23 | later | — |
-| `crates/amb-gui/tests/ui/crop-curve.js` | 88 | later | — |
-| `crates/amb-gui/tests/ui/crop.js` | 114 | later | — |
-| `crates/amb-gui/tests/ui/darkroom.js` | 163 | later | — |
-| `crates/amb-gui/tests/ui/denoise.js` | 18 | later | — |
-| `crates/amb-gui/tests/ui/dialogs.js` | 78 | later | — |
-| `crates/amb-gui/tests/ui/explain.js` | 39 | later | — |
-| `crates/amb-gui/tests/ui/frame.js` | 27 | later | — |
-| `crates/amb-gui/tests/ui/glitch.js` | 30 | later | — |
-| `crates/amb-gui/tests/ui/import.js` | 57 | later | — |
-| `crates/amb-gui/tests/ui/insights.js` | 117 | later | — |
-| `crates/amb-gui/tests/ui/language.js` | 54 | later | — |
-| `crates/amb-gui/tests/ui/library-zoom.js` | 107 | later | — |
-| `crates/amb-gui/tests/ui/map-place.js` | 69 | later | — |
-| `crates/amb-gui/tests/ui/masks.js` | 211 | later | — |
-| `crates/amb-gui/tests/ui/master.js` | 40 | later | — |
-| `crates/amb-gui/tests/ui/merge.js` | 30 | later | — |
-| `crates/amb-gui/tests/ui/negative.js` | 85 | later | — |
-| `crates/amb-gui/tests/ui/organise.js` | 134 | later | — |
-| `crates/amb-gui/tests/ui/panels.js` | 101 | later | — |
-| `crates/amb-gui/tests/ui/photo-row.js` | 184 | later | — |
-| `crates/amb-gui/tests/ui/print.js` | 40 | later | — |
-| `crates/amb-gui/tests/ui/quick-wins.js` | 96 | later | — |
-| `crates/amb-gui/tests/ui/retouch.js` | 195 | later | — |
-| `crates/amb-gui/tests/ui/safety.js` | 28 | later | — |
-| `crates/amb-gui/tests/ui/scans.js` | 49 | later | — |
-| `crates/amb-gui/tests/ui/second-window.js` | 20 | later | — |
-| `crates/amb-gui/tests/ui/shortcuts.js` | 18 | later | — |
-| `crates/amb-gui/tests/ui/side-by-side.js` | 105 | later | — |
-| `crates/amb-gui/tests/ui/smoke.js` | 1044 | later | — |
-| `crates/amb-gui/tests/ui/split.js` | 36 | later | — |
-| `crates/amb-gui/tests/ui/styles.js` | 58 | later | — |
-| `crates/amb-gui/tests/ui/trippy.js` | 90 | later | — |
-| `crates/amb-gui/tests/ui/vectorscope.js` | 54 | later | — |
-| `crates/amb-gui/tests/ui/watermark.js` | 77 | later | — |
-| `crates/amb-gui/ui/collage/collage-canvas.js` | 274 | later | — |
-| `crates/amb-gui/ui/collage/collage-free.js` | 446 | later | — |
-| `crates/amb-gui/ui/collage/collage-snap.js` | 68 | later | — |
-| `crates/amb-gui/ui/collage/collage-tray.js` | 410 | later | — |
-| `crates/amb-gui/ui/collage/collage.js` | 349 | later | — |
-| `crates/amb-gui/ui/core/agent-control.js` | 118 | later | — |
-| `crates/amb-gui/ui/core/app.js` | 520 | later | — |
-| `crates/amb-gui/ui/core/core.js` | 226 | later | — |
-| `crates/amb-gui/ui/core/icons.js` | 132 | later | — |
-| `crates/amb-gui/ui/core/keys.js` | 612 | later | — |
-| `crates/amb-gui/ui/core/lang.js` | 165 | later | — |
-| `crates/amb-gui/ui/core/lazy.js` | 66 | later | — |
-| `crates/amb-gui/ui/core/menu.js` | 180 | later | — |
-| `crates/amb-gui/ui/core/photo-row.js` | 207 | later | — |
-| `crates/amb-gui/ui/core/picker.js` | 142 | later | — |
-| `crates/amb-gui/ui/core/pinch.js` | 66 | later | — |
-| `crates/amb-gui/ui/core/search.js` | 364 | later | — |
-| `crates/amb-gui/ui/core/second-window.js` | 56 | later | — |
-| `crates/amb-gui/ui/core/tasks.js` | 361 | later | — |
-| `crates/amb-gui/ui/core/toolbar.js` | 104 | later | — |
-| `crates/amb-gui/ui/core/uitest.js` | 106 | later | — |
-| `crates/amb-gui/ui/develop/controls.js` | 282 | later | — |
-| `crates/amb-gui/ui/develop/curve.js` | 504 | later | — |
-| `crates/amb-gui/ui/develop/darkroom.js` | 219 | later | — |
-| `crates/amb-gui/ui/develop/explain.js` | 86 | later | — |
-| `crates/amb-gui/ui/develop/filmstrip.js` | 390 | later | — |
-| `crates/amb-gui/ui/develop/flat-field.js` | 57 | later | — |
-| `crates/amb-gui/ui/develop/frame.js` | 350 | later | — |
-| `crates/amb-gui/ui/develop/fx.js` | 209 | later | — |
-| `crates/amb-gui/ui/develop/history.js` | 276 | later | — |
-| `crates/amb-gui/ui/develop/info.js` | 195 | later | — |
-| `crates/amb-gui/ui/develop/meter.js` | 65 | later | — |
-| `crates/amb-gui/ui/develop/photo.js` | 267 | later | — |
-| `crates/amb-gui/ui/develop/pick-better.js` | 99 | later | — |
-| `crates/amb-gui/ui/develop/preset-edit.js` | 108 | later | — |
-| `crates/amb-gui/ui/develop/preset-grid.js` | 133 | later | — |
-| `crates/amb-gui/ui/develop/preset-hide.js` | 123 | later | — |
-| `crates/amb-gui/ui/develop/presetlib.js` | 117 | later | — |
-| `crates/amb-gui/ui/develop/presets.js` | 420 | later | — |
-| `crates/amb-gui/ui/develop/preview.js` | 571 | later | — |
-| `crates/amb-gui/ui/develop/print-aids.js` | 214 | later | — |
-| `crates/amb-gui/ui/develop/quickzoom.js` | 290 | later | — |
-| `crates/amb-gui/ui/develop/rows.js` | 194 | later | — |
-| `crates/amb-gui/ui/develop/scope.js` | 174 | later | — |
-| `crates/amb-gui/ui/develop/side-by-side.js` | 208 | later | — |
-| `crates/amb-gui/ui/develop/speed-edit.js` | 78 | later | — |
-| `crates/amb-gui/ui/develop/split-frames.js` | 104 | later | — |
-| `crates/amb-gui/ui/develop/split.js` | 90 | later | — |
-| `crates/amb-gui/ui/develop/styles.js` | 150 | later | — |
-| `crates/amb-gui/ui/develop/touch.js` | 139 | later | — |
-| `crates/amb-gui/ui/develop/wheels.js` | 368 | later | — |
-| `crates/amb-gui/ui/develop/zones.js` | 128 | later | — |
-| `crates/amb-gui/ui/dialogs/ai-free.js` | 134 | later | — |
-| `crates/amb-gui/ui/dialogs/assistant.js` | 178 | later | — |
-| `crates/amb-gui/ui/dialogs/borders.js` | 328 | later | — |
-| `crates/amb-gui/ui/dialogs/connect.js` | 85 | later | — |
-| `crates/amb-gui/ui/dialogs/export.js` | 485 | later | — |
-| `crates/amb-gui/ui/dialogs/hub.js` | 344 | later | — |
-| `crates/amb-gui/ui/dialogs/interfaces.js` | 66 | later | — |
-| `crates/amb-gui/ui/dialogs/models.js` | 148 | later | — |
-| `crates/amb-gui/ui/dialogs/monitor.js` | 47 | later | — |
-| `crates/amb-gui/ui/dialogs/plugins.js` | 453 | later | — |
-| `crates/amb-gui/ui/dialogs/print.js` | 140 | later | — |
-| `crates/amb-gui/ui/dialogs/watermark-maker.js` | 249 | later | — |
-| `crates/amb-gui/ui/help/basics.js` | 161 | later | — |
-| `crates/amb-gui/ui/help/camsim.js` | 297 | later | — |
-| `crates/amb-gui/ui/help/figures.js` | 159 | later | — |
-| `crates/amb-gui/ui/help/help.js` | 138 | later | — |
-| `crates/amb-gui/ui/help/learn.js` | 131 | later | — |
-| `crates/amb-gui/ui/help/teach.js` | 366 | later | — |
-| `crates/amb-gui/ui/help/tips.js` | 162 | later | — |
-| `crates/amb-gui/ui/index.html` | 2261 | later | — |
-| `crates/amb-gui/ui/library/batch-export.js` | 162 | later | — |
-| `crates/amb-gui/ui/library/browse-zoom.js` | 49 | later | — |
-| `crates/amb-gui/ui/library/browse.js` | 566 | later | — |
-| `crates/amb-gui/ui/library/bursts.js` | 132 | later | — |
-| `crates/amb-gui/ui/library/cleanup.js` | 217 | later | — |
-| `crates/amb-gui/ui/library/collections.js` | 360 | later | — |
-| `crates/amb-gui/ui/library/cull.js` | 274 | later | — |
-| `crates/amb-gui/ui/library/denoise.js` | 88 | later | — |
-| `crates/amb-gui/ui/library/duplicates.js` | 150 | later | — |
-| `crates/amb-gui/ui/library/folders.js` | 269 | later | — |
-| `crates/amb-gui/ui/library/grid-zoom.js` | 147 | later | — |
-| `crates/amb-gui/ui/library/guess-places.js` | 81 | later | — |
-| `crates/amb-gui/ui/library/import.js` | 280 | later | — |
-| `crates/amb-gui/ui/library/insights.js` | 387 | later | — |
-| `crates/amb-gui/ui/library/keyword-tree.js` | 193 | later | — |
-| `crates/amb-gui/ui/library/libmenus.js` | 64 | later | — |
-| `crates/amb-gui/ui/library/library-actions.js` | 564 | later | — |
-| `crates/amb-gui/ui/library/library-grid.js` | 475 | later | — |
-| `crates/amb-gui/ui/library/library.js` | 557 | later | — |
-| `crates/amb-gui/ui/library/lightroom.js` | 154 | later | — |
-| `crates/amb-gui/ui/library/lrcat.js` | 105 | later | — |
-| `crates/amb-gui/ui/library/map-pins.js` | 65 | later | — |
-| `crates/amb-gui/ui/library/map-touch.js` | 122 | later | — |
-| `crates/amb-gui/ui/library/organise.js` | 338 | later | — |
-| `crates/amb-gui/ui/library/place-field.js` | 136 | later | — |
-| `crates/amb-gui/ui/library/place-names.js` | 48 | later | — |
-| `crates/amb-gui/ui/library/place-picker.js` | 117 | later | — |
-| `crates/amb-gui/ui/library/safety.js` | 151 | later | — |
-| `crates/amb-gui/ui/library/slideshow.js` | 445 | later | — |
-| `crates/amb-gui/ui/library/viewer-zoom.js` | 206 | later | — |
-| `crates/amb-gui/ui/looks/blocks.js` | 90 | later | — |
-| `crates/amb-gui/ui/looks/columns.js` | 240 | later | — |
-| `crates/amb-gui/ui/looks/editor-inspector.js` | 298 | later | — |
-| `crates/amb-gui/ui/looks/editor-keys.js` | 201 | later | — |
-| `crates/amb-gui/ui/looks/editor.js` | 511 | later | — |
-| `crates/amb-gui/ui/looks/layout.js` | 410 | later | — |
-| `crates/amb-gui/ui/looks/looks-dialog.js` | 310 | later | — |
-| `crates/amb-gui/ui/style.css` | 1763 | later | — |
-| `crates/amb-gui/ui/tools/crop.js` | 539 | later | — |
-| `crates/amb-gui/ui/tools/croptool.js` | 413 | later | — |
-| `crates/amb-gui/ui/tools/guided.js` | 224 | later | — |
-| `crates/amb-gui/ui/tools/mask-draw.js` | 206 | later | — |
-| `crates/amb-gui/ui/tools/mask-panel.js` | 373 | later | — |
-| `crates/amb-gui/ui/tools/mask-polygon.js` | 89 | later | — |
-| `crates/amb-gui/ui/tools/masks.js` | 564 | later | — |
-| `crates/amb-gui/ui/tools/select.js` | 400 | later | — |
-| `crates/amb-gui/ui/tools/spots-dust.js` | 45 | later | — |
-| `crates/amb-gui/ui/tools/spots.js` | 656 | later | — |
-| `crates/amb-gui/ui/tools/toolblocks.js` | 84 | later | — |
-| `crates/amb-gui/ui/tools/trip.js` | 99 | later | — |
-| `crates/amb-gui/ui/viewer.html` | 22 | later | — |
-| `crates/amb-gui/ui/viewer/viewer.js` | 104 | later | — |
-| `crates/amb-gui/ui/widgets-demo.html` | 110 | later | — |
-| `crates/amb-gui/ui/widgets.css` | 74 | later | — |
-| `crates/amb-lens/src/geometry.rs` | 299 | later | — |
-| `crates/amb-lens/src/interp.rs` | 154 | later | — |
-| `crates/amb-lens/src/lcp.rs` | 706 | later | — |
-| `crates/amb-lens/src/lensfun.rs` | 704 | later | — |
-| `crates/amb-lens/src/lib.rs` | 105 | later | — |
-| `crates/amb-lens/src/model.rs` | 670 | later | — |
-| `crates/amb-lens/src/names.rs` | 223 | later | — |
-| `crates/amb-lens/src/xml.rs` | 158 | later | — |
-| `crates/amb-lens/tests/profiles.rs` | 655 | later | — |
-| `crates/amb-lens/tests/real_db.rs` | 154 | later | — |
-| `crates/amb-library/src/ai_free.rs` | 71 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/catalog/mod.rs` | 661 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/catalog/prints.rs` | 132 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/catalog/query.rs` | 126 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/catalog/search.rs` | 153 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/catalog/tests.rs` | 482 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/collections.rs` | 339 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-gui/tests/ui/agent-control.js` | 124 | U1 | — |
+| `crates/amb-gui/tests/ui/ai-free.js` | 78 | U1 | — |
+| `crates/amb-gui/tests/ui/batch-export.js` | 54 | U1 | — |
+| `crates/amb-gui/tests/ui/browse.js` | 661 | U1 | — |
+| `crates/amb-gui/tests/ui/cleanup.js` | 29 | U1 | — |
+| `crates/amb-gui/tests/ui/collage.js` | 42 | U1 | — |
+| `crates/amb-gui/tests/ui/connect.js` | 23 | U1 | — |
+| `crates/amb-gui/tests/ui/crop-curve.js` | 88 | U1 | — |
+| `crates/amb-gui/tests/ui/crop.js` | 114 | U1 | — |
+| `crates/amb-gui/tests/ui/darkroom.js` | 163 | U1 | — |
+| `crates/amb-gui/tests/ui/denoise.js` | 18 | U1 | — |
+| `crates/amb-gui/tests/ui/dialogs.js` | 78 | U1 | — |
+| `crates/amb-gui/tests/ui/explain.js` | 39 | U1 | — |
+| `crates/amb-gui/tests/ui/frame.js` | 27 | U1 | — |
+| `crates/amb-gui/tests/ui/glitch.js` | 30 | U1 | — |
+| `crates/amb-gui/tests/ui/import.js` | 57 | U1 | — |
+| `crates/amb-gui/tests/ui/insights.js` | 117 | U1 | — |
+| `crates/amb-gui/tests/ui/language.js` | 54 | U1 | — |
+| `crates/amb-gui/tests/ui/library-zoom.js` | 107 | U1 | — |
+| `crates/amb-gui/tests/ui/map-place.js` | 69 | U1 | — |
+| `crates/amb-gui/tests/ui/masks.js` | 211 | U1 | — |
+| `crates/amb-gui/tests/ui/master.js` | 40 | U1 | — |
+| `crates/amb-gui/tests/ui/merge.js` | 30 | U1 | — |
+| `crates/amb-gui/tests/ui/negative.js` | 85 | U1 | — |
+| `crates/amb-gui/tests/ui/organise.js` | 134 | U1 | — |
+| `crates/amb-gui/tests/ui/panels.js` | 101 | U1 | — |
+| `crates/amb-gui/tests/ui/photo-row.js` | 184 | U1 | — |
+| `crates/amb-gui/tests/ui/print.js` | 40 | U1 | — |
+| `crates/amb-gui/tests/ui/quick-wins.js` | 96 | U1 | — |
+| `crates/amb-gui/tests/ui/retouch.js` | 195 | U1 | — |
+| `crates/amb-gui/tests/ui/safety.js` | 28 | U1 | — |
+| `crates/amb-gui/tests/ui/scans.js` | 49 | U1 | — |
+| `crates/amb-gui/tests/ui/second-window.js` | 20 | U1 | — |
+| `crates/amb-gui/tests/ui/shortcuts.js` | 18 | U1 | — |
+| `crates/amb-gui/tests/ui/side-by-side.js` | 105 | U1 | — |
+| `crates/amb-gui/tests/ui/smoke.js` | 1044 | U1 | — |
+| `crates/amb-gui/tests/ui/split.js` | 36 | U1 | — |
+| `crates/amb-gui/tests/ui/styles.js` | 58 | U1 | — |
+| `crates/amb-gui/tests/ui/trippy.js` | 90 | U1 | — |
+| `crates/amb-gui/tests/ui/vectorscope.js` | 54 | U1 | — |
+| `crates/amb-gui/tests/ui/watermark.js` | 77 | U1 | — |
+| `crates/amb-gui/ui/collage/collage-canvas.js` | 274 | U1 | — |
+| `crates/amb-gui/ui/collage/collage-free.js` | 446 | U1 | — |
+| `crates/amb-gui/ui/collage/collage-snap.js` | 68 | U1 | — |
+| `crates/amb-gui/ui/collage/collage-tray.js` | 410 | U1 | — |
+| `crates/amb-gui/ui/collage/collage.js` | 349 | U1 | — |
+| `crates/amb-gui/ui/core/agent-control.js` | 118 | U1 | — |
+| `crates/amb-gui/ui/core/app.js` | 520 | U1 | — |
+| `crates/amb-gui/ui/core/core.js` | 226 | U1 | — |
+| `crates/amb-gui/ui/core/icons.js` | 132 | U1 | — |
+| `crates/amb-gui/ui/core/keys.js` | 612 | U1 | — |
+| `crates/amb-gui/ui/core/lang.js` | 165 | U1 | — |
+| `crates/amb-gui/ui/core/lazy.js` | 66 | U1 | — |
+| `crates/amb-gui/ui/core/menu.js` | 180 | U1 | — |
+| `crates/amb-gui/ui/core/photo-row.js` | 207 | U1 | — |
+| `crates/amb-gui/ui/core/picker.js` | 142 | U2 | — |
+| `crates/amb-gui/ui/core/pinch.js` | 66 | U2 | — |
+| `crates/amb-gui/ui/core/search.js` | 364 | U2 | — |
+| `crates/amb-gui/ui/core/second-window.js` | 56 | U2 | — |
+| `crates/amb-gui/ui/core/tasks.js` | 361 | U2 | — |
+| `crates/amb-gui/ui/core/toolbar.js` | 104 | U2 | — |
+| `crates/amb-gui/ui/core/uitest.js` | 106 | U2 | — |
+| `crates/amb-gui/ui/develop/controls.js` | 282 | U2 | — |
+| `crates/amb-gui/ui/develop/curve.js` | 504 | U2 | — |
+| `crates/amb-gui/ui/develop/darkroom.js` | 219 | U2 | — |
+| `crates/amb-gui/ui/develop/explain.js` | 86 | U2 | — |
+| `crates/amb-gui/ui/develop/filmstrip.js` | 390 | U2 | — |
+| `crates/amb-gui/ui/develop/flat-field.js` | 57 | U2 | — |
+| `crates/amb-gui/ui/develop/frame.js` | 350 | U2 | — |
+| `crates/amb-gui/ui/develop/fx.js` | 209 | U2 | — |
+| `crates/amb-gui/ui/develop/history.js` | 276 | U2 | — |
+| `crates/amb-gui/ui/develop/info.js` | 195 | U2 | — |
+| `crates/amb-gui/ui/develop/meter.js` | 65 | U2 | — |
+| `crates/amb-gui/ui/develop/photo.js` | 267 | U2 | — |
+| `crates/amb-gui/ui/develop/pick-better.js` | 99 | U2 | — |
+| `crates/amb-gui/ui/develop/preset-edit.js` | 108 | U2 | — |
+| `crates/amb-gui/ui/develop/preset-grid.js` | 133 | U2 | — |
+| `crates/amb-gui/ui/develop/preset-hide.js` | 123 | U2 | — |
+| `crates/amb-gui/ui/develop/presetlib.js` | 117 | U2 | — |
+| `crates/amb-gui/ui/develop/presets.js` | 420 | U2 | — |
+| `crates/amb-gui/ui/develop/preview.js` | 571 | U2 | — |
+| `crates/amb-gui/ui/develop/print-aids.js` | 214 | U2 | — |
+| `crates/amb-gui/ui/develop/quickzoom.js` | 290 | U2 | — |
+| `crates/amb-gui/ui/develop/rows.js` | 194 | U2 | — |
+| `crates/amb-gui/ui/develop/scope.js` | 174 | U2 | — |
+| `crates/amb-gui/ui/develop/side-by-side.js` | 208 | U2 | — |
+| `crates/amb-gui/ui/develop/speed-edit.js` | 78 | U2 | — |
+| `crates/amb-gui/ui/develop/split-frames.js` | 104 | U2 | — |
+| `crates/amb-gui/ui/develop/split.js` | 90 | U2 | — |
+| `crates/amb-gui/ui/develop/styles.js` | 150 | U2 | — |
+| `crates/amb-gui/ui/develop/touch.js` | 139 | U2 | — |
+| `crates/amb-gui/ui/develop/wheels.js` | 368 | U2 | — |
+| `crates/amb-gui/ui/develop/zones.js` | 128 | U2 | — |
+| `crates/amb-gui/ui/dialogs/ai-free.js` | 134 | U2 | — |
+| `crates/amb-gui/ui/dialogs/assistant.js` | 178 | U2 | — |
+| `crates/amb-gui/ui/dialogs/borders.js` | 328 | U2 | — |
+| `crates/amb-gui/ui/dialogs/connect.js` | 85 | U3 | — |
+| `crates/amb-gui/ui/dialogs/export.js` | 485 | U3 | — |
+| `crates/amb-gui/ui/dialogs/hub.js` | 344 | U3 | — |
+| `crates/amb-gui/ui/dialogs/interfaces.js` | 66 | U3 | — |
+| `crates/amb-gui/ui/dialogs/models.js` | 148 | U3 | — |
+| `crates/amb-gui/ui/dialogs/monitor.js` | 47 | U3 | — |
+| `crates/amb-gui/ui/dialogs/plugins.js` | 453 | U3 | — |
+| `crates/amb-gui/ui/dialogs/print.js` | 140 | U3 | — |
+| `crates/amb-gui/ui/dialogs/watermark-maker.js` | 249 | U3 | — |
+| `crates/amb-gui/ui/help/basics.js` | 161 | U3 | — |
+| `crates/amb-gui/ui/help/camsim.js` | 297 | U3 | — |
+| `crates/amb-gui/ui/help/figures.js` | 159 | U3 | — |
+| `crates/amb-gui/ui/help/help.js` | 138 | U3 | — |
+| `crates/amb-gui/ui/help/learn.js` | 131 | U3 | — |
+| `crates/amb-gui/ui/help/teach.js` | 366 | U3 | — |
+| `crates/amb-gui/ui/help/tips.js` | 162 | U3 | — |
+| `crates/amb-gui/ui/index.html` | 2261 | U3 | — |
+| `crates/amb-gui/ui/library/batch-export.js` | 162 | U3 | — |
+| `crates/amb-gui/ui/library/browse-zoom.js` | 49 | U3 | — |
+| `crates/amb-gui/ui/library/browse.js` | 566 | U3 | — |
+| `crates/amb-gui/ui/library/bursts.js` | 132 | U3 | — |
+| `crates/amb-gui/ui/library/cleanup.js` | 217 | U3 | — |
+| `crates/amb-gui/ui/library/collections.js` | 360 | U3 | — |
+| `crates/amb-gui/ui/library/cull.js` | 274 | U3 | — |
+| `crates/amb-gui/ui/library/denoise.js` | 88 | U3 | — |
+| `crates/amb-gui/ui/library/duplicates.js` | 150 | U3 | — |
+| `crates/amb-gui/ui/library/folders.js` | 269 | U3 | — |
+| `crates/amb-gui/ui/library/grid-zoom.js` | 147 | U3 | — |
+| `crates/amb-gui/ui/library/guess-places.js` | 81 | U3 | — |
+| `crates/amb-gui/ui/library/import.js` | 280 | U3 | — |
+| `crates/amb-gui/ui/library/insights.js` | 387 | U4 | — |
+| `crates/amb-gui/ui/library/keyword-tree.js` | 193 | U4 | — |
+| `crates/amb-gui/ui/library/libmenus.js` | 64 | U4 | — |
+| `crates/amb-gui/ui/library/library-actions.js` | 564 | U4 | — |
+| `crates/amb-gui/ui/library/library-grid.js` | 475 | U4 | — |
+| `crates/amb-gui/ui/library/library.js` | 557 | U4 | — |
+| `crates/amb-gui/ui/library/lightroom.js` | 154 | U4 | — |
+| `crates/amb-gui/ui/library/lrcat.js` | 105 | U4 | — |
+| `crates/amb-gui/ui/library/map-pins.js` | 65 | U4 | — |
+| `crates/amb-gui/ui/library/map-touch.js` | 122 | U4 | — |
+| `crates/amb-gui/ui/library/organise.js` | 338 | U4 | — |
+| `crates/amb-gui/ui/library/place-field.js` | 136 | U4 | — |
+| `crates/amb-gui/ui/library/place-names.js` | 48 | U4 | — |
+| `crates/amb-gui/ui/library/place-picker.js` | 117 | U4 | — |
+| `crates/amb-gui/ui/library/safety.js` | 151 | U4 | — |
+| `crates/amb-gui/ui/library/slideshow.js` | 445 | U4 | — |
+| `crates/amb-gui/ui/library/viewer-zoom.js` | 206 | U4 | — |
+| `crates/amb-gui/ui/looks/blocks.js` | 90 | U4 | — |
+| `crates/amb-gui/ui/looks/columns.js` | 240 | U4 | — |
+| `crates/amb-gui/ui/looks/editor-inspector.js` | 298 | U4 | — |
+| `crates/amb-gui/ui/looks/editor-keys.js` | 201 | U4 | — |
+| `crates/amb-gui/ui/looks/editor.js` | 511 | U4 | — |
+| `crates/amb-gui/ui/looks/layout.js` | 410 | U4 | — |
+| `crates/amb-gui/ui/looks/looks-dialog.js` | 310 | U4 | — |
+| `crates/amb-gui/ui/style.css` | 1763 | U4 | — |
+| `crates/amb-gui/ui/tools/crop.js` | 539 | U4 | — |
+| `crates/amb-gui/ui/tools/croptool.js` | 413 | U5 | — |
+| `crates/amb-gui/ui/tools/guided.js` | 224 | U5 | — |
+| `crates/amb-gui/ui/tools/mask-draw.js` | 206 | U5 | — |
+| `crates/amb-gui/ui/tools/mask-panel.js` | 373 | U5 | — |
+| `crates/amb-gui/ui/tools/mask-polygon.js` | 89 | U5 | — |
+| `crates/amb-gui/ui/tools/masks.js` | 564 | U5 | — |
+| `crates/amb-gui/ui/tools/select.js` | 400 | U5 | — |
+| `crates/amb-gui/ui/tools/spots-dust.js` | 45 | U5 | — |
+| `crates/amb-gui/ui/tools/spots.js` | 656 | U5 | — |
+| `crates/amb-gui/ui/tools/toolblocks.js` | 84 | U5 | — |
+| `crates/amb-gui/ui/tools/trip.js` | 99 | U5 | — |
+| `crates/amb-gui/ui/viewer.html` | 22 | U5 | — |
+| `crates/amb-gui/ui/viewer/viewer.js` | 104 | U5 | — |
+| `crates/amb-gui/ui/widgets-demo.html` | 110 | U5 | — |
+| `crates/amb-gui/ui/widgets.css` | 74 | U5 | — |
+| `crates/amb-lens/src/geometry.rs` | 299 | E7 | — |
+| `crates/amb-lens/src/interp.rs` | 154 | E7 | — |
+| `crates/amb-lens/src/lcp.rs` | 706 | E7 | — |
+| `crates/amb-lens/src/lensfun.rs` | 704 | E7 | — |
+| `crates/amb-lens/src/lib.rs` | 105 | E7 | — |
+| `crates/amb-lens/src/model.rs` | 670 | E7 | — |
+| `crates/amb-lens/src/names.rs` | 223 | E7 | — |
+| `crates/amb-lens/src/xml.rs` | 158 | E7 | — |
+| `crates/amb-lens/tests/profiles.rs` | 655 | E7 | — |
+| `crates/amb-lens/tests/real_db.rs` | 154 | E7 | — |
+| `crates/amb-library/src/ai_free.rs` | 71 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/catalog/mod.rs` | 661 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/catalog/prints.rs` | 132 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/catalog/query.rs` | 126 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/catalog/search.rs` | 153 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/catalog/tests.rs` | 482 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/collections.rs` | 339 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/contact.rs` | 124 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/src/duplicates.rs` | 473 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/src/files.rs` | 619 | A | read 2026-11-30 (S1) |
-| `crates/amb-library/src/flat_fields.rs` | 96 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/folder.rs` | 318 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/flat_fields.rs` | 96 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/folder.rs` | 318 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/gpx.rs` | 194 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/src/import/eject.rs` | 216 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-library/src/import/mod.rs` | 144 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/import/plan.rs` | 155 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/import/run.rs` | 243 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/import/source.rs` | 125 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/import/mod.rs` | 144 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/import/plan.rs` | 155 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/import/run.rs` | 243 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/import/source.rs` | 125 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/import/template.rs` | 130 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-library/src/import/tests.rs` | 451 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/info.rs` | 242 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/import/tests.rs` | 451 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/info.rs` | 242 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/insights/advice.rs` | 928 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-library/src/insights/mod.rs` | 292 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/keywords/mod.rs` | 462 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/keywords/tests.rs` | 229 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/insights/mod.rs` | 292 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/keywords/mod.rs` | 462 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/keywords/tests.rs` | 229 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/lensdb.rs` | 200 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-library/src/lib.rs` | 74 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/lightroom.rs` | 377 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/look.rs` | 113 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/lib.rs` | 74 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/lightroom.rs` | 377 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/look.rs` | 113 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/lrcat.rs` | 1045 | S1 | read 2026-11-30 (S1) |
 | `crates/amb-library/src/places.rs` | 612 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-library/src/roots.rs` | 110 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/safety/backup.rs` | 230 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/safety/checksums.rs` | 196 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/safety/mod.rs` | 105 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/safety/space.rs` | 66 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/safety/tests.rs` | 226 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/search.rs` | 135 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/smart.rs` | 505 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/styles.rs` | 212 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-library/src/virtual_copy.rs` | 63 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/roots.rs` | 110 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/safety/backup.rs` | 230 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/safety/checksums.rs` | 196 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/safety/mod.rs` | 105 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/safety/space.rs` | 66 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/safety/tests.rs` | 226 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/search.rs` | 135 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/smart.rs` | 505 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/styles.rs` | 212 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-library/src/virtual_copy.rs` | 63 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/watermarks.rs` | 232 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-library/tests/speed.rs` | 180 | later | — |
+| `crates/amb-library/tests/speed.rs` | 180 | A21 | — |
 | `crates/amb-ops/src/ai_label.rs` | 119 | S4 | read 2026-11-30 (S4) |
 | `crates/amb-ops/src/burst.rs` | 443 | S4 | read 2026-11-30 (S4) |
 | `crates/amb-ops/src/cleanup.rs` | 411 | S4 | read 2026-11-30 (S4) |
@@ -572,7 +572,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-plugin/src/native.rs` | 39 | S8 | read 2026-11-30 (S8) |
 | `crates/amb-plugin/src/photo.rs` | 77 | S8 | read 2026-11-30 (S8) |
 | `crates/amb-plugin/src/tests.rs` | 436 | S8 | read 2026-11-30 (S8) |
-| `crates/amb-plugin/tests/builtin.rs` | 34 | S8 | — (S8 did not read it) |
+| `crates/amb-plugin/tests/builtin.rs` | 34 | X1 | — (S8 did not read it) |
 | `crates/amb-presets/src/ai_free.rs` | 221 | S7 | read 2026-11-30 (S7) |
 | `crates/amb-presets/src/amount.rs` | 135 | S7 | read 2026-11-30 (S7) |
 | `crates/amb-presets/src/lib.rs` | 238 | S7 | read 2026-11-30 (S7) |
@@ -587,38 +587,38 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-presets/src/xmp.rs` | 417 | S7 | read 2026-11-30 (S7) |
 | `crates/amb-presets/src/xmp_writer.rs` | 281 | S7 | read 2026-11-30 (S7) |
 | `crates/amb-presets/tests/parse_fixtures.rs` | 65 | S7 | read 2026-11-30 (S7) |
-| `crates/amb-protocol/src/card.rs` | 177 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/catalog.rs` | 346 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/command.rs` | 337 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/compact.rs` | 321 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/card.rs` | 177 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/catalog.rs` | 346 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/command.rs` | 337 | A21 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/compact.rs` | 321 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/convert.rs` | 429 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-protocol/src/edit.rs` | 213 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/guides.rs` | 205 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/lib.rs` | 104 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/masks/describe.rs` | 145 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/edit.rs` | 213 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/guides.rs` | 205 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/lib.rs` | 104 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/masks/describe.rs` | 145 | A22 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/masks/fields.rs` | 627 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-protocol/src/masks/mod.rs` | 540 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/masks/tests.rs` | 422 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/reference.rs` | 221 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/masks/mod.rs` | 540 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/masks/tests.rs` | 422 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/reference.rs` | 221 | A22 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/schema.rs` | 570 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-protocol/src/sidecar/mod.rs` | 267 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/sidecar/read.rs` | 235 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/sidecar/tests.rs` | 401 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/sidecar/write.rs` | 584 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/sidecar/mod.rs` | 267 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/sidecar/read.rs` | 235 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/sidecar/tests.rs` | 401 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/sidecar/write.rs` | 584 | A22 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/sidecar/write/names.rs` | 137 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-protocol/src/spots.rs` | 672 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/state/files.rs` | 261 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/state/mod.rs` | 397 | A | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/spots.rs` | 672 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/state/files.rs` | 261 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/state/mod.rs` | 397 | A22 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/state/plan.rs` | 449 | S1 | read 2026-11-30 (S1) |
-| `crates/amb-protocol/src/state/query.rs` | 140 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/src/state/snapshots.rs` | 105 | A | partly 2026-11-30 (A, no file list) |
-| `crates/amb-protocol/tests/protocol.rs` | 1014 | later | — |
-| `crates/amb-testkit/src/dng.rs` | 331 | later | — |
-| `crates/amb-testkit/src/lib.rs` | 540 | later | — |
-| `crates/amb-testkit/src/patterns.rs` | 343 | later | — |
-| `examples/interfaces/minimal/app.js` | 105 | later | — |
-| `examples/interfaces/minimal/index.html` | 24 | later | — |
-| `examples/interfaces/minimal/style.css` | 17 | later | — |
+| `crates/amb-protocol/src/state/query.rs` | 140 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/src/state/snapshots.rs` | 105 | A22 | partly 2026-11-30 (A, no file list) |
+| `crates/amb-protocol/tests/protocol.rs` | 1014 | A22 | — |
+| `crates/amb-testkit/src/dng.rs` | 331 | E7 | — |
+| `crates/amb-testkit/src/lib.rs` | 540 | E7 | — |
+| `crates/amb-testkit/src/patterns.rs` | 343 | E7 | — |
+| `examples/interfaces/minimal/app.js` | 105 | U5 | — |
+| `examples/interfaces/minimal/index.html` | 24 | U5 | — |
+| `examples/interfaces/minimal/style.css` | 17 | U5 | — |
 | `plugins/auto-tone/src/lib.rs` | 161 | S8 | read 2026-11-30 (S8) |
 | `plugins/duotone/src/lib.rs` | 71 | S8 | read 2026-11-30 (S8) |
 | `plugins/film-recipe/src/lib.rs` | 513 | S8 | read 2026-11-30 (S8) |

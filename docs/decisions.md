@@ -9,7 +9,7 @@ Only the owner adds or changes a line here, in their own words where possible. A
 - 2026-10-03: **GPL-3.0-or-later** (the plugin SDK MIT OR Apache-2.0), so proven GPL algorithms can be ported. [SCOPE.md](SCOPE.md)
 - 2026-10-03: **Mobile is out of scope.** The engine stays free of UI dependencies, so an Android app stays possible. [SCOPE.md](SCOPE.md)
 - **The UI is plain HTML, CSS and JS:** no npm, no build step. [AGENTS.md](../AGENTS.md)
-- **AI-free mode is a promise:** with it on, no AI model touches a photo, by any path. [design/ai-free.md](design/ai-free.md)
+- 2026-11-30: **AI-free mode is a promise, and its purpose decides:** with it on, no AI model makes or changes a photo's pixels, and nothing in an exported file marks it as AI, so a photo edited here doesn't get an "AI" label from us. Every rule and gate is read against that purpose: what can't change pixels or mark the file (a model that only looks, the assistant seeing a thumbnail) is allowed. [design/ai-free.md](design/ai-free.md)
 - **Models that imitate Lightroom are ours:** black-box measurement only, never Adobe code or data files. [legal.md](legal.md)
 - **AI models we offer to install are freely licensed** (Apache-2.0, MIT). [design/masks.md](design/masks.md)
 - **No third-party code, another repo's content, skills or plugins** added to the project without asking first. [CLAUDE.md](../CLAUDE.md)

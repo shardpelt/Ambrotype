@@ -1,24 +1,32 @@
 # AI-free mode
 
-Status: implemented 2026-11-24. One switch, **AI-free mode**. With it on, no learned model touches a photo, by any path. It is for people who must keep an "AI" label off their photos on social platforms and elsewhere, and who need a switch they can trust.
+Status: implemented 2026-11-24; its purpose written down 2026-11-30. One switch, **AI-free mode**, for people who must keep an "AI" label off their photos, and who need a switch they can trust.
+
+## The purpose (it decides)
+
+Social platforms label a photo "AI" when an AI model made or changed its pixels, or when its file carries an AI mark (a C2PA manifest, or an IPTC/XMP `DigitalSourceType` such as `trainedAlgorithmicMedia`). They don't tell a small AI edit from a picture an AI made. A label says the picture may not be a record of what happened, so news photographers, for one, have been told to avoid editors whose AI features get their photos labelled. AI-free mode is for them: with it on, a photo edited in Ambrotype doesn't get that label from us.
+
+The promise follows from that: **with AI-free mode on, no AI model makes or changes a photo's pixels, and nothing in an exported file marks it as AI.**
+
+**The purpose decides every case.** For a new feature, a gate or a rule below, ask one question: could this let an AI model make or change the pixels, or put an AI mark in the file? If yes, the mode stops it. If no, the mode allows it, even when a model is involved: a model that only looks at a photo and changes nothing is fine. A rule below that blocks more than that is stricter than the purpose and should be loosened ([GAPS](../GAPS.md)); one that blocks less is a bug.
 
 Code: `crates/amb-presets/src/ai_free.rs` (the switch, `check()`, `left_out()`), `crates/amb-ops/src/ai_label.rs` (the label check; `amb ai-label`), `crates/amb-library/src/ai_free.rs` (the saved file), `crates/amb-engine/src/ai_free.rs` (what an edit leaves out), `crates/amb-gui/ui/dialogs/ai-free.js` (the editor), `crates/amb-cli/src/ai_free.rs` (`amb ai-free`). Guards: `every_model_path_passes_ai_free_mode` in `crates/amb-cli/tests/code_health.rs`, `crates/amb-ops/tests/ai_free.rs`, `crates/amb-cli/tests/ai_free.rs`.
 
-## The promise
+## What the code does today
 
-While the mode is on, no AI model loads, downloads or runs on a photo. That holds for the editor, `amb`, the MCP server, the preview, export, batch operations and search. It also holds for a photo edited earlier: an edit that already holds an AI part still opens, but that part is left out of the picture and of every export.
+While the mode is on, no AI model loads, downloads or runs on a photo. That holds for the editor, `amb`, the MCP server, the preview, export, batch operations and search. This is stricter than the purpose: the models below that only look are blocked too, until their gates are split ([GAPS](../GAPS.md)). It also holds for a photo edited earlier: an edit that already holds an AI part still opens, but that part is left out of the picture and of every export.
 
 The mode never changes an edit. The settings stay in the sidecar as they were; only the render leaves the AI parts out. Turn the mode off and they are back.
 
 ## What counts as AI, and what does not
 
-AI is a **learned model**: a neural network that makes or decides pixels. These are AI here:
+AI is a **learned model**: a neural network trained on data. These are AI here. The first three make or change pixels, so the purpose stops them; the last two only look:
 
 - the Subject, Background and People masks (and what builds on them: Select Object, Describe it, Remove object);
 - AI Remove (spots of kind `remove` and `content-aware`);
 - AI Denoise, and Lightroom's Enhance settings (`Enhance*`);
-- Smart search and Find similar photos (the search model);
-- the eye finder in Best in each burst (YuNet).
+- Smart search and Find similar photos (the search model): only looks, to find photos;
+- the eye finder in Best in each burst (YuNet): only looks, to pick a frame.
 
 These are **not** AI, and stay on:
 
@@ -28,9 +36,11 @@ These are **not** AI, and stay on:
 
 Nothing in a heuristic learns from data. If a heuristic is ever replaced by a model, it becomes AI here and gets the gates below.
 
-## Why an outside AI agent driving our commands is fine
+## Why an AI agent or the assistant is fine
 
 An AI assistant or an MCP client that edits through `amb` commands moves the same settings a person would: exposure, a curve, a mask drawn by hand. The pixels are changed by our own pipeline, which is not a learned model. Labels on social platforms come from generated content and from its metadata, not from who moved a slider. So the mode does not stop an assistant; it stops our models.
+
+The same goes for the assistant's "Show it the photo": a small JPEG goes to a cloud model, which answers with settings. It makes no pixel and writes no mark, so the purpose allows it (decided 2026-11-30).
 
 An assistant can still not add an AI part while the mode is on: those commands are refused (see below).
 
@@ -53,7 +63,7 @@ Every way a model could run goes through `amb_presets::ai_free::check()` or the 
 
 What it does not see is the source file's own markers (IPTC/XMP `DigitalSourceType` such as `trainedAlgorithmicMedia`, a C2PA manifest). An export writes **fresh metadata only**: EXIF built from the photo's camera data (`crates/amb-export/src/exif.rs`) and an XMP/IPTC packet of rating, label and keywords (`embed/mod.rs`). Nothing of the source's XMP, IPTC or C2PA is copied, in Convert raws too (the camera's own JPEG is decoded and re-encoded), so a source's markers never reach the file, and the check needs no scan of them.
 
-**The rule: we never strip or hide a provenance marker that is really there, and never write one.** AI-free mode leaves our own AI out; it does not launder anyone else's. If an export ever starts copying source metadata, the check must scan the copied markers (a table of the `DigitalSourceType` values and the C2PA box) and say so in its verdict. A platform may also decide from the pixels, so the badge says "this shows what is in the file", not what a platform will do.
+**The rule: we never hide a provenance marker that is really there, and never write one.** AI-free mode leaves our own AI out; it must not launder anyone else's. Today the rule has a hole: because an export writes fresh metadata, a picture an AI made before it came in loses its mark on the way out and can look clean (see "Not yet" below). If an export ever starts copying source metadata, the check must scan the copied markers (a table of the `DigitalSourceType` values and the C2PA box) and say so in its verdict. A platform may also decide from the pixels, so the badge says "this shows what is in the file", not what a platform will do.
 
 ## The saved file and the fail-safe
 
@@ -63,7 +73,7 @@ The setting is saved in `ai-free.json` in the editor's config folder (`amb_libra
 
 Every new feature must respect the promise. A guard test fails for the first two; the rest are by review.
 
-1. **Every new model load, download or run calls `amb_presets::ai_free::check()` first** (in `amb-ai`, or `amb-ops` for an operation that renders). `every_model_path_passes_ai_free_mode` counts the load sites per file against the `check()` calls; a new site means a conscious edit of its table.
+1. **Every new model load, download or run calls `amb_presets::ai_free::check()` first** (in `amb-ai`, or `amb-ops` for an operation that renders). `every_model_path_passes_ai_free_mode` counts the load sites per file against the `check()` calls; a new site means a conscious edit of its table. This is the code's rule today. It is stricter than the purpose for a model that only looks; when such a model's gate is lifted, its table entry says why.
 2. **Every new engine hook** (`pub fn set_…` in `amb-engine`) is gated at call time and listed in `GATED_HOOKS`. The test compares the two lists.
 3. **Every new setting, mask kind or spot kind that needs a model is flagged in `tags.json`** (`"ai": true`, or its kind in the `ai_*` lists), so the protocol refuses it and `left_out()` names it. Without the flag the switch has a hole.
 4. **A new control that ends in a model gets `data-ai`** (or is built from the registry's lists), so it turns off in the editor. The core still refuses it if the control is missed.
@@ -74,4 +84,15 @@ Every new feature must respect the promise. A guard test fails for the first two
 ## Limits
 
 - A plugin's wasm code cannot be inspected for its own AI: the mode cannot know what a third-party plugin does inside its sandbox ([../GAPS.md](../GAPS.md)).
-- Outside the app, nothing is claimed: a photo that came out of another tool with an AI label keeps it.
+- A photo that came out of another tool with an AI mark loses the mark in our export (fresh metadata), and the mode can't tell it was AI. See below.
+
+## Not yet: knowing a photo was AI before it came in
+
+The owner's idea (2026-11-30), not built ([GAPS](../GAPS.md)):
+
+- **Detect** whether a photo is AI already: first from its file's marks (a C2PA manifest, an IPTC/XMP `DigitalSourceType`), which needs no model; later from its pixels, which needs a detector model. A detector only looks, so the purpose allows it.
+- **Label** the photo with the result, in its sidecar, so the editor, `amb` and agents all see it.
+- **Turning AI-free on checks the label.** A photo already labelled AI can't be made AI-free, and the editor says so: "This photo is already detected as AI, so AI-free can't turn on for it." A clean photo turns on, and every action after that respects it.
+- **Every AI step checks both** the photo's label and the switch.
+
+Open questions for its design: a pixel detector can be wrong, so what can a person do about a false "AI"? Should the export of a labelled photo keep the source's mark instead of dropping it? The switch is one setting today; this makes it answer per photo.

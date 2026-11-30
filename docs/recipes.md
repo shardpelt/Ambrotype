@@ -96,7 +96,7 @@ Each recipe lists the places a change touches, in order. A test (`crates/amb-cli
 
 ## Add an AI model, task or feature
 
-AI-free mode promises no model touches a photo ([design/ai-free.md](design/ai-free.md)). Every step below keeps that true; the guards fail if one is missed.
+AI-free mode promises that no AI model makes or changes a photo's pixels, and nothing marks its file as AI ([design/ai-free.md](design/ai-free.md)). Every step below keeps that true; the guards fail if one is missed.
 
 1. `crates/amb-ai/src/lib.rs`: a model task is a row in `TASKS`, and each model an entry in `crates/amb-ai/data/models.json`.
 2. `crates/amb-ai/src/model.rs`: every place that loads, downloads or runs the model calls `amb_presets::ai_free::check()?` first.

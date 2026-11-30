@@ -9,7 +9,6 @@
 //! `amb-protocol` commands like every other edit.
 
 use crate::folder::{self, FolderPhoto};
-use amb_protocol::sidecar::{self, PhotoInfo};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -191,23 +190,7 @@ fn with_times(photos: Vec<FolderPhoto>) -> Vec<LibraryPhoto> {
 
 pub use amb_library::info::{InfoChange, change_info};
 
-/// Make a virtual copy of `photo` with `settings` (its edit as it is now)
-/// and its keywords, but not its rating, label or flag, as in Lightroom.
-/// Returns the copy's path (its sidecar).
-pub fn create_virtual_copy(
-    photo: &Path,
-    settings: &std::collections::BTreeMap<String, amb_presets::Value>,
-    keywords: Vec<String>,
-) -> Result<PathBuf, String> {
-    let copy = amb_engine::new_virtual_copy_path(photo);
-    let info = PhotoInfo {
-        keywords,
-        ..PhotoInfo::default()
-    };
-    let text = sidecar::merge_with_info("", settings, Some(&info)).map_err(|e| e.to_string())?;
-    sidecar::write_atomic(&copy, &text).map_err(|e| e.to_string())?;
-    Ok(copy)
-}
+pub use amb_library::virtual_copy::create as create_virtual_copy;
 
 /// Delete a virtual copy (its sidecar); never a photo or its own sidecar.
 pub fn delete_virtual_copy(copy: &Path) -> Result<(), String> {
@@ -333,6 +316,7 @@ pub fn export_many(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use amb_protocol::sidecar;
 
     fn temp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("amb-library-{name}-{}", std::process::id()));

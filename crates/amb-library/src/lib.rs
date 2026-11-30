@@ -25,6 +25,7 @@ pub mod safety;
 pub mod search;
 pub mod smart;
 pub mod styles;
+pub mod virtual_copy;
 pub mod watermarks;
 
 use std::path::PathBuf;

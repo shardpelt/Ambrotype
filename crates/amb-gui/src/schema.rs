@@ -72,6 +72,8 @@ fn choice_options(name: &str) -> Vec<(serde_json::Value, String)> {
         "CameraProfile" => vec![(json!(""), "Default (Ambrotype)".into())],
         // Filled by the UI with the LUTs in the LUT folder.
         "amb:LUT" => vec![(json!(""), "None".into())],
+        // Filled by the UI with the saved flat-field profiles.
+        "amb:FlatField" => vec![(json!(""), "None".into())],
         "PerspectiveUpright" => vec![
             (json!(0), "Off".into()),
             (json!(1), "Auto".into()),
@@ -491,6 +493,7 @@ fn negative_panel() -> Panel {
         label: "Film Negative",
         groups: vec!["negative", "fade"],
         sections: vec![
+            section("Scan", &[("amb:FlatField", Some("Flat-field"))]),
             section(
                 "Conversion",
                 &[
@@ -517,6 +520,17 @@ fn negative_panel() -> Panel {
                     ("amb:NegativeCyanRed", Some("Cyan ↔ Red")),
                     ("amb:NegativeMagentaGreen", Some("Magenta ↔ Green")),
                     ("amb:NegativeYellowBlue", Some("Yellow ↔ Blue")),
+                ],
+            ),
+            section(
+                "Channel bleed",
+                &[
+                    ("amb:BleedRG", Some("Red from green")),
+                    ("amb:BleedRB", Some("Red from blue")),
+                    ("amb:BleedGR", Some("Green from red")),
+                    ("amb:BleedGB", Some("Green from blue")),
+                    ("amb:BleedBR", Some("Blue from red")),
+                    ("amb:BleedBG", Some("Blue from green")),
                 ],
             ),
             section(

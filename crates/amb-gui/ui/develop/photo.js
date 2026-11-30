@@ -52,6 +52,7 @@ async function openPath(path) {
     aidsPhotoChanged();
     refreshProfiles();
     refreshLuts();
+    flatRefresh();
     // Raw and JPEG have different white balance sliders.
     if (wasRendered !== !!r.info.rendered && ui.layout) applyLayout(ui.layout);
     $("empty").hidden = true;

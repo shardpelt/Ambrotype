@@ -221,6 +221,12 @@ impl DevelopSettings {
                 Err(e) => not_rendered.push(format!("amb:LUT ({e})")),
             }
         }
+        if let Some(path) = text(settings, "amb:FlatField") {
+            match crate::flat_field::load(std::path::Path::new(&path)) {
+                Ok(f) => s.flat_field = Some(f),
+                Err(e) => not_rendered.push(format!("amb:FlatField ({e})")),
+            }
+        }
         if let Some(effects) = text(settings, "amb:Effects") {
             let (active, notes) = crate::plugin_effects::active(&effects);
             s.effects = active;
@@ -402,6 +408,14 @@ pub(super) fn negative_settings(settings: &BTreeMap<String, Value>) -> Negative 
         toe: num(settings, "amb:NegativeToe").unwrap_or(0.0),
         shoulder: num(settings, "amb:NegativeShoulder").unwrap_or(0.0),
         saturation: num(settings, "amb:NegativeSaturation").unwrap_or(0.0),
+        bleed: [
+            num(settings, "amb:BleedRG").unwrap_or(0.0),
+            num(settings, "amb:BleedRB").unwrap_or(0.0),
+            num(settings, "amb:BleedGR").unwrap_or(0.0),
+            num(settings, "amb:BleedGB").unwrap_or(0.0),
+            num(settings, "amb:BleedBR").unwrap_or(0.0),
+            num(settings, "amb:BleedBG").unwrap_or(0.0),
+        ],
         paper: paper_settings(settings),
     }
 }

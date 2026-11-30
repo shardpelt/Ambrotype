@@ -22,6 +22,7 @@ use metadata::{calibration_matrices, color_matrix};
 pub use preview::{embedded_preview, embedded_thumbnail, raw_size};
 
 /// Linear camera-space image, scaled so the sensor white level is 1.0.
+#[derive(Clone)]
 pub struct CameraImage {
     pub width: usize,
     pub height: usize,

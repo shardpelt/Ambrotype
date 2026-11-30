@@ -30,6 +30,7 @@
 //! [`NegativeStrengths`].
 
 mod analysis;
+mod bleed;
 mod cast;
 mod frame;
 pub mod frames;
@@ -39,6 +40,7 @@ mod readout;
 
 pub use analysis::{analyze, analyze_as, estimate_base, stock};
 use analysis::{auto_density_grade, levels, log_exposure, samples_grid};
+pub use bleed::{Bleed, NO_BLEED};
 use cast::{crossover, remove_cast, uncross};
 pub use frame::detect_frame;
 pub use meter::METER_MIN_SPAN;
@@ -216,6 +218,9 @@ pub struct Negative {
     pub saturation: f64,
     /// The paper curve (model v2): print on a modelled paper.
     pub paper: PaperPrint,
+    /// Channel bleed taken out of the densities, in percent ([`bleed`]);
+    /// negatives only.
+    pub bleed: Bleed,
 }
 
 impl Default for Negative {
@@ -244,6 +249,7 @@ impl Default for Negative {
             shoulder: 0.0,
             saturation: 0.0,
             paper: PaperPrint::default(),
+            bleed: NO_BLEED,
         }
     }
 }
@@ -489,7 +495,8 @@ pub fn resolve(n: &Negative, whole: Scan, metered: Scan, k: &NegativeStrengths) 
     }
     .map(|b| b.max(1e-4));
     let measured = std::cell::OnceCell::new();
-    let grid = || measured.get_or_init(|| samples_grid(metered, base, positive, k));
+    let bleed = if positive { NO_BLEED } else { n.bleed };
+    let grid = || measured.get_or_init(|| samples_grid(metered, base, positive, &bleed, k));
     let samples = || &grid().0;
     let mut a = if n.auto {
         let a = levels(samples(), base, k);
@@ -561,6 +568,8 @@ pub struct Conversion {
     /// The paper print, and the print exposure in decades it is given.
     paper: Option<PaperCurve>,
     exposure: f64,
+    /// Channel bleed in percent; none for a slide.
+    bleed: Bleed,
 }
 
 impl Conversion {
@@ -594,6 +603,11 @@ impl Conversion {
             crossover_at: k.crossover_at,
             paper,
             exposure: n.exposure * std::f64::consts::LOG10_2,
+            bleed: if n.kind == NegativeType::Positive {
+                NO_BLEED
+            } else {
+                n.bleed
+            },
         }
     }
 
@@ -603,8 +617,13 @@ impl Conversion {
         let s = &self.stock;
         let m = a.midtone;
         // Normalised log exposure per channel (0 = shadow, 1 = highlight), balanced.
+        let mut d: [f64; 3] =
+            std::array::from_fn(|c| log_exposure(f64::from(p[c]), a.base[c], self.positive));
+        if bleed::is_active(&self.bleed) {
+            d = bleed::unbleed(d, &self.bleed);
+        }
         let neutral: [f64; 3] = std::array::from_fn(|c| {
-            let d = log_exposure(f64::from(p[c]), a.base[c], self.positive);
+            let d = d[c];
             let v = (d - a.density_low[c]) / (a.density_high[c] - a.density_low[c]);
             uncross(v, a.crossover[c], self.crossover_at) + self.balance[c]
         });

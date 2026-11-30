@@ -15,6 +15,7 @@ mod dust;
 mod edit;
 mod editor_control;
 mod export_batch;
+mod flatfield;
 mod fuji;
 mod keywords;
 mod lens;
@@ -346,6 +347,7 @@ fn main() -> ExitCode {
         }
         ["style", rest @ ..] => style::style(rest, &options, json),
         ["watermark", rest @ ..] => watermark::watermark(rest, &options, json),
+        ["flatfield", rest @ ..] => flatfield::flatfield(rest, &options, json),
         ["cleanup", photos @ ..] if !photos.is_empty() => {
             cleanup::cleanup(photos, &options, dry_run, json)
         }

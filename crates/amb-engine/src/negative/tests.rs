@@ -856,3 +856,75 @@ fn paper_curve_prints_a_reflectance() {
         span(&soft)
     );
 }
+
+#[test]
+fn zero_bleed_is_identity_and_a_term_changes_the_picture() {
+    let n = Negative {
+        enabled: true,
+        ..Default::default()
+    };
+    let zeros = Negative {
+        bleed: [0.0; 6],
+        ..n.clone()
+    };
+    let (plain, ..) = convert_testkit(&n);
+    assert_eq!(plain, convert_testkit(&zeros).0, "bytes equal");
+    let bled = Negative {
+        bleed: [0.0, 0.0, 0.0, 0.0, 12.0, 0.0],
+        ..n
+    };
+    assert_ne!(plain, convert_testkit(&bled).0);
+}
+
+#[test]
+fn a_bleed_term_moves_its_channel_in_density() {
+    let a = Analysis {
+        base: BASE,
+        density_low: [0.0; 3],
+        density_high: GAMMA.map(|g| g * 2.7),
+        midtone: 0.5,
+        crossover: NO_CROSSOVER,
+    };
+    let p = negative_of([0.08, 0.05, 0.03]);
+    let convert = |bleed: Bleed, p: [f32; 3]| {
+        let n = Negative {
+            bleed,
+            ..Default::default()
+        };
+        Conversion::new(&n, a, &K).apply(p)
+    };
+    let plain = convert(NO_BLEED, p);
+    // RG = 10: a tenth of green's density leaves red's. Only red moves, and
+    // it comes out as the plain conversion of a pixel whose red
+    // transmittance is raised by that density (10^(0.1 D_g)).
+    let bled = convert([10.0, 0.0, 0.0, 0.0, 0.0, 0.0], p);
+    assert!(bled[0] < plain[0], "red got less dense: {bled:?} {plain:?}");
+    assert_eq!((bled[1], bled[2]), (plain[1], plain[2]));
+    let d_green = -(f64::from(p[1]) / BASE[1]).log10();
+    let mut lighter_red = p;
+    lighter_red[0] = (f64::from(p[0]) * 10f64.powf(0.1 * d_green)) as f32;
+    let expected = convert(NO_BLEED, lighter_red);
+    assert!(
+        (bled[0] / expected[0] - 1.0).abs() < 1e-4,
+        "{} vs {}",
+        bled[0],
+        expected[0]
+    );
+    // The film base stays the base, bleed or not.
+    let base = BASE.map(|b| b as f32);
+    assert_eq!(convert([9.0; 6], base), convert(NO_BLEED, base));
+    // A slide has no bleed.
+    let slide = Negative {
+        kind: NegativeType::Positive,
+        bleed: [30.0; 6],
+        ..Default::default()
+    };
+    let slide_plain = Negative {
+        kind: NegativeType::Positive,
+        ..Default::default()
+    };
+    assert_eq!(
+        Conversion::new(&slide, a, &K).apply(p),
+        Conversion::new(&slide_plain, a, &K).apply(p)
+    );
+}

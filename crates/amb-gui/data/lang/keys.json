@@ -2613,6 +2613,9 @@
  "Film negatives: analyse each selected frame and give the roll one conversion (Auto off): frames in different light get their own, odd frames keep theirs": [
   "index.html"
  ],
+ "Film scan: flat-field, even out the light from a shot of the bare light": [
+  "core/keys.js"
+ ],
  "Film strips": [
   "index.html"
  ],
@@ -2773,6 +2776,9 @@
  ],
  "Flat log (ACEScct, keeps highlights)": [
   "index.html"
+ ],
+ "Flat-field profile “{name}” made.": [
+  "develop/flat-field.js"
  ],
  "Flip horizontal": [
   "core/keys.js"
@@ -4040,6 +4046,9 @@
  "Make an editable copy": [
   "index.html"
  ],
+ "Make from a shot…": [
+  "develop/flat-field.js"
+ ],
  "Make lots of photos smaller at once, keeping the folder structure; stop and run again any time.": [
   "core/keys.js"
  ],
@@ -4154,6 +4163,9 @@
  ],
  "Measuring photos… {done} / {total}": [
   "collage/collage.js"
+ ],
+ "Measuring the light…": [
+  "develop/flat-field.js"
  ],
  "Measuring the look of {photos}…": [
   "develop/styles.js"
@@ -4669,6 +4681,7 @@
  ],
  "None": [
   "core/app.js",
+  "develop/flat-field.js",
   "dialogs/borders.js",
   "index.html",
   "library/import.js",
@@ -5321,6 +5334,9 @@
  ],
  "Pick a brush part to erase from": [
   "tools/masks.js"
+ ],
+ "Pick a photo of the light source with no film in the way (bright, not clipped). The profile is kept by name and put on this photo; pick it on others in the Film Negative panel.": [
+  "core/keys.js"
  ],
  "Pick base": [
   "looks/layout.js"

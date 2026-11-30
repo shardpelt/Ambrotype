@@ -164,7 +164,15 @@ USAGE:
                                             Split a scan of a half-frame pair or a strip into its frames:
                                             the photo gets the first frame's crop, each other frame is a
                                             virtual copy with its crop; --frames N when the number is known
-    amb negative stocks [--json]           List the film stock looks, with the grain and glow each brings
+    amb negative stocks [--json]            List the film stock looks, with the grain and glow each brings
+    amb flatfield make <BARE_LIGHT_PHOTO> --name NAME [--json]
+    amb flatfield list [--json]
+                                            Flat-field profiles, kept by name in the editor's config folder:
+                                            make measures the uneven light of a copy stand or light panel
+                                            (and the lens's vignetting) from a shot of the bare light, no
+                                            film in the way, exposed bright but not clipped. Use one on
+                                            scans with `amb do PHOTO amb:FlatField=PATH` (make prints the
+                                            path); the editor's Film Negative panel picks them too
     amb lens info <RAW> [--lens-db DIR] [--lcp-dir DIR] [--json]
                                             Show a raw's lens metadata and the profile it gets
     amb lens match --camera-make X --camera-model Y --lens-model M [--lens-make L] [--focal F]

@@ -68,6 +68,9 @@ function syncControls() {
     else if (c.select && name === "CameraProfile") {
       fillProfileOptions(c.select, v);
       c.select.value = JSON.stringify(v ?? "");
+    } else if (c.select && name === "amb:FlatField") {
+      flatFillOptions(c.select, v);
+      c.select.value = JSON.stringify(v ?? "");
     } else if (c.select && name === "amb:LUT") {
       fillLutOptions(c.select, v);
       c.select.value = JSON.stringify(v ?? "");

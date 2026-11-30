@@ -154,6 +154,8 @@ pub struct DevelopSettings {
     pub spots: Spots,
     /// A `.cube` look (`amb:LUT`), after the colour and curves.
     pub lut: Option<LookLut>,
+    /// Flat-field profile (`amb:FlatField`), applied first, in sensor light.
+    pub flat_field: Option<std::sync::Arc<crate::flat_field::FlatField>>,
     /// Effect plugins (`amb:Effects`), in order, after the LUT.
     pub effects: Vec<crate::plugin_effects::ActiveEffect>,
     /// Model constants; [`Calibration::default`] until fitted against Lightroom.
@@ -191,6 +193,7 @@ impl Default for DevelopSettings {
             negative: Negative::default(),
             fade_restore: 0.0,
             lut: None,
+            flat_field: None,
             effects: Vec::new(),
             masks: Masks::default(),
             spots: Spots::default(),

@@ -9,6 +9,7 @@ pub mod collections;
 pub mod contact;
 pub mod duplicates;
 pub mod files;
+pub mod flat_fields;
 pub mod folder;
 pub mod gpx;
 pub mod import;

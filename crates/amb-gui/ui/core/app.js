@@ -44,7 +44,7 @@ function fromSlider(def, s) {
 function currentValue(name) {
   if (name in ui.overrides) return ui.overrides[name];
   if (name in ui.settings) return ui.settings[name];
-  if (name === "CameraProfile" || name === "amb:LUT" || name === "amb:Effects") return "";
+  if (name === "CameraProfile" || name === "amb:LUT" || name === "amb:FlatField" || name === "amb:Effects") return "";
   const def = ui.controls.get(name)?.def;
   if (ui.info?.defaults && name in ui.info.defaults) return ui.info.defaults[name];
   if (name === "Temperature") return ui.info ? Math.round(ui.info.as_shot_temperature) : 5500;
@@ -201,6 +201,7 @@ function commit(name, value) {
   // The default profile is no profile at all.
   if (name === "CameraProfile" && value === "") return run([{ cmd: "reset_param", name }]);
   if (name === "amb:LUT") return commitLut(value);
+  if (name === "amb:FlatField") return flatCommit(value);
   if (name === "PerspectiveUpright" && value !== 0) {
     const cleared = TRANSFORM_SLIDERS.concat(keyMods.alt ? [] : CROP_TAGS).filter((n) => n in ui.settings);
     if (cleared.length) {

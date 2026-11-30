@@ -2407,6 +2407,69 @@
    "status": "metadata"
   },
   {
+   "name": "amb:FlatField",
+   "group": "negative",
+   "kind": "text",
+   "min": null,
+   "max": null,
+   "default": null,
+   "status": "exact"
+  },
+  {
+   "name": "amb:BleedRG",
+   "group": "negative",
+   "kind": "number",
+   "min": -50,
+   "max": 50,
+   "default": 0,
+   "status": "exact"
+  },
+  {
+   "name": "amb:BleedRB",
+   "group": "negative",
+   "kind": "number",
+   "min": -50,
+   "max": 50,
+   "default": 0,
+   "status": "exact"
+  },
+  {
+   "name": "amb:BleedGR",
+   "group": "negative",
+   "kind": "number",
+   "min": -50,
+   "max": 50,
+   "default": 0,
+   "status": "exact"
+  },
+  {
+   "name": "amb:BleedGB",
+   "group": "negative",
+   "kind": "number",
+   "min": -50,
+   "max": 50,
+   "default": 0,
+   "status": "exact"
+  },
+  {
+   "name": "amb:BleedBR",
+   "group": "negative",
+   "kind": "number",
+   "min": -50,
+   "max": 50,
+   "default": 0,
+   "status": "exact"
+  },
+  {
+   "name": "amb:BleedBG",
+   "group": "negative",
+   "kind": "number",
+   "min": -50,
+   "max": 50,
+   "default": 0,
+   "status": "exact"
+  },
+  {
    "name": "amb:NegativeConvert",
    "group": "negative",
    "kind": "bool",

@@ -1349,3 +1349,59 @@ fn a_master_stops_after_stage_2() {
     };
     assert_eq!(develop(&img, &flat, pass).0.rgb, a.rgb);
 }
+
+/// A uniform grey scene lit by a vignetted light, and the profile of that light.
+fn vignetted_scan(
+    w: usize,
+    h: usize,
+) -> (CameraImage, std::sync::Arc<crate::flat_field::FlatField>) {
+    let light = crate::flat_field::tests::vignetted(w, h, 0.6);
+    let f = crate::flat_field::FlatField::from_image(&light, w, h).expect("a good shot");
+    let mut img = camera(w, h, |_, _| [0.0; 3]);
+    img.rgb = light;
+    (img, std::sync::Arc::new(f))
+}
+
+#[test]
+fn a_flat_field_evens_out_a_vignetted_scan() {
+    let (img, f) = vignetted_scan(300, 200);
+    let spread = |s: &DevelopSettings| {
+        let out = render(&img, s);
+        let v: Vec<f32> = out.rgb.iter().skip(1).step_by(3).copied().collect();
+        let (lo, hi) = v
+            .iter()
+            .fold((f32::MAX, 0.0f32), |(l, h), &x| (l.min(x), h.max(x)));
+        (hi - lo) / hi
+    };
+    let s = DevelopSettings {
+        flat_field: Some(f),
+        ..Default::default()
+    };
+    assert!(spread(&DevelopSettings::default()) > 0.1);
+    assert!(spread(&s) < 0.01, "{}", spread(&s));
+}
+
+#[test]
+fn region_with_a_flat_field_matches() {
+    let (mut img, f) = vignetted_scan(640, 480);
+    // Texture on top, so a wrong offset would show.
+    for (i, v) in img.rgb.iter_mut().enumerate() {
+        *v *= 0.9 + 0.1 * (((i / 3) % 17) as f32 / 17.0);
+    }
+    let s = edit(
+        &[
+            ("HasCrop", "True"),
+            ("CropLeft", "0.05"),
+            ("CropTop", "0.05"),
+            ("CropRight", "0.95"),
+            ("CropBottom", "0.95"),
+        ],
+        &[],
+    );
+    let s = DevelopSettings {
+        flat_field: Some(f),
+        ..s
+    };
+    let (max, _) = region_error(&img, &s, WINDOW);
+    assert!(max < 1e-4, "{max}");
+}

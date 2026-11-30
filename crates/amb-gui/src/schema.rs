@@ -523,6 +523,17 @@ fn negative_panel() -> Panel {
                 ],
             ),
             section(
+                "Channel bleed",
+                &[
+                    ("amb:BleedRG", Some("Red from green")),
+                    ("amb:BleedRB", Some("Red from blue")),
+                    ("amb:BleedGR", Some("Green from red")),
+                    ("amb:BleedGB", Some("Green from blue")),
+                    ("amb:BleedBR", Some("Blue from red")),
+                    ("amb:BleedBG", Some("Blue from green")),
+                ],
+            ),
+            section(
                 "Paper",
                 &[
                     ("amb:PaperCurve", Some("Paper curve")),

@@ -164,6 +164,7 @@ pub(super) fn samples_grid(
     scan: Scan,
     base: [f64; 3],
     positive: bool,
+    bleed: &super::Bleed,
     k: &NegativeStrengths,
 ) -> (Vec<[f64; 3]>, usize) {
     let (blocks, bw, bh) = downsample(scan.rgb, scan.width, scan.height, 250_000);
@@ -180,7 +181,12 @@ pub(super) fn samples_grid(
         .flat_map(|y| (xs..xe).map(move |x| (x, y)))
         .map(|(x, y)| {
             let p = blocks[y * bw + x];
-            std::array::from_fn(|c| log_exposure(p[c], base[c], positive))
+            let d = std::array::from_fn(|c| log_exposure(p[c], base[c], positive));
+            if super::bleed::is_active(bleed) {
+                super::bleed::unbleed(d, bleed)
+            } else {
+                d
+            }
         })
         .collect();
     (v, xe.saturating_sub(xs).max(1))

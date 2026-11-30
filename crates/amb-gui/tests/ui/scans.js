@@ -31,3 +31,19 @@ await t.step("Flat-field: a profile that isn't there is reported; None takes it 
   await t.until("off", () => t.setting("amb:FlatField") == null);
   await t.until("no report", () => !(ui.state?.not_rendered ?? []).some((n) => n.startsWith("amb:FlatField")), 30000);
 });
+
+await t.step("Channel bleed: six sliders from the registry in the Film Negative panel", async () => {
+  for (const n of ["RG", "RB", "GR", "GB", "BR", "BG"]) {
+    revealSetting(`amb:Bleed${n}`);
+    const def = ui.controls.get(`amb:Bleed${n}`)?.def;
+    t.expect(def && def.min === -50 && def.max === 50, `amb:Bleed${n} ranges from the registry`);
+    t.expect(t.visible(t.row(`amb:Bleed${n}`).querySelector('input[type="range"]')), `amb:Bleed${n} is a slider`);
+  }
+  const steps = t.historyLength();
+  t.setSlider("amb:BleedRG", 10);
+  await t.until("the bleed", () => t.setting("amb:BleedRG") === 10);
+  t.expect(t.historyLength() === steps + 1, "one history step");
+  t.key("Ctrl+Z");
+  await t.until("undone", () => t.setting("amb:BleedRG") == null);
+  revealSetting("Exposure2012");
+});

@@ -148,6 +148,12 @@ A copy stand or light panel is brighter in the middle, and a lens vignettes. Sho
 
 The profile is JSON (`version`, grid `width` and `height`, `gains`) in the config folder's `flat-fields/`; `amb:FlatField` holds its path, like `amb:LUT`. The engine applies it first, to the camera RGB of the whole sensor, before Lens Corrections, the crop and the conversion, so it works on any scan. Between cells the light (1 / gain) is interpolated, and past the outer cell centres it continues the last two cells' line; the grid is laid over the whole frame in fractions, so a small preview copy, a region render and the full render agree (tests: a vignetted light comes out within 1 %, a region equals the full render). A profile that can't be read is reported like a missing LUT.
 
+## Channel bleed (ours, 2026-11-30)
+
+A scan's dye layers and filters cross-talk: a saturated green leaves a trace in the red record. That crosstalk adds in density, so six settings (`amb:BleedRG`, `RB`, `GR`, `GB`, `BR`, `BG`, percent, −50 to 50, default 0) act on the densities D = −log10(T / base): `D_r' = D_r − (RG·D_g + RB·D_b) / 100`, and likewise for green and blue (`negative/bleed.rs`). The first letter is the layer corrected, the second the one that bleeds into it. The diagonal is implied (1), so the film base (D = 0) stays the base. The matrix runs in the conversion (`Conversion::apply`, before the levels) and in the density samples the analysis measures (`samples_grid`), so Auto's levels, cast removal and crossover see the corrected densities. With every term 0 nothing runs and the bytes are the same. Slides have no bleed. Stored levels (Auto off) belong to the bleed they were measured with: change the bleed, then freeze again.
+
+There is no per-film table of terms and no measuring from a colour chart yet: we have no measured data ([GAPS.md](../GAPS.md)).
+
 ## Darkroom aids
 
 Readouts that tell you what a scan holds, so you can fix the scan before the print (`negative/readout.rs`, `pipeline::negative_readout`; the editor's `negative_readout` reads the session's preview-size copy, never the full raw).

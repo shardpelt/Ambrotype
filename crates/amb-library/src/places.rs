@@ -421,7 +421,7 @@ fn add_names_with(
 
 /// Set the names in the photo's sidecar, keeping everything else in it.
 fn write_names(photo: &Path, names: &PlaceNames) -> Result<(), String> {
-    let on_disk = amb_engine::sidecar_text(photo);
+    let on_disk = crate::info::read_for_write(photo)?;
     let mut info = on_disk
         .as_deref()
         .map(sidecar::read_info)

@@ -68,7 +68,8 @@ pub fn save(dir: &Path, name: &str, mark: &Watermark) -> Result<PathBuf, String>
     };
     let path = dir.join(format!("{slug}.json"));
     let text = serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    amb_presets::files::write_atomic(&path, text.as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path)
 }
 

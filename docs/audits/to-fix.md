@@ -8,7 +8,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
-| A1 | Must | open | A sidecar that can't be read (bad UTF-8, a permission error) counts as absent, and `write_info` writes a fresh one over it: the photo's edit is lost | `crates/amb-presets/src/linked.rs:44`, `crates/amb-library/src/info.rs:21` | R1 |
+| A1 | Must | fixed (F1) | A sidecar that can't be read (bad UTF-8, a permission error) counts as absent, and `write_info` writes a fresh one over it: the photo's edit is lost | `crates/amb-presets/src/linked.rs:44`, `crates/amb-library/src/info.rs:21` | R1 |
 | A2 | Must | open | A brush stroke with huge coordinates fills `dabs_along`'s inner loop before the `MAX_DABS` check; one agent call hangs the editor or `amb mcp` | `crates/amb-protocol/src/masks/mod.rs:202` | R1 |
 | B1 | Must | open | `settings.json` is written with `let _ = std::fs::write`; a cut-off file reads as defaults, and the next save keeps them | `crates/amb-gui/src/config.rs:195` | R1 |
 | B2 | Must | open | 89 `.lock()?` in the editor, against codestyle §4: after one panic no photo command works until restart | `crates/amb-gui/src/commands/preview.rs:40` and others | R1 |
@@ -16,15 +16,15 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | B4 | Must | open | wasm tables are not capped in the plugin sandbox: a plugin can abort the editor (not run) | `crates/amb-plugin/src/lib.rs:424` | R1 |
 | B5 | Must | open | `run_plugin` doesn't check the open photo is the same after the run: its changes can land on another photo | `crates/amb-gui/src/commands/plugins.rs:94` | R1 |
 | A3 | Should | open | Two writers on one sidecar (editor, `amb`, agent) lose each other's changes; threads share one temp name | `crates/amb-protocol/src/sidecar/write.rs:569` | R1 |
-| A4 | Should | open | No `sync_all`: import Move deletes the card's original before its copy is on disk | `crates/amb-library/src/import/run.rs:48` | R1 |
-| A5 | Should | open | Seven library writers use a fixed temp name or plain `std::fs::write`; `Synonyms::load` turns bad JSON into an empty list | `crates/amb-library/src/collections.rs:155` and others | R1 |
+| A4 | Should | fixed (F1) | No `sync_all`: import Move deletes the card's original before its copy is on disk | `crates/amb-library/src/import/run.rs:48` | R1 |
+| A5 | Should | fixed (F1) | Seven library writers use a fixed temp name or plain `std::fs::write`; `Synonyms::load` turns bad JSON into an empty list | `crates/amb-library/src/collections.rs:155` and others | R1 |
 | A6 | Should | open | Rerunning a cut-off import never copies the sidecar that failed | `crates/amb-library/src/import/plan.rs:105` | R1 |
 | A7 | Should | open | Collection add and remove are O(n²) | `crates/amb-library/src/collections.rs:182` | R1 |
 | A8 | Should | open | Opening one folder parses the whole catalogue (`Catalog::all()`) | `crates/amb-gui/src/library.rs:85` | R1 |
 | A9 | Should | open | Deleting a snapshot adds no undo step | `crates/amb-protocol/src/state/snapshots.rs:56` | R1 |
 | A10 | Should | open | Trash stops half-way on an error, and trashes a symlink's target instead of the link | `crates/amb-library/src/files.rs:242` | R1 |
 | A11 | Should | open | A keyword rename stops at the first bad sidecar with no list of what changed; `relink` ignores write errors | `crates/amb-library/src/keywords/mod.rs:217` | R1 |
-| A12 | Should | open | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
+| A12 | Should | partly fixed (F1): unreadable sidecar and failed write tested; apply rollback and two writers open | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
 | B6 | Should | open | Hub update of an interface or plugin deletes the old copy before the new one is in place | `crates/amb-gui/src/hub/kinds.rs:471`, `crates/amb-gui/src/plugins.rs:254` | R1 |
 | B7 | Should | open | Thumbnail cache files are written in place; a cut-off one stays broken | `crates/amb-gui/src/folder.rs:321` | R1 |
 | B8 | Should | open | Hub Browse fetches over the network on rayon's pool, stalling previews | `crates/amb-gui/src/hub/mod.rs:405` | R1 |
@@ -46,9 +46,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S1-10 | Should | open | Windows eject reports success when nothing was ejected | `crates/amb-library/src/import/eject.rs:36-43` | R2 |
 | S1-11 | Should | open | Migration keeps an old sidecar and drops the catalogue's newer edits without saying which | `crates/amb-library/src/lrcat.rs:456-462` | R2 |
 | S1-12 | Should | open | "Guess by look" compares every unplaced photo with every placed one | `crates/amb-library/src/places.rs:104-110` | R2 |
-| S1-13 | Should | open | Writing place names can replace a sidecar that could not be read | `crates/amb-library/src/places.rs:424-437` | R2 |
+| S1-13 | Should | fixed (F1) | Writing place names can replace a sidecar that could not be read | `crates/amb-library/src/places.rs:424-437` | R2 |
 | S1-14 | Should | open | One unreadable photo cancels the whole contact sheet | `crates/amb-library/src/contact.rs:83-91` | R2 |
-| S1-15 | Should | open | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
+| S1-15 | Should | partly fixed (F1): the write; the name clash and delete path stay open | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
 | S1-16 | Should | open | The published command schema rejects commands the program accepts | `crates/amb-protocol/src/schema.rs:123-128` | R2 |
 | S1-17 | Should | open | Text from a command can hold characters XML 1.0 forbids | `crates/amb-protocol/src/convert.rs:159-166` | R2 |
 | S1-18 | Should | open | Zero f-number counts as "wide open" in Insights | `crates/amb-library/src/insights/advice.rs:338-352` | R2 |

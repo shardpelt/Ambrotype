@@ -133,14 +133,14 @@ fn synonyms_are_kept_in_a_file_and_expand_a_word() {
     let dir = std::env::temp_dir().join(format!("amb-syn-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let file = dir.join("keywords.json");
-    let mut syn = Synonyms::load(&file);
+    let mut syn = Synonyms::load(&file).unwrap();
     assert!(syn.synonyms.is_empty());
     syn.set(
         "Places > Europe > Rotterdam",
         &[" Rotte ".into(), "R'dam".into(), "rotte".into()],
     );
     syn.save(&file).unwrap();
-    let back = Synonyms::load(&file);
+    let back = Synonyms::load(&file).unwrap();
     assert_eq!(back.get("places|europe|rotterdam"), ["Rotte", "R'dam"]);
     assert_eq!(back.expand("ROTTE"), ["Rotterdam"]);
     assert!(back.expand("Rotterdam").is_empty());
@@ -226,4 +226,14 @@ fn search_finds_a_keyword_by_its_synonym() {
     }
     .with_synonyms(&syn);
     assert!(kw.matches(&rotterdam) && !kw.matches(&paris));
+}
+
+#[test]
+fn bad_synonyms_json_is_an_error_not_an_empty_list() {
+    let dir = std::env::temp_dir().join(format!("amb-syn-bad-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("keywords.json");
+    std::fs::write(&file, "{ not json").unwrap();
+    assert!(Synonyms::load(&file).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
 }

@@ -29,7 +29,8 @@ pub fn save(dir: &Path, name: &str, field: &FlatField) -> Result<SavedFlatField,
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let slug = crate::slug(name, "flat-field");
     let path = dir.join(format!("{slug}.json"));
-    std::fs::write(&path, field.to_json()).map_err(|e| format!("{}: {e}", path.display()))?;
+    amb_presets::files::write_atomic(&path, field.to_json().as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(SavedFlatField { name: slug, path })
 }
 

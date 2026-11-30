@@ -17,11 +17,23 @@ pub fn read_info(photo: &Path) -> PhotoInfo {
         .unwrap_or_default()
 }
 
+/// The photo's sidecar text for a write that keeps the rest of it: `None`
+/// when there is no sidecar, an error naming the file when there is one we
+/// can't read, so it is left as it was.
+pub(crate) fn read_for_write(photo: &Path) -> Result<Option<String>, String> {
+    amb_engine::sidecar_read(photo).map_err(|e| {
+        format!(
+            "Couldn't read {} ({e}), so it was left as it was.",
+            amb_engine::sidecar_path(photo).display()
+        )
+    })
+}
+
 /// Write `info` into the photo's sidecar, keeping everything else in it, and return what was written.
 pub fn write_info(photo: &Path, info: &PhotoInfo) -> Result<PhotoInfo, String> {
     let path = amb_engine::sidecar_path(photo);
     // From a Lightroom catalogue opened in place, when it knows the photo.
-    let on_disk = amb_engine::sidecar_text(photo);
+    let on_disk = read_for_write(photo)?;
     let text = sidecar::with_info(on_disk.as_deref(), info).map_err(|e| e.to_string())?;
     sidecar::write_atomic(&path, &text).map_err(|e| e.to_string())?;
     Ok(sidecar::read_info(&text))
@@ -152,6 +164,7 @@ impl InfoChange {
 /// Write a change to one photo's sidecar (not the open photo: the session
 /// owns that one). Returns the new info.
 pub fn change_info(photo: &Path, change: &InfoChange) -> Result<PhotoInfo, String> {
+    read_for_write(photo)?;
     let info = change.apply(&change.base(read_info(photo), photo)?);
     write_info(photo, &info)
 }
@@ -187,6 +200,27 @@ pub fn stack_with(original: &PhotoInfo, other: &Path) -> Result<Option<PhotoInfo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unreadable_sidecar_is_never_written_over() {
+        let dir = std::env::temp_dir().join(format!("amb-badside-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("a.dng");
+        let side = dir.join("a.xmp");
+        std::fs::write(&side, [b'<', 0xFF, 0xFE]).unwrap();
+        let info = PhotoInfo {
+            rating: Some(3),
+            ..Default::default()
+        };
+        let e = write_info(&photo, &info).unwrap_err();
+        assert!(e.contains("a.xmp") && e.contains("left as it was"), "{e}");
+        let change = InfoChange {
+            add_keywords: vec!["x".into()],
+            ..Default::default()
+        };
+        assert!(change_info(&photo, &change).is_err());
+        assert_eq!(std::fs::read(&side).unwrap(), [b'<', 0xFF, 0xFE]);
+    }
 
     #[test]
     fn a_photo_is_stacked_with_another_and_joins_an_existing_stack() {

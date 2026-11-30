@@ -63,9 +63,8 @@ fn save(file: &Path, catalogues: &[PathBuf]) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
+    amb_presets::files::write_atomic(file, text.as_bytes())
+        .map_err(|e| format!("{}: {e}", file.display()))
 }
 
 /// A folder of a catalogue's photos, with how many it has there.

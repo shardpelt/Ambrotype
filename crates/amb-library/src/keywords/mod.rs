@@ -352,12 +352,24 @@ impl Synonyms {
         Some(crate::editor_config_dir()?.join(SYNONYMS_FILE))
     }
 
-    /// The file's synonyms; none when it is missing or unreadable.
-    pub fn load(file: &Path) -> Synonyms {
-        std::fs::read_to_string(file)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+    /// The file's synonyms; none when it is missing. A file we can't read
+    /// or parse is an error, so the next save doesn't wipe it.
+    pub fn load(file: &Path) -> Result<Synonyms, String> {
+        let text = amb_presets::files::read_existing(file).map_err(|e| {
+            format!(
+                "Couldn't read {} ({e}), so it was left as it was.",
+                file.display()
+            )
+        })?;
+        match text {
+            None => Ok(Synonyms::default()),
+            Some(t) => serde_json::from_str(&t).map_err(|e| {
+                format!(
+                    "Couldn't read {} ({e}), so it was left as it was.",
+                    file.display()
+                )
+            }),
+        }
     }
 
     pub fn save(&self, file: &Path) -> Result<(), String> {
@@ -365,7 +377,8 @@ impl Synonyms {
             std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(file, text).map_err(|e| format!("{}: {e}", file.display()))
+        amb_presets::files::write_atomic(file, text.as_bytes())
+            .map_err(|e| format!("{}: {e}", file.display()))
     }
 
     /// The words for the keyword at `path`.
@@ -436,14 +449,14 @@ impl Synonyms {
 /// The editor's synonyms (none without a config folder).
 pub fn load_synonyms() -> Synonyms {
     Synonyms::editor_file()
-        .map(|f| Synonyms::load(&f))
+        .and_then(|f| Synonyms::load(&f).ok())
         .unwrap_or_default()
 }
 
 /// Set the words for `path` in the editor's file.
 pub fn set_synonyms(path: &str, words: &[String]) -> Result<(), String> {
     let file = Synonyms::editor_file().ok_or("no config folder to keep synonyms in")?;
-    let mut syn = Synonyms::load(&file);
+    let mut syn = Synonyms::load(&file)?;
     syn.set(path, words);
     syn.save(&file)
 }
@@ -453,7 +466,7 @@ pub fn follow_synonyms(edit: &Edit) -> Result<(), String> {
     let Some(file) = Synonyms::editor_file().filter(|f| f.is_file()) else {
         return Ok(());
     };
-    let mut syn = Synonyms::load(&file);
+    let mut syn = Synonyms::load(&file)?;
     syn.follow(edit);
     syn.save(&file)
 }

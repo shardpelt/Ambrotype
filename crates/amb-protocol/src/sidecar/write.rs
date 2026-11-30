@@ -564,21 +564,9 @@ pub fn with_info(original: Option<&str>, info: &PhotoInfo) -> Result<String, Err
     merge_with_info(original.unwrap_or(""), &settings, Some(info))
 }
 
-/// Write `text` to `path` via a temporary file in the same directory, so a
-/// crash never leaves a half-written sidecar.
+/// Write `text` to `path` via a synced temporary file in the same directory,
+/// so a crash never leaves a half-written sidecar.
 pub fn write_atomic(path: &Path, text: &str) -> Result<(), Error> {
-    let io = |e: std::io::Error| Error::Io(format!("{}: {e}", path.display()));
-    let file_name = path
-        .file_name()
-        .ok_or_else(|| Error::Io(format!("{}: not a file path", path.display())))?;
-    let tmp = path.with_file_name(format!(
-        ".{}.amb-tmp-{}",
-        file_name.to_string_lossy(),
-        std::process::id()
-    ));
-    std::fs::write(&tmp, text).map_err(io)?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        io(e)
-    })
+    amb_presets::files::write_atomic(path, text.as_bytes())
+        .map_err(|e| Error::Io(format!("{}: {e}", path.display())))
 }

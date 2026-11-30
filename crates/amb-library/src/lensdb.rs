@@ -145,12 +145,14 @@ pub fn install(archive: &[u8], timestamp: u64, dir: &Path) -> Result<Installed, 
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for (name, data) in &files {
-        let tmp = dir.join(format!(".{name}.part"));
-        std::fs::write(&tmp, data).map_err(|e| format!("{}: {e}", tmp.display()))?;
-        std::fs::rename(&tmp, dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
+        amb_presets::files::write_atomic(&dir.join(name), data)
+            .map_err(|e| format!("{name}: {e}"))?;
     }
-    std::fs::write(dir.join("timestamp.txt"), format!("{timestamp}\n"))
-        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    amb_presets::files::write_atomic(
+        &dir.join("timestamp.txt"),
+        format!("{timestamp}\n").as_bytes(),
+    )
+    .map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok(Installed {
         dir: dir.to_path_buf(),
         files: files.len(),

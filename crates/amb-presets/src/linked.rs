@@ -40,20 +40,24 @@ pub fn get(sidecar: &Path) -> Option<Linked> {
 }
 
 /// A sidecar's text: the file (an empty one counts as none), or the linked
-/// source's when that changed after the file.
+/// source's when that changed after the file. For display and rendering;
+/// a file that can't be read looks like none. Code that writes back uses
+/// [`read`].
 pub fn text(sidecar: &Path) -> Option<String> {
-    let own = || {
-        std::fs::read_to_string(sidecar)
-            .ok()
-            .filter(|t| !t.trim().is_empty())
-    };
-    match get(sidecar) {
-        None => own(),
+    read(sidecar).ok().flatten()
+}
+
+/// [`text`], but a sidecar that exists and can't be read (bad bytes, no
+/// permission) is an error, so nothing writes over it.
+pub fn read(sidecar: &Path) -> std::io::Result<Option<String>> {
+    let own = || crate::files::read_existing(sidecar).map(|t| t.filter(|t| !t.trim().is_empty()));
+    Ok(match get(sidecar) {
+        None => own()?,
         Some(l) => match file_stamp(sidecar) {
-            Some((_, modified)) if modified >= l.modified => own().or(Some(l.xmp)),
+            Some((_, modified)) if modified >= l.modified => own()?.or(Some(l.xmp)),
             _ => Some(l.xmp),
         },
-    }
+    })
 }
 
 /// The size and modified time (nanoseconds) of what [`text`] reads, to

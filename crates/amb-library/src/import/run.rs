@@ -51,10 +51,19 @@ pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("{}: copied {copied} of {len} bytes", to.display()));
     }
-    if let Ok(modified) = std::fs::metadata(from).and_then(|m| m.modified()) {
-        if let Ok(f) = std::fs::File::options().write(true).open(&tmp) {
-            let _ = f.set_modified(modified);
-        }
+    // On disk before the original may go (a Move deletes it next).
+    let synced = std::fs::File::options()
+        .write(true)
+        .open(&tmp)
+        .and_then(|f| {
+            if let Ok(modified) = std::fs::metadata(from).and_then(|m| m.modified()) {
+                let _ = f.set_modified(modified);
+            }
+            f.sync_all()
+        });
+    if let Err(e) = synced {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err(e));
     }
     std::fs::rename(&tmp, to).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);

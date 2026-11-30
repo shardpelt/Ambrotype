@@ -86,6 +86,12 @@ pub fn sidecar_text(photo: &std::path::Path) -> Option<String> {
     amb_presets::linked::text(&sidecar_path(photo))
 }
 
+/// [`sidecar_text`] for code that writes the sidecar back: a sidecar that
+/// exists but can't be read is an error, never "none".
+pub fn sidecar_read(photo: &std::path::Path) -> std::io::Result<Option<String>> {
+    amb_presets::linked::read(&sidecar_path(photo))
+}
+
 /// The size and modified time (nanoseconds) of what [`sidecar_text`]
 /// reads, to tell when it changed; `None` when there's nothing.
 pub fn sidecar_stamp(photo: &std::path::Path) -> Option<(i64, i64)> {

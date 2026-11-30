@@ -8,6 +8,7 @@
 
 pub mod ai_free;
 pub mod amount;
+pub mod files;
 pub mod linked;
 pub mod lrtemplate;
 pub mod masks;

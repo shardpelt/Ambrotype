@@ -19,7 +19,8 @@
 "use strict";
 
 const SLIDE_EFFECTS = ["fade", "slide", "zoom", "black"];
-const slides = { on: false, list: [], at: 0, timer: 0, paused: false, hideBar: 0, wasFullscreen: false, el: null, layer: 0 };
+// `seq`: counts showSlide calls, so a slow one that was overtaken gives up; `shown`: the photo on screen.
+const slides = { on: false, list: [], at: 0, seq: 0, shown: null, timer: 0, paused: false, hideBar: 0, wasFullscreen: false, el: null, layer: 0 };
 
 function slideshowSettings() {
   const d = { seconds: 4, shuffle: false, fullscreen: true, effect: "fade" };
@@ -58,6 +59,7 @@ async function startSlideshow(photos, settings, { remember = true, done = null, 
   slides.settings = settings;
   slides.list = settings.shuffle ? shuffled(photos) : [...photos];
   slides.at = start;
+  slides.shown = null;
   slides.paused = false;
   slides.on = true;
   const viewer = Boolean(settings.viewer);
@@ -174,19 +176,21 @@ async function showSlide(i, first = false) {
   const n = slides.list.length;
   slides.at = ((i % n) + n) % n;
   const p = slides.list[slides.at];
+  const seq = ++slides.seq;
   const url = await slideImage(p).catch(() => null);
-  if (!slides.on) return;
+  if (seq !== slides.seq || !slides.on) return;
   const imgs = slides.el.querySelectorAll(".ss-img");
   const old = imgs[slides.layer];
   const next = imgs[1 - slides.layer];
-  slides.layer = 1 - slides.layer;
   let effect = slides.settings.effect;
   if (effect === "random") effect = SLIDE_EFFECTS[Math.floor(Math.random() * SLIDE_EFFECTS.length)];
   if (first || effect === "none") effect = first ? "fade" : "none";
   next.className = "ss-img";
   next.src = url ?? "";
   if (url) await next.decode().catch(() => {});
-  if (!slides.on) return;
+  if (seq !== slides.seq || !slides.on) return;
+  slides.layer = 1 - slides.layer;
+  slides.shown = p;
   // The incoming picture jumps to its start, then moves to its end with the
   // effect's timing while the outgoing one leaves.
   next.style.setProperty("--ss-seconds", `${slides.settings.seconds}s`);
@@ -221,7 +225,8 @@ function showWhere() {
 // as the library writes it (through the editor when it's the open photo),
 // and shown in the library and filmstrip too.
 async function viewerChange(change) {
-  const p = slides.list[slides.at];
+  const p = slides.shown;
+  if (!p) return;
   try {
     const [u] = await setInfo([p.path], change);
     const info = u?.info ?? {};
@@ -229,7 +234,7 @@ async function viewerChange(change) {
     const fields = { rating: info.rating ?? null, label: info.label ?? null, flag: info.flag ?? null, keywords: info.keywords ?? [], gps: at?.length === 2 && at.every(Number.isFinite) ? at : null };
     photoChanged(p.path, fields);
     if (p.path === ui.info?.path) slides.openChanged = true;
-    if (slides.on && slides.list[slides.at] === p) {
+    if (slides.on && slides.shown === p) {
       showWhere();
       renderViewerInfo();
       showSlideBar();
@@ -242,7 +247,8 @@ async function viewerChange(change) {
 // Turn the photo on screen (rotate or flip), as Photo → Rotate does, and
 // show it again turned.
 async function viewerTurn(change) {
-  const p = slides.list[slides.at];
+  const p = slides.shown;
+  if (!p) return;
   try {
     await setInfo([p.path], change);
   } catch (e) {
@@ -251,7 +257,7 @@ async function viewerTurn(change) {
   turnedThumb(p.path);
   stripTurned(p.path);
   if (p.path === ui.info?.path) requestPreview(false);
-  if (slides.on && slides.list[slides.at] === p) await showSlide(slides.at);
+  if (slides.on && slides.shown === p) await showSlide(slides.at);
 }
 
 // The viewer's own copy of the Photo menu's turn keys (nothing else hears
@@ -370,6 +376,8 @@ async function endSlideshow() {
   slides.el.remove();
   slides.el = null;
   slides.done?.(slides.list[slides.at]);
+  slides.list = [];
+  slides.shown = null;
   // The open photo was rated or tagged here: its panels catch up.
   if (slides.openChanged) {
     slides.openChanged = false;
@@ -380,6 +388,7 @@ async function endSlideshow() {
 
 function wireSlideshow() {
   document.addEventListener("photo-changed", ({ detail: { path, changes } }) => {
+    if (!slides.on) return;
     for (const x of slides.list) if (x.path === path) Object.assign(x, changes);
   });
   // Start, or Enter in the dialog.
@@ -425,7 +434,7 @@ function wireSlideshow() {
       if (/^[0-5]$/.test(k)) return viewerChange({ rating: Number(k) });
       if (/^[6-9]$/.test(k)) {
         const l = Object.keys(LABEL_COLOURS)[Number(k) - 6];
-        return viewerChange({ label: slides.list[slides.at].label === l ? "" : l });
+        return viewerChange({ label: slides.shown?.label === l ? "" : l });
       }
       if (k === "p") return viewerChange({ flag: "pick" });
       if (k === "x") return viewerChange({ flag: "reject" });

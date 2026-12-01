@@ -10,6 +10,7 @@ mod tools;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use amb_engine::pipeline::{self, DevelopSettings};
@@ -26,7 +27,7 @@ pub struct Session {
     pub path: PathBuf,
     full: CameraImage,
     /// Downscaled copy for interactive previews, with its long edge.
-    preview_src: Option<(u32, CameraImage)>,
+    preview_src: Option<(u32, Arc<CameraImage>)>,
     pub state: DevelopState,
     pub sidecar: PathBuf,
     /// Its JPEGs are for the editor's window, so they are converted to the
@@ -572,7 +573,7 @@ impl Session {
         };
         self.full.metadata.orientation = o;
         for img in [
-            self.preview_src.as_mut().map(|(_, i)| i),
+            self.preview_src.as_mut().map(|(_, i)| Arc::make_mut(i)),
             self.globals_src.as_mut(),
             self.draft_src.as_mut().map(|(_, i)| i),
         ]

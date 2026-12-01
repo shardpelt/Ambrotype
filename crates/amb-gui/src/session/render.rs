@@ -87,6 +87,23 @@ impl Session {
         overlay: Option<usize>,
         gpu: Option<&amb_gpu::Gpu>,
     ) -> Preview {
+        self.preview_job(max_edge, overrides, before, clipping, lens, overlay)
+            .render(gpu)
+    }
+
+    /// The part of [`preview_masked`](Self::preview_masked) that needs the
+    /// session (settings, lens and Upright lookups, the preview-size copy).
+    /// [`RenderJob::render`] then runs without it, so a caller that holds the
+    /// photo's lock can let go of it before the slow part.
+    pub fn preview_job(
+        &mut self,
+        max_edge: usize,
+        overrides: &BTreeMap<String, Value>,
+        before: bool,
+        clipping: bool,
+        lens: &LensSources,
+        overlay: Option<usize>,
+    ) -> RenderJob {
         let start = Instant::now();
         let settings = self.effective_settings(overrides, before);
         let mut develop = self.develop(&settings, lens);
@@ -101,43 +118,17 @@ impl Session {
         let max_edge = (max_edge as f64 * long as f64 / crop_long as f64).round() as usize;
         let max_edge = max_edge.clamp(256, 4096);
         if self.preview_src.as_ref().map(|(e, _)| *e as usize) != Some(max_edge) {
-            self.preview_src = Some((max_edge as u32, downscale(&self.full, max_edge)));
+            self.preview_src = Some((max_edge as u32, Arc::new(downscale(&self.full, max_edge))));
         }
-        let src = &self.preview_src.as_ref().expect("set above").1;
-        let lens_profile =
-            (develop.lens.for_image(&src.shot).active_profile()).map(|c| c.description.clone());
-        // On the GPU when there is one and the edit allows it.
-        let plan = gpu.map(|g| (g, amb_engine::plan::plan(src, &develop)));
-        let (developed, gpu) = match plan {
-            Some((g, Ok(plan))) => (g.render(&plan), Some(Ok(g.name()))),
-            Some((_, Err(why))) => (pipeline::render(src, &develop), Some(Err(why))),
-            None => (pipeline::render(src, &develop), None),
-        };
-        let upright = amb_export::geometry::orient(&developed, self.full.metadata.orientation);
-        let (mut bytes, gamut) = display(self.proof, &upright);
-        let histogram = amb_engine::scopes::histogram(&bytes);
-        let vectorscope = amb_engine::scopes::vectorscope(&bytes);
-        if let Some(out) = &gamut {
-            mark_gamut(&mut bytes, out);
-        }
-        if clipping {
-            mark_clipping(&mut bytes);
-        }
-        Preview {
-            jpeg: encode_jpeg(
-                self.on_screen,
-                &mut bytes,
-                upright.width,
-                upright.height,
-                88,
-            ),
-            width: upright.width,
-            height: upright.height,
-            histogram,
-            vectorscope,
-            millis: start.elapsed().as_millis(),
-            lens_profile,
-            gpu,
+        let src = self.preview_src.as_ref().expect("set above").1.clone();
+        RenderJob {
+            src,
+            develop,
+            orientation: self.full.metadata.orientation,
+            proof: self.proof,
+            on_screen: self.on_screen,
+            clipping,
+            start,
         }
     }
 
@@ -539,4 +530,60 @@ fn encode_jpeg(on_screen: bool, bytes: &mut [u8], w: usize, h: usize, quality: u
     enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
     let _ = enc.encode(bytes, w as u16, h as u16, jpeg_encoder::ColorType::Rgb);
     jpeg
+}
+
+/// A preview ready to render: everything [`Session::preview_job`] took from
+/// the session, so rendering needs no lock.
+pub struct RenderJob {
+    src: Arc<CameraImage>,
+    develop: DevelopSettings,
+    orientation: u16,
+    proof: Option<(amb_color::space::OutputSpace, bool)>,
+    on_screen: bool,
+    clipping: bool,
+    start: Instant,
+}
+
+impl RenderJob {
+    pub fn render(self, gpu: Option<&amb_gpu::Gpu>) -> Preview {
+        let Self {
+            src,
+            develop,
+            orientation,
+            proof,
+            on_screen,
+            clipping,
+            start,
+        } = self;
+        let src = &*src;
+        let lens_profile =
+            (develop.lens.for_image(&src.shot).active_profile()).map(|c| c.description.clone());
+        // On the GPU when there is one and the edit allows it.
+        let plan = gpu.map(|g| (g, amb_engine::plan::plan(src, &develop)));
+        let (developed, gpu) = match plan {
+            Some((g, Ok(plan))) => (g.render(&plan), Some(Ok(g.name()))),
+            Some((_, Err(why))) => (pipeline::render(src, &develop), Some(Err(why))),
+            None => (pipeline::render(src, &develop), None),
+        };
+        let upright = amb_export::geometry::orient(&developed, orientation);
+        let (mut bytes, gamut) = display(proof, &upright);
+        let histogram = amb_engine::scopes::histogram(&bytes);
+        let vectorscope = amb_engine::scopes::vectorscope(&bytes);
+        if let Some(out) = &gamut {
+            mark_gamut(&mut bytes, out);
+        }
+        if clipping {
+            mark_clipping(&mut bytes);
+        }
+        Preview {
+            jpeg: encode_jpeg(on_screen, &mut bytes, upright.width, upright.height, 88),
+            width: upright.width,
+            height: upright.height,
+            histogram,
+            vectorscope,
+            millis: start.elapsed().as_millis(),
+            lens_profile,
+            gpu,
+        }
+    }
 }

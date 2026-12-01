@@ -33,6 +33,9 @@ const CLIP_SHARE: f32 = 0.1;
 /// The most a gain may be: darker corners than this are a holder in the
 /// shot, not light to correct.
 const MAX_GAIN: f32 = 8.0;
+/// Most cells a profile read from a file may hold: a real grid is 64 x 64
+/// at most (`FLAT_GRID`); this is 16 times that.
+const MAX_CELLS: usize = 1 << 16;
 /// Largest profile file read: a 64 x 64 grid is about 150 KB of JSON, so
 /// this is over a hundred times a real one.
 const MAX_FILE: u64 = 16 << 20;
@@ -155,15 +158,17 @@ impl FlatField {
                 f.version
             ));
         }
-        if f.width < 2 || f.height < 2 || f.gains.len() != f.width * f.height {
+        let cells = f.width.checked_mul(f.height);
+        if f.width < 2 || f.height < 2 || cells != Some(f.gains.len()) {
             return Err("the flat-field profile's grid doesn't match its gains".into());
         }
-        if f.gains
-            .iter()
-            .flatten()
-            .any(|g| !g.is_finite() || *g <= 0.0)
-        {
-            return Err("the flat-field profile holds a gain that isn't a positive number".into());
+        if cells > Some(MAX_CELLS) {
+            return Err("the flat-field profile's grid is too large".into());
+        }
+        if (f.gains.iter().flatten()).any(|g| !(1.0 / MAX_GAIN..=MAX_GAIN).contains(g)) {
+            return Err(format!(
+                "the flat-field profile holds a gain outside 1/{MAX_GAIN} to {MAX_GAIN}"
+            ));
         }
         Ok(f)
     }
@@ -339,5 +344,19 @@ pub(crate) mod tests {
         ));
         assert!(load(&dir.join("missing.json")).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sizes_that_overflow_and_wild_gains_are_errors() {
+        let big = 1u64 << 32;
+        let overflow = format!(r#"{{"version":1,"width":{big},"height":{big},"gains":[]}}"#);
+        assert!(FlatField::parse(&overflow).is_err());
+        let wild =
+            r#"{"version":1,"width":2,"height":2,"gains":[[1e9,1,1],[1,1,1],[1,1,1],[1,1,1]]}"#;
+        assert!(FlatField::parse(wild).unwrap_err().contains("gain"));
+        let tiny = wild.replace("1e9", "0.001");
+        assert!(FlatField::parse(&tiny).is_err());
+        let fine = wild.replace("1e9", "2");
+        assert!(FlatField::parse(&fine).is_ok());
     }
 }

@@ -126,6 +126,9 @@ fn theme_css_may_not_load_anything() {
     assert_eq!(errors("h2 { text-transform: none; letter-spacing: 0 }"), 0);
     assert_eq!(errors("body { background: URL(https://x.y/a.png) }"), 1);
     assert_eq!(errors("@import 'x.css';"), 1);
+    assert_eq!(errors("body { background: cross-fade(red, blue) }"), 1);
+    assert_eq!(errors("body { background: src(\"a.png\") }"), 1);
+    assert_eq!(errors("body { background: element(#x) }"), 1);
     assert_eq!(errors("body { background: u\\72l(x) }"), 1);
     assert_eq!(errors("</style><script>"), 1);
     assert_eq!(errors(&"a".repeat(MAX_THEME_CSS + 1)), 1);

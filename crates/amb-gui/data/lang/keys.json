@@ -1052,6 +1052,12 @@
  "Brightest brightness selected": [
   "tools/mask-panel.js"
  ],
+ "Bring Back the Built-in Look": [
+  "core/menu.js"
+ ],
+ "Bring back the built-in look": [
+  "core/keys.js"
+ ],
  "Bring photos in": [
   "index.html"
  ],
@@ -3699,6 +3705,9 @@
   "index.html",
   "looks/editor.js",
   "looks/looks-dialog.js"
+ ],
+ "Layout and theme back to the built-in ones, if a theme makes the editor unusable.": [
+  "core/keys.js"
  ],
  "Layout name": [
   "index.html"

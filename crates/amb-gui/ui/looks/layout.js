@@ -45,6 +45,19 @@ function applyTheme(theme) {
   requestAnimationFrame(redrawCanvases);
 }
 
+// The way back from a theme that makes the editor unusable (a key action, so
+// it needs no visible element; the key then reloads the page). An id that
+// isn't there makes Rust fall back to its built-in defaults. True when saved.
+async function resetLook() {
+  try {
+    await invoke("set_active_look", { layout: "", theme: "" });
+    return true;
+  } catch (e) {
+    showError(e);
+    return false;
+  }
+}
+
 function redrawCanvases() {
   if (ui.histogram) drawHistogram(ui.histogram);
   ui.curve?.refresh();

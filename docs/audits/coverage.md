@@ -313,61 +313,61 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gui/src/slideshow.rs` | 148 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/state.rs` | 85 | B | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/uitest.rs` | 81 | S3 | read 2026-11-30 (S3) |
-| `crates/amb-gui/tests/ui/agent-control.js` | 124 | U1 | — |
-| `crates/amb-gui/tests/ui/ai-free.js` | 78 | U1 | — |
-| `crates/amb-gui/tests/ui/batch-export.js` | 54 | U1 | — |
-| `crates/amb-gui/tests/ui/browse.js` | 661 | U1 | — |
-| `crates/amb-gui/tests/ui/cleanup.js` | 29 | U1 | — |
-| `crates/amb-gui/tests/ui/collage.js` | 42 | U1 | — |
-| `crates/amb-gui/tests/ui/connect.js` | 23 | U1 | — |
-| `crates/amb-gui/tests/ui/crop-curve.js` | 88 | U1 | — |
-| `crates/amb-gui/tests/ui/crop.js` | 114 | U1 | — |
-| `crates/amb-gui/tests/ui/darkroom.js` | 163 | U1 | — |
-| `crates/amb-gui/tests/ui/denoise.js` | 18 | U1 | — |
-| `crates/amb-gui/tests/ui/dialogs.js` | 78 | U1 | — |
-| `crates/amb-gui/tests/ui/explain.js` | 39 | U1 | — |
-| `crates/amb-gui/tests/ui/frame.js` | 27 | U1 | — |
-| `crates/amb-gui/tests/ui/glitch.js` | 30 | U1 | — |
-| `crates/amb-gui/tests/ui/import.js` | 57 | U1 | — |
-| `crates/amb-gui/tests/ui/insights.js` | 117 | U1 | — |
-| `crates/amb-gui/tests/ui/language.js` | 54 | U1 | — |
-| `crates/amb-gui/tests/ui/library-zoom.js` | 107 | U1 | — |
-| `crates/amb-gui/tests/ui/map-place.js` | 69 | U1 | — |
-| `crates/amb-gui/tests/ui/masks.js` | 211 | U1 | — |
-| `crates/amb-gui/tests/ui/master.js` | 40 | U1 | — |
-| `crates/amb-gui/tests/ui/merge.js` | 30 | U1 | — |
-| `crates/amb-gui/tests/ui/negative.js` | 85 | U1 | — |
-| `crates/amb-gui/tests/ui/organise.js` | 134 | U1 | — |
-| `crates/amb-gui/tests/ui/panels.js` | 101 | U1 | — |
-| `crates/amb-gui/tests/ui/photo-row.js` | 184 | U1 | — |
-| `crates/amb-gui/tests/ui/print.js` | 40 | U1 | — |
-| `crates/amb-gui/tests/ui/quick-wins.js` | 96 | U1 | — |
-| `crates/amb-gui/tests/ui/retouch.js` | 195 | U1 | — |
-| `crates/amb-gui/tests/ui/safety.js` | 28 | U1 | — |
-| `crates/amb-gui/tests/ui/scans.js` | 49 | U1 | — |
-| `crates/amb-gui/tests/ui/second-window.js` | 20 | U1 | — |
-| `crates/amb-gui/tests/ui/shortcuts.js` | 18 | U1 | — |
-| `crates/amb-gui/tests/ui/side-by-side.js` | 105 | U1 | — |
-| `crates/amb-gui/tests/ui/smoke.js` | 1044 | U1 | — |
-| `crates/amb-gui/tests/ui/split.js` | 36 | U1 | — |
-| `crates/amb-gui/tests/ui/styles.js` | 58 | U1 | — |
-| `crates/amb-gui/tests/ui/trippy.js` | 90 | U1 | — |
-| `crates/amb-gui/tests/ui/vectorscope.js` | 54 | U1 | — |
-| `crates/amb-gui/tests/ui/watermark.js` | 77 | U1 | — |
-| `crates/amb-gui/ui/collage/collage-canvas.js` | 274 | U1 | — |
-| `crates/amb-gui/ui/collage/collage-free.js` | 446 | U1 | — |
-| `crates/amb-gui/ui/collage/collage-snap.js` | 68 | U1 | — |
-| `crates/amb-gui/ui/collage/collage-tray.js` | 410 | U1 | — |
-| `crates/amb-gui/ui/collage/collage.js` | 349 | U1 | — |
-| `crates/amb-gui/ui/core/agent-control.js` | 118 | U1 | — |
-| `crates/amb-gui/ui/core/app.js` | 520 | U1 | — |
-| `crates/amb-gui/ui/core/core.js` | 226 | U1 | — |
-| `crates/amb-gui/ui/core/icons.js` | 132 | U1 | — |
-| `crates/amb-gui/ui/core/keys.js` | 612 | U1 | — |
-| `crates/amb-gui/ui/core/lang.js` | 165 | U1 | — |
-| `crates/amb-gui/ui/core/lazy.js` | 66 | U1 | — |
-| `crates/amb-gui/ui/core/menu.js` | 180 | U1 | — |
-| `crates/amb-gui/ui/core/photo-row.js` | 207 | U1 | — |
+| `crates/amb-gui/tests/ui/agent-control.js` | 124 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/ai-free.js` | 78 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/batch-export.js` | 54 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/browse.js` | 661 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/cleanup.js` | 29 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/collage.js` | 42 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/connect.js` | 23 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/crop-curve.js` | 88 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/crop.js` | 114 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/darkroom.js` | 163 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/denoise.js` | 18 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/dialogs.js` | 78 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/explain.js` | 39 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/frame.js` | 27 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/glitch.js` | 30 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/import.js` | 57 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/insights.js` | 117 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/language.js` | 54 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/library-zoom.js` | 107 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/map-place.js` | 69 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/masks.js` | 211 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/master.js` | 40 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/merge.js` | 30 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/negative.js` | 85 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/organise.js` | 134 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/panels.js` | 101 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/photo-row.js` | 184 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/print.js` | 40 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/quick-wins.js` | 96 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/retouch.js` | 195 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/safety.js` | 28 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/scans.js` | 49 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/second-window.js` | 20 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/shortcuts.js` | 18 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/side-by-side.js` | 105 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/smoke.js` | 1044 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/split.js` | 36 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/styles.js` | 58 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/trippy.js` | 90 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/vectorscope.js` | 54 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/tests/ui/watermark.js` | 77 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/collage/collage-canvas.js` | 274 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/collage/collage-free.js` | 446 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/collage/collage-snap.js` | 68 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/collage/collage-tray.js` | 410 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/collage/collage.js` | 349 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/core/agent-control.js` | 118 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/core/app.js` | 520 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/core/core.js` | 226 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/core/icons.js` | 132 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/core/keys.js` | 612 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/core/lang.js` | 165 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/core/lazy.js` | 66 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/core/menu.js` | 180 | U1 | read 2026-12-01 (U1) |
+| `crates/amb-gui/ui/core/photo-row.js` | 207 | U1 | read 2026-12-01 (U1) |
 | `crates/amb-gui/ui/core/picker.js` | 142 | U2 | — |
 | `crates/amb-gui/ui/core/pinch.js` | 66 | U2 | — |
 | `crates/amb-gui/ui/core/search.js` | 364 | U2 | — |

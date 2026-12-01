@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -277,7 +277,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E7-14 | Nice | open | The DNG writer clips quietly | `crates/amb-testkit/src/dng.rs:159-163` | R16 |
 | E7-15 | Nice | open | Dead and pass-through code | `crates/amb-lens/src/lib.rs:65-68` | R16 |
 | L1 | Must | fixed 6911f7f | CI's Windows jobs fail on `main`: clippy's dead-code error for `unescape_mount` and `mount_of`, which only Linux uses | `crates/amb-library/src/import/eject.rs:55` | L |
-| L2 | Should | open | UI test `master.js` fails ("resize_mode is greyed"): after choosing a master greys the size fields, something re-enables `resize_mode` (`updateExportSize` sets it from the exact size). Fails every run on a debug build; seen before F1 and F2 changed no UI code | `crates/amb-gui/ui/dialogs/export.js:128` | L |
+| L2 | Should | fixed 882bbf8 (cause found by U1) | UI test `master.js` fails ("resize_mode is greyed"): after choosing a master greys the size fields, something re-enables `resize_mode` (`updateExportSize` sets it from the exact size). Fails every run on a debug build; seen before F1 and F2 changed no UI code | `crates/amb-gui/ui/dialogs/export.js:128` | L |
 | L3 | Should | open | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |
 | A21-1 | Must | open | A photo with a garbled capture date crashes every smart collection that has a date rule | `crates/amb-library/src/smart.rs:186-191` | R17 |
 | A21-2 | Must | open | After Lightroom touches its catalogue, Ambrotype's edits on linked photos are hidden and then overwritten | `crates/amb-library/src/lightroom.rs:274-281` | R17 |
@@ -314,6 +314,26 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A22-13 | Nice | open | A foreign attribute with an unknown entity makes every save of that sidecar fail | `sidecar/write.rs:377` | R18 |
 | A22-14 | Nice | open | The undo history stores the full local path of a preset in the sidecar | `command.rs` | R18 |
 | A22-15 | Nice | open | `write_atomic` drops the sidecar's permissions and replaces a symlinked sidecar | `crates/amb-presets/src/files.rs:28-38` | R18 |
+| U1-1 | Must | open | An edit made for photo A can land on photo B | `ui/core/app.js:162-187` | R19 |
+| U1-2 | Must | fixed 882bbf8 | An agent can switch AI-free mode off | `ui/core/agent-control.js:250-253` | R19 |
+| U1-3 | Must | fixed 882bbf8 | CI stops at the first failing UI script, so 19 scripts never run | `.github/workflows/ci.yml:82-84` | R19 |
+| U1-4 | Should | open | Opening Settings again adds more "Save shortcuts" and "Load shortcuts" handlers | `ui/core/keys.js:563-564` | R19 |
+| U1-5 | Should | open | Cause of L2: `master.js` fails because Resize is switched back on | `ui/dialogs/export.js:128` | R19 |
+| U1-6 | Should | open | Where the 15 minutes go (L3): not proven, here is what the code shows | `crates/amb-gpu/src/device.rs:29-31` | R19 |
+| U1-7 | Should | open | "Bring to front" can move a photo to the wrong frame in a free collage | `ui/collage/collage-free.js:166-177` | R19 |
+| U1-8 | Should | open | The collage never frees its picture memory, and Batch looks at every photo first | `ui/collage/collage-canvas.js:53-54` | R19 |
+| U1-9 | Should | open | A photo row builds a cell for every photo | `ui/core/photo-row.js:154-184` | R19 |
+| U1-10 | Should | open | UI tests that cannot fail | `tests/ui/dialogs.js:14-15` | R19 |
+| U1-11 | Should | open | UI tests that skip quietly | `tests/ui/browse.js:47` | R19 |
+| U1-12 | Should | open | The test harness passes a script that checked nothing, and hides why a wait failed | `ui/core/uitest.js:16` | R19 |
+| U1-13 | Should | open | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
+| U1-14 | Should | open | A failed AI-free switch is reported as a success | `ui/dialogs/ai-free.js:104-114` | R19 |
+| U1-15 | Should | open | The "changed outside Ambrotype" note is never shown | `ui/core/app.js:91` | R19 |
+| U1-16 | Should | open | A hub layout can break the Browse list | `ui/dialogs/hub.js:46-56` | R19 |
+| U1-17 | Should | open | Error text with `##` in it is cut short | `ui/core/core.js:57` | R19 |
+| U1-18 | Nice | open | `agent.running` stays above zero while a flow waits for its dialog | `ui/core/agent-control.js:287-294` | R19 |
+| U1-19 | Nice | open | Waits and checks that depend on a sleep | `tests/ui/smoke.js:12` | R19 |
+| U1-20 | Nice | open | Two small timing slips | `ui/core/app.js:217-233` | R19 |
 
 ## Codestyle rules proposed
 

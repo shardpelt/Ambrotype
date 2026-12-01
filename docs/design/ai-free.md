@@ -92,7 +92,7 @@ The owner's idea (2026-11-30), not built ([GAPS](../GAPS.md)):
 
 - **Detect** whether a photo is AI already: first from its file's marks (a C2PA manifest, an IPTC/XMP `DigitalSourceType`), which needs no model; later from its pixels, which needs a detector model. A detector only looks, so the purpose allows it.
 - **Label** the photo with the result, in its sidecar, so the editor, `amb` and agents all see it.
-- **Turning AI-free on checks the label.** A photo already labelled AI can't be made AI-free, and the editor says so: "This photo is already detected as AI, so AI-free can't turn on for it." A clean photo turns on, and every action after that respects it.
-- **Every AI step checks both** the photo's label and the switch.
+- **A photo labelled AI is warned about, not refused** (the owner, 2026-12-01). A detector can be wrong, so the label is never a verdict. The editor says: "This photo may have been made or changed by AI before it came here. We can't promise it wasn't; with AI-free mode on, we promise Ambrotype won't touch it with AI." The switch works as for any photo.
+- **The promise is about what we do:** a clean photo edited with AI-free mode on stays clean. Every AI step checks the switch, as today.
 
-Open questions for its design: a pixel detector can be wrong, so what can a person do about a false "AI"? Should the export of a labelled photo keep the source's mark instead of dropping it? The switch is one setting today; this makes it answer per photo.
+Still open: should the export of a photo labelled AI keep the source's AI mark instead of dropping it?

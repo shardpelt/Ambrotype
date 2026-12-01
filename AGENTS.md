@@ -32,7 +32,7 @@ Ambrotype is a free, open-source Lightroom alternative in Rust. Start with [docs
 Keeping it lean: [docs/codestyle.md](docs/codestyle.md) has the size budget and the standing rules, and how to split a file (§11). A test (`crates/amb-cli/tests/code_size.rs`) fails when a file passes the budget: split it along its sections rather than raising the limit. `python3 tools/code-metrics.py` measures.
 
 ## Before you commit
-Where to push: today, as now (checked work may go to `main`). After 0.1.0 it is `staging`, never `main`; the owner merges `staging` into `main` ([docs/branches.md](docs/branches.md)).
+Where to push: today, as now (checked work may go to `main`). Before a merge into `main`: run the `security-review` skill on the branch and file what it finds in [docs/audits/to-fix.md](docs/audits/to-fix.md). For multi-OS CI before the merge, push to a work branch with an open pull request: CI then runs Linux, macOS and Windows on every push. After 0.1.0 it is `staging`, never `main`; the owner merges `staging` into `main` ([docs/branches.md](docs/branches.md)).
 
 ```sh
 cargo fmt --all --check

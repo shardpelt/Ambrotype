@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md), **R21** = [2026-12-01-U3.md](2026-12-01-U3.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md), **R21** = [2026-12-01-U3.md](2026-12-01-U3.md), **R22** = [2026-12-01-U4.md](2026-12-01-U4.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -369,6 +369,24 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-15 | Should | open | Installing a model twice, and a failed start that never recovers | see the report | R21 |
 | U3-16 | Nice | open | Copied command text can be wrong for a path with `$` in it | `dialogs/connect.js:22` | R21 |
 | U3-17 | Nice | open | The folder tree is rebuilt every 30 seconds for ever | `library/folders.js:26-27,268` | R21 |
+| U4-1 | Must | open | In the viewer, a rating, reject or turn can land on a photo that is not the one on screen | `ui/library/slideshow.js:173-204` | R22 |
+| U4-2 | Must | open | Rating, labelling or keywording a big selection freezes the editor (quadratic work) | `ui/core/core.js:145-148` | R22 |
+| U4-3 | Must | open | A theme's own CSS can make the editor unusable, and nothing brings it back | `crates/amb-gui/src/looks/check.rs:502-518` | R22 |
+| U4-4 | Should | open | Auto-advance: two quick rating keys both land on the first photo | `ui/library/library.js:340-383` | R22 |
+| U4-5 | Should | open | "Move", "Rename" and "Sort into dated folders" can run an out-of-date plan | `ui/library/organise.js:98-130` | R22 |
+| U4-6 | Should | open | A metadata template is deleted, or overwritten, with no question | `ui/library/organise.js:286-297` | R22 |
+| U4-7 | Should | open | "Show" in Check library does not bring the photo into view | `ui/library/safety.js:125-135` | R22 |
+| U4-8 | Should | open | A Lightroom collection in the grid is replaced by the old folder on Reload, and keeps the old folder's subfolder tiles | `ui/library/library.js:491-495` | R22 |
+| U4-9 | Should | open | The Keywords dialog re-reads the whole catalogue on every key, and the search box scans all synonyms for every photo | `ui/library/keyword-tree.js:23-43` | R22 |
+| U4-10 | Should | open | Bulk loops with no progress, no stop, and errors that are dropped or repeated | `ui/library/library-grid.js:139-152` | R22 |
+| U4-11 | Should | open | A drag of a pin that stands for many photos rewrites all their places, with no question and no undo | `ui/library/map-pins.js:11-53` | R22 |
+| U4-12 | Should | open | Insights loses its advice box when the view is drawn again while it is loading | `ui/library/insights.js:253-283` | R22 |
+| U4-13 | Should | open | Thumbnails: object URLs are dropped without being freed | `ui/library/library-grid.js:453-463` | R22 |
+| U4-14 | Nice | open | Shift+arrow never shrinks the selection | `ui/library/library.js:219-229` | R22 |
+| U4-15 | Nice | open | CSS: one variable that does not exist, and colours that ignore the theme | `ui/style.css:391` | R22 |
+| U4-16 | Nice | open | Drags with no pointer capture or cancel handling | `ui/library/viewer-zoom.js:254-304` | R22 |
+| U4-17 | Nice | open | Lightroom move: the Write button keeps an old plan for 400 ms after a field changes | `ui/library/lrcat.js:181-189` | R22 |
+| U4-18 | Nice | open | Place search shows an old answer | `ui/library/place-picker.js:296-316` | R22 |
 
 ## Codestyle rules proposed
 

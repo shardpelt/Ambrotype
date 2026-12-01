@@ -57,7 +57,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 | A21 | `crates/amb-library` and the start of `crates/amb-protocol`, re-read with a file list (slice A gave none) | ~8.5k | done 2026-12-01: [report](2026-12-01-A21.md) |
 | A22 | the rest of `crates/amb-protocol`, with its tests | ~6k | done 2026-12-01: [report](2026-12-01-A22.md) |
 | E1–E7 | `amb-color`, `amb-engine`, `amb-gpu`, `amb-lens`, `amb-testkit`, in path order (Slice column of [coverage.md](coverage.md)) | ~53k | done 2026-11-30: [E1](2026-11-30-E1.md), [E2](2026-11-30-E2.md), [E3](2026-11-30-E3.md), [E4](2026-11-30-E4.md), [E5](2026-11-30-E5.md), [E6](2026-11-30-E6.md), [E7](2026-11-30-E7.md) |
-| U1–U5 | the editor's UI scripts, CSS and HTML, its UI tests, `examples/` | ~37k | U1–U3 done 2026-12-01: [U1](2026-12-01-U1.md), [U2](2026-12-01-U2.md), [U3](2026-12-01-U3.md); U4, U5, X1 running |
+| U1–U5 | the editor's UI scripts, CSS and HTML, its UI tests, `examples/` | ~37k | U1–U4 done 2026-12-01: [U1](2026-12-01-U1.md), [U2](2026-12-01-U2.md), [U3](2026-12-01-U3.md), [U4](2026-12-01-U4.md); U5, X1 running |
 | X1 | leftovers: the test parts of three `amb-export` files, `crates/amb-gui/build.rs`, `crates/amb-plugin/tests/builtin.rs` | ~2k | to do |
 
 ## Autonomous run (started 2026-11-30)

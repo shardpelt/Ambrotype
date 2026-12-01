@@ -439,32 +439,32 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gui/ui/library/grid-zoom.js` | 147 | U3 | read 2026-12-01 (U3) |
 | `crates/amb-gui/ui/library/guess-places.js` | 81 | U3 | read 2026-12-01 (U3) |
 | `crates/amb-gui/ui/library/import.js` | 280 | U3 | read 2026-12-01 (U3) |
-| `crates/amb-gui/ui/library/insights.js` | 387 | U4 | — |
-| `crates/amb-gui/ui/library/keyword-tree.js` | 193 | U4 | — |
-| `crates/amb-gui/ui/library/libmenus.js` | 64 | U4 | — |
-| `crates/amb-gui/ui/library/library-actions.js` | 564 | U4 | — |
-| `crates/amb-gui/ui/library/library-grid.js` | 475 | U4 | — |
-| `crates/amb-gui/ui/library/library.js` | 557 | U4 | — |
-| `crates/amb-gui/ui/library/lightroom.js` | 154 | U4 | — |
-| `crates/amb-gui/ui/library/lrcat.js` | 105 | U4 | — |
-| `crates/amb-gui/ui/library/map-pins.js` | 65 | U4 | — |
-| `crates/amb-gui/ui/library/map-touch.js` | 122 | U4 | — |
-| `crates/amb-gui/ui/library/organise.js` | 338 | U4 | — |
-| `crates/amb-gui/ui/library/place-field.js` | 136 | U4 | — |
-| `crates/amb-gui/ui/library/place-names.js` | 48 | U4 | — |
-| `crates/amb-gui/ui/library/place-picker.js` | 117 | U4 | — |
-| `crates/amb-gui/ui/library/safety.js` | 151 | U4 | — |
-| `crates/amb-gui/ui/library/slideshow.js` | 445 | U4 | — |
-| `crates/amb-gui/ui/library/viewer-zoom.js` | 206 | U4 | — |
-| `crates/amb-gui/ui/looks/blocks.js` | 90 | U4 | — |
-| `crates/amb-gui/ui/looks/columns.js` | 240 | U4 | — |
-| `crates/amb-gui/ui/looks/editor-inspector.js` | 298 | U4 | — |
-| `crates/amb-gui/ui/looks/editor-keys.js` | 201 | U4 | — |
-| `crates/amb-gui/ui/looks/editor.js` | 511 | U4 | — |
-| `crates/amb-gui/ui/looks/layout.js` | 410 | U4 | — |
-| `crates/amb-gui/ui/looks/looks-dialog.js` | 310 | U4 | — |
-| `crates/amb-gui/ui/style.css` | 1763 | U4 | — |
-| `crates/amb-gui/ui/tools/crop.js` | 539 | U4 | — |
+| `crates/amb-gui/ui/library/insights.js` | 387 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/keyword-tree.js` | 193 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/libmenus.js` | 64 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/library-actions.js` | 564 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/library-grid.js` | 475 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/library.js` | 557 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/lightroom.js` | 154 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/lrcat.js` | 105 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/map-pins.js` | 65 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/map-touch.js` | 122 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/organise.js` | 338 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/place-field.js` | 136 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/place-names.js` | 48 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/place-picker.js` | 117 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/safety.js` | 151 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/slideshow.js` | 445 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/library/viewer-zoom.js` | 206 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/looks/blocks.js` | 90 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/looks/columns.js` | 240 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/looks/editor-inspector.js` | 298 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/looks/editor-keys.js` | 201 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/looks/editor.js` | 511 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/looks/layout.js` | 410 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/looks/looks-dialog.js` | 310 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/style.css` | 1763 | U4 | read 2026-12-01 (U4) |
+| `crates/amb-gui/ui/tools/crop.js` | 539 | U4 | read 2026-12-01 (U4) |
 | `crates/amb-gui/ui/tools/croptool.js` | 413 | U5 | — |
 | `crates/amb-gui/ui/tools/guided.js` | 224 | U5 | — |
 | `crates/amb-gui/ui/tools/mask-draw.js` | 206 | U5 | — |

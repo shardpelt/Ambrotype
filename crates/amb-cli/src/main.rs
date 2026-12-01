@@ -11,6 +11,7 @@ mod cleanup;
 mod contact;
 mod convert;
 mod docs;
+mod dry_run;
 mod dust;
 mod edit;
 mod editor_control;
@@ -275,6 +276,12 @@ fn main() -> ExitCode {
                 return ExitCode::from(2);
             }
             other => positional.push(other),
+        }
+    }
+    if dry_run {
+        if let Err(msg) = dry_run::check(&positional, &options) {
+            eprintln!("error: {msg}");
+            return ExitCode::from(2);
         }
     }
     let groups = options

@@ -145,6 +145,9 @@ pub(crate) fn catalog(
         None => catalog::default_path().ok_or("no config folder: give --catalog FILE")?,
     };
     let cat = Catalog::open(&path)?;
+    if let Some(line) = cat.damaged_notice() {
+        eprintln!("{line}");
+    }
     match args {
         ["scan", dirs @ ..] if !dirs.is_empty() => {
             // Absolute, as the editor keeps them.

@@ -62,7 +62,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 ## Autonomous run (started 2026-11-30)
 
-**Paused 2026-12-01 at the owner's request**, after the tasks then running (the full checks and merge into `main`, scans U4, U5, X1). The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next card: F7.
+**Paused 2026-12-01 at the owner's request**, after the tasks then running (the full checks and merge into `main`, scans U4, U5, X1). The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next card: F8.
 
 The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
 
@@ -81,7 +81,7 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 | F4 | **Done 2026-12-01 (3c47a7f).** Caps on picture sizes in the editor and export | S2-3, S5-2 |
 | F5 | **Done 2026-12-01 (93fd9bc).** The plugin sandbox and plugin commands | B4, S8-2, B5, B10 |
 | F6 | **Done 2026-12-01 (4b04090 keys, 037f9a6 paths, 44ee628 sharing gate).** Paths and keys from the page | S3-1, S3-6, S3-16, B9, S3-7 |
-| F7 | `amb` and the MCP server; AI-free read fresh | S6-1, S6-2, S6-4, S6-5, S3-14 |
+| F7 | **Done 2026-12-01 (91309eb render and export, e03a7e4 list_photos, d5d3704 + 12accda dry-run, 346413f AI-free).** `amb` and the MCP server; AI-free read fresh | S6-1, S6-2, S6-4, S6-5, S3-14 |
 | F8 | Convert and export write safely | S4-1, S4-2, S4-3, S4-5, S5-1 |
 | F9 | Locks and the UI thread | B2, B3, S3-4 |
 | F10 | Bulk jobs carry on; threads survive one bad item; reload keeps snapshots | S2-1, A11, S3-5, S2-2 |

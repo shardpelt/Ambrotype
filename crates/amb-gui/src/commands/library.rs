@@ -214,7 +214,7 @@ pub(crate) fn change_one(
     path: &str,
     change: &library::InfoChange,
 ) -> Res<amb_protocol::sidecar::PhotoInfo> {
-    let mut guard = locked(&slot);
+    let mut guard = locked(slot);
     match guard.as_mut().filter(|s| s.path == Path::new(path)) {
         Some(s) => {
             let new = change.apply(&change.base(s.info.clone(), Path::new(path))?);

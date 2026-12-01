@@ -29,6 +29,7 @@
 //! the normal export (formats, colour spaces, metadata).
 
 use crate::geometry;
+use crate::{Error, MAX_PIXELS};
 use amb_engine::buffer::Image;
 use serde::{Deserialize, Serialize};
 
@@ -371,13 +372,15 @@ pub struct Canvas {
 }
 
 impl Canvas {
-    pub fn new(template: &Template) -> Canvas {
+    pub fn new(template: &Template) -> Result<Canvas, Error> {
+        // Checked here, not only in `Template::validate`, before the buffer is made.
+        crate::check_pixels(template.width.into(), template.height.into())?;
         let bg = background(template);
-        Canvas {
+        Ok(Canvas {
             image: Image::from_fn(template.width as usize, template.height as usize, |_, _| bg),
             rects: template.cell_rects(),
             template: template.clone(),
-        }
+        })
     }
 
     pub fn rects(&self) -> &[CellRect] {
@@ -385,19 +388,23 @@ impl Canvas {
     }
 
     /// Put an upright, developed photo (working space) into cell `i`.
-    pub fn place(&mut self, i: usize, photo: &Image, p: &Placement) {
+    pub fn place(&mut self, i: usize, photo: &Image, p: &Placement) -> Result<(), Error> {
         let Some(r) = self.rects.get(i).copied() else {
-            return;
+            return Ok(());
         };
         let photo = turn(photo, p.turns);
-        // A free cell may be 3x the canvas: skip one too big to scale.
+        // A free cell may be 3x the canvas: refuse one too big to scale.
         if crate::check_pixels(
             (r.w as u64).saturating_add(2),
             (r.h as u64).saturating_add(2),
         )
         .is_err()
         {
-            return;
+            return Err(Error::Unsupported(format!(
+                "Collage cell {} is scaled past {} megapixels; zoom it out or use a smaller page.",
+                i + 1,
+                MAX_PIXELS / 1_000_000
+            )));
         }
         let (x, y, w, h) = window(photo.width, photo.height, r.w, r.h, p);
         // Cut a whole-pixel window just around it, resize, then trim to the cell.
@@ -451,6 +458,7 @@ impl Canvas {
                 }
             }
         }
+        Ok(())
     }
 }
 
@@ -601,6 +609,36 @@ mod tests {
     }
 
     #[test]
+    fn canvas_checks_its_own_pixel_cap() {
+        // Area past MAX_PIXELS, no `validate` first.
+        let mut t = two_up();
+        t.width = 30_000;
+        t.height = 30_000;
+        assert!(Canvas::new(&t).is_err());
+    }
+
+    #[test]
+    fn a_free_cell_scaled_past_the_cap_is_said() {
+        // A tiny canvas holding a cell rect of 30,000 × 30,000 (a free cell is
+        // validated up to 3x the canvas, so a big canvas would be needed otherwise).
+        let mut canvas = Canvas::new(&two_up()).unwrap();
+        canvas.rects = vec![CellRect {
+            x: 0,
+            y: 0,
+            w: 30_000,
+            h: 30_000,
+            angle: 0.0,
+        }];
+        let photo = Image::from_fn(8, 8, |_, _| [1.0; 3]);
+        let e = canvas.place(0, &photo, &Placement::default()).unwrap_err();
+        assert!(
+            e.to_string()
+                .starts_with("Collage cell 1 is scaled past 512 megapixels"),
+            "{e}"
+        );
+    }
+
+    #[test]
     fn builtin_layouts_are_valid() {
         let all = builtin_templates();
         assert!(all.len() >= 10);
@@ -651,9 +689,9 @@ mod tests {
     #[test]
     fn places_photos_with_background_between() {
         let t = two_up();
-        let mut c = Canvas::new(&t);
+        let mut c = Canvas::new(&t).unwrap();
         let red = Image::from_fn(300, 200, |_, _| [1.0, 0.0, 0.0]);
-        c.place(0, &red, &Placement::default());
+        c.place(0, &red, &Placement::default()).unwrap();
         let px = |x, y| c.image.get(x, y);
         assert_eq!(px(5, 5), [0.0; 3], "margin is background");
         assert!(
@@ -703,11 +741,11 @@ mod tests {
 
         // A red photo under a green one turned a quarter: the green one is
         // 50 wide and 100 tall on the canvas, centred.
-        let mut canvas = Canvas::new(&t);
+        let mut canvas = Canvas::new(&t).unwrap();
         let red = Image::from_fn(40, 20, |_, _| [1.0, 0.0, 0.0]);
         let green = Image::from_fn(40, 20, |_, _| [0.0, 1.0, 0.0]);
-        canvas.place(0, &red, &Placement::default());
-        canvas.place(1, &green, &Placement::default());
+        canvas.place(0, &red, &Placement::default()).unwrap();
+        canvas.place(1, &green, &Placement::default()).unwrap();
         let is = |x: usize, y: usize, want: [f32; 3]| {
             let got = canvas.image.get(x, y);
             (0..3).all(|c| (got[c] - want[c]).abs() < 1e-3)

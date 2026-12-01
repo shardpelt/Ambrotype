@@ -62,6 +62,8 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 ## Autonomous run (started 2026-11-30)
 
+**Paused 2026-12-01 at the owner's request**, after the tasks then running (the full checks and merge into `main`, scans U4, U5, X1). The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next card: F14.
+
 The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
 
 **How it runs.** At most three agents at once: one fixer and up to two scanners.

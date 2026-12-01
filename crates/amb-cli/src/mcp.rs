@@ -94,6 +94,9 @@ pub fn handle(msg: &Value) -> Option<Value> {
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
+            // AI-free mode read fresh: it may have been switched on since the
+            // server started (`amb ai-free on`, or the editor's setting).
+            amb_presets::ai_free::set(amb_library::ai_free::load());
             eprintln!("[amb mcp] {name} {}", short(&args));
             let result = match call(name, &args) {
                 Ok(content) => json!({ "content": content }),

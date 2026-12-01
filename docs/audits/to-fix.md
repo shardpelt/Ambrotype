@@ -416,6 +416,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | X1-9 | Nice | open | The default watermark shadow is never checked for how it looks | `crates/amb-export/src/watermark.rs:480-610` | R24 |
 | X1-10 | Nice | open | The logo test sends the colour through identity functions | `crates/amb-export/src/watermark.rs:526-553` | R24 |
 | F14-1 | Should | open | A sidecar holding a redo list (steps undone, not redone) can leave the Exposure box out of step with its setting: smoke.js then saw "+0.07" for a setting of 1. Seen while testing F14, not looked into | `crates/amb-gui/tests/ui/smoke.js` | F14 fixer |
+| F4-1 | Should | open | A free collage cell scaled past 256 megapixels is left out without a word: `Canvas::place` returns nothing, so the collage is made with a hole | `crates/amb-export/src/collage.rs` (`Canvas::place`) | F4 fixer |
 | F16-1 | Should | open | Styles, presets, paste settings, sync and plugins that carry an AI setting still go through `Session::execute` without asking; so do the assistant (its edit errors go back to the model, not the page), library Denoise, `amb` and MCP | `crates/amb-gui/src/commands/{styles,presets,batch,plugins,assistant}.rs` | F16 |
 
 ## Codestyle rules proposed

@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -299,6 +299,21 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A21-18 | Should | open | A keyword path with 100,000 parts overflows the stack | `crates/amb-library/src/keywords/mod.rs:26-32,292-300,305-337` | R17 |
 | A21-19 | Should | open | A very long setting name hangs the error message | `crates/amb-protocol/src/catalog.rs:185-221,252-265` | R17 |
 | A21-20 | Should | open | AI-free mode reads "off" when there is no settings folder | `crates/amb-library/src/ai_free.rs:13-20` | R17 |
+| A22-1 | Must | open | `amb edit` and the MCP `edit` tool never save a snapshot-only change | `crates/amb-protocol/src/edit.rs:55-56` | R18 |
+| A22-2 | Must | open | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
+| A22-3 | Must | open | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
+| A22-4 | Should | open | An AI Remove spot that has a source point is not counted as AI | `crates/amb-presets/src/ai_free.rs:159-160` | R18 |
+| A22-5 | Should | open | A3, worse than written: the editor saves foreign metadata from a stale copy, and nobody checks the file before the write | `crates/amb-gui/src/session/mod.rs:469-476` | R18 |
+| A22-6 | Should | open | The undo history in memory has no cap, and every command copies all of it | `state/mod.rs:67` | R18 |
+| A22-7 | Should | open | `save_snapshot` over an existing name destroys the old snapshot with no undo | `state/snapshots.rs:38-42` | R18 |
+| A22-8 | Should | open | Snapshots have no count or size limit and sit outside the history budget | `state/snapshots.rs:23-50` | R18 |
+| A22-9 | Should | open | XML-illegal characters go into the sidecar unchanged: S1-17 is wider than written | `crates/amb-presets/src/xmp_writer.rs:15-27` | R18 |
+| A22-10 | Should | open | Undo and redo apply the stored history without checking it | `state/files.rs:27-48` | R18 |
+| A22-11 | Should | open | `read_info` treats an empty element as an open one | `sidecar/read.rs:66-90` | R18 |
+| A22-12 | Should | open | The data-loss and untrusted-input paths of this crate have no tests | `tests/protocol.rs` | R18 |
+| A22-13 | Nice | open | A foreign attribute with an unknown entity makes every save of that sidecar fail | `sidecar/write.rs:377` | R18 |
+| A22-14 | Nice | open | The undo history stores the full local path of a preset in the sidecar | `command.rs` | R18 |
+| A22-15 | Nice | open | `write_atomic` drops the sidecar's permissions and replaces a symlinked sidecar | `crates/amb-presets/src/files.rs:28-38` | R18 |
 
 ## Codestyle rules proposed
 

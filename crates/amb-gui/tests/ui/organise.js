@@ -54,6 +54,23 @@ await t.step("dragging a photo onto a folder moves it, Undo brings it back", asy
   renderFolderTree();
 });
 
+await t.step("Trash with a refused path still moves the rest and reloads the grid", async () => {
+  // A virtual copy is the throwaway: the shared test photo is never trashed.
+  const copy = await invoke("create_virtual_copy", { path: first });
+  await reloadLibraryView();
+  await t.until("the copy in the grid", () => libPhoto(copy));
+  const dir = first.replace(/[\\/][^\\/]*$/, "");
+  const real = window.askYes;
+  window.askYes = async () => true;
+  try {
+    t.expect(await trashPhotos([copy, `${dir}/not-a-photo.txt`]), "the call went through");
+  } finally {
+    window.askYes = real;
+  }
+  await t.until("the copy gone from the grid", () => !libPhoto(copy));
+  t.expect(libPhoto(first), "the test photo stays");
+});
+
 await t.step("one photo has no duplicates", async () => {
   t.click("#lib-duplicates");
   t.click("#dupes-find");

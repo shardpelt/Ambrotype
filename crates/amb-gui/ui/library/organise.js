@@ -190,21 +190,33 @@ async function deleteFlow() {
   $("lib-organise-menu").open = false;
   const photos = organiseTargets();
   if (!photos.length) return toast(t("Select the photos to delete first."), true);
-  const n = photos.length;
-  const ok = await askYes(n === 1
+  await trashPhotos(photos.map((p) => p.path));
+}
+
+// Trash photos (shared with Clean up). Some paths may be refused: say how
+// many, with the first reason. The grid reloads whenever anything may have
+// moved, even on an error part way. Asks first; returns true when the call went through.
+async function trashPhotos(paths) {
+  const n = paths.length;
+  const ask = n === 1
     ? t("Move {photos} to the trash, with its sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.", { photos: plural(n, "photo") })
-    : t("Move {photos} to the trash, with their sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.", { photos: plural(n, "photo") }));
-  if (!ok) return;
+    : t("Move {photos} to the trash, with their sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.", { photos: plural(n, "photo") });
+  if (!(await askYes(ask))) return false;
+  let ok = true;
   try {
-    const [files, closed, refused] = await invoke("files_trash", { paths: photos.map((p) => p.path) });
-    if (refused.length) toast(refused[0], true);
+    const [files, closed, refused] = await invoke("files_trash", { paths });
+    if (refused.length) {
+      toast(t("{files} not moved to the trash: {why}", { files: plural(refused.length, "file"), why: refused[0] }), true);
+    }
     if (closed) photoGone();
-    lib.selected.clear();
-    status(t("Moved {photos} ({files} files) to the trash", { photos: plural(n, "photo"), files }));
-    await reloadLibraryView();
+    if (files) status(t("Moved {photos} ({files} files) to the trash", { photos: plural(paths.length - refused.length, "photo"), files }));
   } catch (e) {
+    ok = false;
     showError(e);
   }
+  lib.selected.clear();
+  await reloadLibraryView();
+  return ok;
 }
 
 // The open photo was deleted: the editor goes back to its empty state.

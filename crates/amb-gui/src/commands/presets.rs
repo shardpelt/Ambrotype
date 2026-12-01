@@ -445,7 +445,8 @@ pub(crate) fn preset_submit(
     state: tauri::State<'_, AppState>,
 ) -> Res<&'static str> {
     use tauri_plugin_opener::OpenerExt;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+    let folders = preset_folders(state.inner())?;
+    let text = preset_files::submittable_preset(Path::new(&path), &folders)?;
     let index = crate::commands::hub::hub_index(state.inner());
     match crate::hub::submit_preset_url(&index, &name, &text)? {
         Ok(url) => {

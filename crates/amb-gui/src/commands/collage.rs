@@ -78,6 +78,7 @@ pub(crate) async fn save_collage_project(
             p
         }
     };
+    crate::state::refuse_source_photo(&path)?;
     let path = if path
         .extension()
         .is_some_and(|e| e == collages::PROJECT_EXTENSION)
@@ -192,6 +193,19 @@ pub(crate) async fn export_collage(
     state: tauri::State<'_, AppState>,
 ) -> Res<Exported> {
     use tauri::Emitter;
+    crate::state::refuse_source_photo(Path::new(&path))?;
+    // A collage never replaces one of its own photos.
+    let out = std::fs::canonicalize(&path).ok();
+    if out.is_some()
+        && cells
+            .iter()
+            .filter_map(|c| c.path.as_deref())
+            .any(|c| std::fs::canonicalize(c).ok() == out)
+    {
+        return Err(
+            "That would replace one of the collage's own photos. Choose another name.".into(),
+        );
+    }
     let lens = state.lens.clone();
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {

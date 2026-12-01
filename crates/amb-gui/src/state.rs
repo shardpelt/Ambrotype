@@ -28,11 +28,23 @@ pub(crate) struct AppState {
     /// The agent control port (agent_control.rs), off unless the setting is on.
     pub(crate) agent: crate::agent_control::AgentControl,
     /// Set once the person chose "Quit anyway" after a failed save, so the second quit request skips the save.
+    /// The PDF the print dialog last saved: the only file `print_open` opens.
+    pub(crate) last_pdf: Mutex<Option<PathBuf>>,
     pub(crate) quit_anyway: std::sync::atomic::AtomicBool,
     pub(crate) menu_items: Mutex<std::collections::HashMap<String, crate::commands::menu::Handle>>,
 }
 
 impl AppState {
+    pub(crate) fn set_last_pdf(&self, path: PathBuf) {
+        *self.last_pdf.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+    }
+
+    /// Whether `path` is the PDF the print dialog last saved.
+    pub(crate) fn is_last_pdf(&self, path: &Path) -> bool {
+        let last = self.last_pdf.lock().unwrap_or_else(|e| e.into_inner());
+        last.as_deref() == Some(path)
+    }
+
     /// Something read from the saved settings.
     pub(crate) fn prefs<T>(&self, read: impl FnOnce(&Config) -> T) -> Res<T> {
         let prefs = self.prefs.lock()?;
@@ -84,4 +96,37 @@ pub(crate) fn save_open_edits(slot: &Mutex<Option<Session>>) -> Res<()> {
         s.save_sidecar()?;
     }
     Ok(())
+}
+
+/// Refuse an output path the page named when it is a raw or a sidecar: an
+/// export or project must never overwrite an original. (Rendered formats
+/// stay allowed: they are what an export writes.)
+pub(crate) fn refuse_source_photo(path: &Path) -> Result<(), String> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if ext == "xmp" || amb_library::folder::RAW_EXTENSIONS.contains(&ext.as_str()) {
+        return Err(format!(
+            "{}: that is a photo or its edits, not a place to save to. Choose another name.",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod refuse_tests {
+    use super::*;
+
+    #[test]
+    fn a_raw_or_sidecar_is_not_an_output() {
+        for p in ["/a/IMG_1.NEF", "/a/x.dng", "/a/x.xmp", "/a/x.copy-2.XMP"] {
+            assert!(refuse_source_photo(Path::new(p)).is_err(), "{p}");
+        }
+        for p in ["/a/x.jpg", "/a/x.tif", "/a/x.amc"] {
+            assert!(refuse_source_photo(Path::new(p)).is_ok(), "{p}");
+        }
+    }
 }

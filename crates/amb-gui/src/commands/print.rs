@@ -41,6 +41,7 @@ pub(crate) async fn print_pdf(
     app: tauri::AppHandle,
     options: PrintRequest,
     dir: Option<String>,
+    state: tauri::State<'_, AppState>,
 ) -> Res<Option<amb_ops::print::Report>> {
     let name = "print.pdf";
     let out = if let Some(t) = crate::uitest::current() {
@@ -60,6 +61,8 @@ pub(crate) async fn print_pdf(
     let Some(out) = out else {
         return Ok(None);
     };
+    crate::state::refuse_source_photo(&out)?;
+    state.set_last_pdf(out.clone());
     let o = amb_ops::print::Options {
         photos: options.paths.iter().map(PathBuf::from).collect(),
         paper: options.paper,
@@ -82,9 +85,13 @@ pub(crate) async fn print_pdf(
 
 /// Show a PDF the dialog just saved in the system's viewer.
 #[tauri::command]
-pub(crate) fn print_open(app: tauri::AppHandle, path: String) -> Res<()> {
-    if !path.to_ascii_lowercase().ends_with(".pdf") {
-        return Err("only the saved PDF can be opened from here".into());
+pub(crate) fn print_open(
+    app: tauri::AppHandle,
+    path: String,
+    state: tauri::State<'_, AppState>,
+) -> Res<()> {
+    if !state.is_last_pdf(Path::new(&path)) {
+        return Err("only the PDF just saved can be opened from here".into());
     }
     app.opener()
         .open_path(path, None::<&str>)

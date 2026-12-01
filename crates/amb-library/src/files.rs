@@ -158,11 +158,56 @@ pub fn plan(photos: &[PathBuf], target: &Target) -> Result<Vec<Planned>, String>
     Ok(out)
 }
 
+/// A file this module may move or trash: a photo, a sidecar, or a file
+/// named like a photo beside it (its companion). The page sends the paths,
+/// so nothing else (a key, a document) can be moved by naming it.
+pub fn is_photo_file(f: &Path) -> bool {
+    if crate::folder::is_photo(f) || import::split_name(f).1.eq_ignore_ascii_case(".xmp") {
+        return true;
+    }
+    let stem = import::split_name(f).0.to_lowercase();
+    let Some(dir) = f.parent() else {
+        return false;
+    };
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .any(|p| {
+            p != f && crate::folder::is_photo(&p) && import::split_name(&p).0.to_lowercase() == stem
+        })
+}
+
+/// Why a planned file can't move: not a photo's file, or its new name
+/// changes what kind of file it is.
+fn refuse_move(from: &Path, to: &Path) -> Option<String> {
+    if !is_photo_file(from) {
+        return Some(format!(
+            "{}: not a photo or one of its files, left alone",
+            from.display()
+        ));
+    }
+    (import::split_name(from).1.to_lowercase() != import::split_name(to).1.to_lowercase()).then(
+        || {
+            format!(
+                "{}: its name can only change before the extension",
+                to.display()
+            )
+        },
+    )
+}
+
 /// Move the files as planned. A photo whose files can't all be moved is
-/// put back as it was.
+/// put back as it was. A file that isn't a photo's is refused into
+/// `errors`, and the rest carries on.
 pub fn apply(plan: &[Planned]) -> Done {
     let mut done = Done::default();
     for p in plan {
+        if let Some(e) = p.files.iter().find_map(|(a, b)| refuse_move(a, b)) {
+            done.errors.push(e);
+            continue;
+        }
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
         let mut failed = None;
         for (from, to) in &p.files {
@@ -228,6 +273,23 @@ pub fn trash(photos: &[PathBuf]) -> Result<usize, String> {
     }
     trash_files(&files)?;
     Ok(files.len())
+}
+
+/// [`trash`] for paths from the page: those that aren't a photo's files
+/// are left out and named in the second value.
+pub fn trash_checked(photos: &[PathBuf]) -> Result<(usize, Vec<String>), String> {
+    let (ok, bad): (Vec<PathBuf>, Vec<PathBuf>) =
+        photos.iter().cloned().partition(|p| is_photo_file(p));
+    let refused = bad
+        .iter()
+        .map(|p| {
+            format!(
+                "{}: not a photo or one of its files, left alone",
+                p.display()
+            )
+        })
+        .collect();
+    Ok((trash(&ok)?, refused))
 }
 
 /// Move exactly these files to the system's trash.
@@ -458,6 +520,33 @@ mod tests {
             .collect();
         v.sort();
         v
+    }
+
+    #[test]
+    fn files_that_are_not_a_photos_are_refused_and_the_rest_moves() {
+        let d = folder("refuse");
+        let dest = d.join("to");
+        touch(&d, &["a.jpg", "notes.txt"]);
+        let plan = |name: &str| Planned {
+            photo: d.join(name),
+            to: dest.join(name),
+            files: vec![(d.join(name), dest.join(name))],
+        };
+        let done = apply(&[plan("notes.txt"), plan("a.jpg")]);
+        assert_eq!((done.photos, done.errors.len()), (1, 1));
+        assert!(d.join("notes.txt").is_file() && dest.join("a.jpg").is_file());
+        let (n, refused) = trash_checked(&[d.join("notes.txt")]).unwrap();
+        assert_eq!((n, refused.len()), (0, 1));
+        assert!(d.join("notes.txt").is_file());
+        // A new name that changes the kind of file is refused too.
+        touch(&d, &["b.jpg"]);
+        let bad = Planned {
+            photo: d.join("b.jpg"),
+            to: d.join("b.sh"),
+            files: vec![(d.join("b.jpg"), d.join("b.sh"))],
+        };
+        assert_eq!(apply(&[bad]).errors.len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

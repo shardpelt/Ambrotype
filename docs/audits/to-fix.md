@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md), **R21** = [2026-12-01-U3.md](2026-12-01-U3.md), **R22** = [2026-12-01-U4.md](2026-12-01-U4.md), **R23** = [2026-12-01-U5.md](2026-12-01-U5.md), **R24** = [2026-12-01-X1.md](2026-12-01-X1.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md), **R21** = [2026-12-01-U3.md](2026-12-01-U3.md), **R22** = [2026-12-01-U4.md](2026-12-01-U4.md), **R23** = [2026-12-01-U5.md](2026-12-01-U5.md), **R24** = [2026-12-01-X1.md](2026-12-01-X1.md), **R25** = [2026-12-01-Z1.md](2026-12-01-Z1.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -205,7 +205,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-14 | Nice | open | Calibration constants are not checked, and two can divide by zero or loop for ever | `crates/amb-engine/src/lens/ca.rs:116-117` | R11 |
 | E2-15 | Nice | open | A zero-width window underflows the warp grid | `crates/amb-engine/src/lens/warp.rs:149-150` | R11 |
 | E2-16 | Nice | open | `apply_vignette_in` panics if the tile reaches past the frame | `crates/amb-engine/src/effects.rs:494` | R11 |
-| E3-1 | Must | fixed (F3b) | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
+| E3-1 | Must | partly fixed: Z1-3: the mask caps multiply to about 24 GB | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
 | E3-2 | Must | fixed (F3b) | A strip's frame count has no limit | `negative/frames.rs:161-172` | R12 |
 | E3-3 | Should | open | Empty masks still cost a full-frame pass each, and the effect code is written five times | `mask/apply.rs:121-136` | R12 |
 | E3-4 | Should | fixed (F3b) | A LUT file can carry NaN or infinity, and it ends up in the picture | `lut.rs:41-51` | R12 |
@@ -222,7 +222,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E3-15 | Nice | open | Curve masks and the overlay copy their plane | `mask/apply.rs:128-134` | R12 |
 | E5-1 | Must | fixed (F13a) | A raw with a crop or active area outside the picture panics our loader | `crates/amb-engine/src/raw/mod.rs:299-331` | R13 |
 | E5-2 | Must | fixed (F13a) | A panic inside a decoder library is never caught | `raw/mod.rs:88` | R13 |
-| E5-3 | Must | fixed (F13a) | A picture's size is checked nowhere before it is decoded | `raster.rs:31-50` | R13 |
+| E5-3 | Must | partly fixed: Z1-1: a DNG is still decoded whole before its size check | A picture's size is checked nowhere before it is decoded | `raster.rs:31-50` | R13 |
 | E5-4 | Must | fixed (F13b) | A sidecar with many spots hangs the render; every spot copies the whole photo | `retouch/mod.rs:88-126` | R13 |
 | E5-5 | Should | open | A white level that is not above the black level gives a NaN or all-black picture | `raw/mod.rs:97-115` | R13 |
 | E5-6 | Should | open | A damaged camera profile can put NaN or infinity into every pixel | `profile.rs:330` | R13 |
@@ -301,7 +301,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A21-20 | Should | open | AI-free mode reads "off" when there is no settings folder | `crates/amb-library/src/ai_free.rs:13-20` | R17 |
 | A22-1 | Must | open | `amb edit` and the MCP `edit` tool never save a snapshot-only change | `crates/amb-protocol/src/edit.rs:55-56` | R18 |
 | A22-2 | Must | fixed (F3b) | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
-| A22-3 | Must | fixed (F13b) | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
+| A22-3 | Must | partly fixed: Z1-2: `from_path` still reads the file unbounded first | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
 | A22-4 | Should | open | An AI Remove spot that has a source point is not counted as AI | `crates/amb-presets/src/ai_free.rs:159-160` | R18 |
 | A22-5 | Should | open | A3, worse than written: the editor saves foreign metadata from a stale copy, and nobody checks the file before the write | `crates/amb-gui/src/session/mod.rs:469-476` | R18 |
 | A22-6 | Should | open | The undo history in memory has no cap, and every command copies all of it | `state/mod.rs:67` | R18 |
@@ -415,6 +415,23 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | X1-8 | Nice | open | `resize_preserves_flat_fields_and_averages` ignores the green channel, and `resize_targets` skips the other modes | `crates/amb-export/src/geometry.rs:700-715` | R24 |
 | X1-9 | Nice | open | The default watermark shadow is never checked for how it looks | `crates/amb-export/src/watermark.rs:480-610` | R24 |
 | X1-10 | Nice | open | The logo test sends the colour through identity functions | `crates/amb-export/src/watermark.rs:526-553` | R24 |
+| Z1-1 | Must | open | `raw_size` decodes a whole DNG before the size check, so "checked before decoding" is false for DNG | `crates/amb-engine/src/raw/preview.rs:32-49` | R25 |
+| Z1-2 | Must | open | The new preset size cap is bypassed: `from_path` reads the whole file first, with no limit | `crates/amb-presets/src/lib.rs:136-139` | R25 |
+| Z1-3 | Must | open | The mask caps multiply into gigabytes and hours | `crates/amb-presets/src/limits.rs:9-15,22` | R25 |
+| Z1-4 | Should | open | The 400-million-pixel decode cap is too high for what the loader then allocates | `crates/amb-engine/src/decode.rs:13-17` | R25 |
+| Z1-5 | Should | open | The guard reader drops production code after a `#[cfg(test)]` item with no `;` and no brace on its first line | `crates/amb-cli/tests/common/mod.rs:113-133` | R25 |
+| Z1-6 | Should | open | `quiet` in JS mode reads a `//` inside a regex as a comment, so a function's length is measured wrongly | `crates/amb-cli/tests/common/mod.rs:50-52` | R25 |
+| Z1-7 | Should | open | `MAX_DABS`, `MAX_EFFECTS`, `MAX_POLYGON_POINTS` and `MAX_COLOR_SAMPLES` have no test past the cap in the engine | `crates/amb-engine/src/brush.rs:116` | R25 |
+| Z1-8 | Should | open | `average` is tested with one look, which hides every mistake in it | `crates/amb-engine/src/matching/tests.rs:51-58` | R25 |
+| Z1-9 | Should | open | The mask-curve test cannot tell sRGB-encoded space from linear space | `crates/amb-engine/src/mask/tests.rs:478-496` | R25 |
+| Z1-10 | Should | open | A test named "fall back to defaults" only checks that the output is finite | `crates/amb-engine/src/detail/tests.rs:619-638` | R25 |
+| Z1-11 | Should | open | No test pins `noise_reduction_reach` or `sharpening_reach` | `crates/amb-engine/src/detail/mod.rs:352-415` | R25 |
+| Z1-12 | Should | open | Decoders outside `decode.rs` run unguarded and uncapped | `crates/amb-export/src/watermark.rs:294` | R25 |
+| Z1-13 | Should | open | `MAX_EMBEDDED_BYTES` (1 GiB) is read whole into memory to find a packet of a few KB | `crates/amb-presets/src/limits.rs:38-40` | R25 |
+| Z1-14 | Nice | open | A shadowed `before` makes the "Detail 0" assertion compare with the wrong number | `crates/amb-engine/src/detail/tests.rs:775-797` | R25 |
+| Z1-15 | Nice | open | The 129-point LUT arithmetic in `limits.rs` is wrong, and the cap refuses real cubes | `crates/amb-presets/src/limits.rs:31-33` | R25 |
+| Z1-16 | Nice | open | `theme-css.js` has a dead guard and no precondition | `crates/amb-gui/tests/ui/theme-css.js:20-21` | R25 |
+| Z1-17 | Nice | open | `read_opcodes` has its own `catch_unwind` and drops the panic silently | `crates/amb-engine/src/raw/mod.rs:236-240` | R25 |
 
 ## Codestyle rules proposed
 

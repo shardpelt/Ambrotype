@@ -67,11 +67,15 @@ jobs:
       - run: cargo test --workspace --no-fail-fast
       # The editor itself, driven by a script: open, edit, undo, export
       # (crates/amb-gui/tests/ui, docs/recipes.md).
+      - name: Build the editor for the UI test
+        if: runner.os == 'Linux'
+        run: cargo build -p amb-gui -p amb-cli
+      # Every script runs, so one failure doesn't hide the others; the step
+      # fails at the end. 41 scripts take about 20 minutes on the CPU path.
       - name: UI test (Linux, on a virtual screen)
         if: runner.os == 'Linux'
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
-          cargo build -p amb-gui -p amb-cli
           target/debug/amb testimage colorchecker "$RUNNER_TEMP/test.dng"
           # A second folder, for showing folders together (browse.js).
           mkdir -p "$RUNNER_TEMP/more" && target/debug/amb testimage ramp "$RUNNER_TEMP/more/other.dng"
@@ -79,9 +83,11 @@ jobs:
           target/debug/amb lrcat sample "$RUNNER_TEMP/more/Sample.lrcat" "$RUNNER_TEMP/more/other.dng"
           # Hidden, so the app's own thumbnails are not photos of the folder (batch-export.js).
           export XDG_CONFIG_HOME="$RUNNER_TEMP/.cfg" XDG_CACHE_HOME="$RUNNER_TEMP/.cache" XDG_DATA_HOME="$RUNNER_TEMP/.data"
+          failed=0
           for t in crates/amb-gui/tests/ui/*.js; do
-            xvfb-run -a -s "-screen 0 1600x1000x24" target/debug/ambrotype --ui-test "$t" "$RUNNER_TEMP/test.dng"
+            xvfb-run -a -s "-screen 0 1600x1000x24" target/debug/ambrotype --ui-test "$t" "$RUNNER_TEMP/test.dng" || { echo "FAILED: $t"; failed=1; }
           done
+          exit $failed
       # The Lightroom Classic plug-in (tools/lightroom-kit), against a stand-in
       # for Lightroom, on a kit session made by amb (the raw is a dummy file).
       - name: Lightroom plug-in test (Linux)

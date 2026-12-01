@@ -125,7 +125,8 @@ function updateExportSize() {
   const w = Number(f.exact_w.value);
   const h = Number(f.exact_h.value);
   const exact = w > 0 && h > 0;
-  f.resize_mode.disabled = f.resize_value.disabled = exact;
+  // A master greys the size too (updateMasterForm); this runs after it.
+  f.resize_mode.disabled = f.resize_value.disabled = exact || Boolean(f.master.value);
   const note = $("export-size-note");
   note.classList.remove("warn");
   if (!exact) {

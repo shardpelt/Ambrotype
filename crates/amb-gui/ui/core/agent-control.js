@@ -24,6 +24,7 @@ const AGENT_SETTLE_MS = 1500;
 const AGENT_DENY = {
   "agent-control": "an agent doesn't switch its own access on or off",
   "edit-in": "it starts another program and writes a file next to the photo without asking",
+  "ai-free-toggle": "only the person turns AI-free mode on or off (docs/design/ai-free.md)",
 };
 
 const agentActions = () => KEY_ACTIONS.filter((a) => !AGENT_DENY[a.id]);

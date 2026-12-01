@@ -178,6 +178,14 @@ pub(crate) struct InfoUpdate {
     pub(crate) info: amb_protocol::sidecar::PhotoInfo,
 }
 
+/// What `library_set_info` did: the photos that changed, and a line for each
+/// that couldn't (one bad sidecar doesn't stop the rest).
+#[derive(Serialize)]
+pub(crate) struct InfoDone {
+    pub(crate) updates: Vec<InfoUpdate>,
+    pub(crate) errors: Vec<String>,
+}
+
 /// Rate, label or keyword many photos: each sidecar is written at once (the
 /// open photo's through its session, so the editor stays in step).
 #[tauri::command]
@@ -185,17 +193,23 @@ pub(crate) async fn library_set_info(
     paths: Vec<String>,
     change: library::InfoChange,
     state: tauri::State<'_, AppState>,
-) -> Res<Vec<InfoUpdate>> {
+) -> Res<InfoDone> {
     let slot = state.session.clone();
-    let updates = tauri::async_runtime::spawn_blocking(move || -> Res<Vec<InfoUpdate>> {
-        let mut out = Vec::new();
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        let mut out = InfoDone {
+            updates: Vec::new(),
+            errors: Vec::new(),
+        };
         for path in paths {
-            let info = change_one(&slot, &path, &change)?;
-            out.push(InfoUpdate { path, info });
+            match change_one(&slot, &path, &change) {
+                Ok(info) => out.updates.push(InfoUpdate { path, info }),
+                Err(e) => out.errors.push(format!("{path}: {}", e.text())),
+            }
         }
-        Ok(out)
+        out
     })
-    .await??;
+    .await?;
+    let updates = &done.updates;
     state.change_prefs(|p| {
         let recent = &mut p.recent_keywords;
         for k in updates.iter().flat_map(|u| u.info.keywords.iter()).rev() {
@@ -204,7 +218,7 @@ pub(crate) async fn library_set_info(
         }
         recent.truncate(200);
     })?;
-    Ok(updates)
+    Ok(done)
 }
 
 /// Change one photo's info: through its session when it is the open photo

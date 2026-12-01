@@ -542,6 +542,7 @@ async function matchGpx() {
     if (r.kept) parts.push(t("{n} already had a place", { n: r.kept }));
     if (r.unplaced) parts.push(t("{n} taken while the track wasn't recording (it runs {from} to {to} UTC)", { n: r.unplaced, from: r.track[0], to: r.track[1] }));
     toast(parts.join(" · "), !r.updates.length);
+    if (r.errors.length) showError(r.errors[0]);
     browse.map.fitted = false;
     renderBrowse();
   } catch (e) {

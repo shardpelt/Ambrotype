@@ -48,6 +48,12 @@ pub fn analyze_files(photos: &[&Path]) -> Result<Vec<Analysis>, String> {
     photos.par_iter().map(|p| analyze_file(p)).collect()
 }
 
+/// Analyse several photos in parallel, each on its own: one that can't be
+/// read is an `Err` in its place, and the others still count.
+pub fn analyze_each(photos: &[&Path]) -> Vec<Result<Analysis, String>> {
+    photos.par_iter().map(|p| analyze_file(p)).collect()
+}
+
 /// The frames' median as `amb:` settings: conversion on, Auto off, and the
 /// film base, densities and midtone stored.
 pub fn frozen(frames: &[Analysis]) -> BTreeMap<String, Value> {

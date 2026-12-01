@@ -244,6 +244,13 @@ pub(crate) struct BatchPhoto {
     pub(crate) aspect: f64,
 }
 
+/// What `export_collage_batch` wrote, and a line for each page that failed.
+#[derive(Serialize)]
+pub(crate) struct CollagePages {
+    pub(crate) written: Vec<String>,
+    pub(crate) errors: Vec<String>,
+}
+
 /// Many photos into pages of the same layout: DIR/<name>-001.<ext>, ...
 #[tauri::command]
 pub(crate) async fn export_collage_batch(
@@ -254,7 +261,7 @@ pub(crate) async fn export_collage_batch(
     options: ExportOptions,
     dir: Option<String>,
     state: tauri::State<'_, AppState>,
-) -> Res<Option<Vec<String>>> {
+) -> Res<Option<CollagePages>> {
     use tauri::Emitter;
     let mut dialog = app.dialog().file();
     // Where the last export went.
@@ -295,8 +302,14 @@ pub(crate) async fn export_collage_batch(
                 );
             },
         )?;
-        let written: Vec<String> = written.iter().map(|p| p.display().to_string()).collect();
-        Ok(Some(written))
+        Ok(Some(CollagePages {
+            written: written
+                .written
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect(),
+            errors: written.errors,
+        }))
     })
     .await?
 }

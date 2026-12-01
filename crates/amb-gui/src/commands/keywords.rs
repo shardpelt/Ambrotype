@@ -16,23 +16,33 @@ pub(crate) async fn keywords_tree() -> Res<Vec<Node>> {
     .await?
 }
 
+/// What a keyword change did: photos changed, and a line for each that
+/// couldn't be written (the rest are still changed).
+#[derive(Default, Serialize)]
+pub(crate) struct KeywordsDone {
+    pub(crate) changed: usize,
+    pub(crate) errors: Vec<String>,
+}
+
 /// Make `edit` on every photo that has the keyword and can be reached (the
-/// open photo through its session), and carry the synonyms along. Returns
-/// how many photos changed.
-fn edit_everywhere(slot: &Mutex<Option<Session>>, edit: Edit) -> Res<usize> {
+/// open photo through its session), and carry the synonyms along.
+fn edit_everywhere(slot: &Mutex<Option<Session>>, edit: Edit) -> Res<KeywordsDone> {
     let change = library::InfoChange {
         keyword_edit: Some(edit.clone()),
         ..Default::default()
     };
-    let mut n = 0;
+    let mut out = KeywordsDone::default();
     for (path, info) in kw::current(folder::catalog()) {
         if kw::edit_info(&info, &edit).is_some() {
-            change_one(slot, &path.display().to_string(), &change)?;
-            n += 1;
+            let path = path.display().to_string();
+            match change_one(slot, &path, &change) {
+                Ok(_) => out.changed += 1,
+                Err(e) => out.errors.push(format!("{path}: {}", e.text())),
+            }
         }
     }
     kw::follow_synonyms(&edit)?;
-    Ok(n)
+    Ok(out)
 }
 
 /// Rename or merge keywords (`from`, names or paths, become `to`).
@@ -41,18 +51,20 @@ pub(crate) async fn keywords_rename(
     from: Vec<String>,
     to: String,
     state: tauri::State<'_, AppState>,
-) -> Res<usize> {
+) -> Res<KeywordsDone> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut n = 0;
+        let mut n = KeywordsDone::default();
         for f in from {
-            n += edit_everywhere(
+            let one = edit_everywhere(
                 &slot,
                 Edit::Rename {
                     from: f,
                     to: to.clone(),
                 },
             )?;
+            n.changed += one.changed;
+            n.errors.extend(one.errors);
         }
         Ok(n)
     })
@@ -65,7 +77,7 @@ pub(crate) async fn keywords_move(
     path: String,
     under: String,
     state: tauri::State<'_, AppState>,
-) -> Res<usize> {
+) -> Res<KeywordsDone> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || edit_everywhere(&slot, Edit::Move { path, under }))
         .await?
@@ -76,12 +88,18 @@ pub(crate) async fn keywords_move(
 pub(crate) async fn keywords_remove(
     paths: Vec<String>,
     state: tauri::State<'_, AppState>,
-) -> Res<usize> {
+) -> Res<KeywordsDone> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut n = 0;
+        let mut n = KeywordsDone::default();
         for path in paths {
-            n += edit_everywhere(&slot, Edit::Remove { path })?;
+            match edit_everywhere(&slot, Edit::Remove { path }) {
+                Ok(one) => {
+                    n.changed += one.changed;
+                    n.errors.extend(one.errors);
+                }
+                Err(e) => n.errors.push(e.text().to_string()),
+            }
         }
         Ok(n)
     })

@@ -154,16 +154,39 @@ pub(crate) async fn negative_sync(
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let photos: Vec<&Path> = paths.iter().map(Path::new).collect();
-        let frames = amb_ops::negative::analyze_files(&photos)?;
-        let plan = amb_ops::negative::roll(&frames, &options.unwrap_or_default());
+        // A frame that can't be analysed is left out of the roll and listed.
+        let mut errors = Vec::new();
+        let (mut ok_paths, mut frames) = (Vec::new(), Vec::new());
+        let mut options = options.unwrap_or_default();
+        let baseline = options.baseline;
+        for (i, (path, a)) in paths
+            .iter()
+            .zip(amb_ops::negative::analyze_each(&photos))
+            .enumerate()
+        {
+            match a {
+                Ok(a) => {
+                    if baseline == Some(i) {
+                        options.baseline = Some(frames.len());
+                    }
+                    ok_paths.push(path);
+                    frames.push(a);
+                }
+                Err(e) => errors.push(e),
+            }
+        }
+        if baseline.is_some_and(|b| !ok_paths.iter().any(|p| **p == paths[b])) {
+            options.baseline = None;
+        }
+        let plan = amb_ops::negative::roll(&frames, &options);
         let mut out = RollSync {
             changed: Vec::new(),
-            errors: Vec::new(),
+            errors,
             state: None,
             scenes: plan.iter().map(|f| f.scene + 1).max().unwrap_or(0),
             odd: plan.iter().filter(|f| f.odd).count(),
         };
-        for (path, frame) in paths.iter().zip(&plan) {
+        for (path, frame) in ok_paths.into_iter().zip(&plan) {
             let cmds = amb_ops::negative::commands(&frame.settings);
             let mut guard = locked(&slot);
             let result = match guard.as_mut().filter(|s| s.path == Path::new(path)) {
@@ -341,6 +364,14 @@ pub(crate) async fn merge_focus(
     .await?
 }
 
+/// What `photo_denoise` did: the finished photos, and a line for each that
+/// failed (the others are kept).
+#[derive(Serialize)]
+pub(crate) struct Denoised {
+    pub(crate) reports: Vec<amb_ops::denoise::Report>,
+    pub(crate) errors: Vec<String>,
+}
+
 /// AI Denoise: each raw into a new DNG beside it (amb_ops::denoise),
 /// `amount` (0–100) of it; "denoise-progress" says [photo, photos, tiles
 /// done, tiles] as it goes.
@@ -349,21 +380,22 @@ pub(crate) async fn photo_denoise(
     paths: Vec<String>,
     amount: f32,
     app: tauri::AppHandle,
-) -> Res<Vec<amb_ops::denoise::Report>> {
+) -> Res<Denoised> {
     use tauri::Emitter;
     tauri::async_runtime::spawn_blocking(move || {
         let n = paths.len();
-        let mut out = Vec::new();
+        let mut out = Denoised {
+            reports: Vec::new(),
+            errors: Vec::new(),
+        };
         for (i, p) in paths.iter().enumerate() {
             let progress = |done: usize, total: usize| {
                 let _ = app.emit("denoise-progress", [i + 1, n, done, total]);
             };
-            out.push(amb_ops::denoise::denoise(
-                Path::new(p),
-                None,
-                amount,
-                &progress,
-            )?);
+            match amb_ops::denoise::denoise(Path::new(p), None, amount, &progress) {
+                Ok(r) => out.reports.push(r),
+                Err(e) => out.errors.push(format!("{p}: {e}")),
+            }
         }
         Ok(out)
     })

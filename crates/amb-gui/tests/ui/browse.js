@@ -381,7 +381,7 @@ await t.step("View (V): the photos full screen, ← → and the screen's sides s
   key("i");
   t.expect(document.querySelector(".ss-info").hidden, "I hides the panel");
   // Turning: the bar's button, then Ctrl+[ back; written in the sidecar.
-  const orientation = async () => (await invoke("library_set_info", { paths: [shown.path], change: {} }))[0].info.orientation ?? 1;
+  const orientation = async () => (await invoke("library_set_info", { paths: [shown.path], change: {} })).updates[0].info.orientation ?? 1;
   const before = await orientation();
   const src = () => document.querySelector(".slideshow .ss-img.shown")?.src;
   const was = src();
@@ -403,7 +403,7 @@ await t.step("View (V): the photos full screen, ← → and the screen's sides s
 await t.step("Rotate right in the library turns the selected photo, written in its sidecar; Rotate left turns it back", async () => {
   const path = lib.shown[0].path;
   select(path);
-  const orientation = async () => (await invoke("library_set_info", { paths: [path], change: {} }))[0].info.orientation ?? 1;
+  const orientation = async () => (await invoke("library_set_info", { paths: [path], change: {} })).updates[0].info.orientation ?? 1;
   const start = await orientation();
   t.key("Ctrl+]");
   await t.until("turned", async () => (await orientation()) !== start, 20000);

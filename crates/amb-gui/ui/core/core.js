@@ -140,10 +140,15 @@ async function askYes(message) {
 // A change to photos' info (rating, label, flag, keywords, …), sent one at
 // a time in the order made: each answer carries the photos' whole info, so a
 // slower answer landing after a newer one would show older values (two keys
-// pressed quickly). Resolves to library_set_info's answer.
+// pressed quickly). Resolves to the changed photos' updates; a photo that
+// couldn't be written shows its error and doesn't stop the others.
 const infoQueue = { last: Promise.resolve() };
 function setInfo(paths, change) {
-  const write = infoQueue.last.then(() => invoke("library_set_info", { paths, change }));
+  const write = infoQueue.last.then(async () => {
+    const r = await invoke("library_set_info", { paths, change });
+    if (r.errors.length) showError(r.errors[0]);
+    return r.updates;
+  });
   infoQueue.last = write.catch(() => {});
   return write;
 }

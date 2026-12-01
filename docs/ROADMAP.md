@@ -40,6 +40,7 @@ Fastest first.
 |---|---|---|---|---|---|
 | `readme-screenshots` | **README screenshots again**, with the library (grid, Insights) and a Trippy edit | S | small | owner | Needs the owner's Fujifilm sample photos ([WHATS-NEXT.md](WHATS-NEXT.md)). Source: owner, 2026-11-11 |
 | `trippy-past-range` | **Basic's sliders past their ranges in Trippy** (our own extra settings; Lightroom's ranges stay in the sidecar) | S–M | medium | brief | Decide: which sliders, how far, how they are stored. Source: owner, 2026-11-04 |
+| `trippy-van-gogh` | **Van Gogh effect in Trippy**: swirling, thick brush strokes that follow the photo's edges (a painterly effect plugin, also in Trip me) | M | medium | brief | Decide: stroke field (flow along edges or a swirl), plugin or engine stage, speed on big photos. Source: owner, 2026-11-30 |
 
 ## 3. Big things
 

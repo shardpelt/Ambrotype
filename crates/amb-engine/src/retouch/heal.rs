@@ -178,12 +178,15 @@ pub(super) fn search_offset(
 pub(super) fn heal_one(img: &mut Image, p: &Placed, offset: (f64, f64), clone: bool) {
     // Whole pixels: a fractional offset would blur the donor's texture.
     let offset = (offset.0.round(), offset.1.round());
-    let snapshot = img.clone();
+    // Read everything from `img` as it was, then write the spot's box: the
+    // results are held back (a box of pixels), so the photo isn't copied.
+    let snapshot: &Image = img;
     let field = if clone {
         None
     } else {
-        Some(correction(&snapshot, p, offset))
+        Some(correction(snapshot, p, offset))
     };
+    let mut writes: Vec<(usize, usize, [f32; 3])> = Vec::new();
     for j in 0..p.h {
         for i in 0..p.w {
             let a = p.alpha[j * p.w + i];
@@ -191,7 +194,7 @@ pub(super) fn heal_one(img: &mut Image, p: &Placed, offset: (f64, f64), clone: b
                 continue;
             }
             let (x, y) = ((p.x0 + i) as f64, (p.y0 + j) as f64);
-            let mut d = sample(&snapshot, x + offset.0, y + offset.1);
+            let mut d = sample(snapshot, x + offset.0, y + offset.1);
             if let Some((f, fw, (fx0, fy0))) = &field {
                 let k = (p.y0 + j - fy0) * fw + (p.x0 + i - fx0);
                 for c in 0..3 {
@@ -200,8 +203,11 @@ pub(super) fn heal_one(img: &mut Image, p: &Placed, offset: (f64, f64), clone: b
             }
             let t = snapshot.get(p.x0 + i, p.y0 + j);
             let out = [0, 1, 2].map(|c| t[c] + (d[c] - t[c]) * a);
-            img.set(p.x0 + i, p.y0 + j, out);
+            writes.push((p.x0 + i, p.y0 + j, out));
         }
+    }
+    for (x, y, v) in writes {
+        img.set(x, y, v);
     }
 }
 

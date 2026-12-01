@@ -37,6 +37,7 @@ mod source;
 #[cfg(test)]
 mod tests;
 
+use amb_presets::limits::MAX_SPOTS;
 use heal::{heal_one, search_offset};
 pub use inpaint::{INPAINT_SIZE, Inpainter, set_inpainter};
 use inpaint::{fill_one, inpainter};
@@ -85,7 +86,7 @@ impl Spots {
             return (out, notes);
         }
         let mut synthesised = 0;
-        for item in retouch::areas(settings) {
+        for item in retouch::areas(settings).iter().take(MAX_SPOTS) {
             let Value::Struct(a) = item else { continue };
             let Some(kind) = SpotKind::of(a) else {
                 continue;
@@ -129,6 +130,7 @@ impl Spots {
                 .iter()
                 .filter_map(Value::as_str)
                 .filter_map(retouch::parse_legacy)
+                .take(MAX_SPOTS.saturating_sub(out.spots.len()))
             {
                 out.spots.push(Spot {
                     kind: s.kind,

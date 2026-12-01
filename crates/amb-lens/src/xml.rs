@@ -8,6 +8,10 @@
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
+/// Deepest nesting read: the recursive walks over the tree (and its drop)
+/// would overflow the stack on a crafted file. Real profiles nest under 12.
+pub(crate) const MAX_XML_DEPTH: usize = 64;
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Element {
     /// Local name, without namespace prefix.
@@ -32,7 +36,12 @@ impl Element {
                 .read_event()
                 .map_err(|e| format!("at byte {}: {e}", reader.buffer_position()))?;
             match event {
-                Event::Start(e) => stack.push(start(&e)?),
+                Event::Start(e) => {
+                    if stack.len() > MAX_XML_DEPTH {
+                        return Err(format!("nested deeper than {MAX_XML_DEPTH} elements"));
+                    }
+                    stack.push(start(&e)?)
+                }
                 Event::Empty(e) => {
                     let el = start(&e)?;
                     top(&mut stack).children.push(el);
@@ -154,5 +163,19 @@ mod tests {
     fn rejects_broken_documents() {
         assert!(Element::parse("<a><b></a>").is_err());
         assert!(Element::parse("").is_err());
+    }
+
+    #[test]
+    fn deep_nesting_is_an_error_not_a_stack_overflow() {
+        let n = 200;
+        let doc = format!("{}{}", "<a>".repeat(n), "</a>".repeat(n));
+        let e = Element::parse(&doc).unwrap_err();
+        assert!(e.contains("nested deeper"), "{e}");
+        let ok = format!(
+            "{}{}",
+            "<a>".repeat(MAX_XML_DEPTH),
+            "</a>".repeat(MAX_XML_DEPTH)
+        );
+        assert!(Element::parse(&ok).is_ok());
     }
 }

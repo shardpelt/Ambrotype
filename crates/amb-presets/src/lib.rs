@@ -138,7 +138,17 @@ impl Preset {
         {
             return Self::parse(&text);
         }
-        let bytes = std::fs::read(path)?;
+        let text_preset = path.extension().is_some_and(|e| {
+            ["xmp", "lrtemplate"]
+                .iter()
+                .any(|x| e.eq_ignore_ascii_case(x))
+        });
+        let cap = if text_preset {
+            limits::MAX_PRESET_BYTES
+        } else {
+            limits::MAX_EMBEDDED_BYTES
+        };
+        let bytes = files::read_limited(path, cap)?;
         if let Ok(text) = std::str::from_utf8(&bytes) {
             return Self::parse(text);
         }
@@ -203,6 +213,16 @@ pub fn find_embedded_xmp(bytes: &[u8]) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn from_path_refuses_a_huge_or_non_file_preset() {
+        let d = std::env::temp_dir().join(format!("amb-preset-big-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let big = d.join("big.xmp");
+        std::fs::write(&big, vec![b' '; limits::MAX_PRESET_BYTES as usize + 1]).unwrap();
+        assert!(Preset::from_path(&big).is_err());
+        assert!(Preset::from_path(&d).is_err());
+    }
+
     use super::*;
 
     #[test]

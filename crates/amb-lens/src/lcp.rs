@@ -18,6 +18,7 @@ use crate::model::{Correction, Distortion, Frame, Source, Tca, Vignetting};
 use crate::names;
 use crate::xml::Element;
 use crate::{Error, ShotInfo};
+use amb_presets::limits::{MAX_PROFILE_BYTES, MAX_PROFILE_ENTRIES};
 
 /// f-number for an APEX aperture value: N = 2^(Av/2).
 pub fn apex_to_f_number(av: f64) -> f64 {
@@ -138,7 +139,7 @@ pub struct LcpFile {
 impl LcpFile {
     pub fn parse(path: impl AsRef<Path>) -> Result<LcpFile, Error> {
         let path = path.as_ref();
-        let bytes = std::fs::read(path)?;
+        let bytes = amb_presets::files::read_limited(path, MAX_PROFILE_BYTES)?;
         LcpFile::parse_str(&String::from_utf8_lossy(&bytes), path)
     }
 
@@ -153,7 +154,14 @@ impl LcpFile {
             .find("CameraProfiles")
             .ok_or_else(|| err("no photoshop:CameraProfiles".into()))?;
         let seq = profiles.find("Seq").unwrap_or(profiles);
-        let mut entries: Vec<LcpEntry> = seq.children_named("li").map(parse_entry).collect();
+        let mut entries: Vec<LcpEntry> = seq
+            .children_named("li")
+            .take(MAX_PROFILE_ENTRIES + 1)
+            .map(parse_entry)
+            .collect();
+        if entries.len() > MAX_PROFILE_ENTRIES {
+            return Err(err(format!("more than {MAX_PROFILE_ENTRIES} calibrations")));
+        }
         if entries.is_empty() {
             return Err(err("no calibration entries".into()));
         }
@@ -643,7 +651,7 @@ impl LcpLibrary {
                 .files
                 .iter()
                 .filter(|p| {
-                    std::fs::read(p)
+                    amb_presets::files::read_limited(p, MAX_PROFILE_BYTES)
                         .is_ok_and(|b| has_all(&String::from_utf8_lossy(&b).to_lowercase()))
                 })
                 .collect();
@@ -689,6 +697,12 @@ fn collect_lcp(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_deeply_nested_profile_is_an_error() {
+        let doc = format!("{}{}", "<a>".repeat(200), "</a>".repeat(200));
+        assert!(LcpFile::parse_str(&doc, "deep.lcp").is_err());
+    }
 
     #[test]
     fn apex() {

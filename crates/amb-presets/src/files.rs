@@ -3,7 +3,7 @@
 //! atomic write (temp file beside it, synced, renamed) and a read where only
 //! "not found" means there is no file.
 
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -50,6 +50,38 @@ pub fn read_existing(path: &Path) -> std::io::Result<Option<String>> {
     }
 }
 
+/// A file named from outside (by a sidecar, a preset or an agent), read
+/// whole. Only a regular file is opened (a folder, a named pipe or a device
+/// such as `/dev/zero` is refused, before any read that could hang), and
+/// more than `max_bytes` is an error, so an endless file can't fill memory.
+pub fn read_limited(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
+    let name = path.display();
+    let not_regular = || {
+        std::io::Error::new(
+            ErrorKind::InvalidInput,
+            format!("{name}: not a regular file"),
+        )
+    };
+    // Before opening: opening a named pipe waits for a writer.
+    if !std::fs::metadata(path)?.is_file() {
+        return Err(not_regular());
+    }
+    let file = std::fs::File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(not_regular());
+    }
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(std::io::Error::new(
+            ErrorKind::InvalidData,
+            format!("{name}: larger than {} MB", max_bytes.div_ceil(1 << 20)),
+        ));
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,5 +125,35 @@ mod tests {
         let bad = d.join("bad");
         std::fs::write(&bad, [0xFF, 0xFE]).unwrap();
         assert!(read_existing(&bad).is_err());
+    }
+
+    #[test]
+    fn read_limited_refuses_folders_and_big_files() {
+        let d = dir("limited");
+        assert!(read_limited(&d, 10).is_err());
+        let f = d.join("a.bin");
+        std::fs::write(&f, [7u8; 10]).unwrap();
+        assert_eq!(read_limited(&f, 10).unwrap(), vec![7u8; 10]);
+        let e = read_limited(&f, 9).unwrap_err();
+        assert!(e.to_string().contains("larger than"), "{e}");
+        assert!(read_limited(&d.join("none"), 10).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_limited_does_not_open_pipes_or_devices() {
+        let d = dir("pipe");
+        let fifo = d.join("p");
+        if std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .is_ok_and(|s| s.success())
+        {
+            assert!(read_limited(&fifo, 10).is_err());
+        }
+        let zero = Path::new("/dev/zero");
+        if zero.exists() {
+            assert!(read_limited(zero, 1 << 30).is_err());
+        }
     }
 }

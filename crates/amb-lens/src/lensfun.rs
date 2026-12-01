@@ -14,6 +14,7 @@ use crate::model::{Correction, Distortion, Frame, Source, Tca, Vignetting};
 use crate::names;
 use crate::xml::Element;
 use crate::{Error, ShotInfo};
+use amb_presets::limits::{MAX_PROFILE_BYTES, MAX_PROFILE_ENTRIES};
 
 /// A camera body from the database.
 #[derive(Debug, Clone, PartialEq)]
@@ -139,7 +140,7 @@ impl LensfunDb {
         let mut db = LensfunDb::default();
         for path in paths {
             let path = path.as_ref();
-            let result = std::fs::read(path)
+            let result = amb_presets::files::read_limited(path, MAX_PROFILE_BYTES)
                 .map_err(Error::from)
                 .and_then(|bytes| db.load_str(&String::from_utf8_lossy(&bytes), path));
             match result {
@@ -160,6 +161,12 @@ impl LensfunDb {
             return Err(Error::Parse {
                 path: path.display().to_string(),
                 message: format!("expected <lensdatabase>, found <{}>", root.name),
+            });
+        }
+        if root.children.len() > MAX_PROFILE_ENTRIES {
+            return Err(Error::Parse {
+                path: path.display().to_string(),
+                message: format!("more than {MAX_PROFILE_ENTRIES} entries"),
             });
         }
         for el in &root.children {

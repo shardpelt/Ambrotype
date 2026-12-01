@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use amb_presets::Value;
+use amb_presets::limits::MAX_SPOTS;
 use amb_presets::masks::{self, boolean, number};
 use amb_presets::retouch::{self, LEGACY_TAG, RETOUCH_TAG, SpotKind};
 use serde_json::{Map, json};
@@ -112,6 +113,12 @@ pub fn add(
     s: &NewSpot,
     clamped: &mut Vec<Clamp>,
 ) -> Result<(), Error> {
+    if retouch::areas(next).len() >= MAX_SPOTS {
+        return Err(invalid(
+            "spot",
+            format!("an edit may have at most {MAX_SPOTS} spots"),
+        ));
+    }
     let kind = s
         .kind
         .map(parse_kind)
@@ -674,5 +681,25 @@ mod tests {
                 .to_string()
                 .contains("no spots yet")
         );
+    }
+
+    #[test]
+    fn spots_have_a_cap() {
+        let new = NewSpot {
+            kind: None,
+            at: [0.5, 0.5],
+            radius: 0.01,
+            source: None,
+            source_auto: true,
+            feather: 50.0,
+            opacity: 100.0,
+            points: None,
+            separate: false,
+        };
+        let mut s = BTreeMap::new();
+        for _ in 0..MAX_SPOTS {
+            add(&mut s, &new, &mut Vec::new()).unwrap();
+        }
+        assert!(add(&mut s, &new, &mut Vec::new()).is_err());
     }
 }

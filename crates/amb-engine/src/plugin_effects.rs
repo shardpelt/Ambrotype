@@ -185,6 +185,8 @@ impl std::fmt::Debug for ActiveEffect {
     }
 }
 
+use amb_presets::limits::MAX_EFFECTS;
+
 /// Resolve the effects of an `amb:Effects` value: those that can be
 /// rendered, and notes on those that can't.
 pub fn active(text: &str) -> (Vec<ActiveEffect>, Vec<String>) {
@@ -194,7 +196,13 @@ pub fn active(text: &str) -> (Vec<ActiveEffect>, Vec<String>) {
     };
     let mut out = Vec::new();
     let mut notes = Vec::new();
-    for e in entries {
+    if entries.len() > MAX_EFFECTS {
+        notes.push(format!(
+            "amb:Effects ({} effects; only the first {MAX_EFFECTS} are kept)",
+            entries.len()
+        ));
+    }
+    for e in entries.into_iter().take(MAX_EFFECTS) {
         let amount = (e.amount.clamp(0.0, 200.0) / 100.0) as f32;
         let place = e.place.as_deref().and_then(Place::parse);
         if amount <= 0.0 {

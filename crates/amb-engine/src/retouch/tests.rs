@@ -276,3 +276,47 @@ fn brushed_heal_blends_in() {
     assert!(seam < 0.012, "a seam at the edge: {seam}");
     assert!(texture > 0.85, "the texture is smeared: {texture}");
 }
+
+/// FNV-1a over the pixels' bits.
+fn hash(img: &Image) -> u64 {
+    let mut h = 0xcbf29ce484222325u64;
+    for y in 0..img.height {
+        for x in 0..img.width {
+            for v in img.get(x, y) {
+                h = (h ^ u64::from(v.to_bits())).wrapping_mul(0x100000001b3);
+            }
+        }
+    }
+    h
+}
+
+#[test]
+fn spots_render_the_same_pixels_as_when_the_photo_was_copied_per_spot() {
+    // Overlapping heal and clone spots, one searching its own donor.
+    let s = settings(vec![
+        area("heal", 0.30, 0.5, 0.05, Some((0.40, 0.5))),
+        area("clone", 0.33, 0.5, 0.04, Some((0.55, 0.4))),
+        area("heal", 0.70, 0.5, 0.05, None),
+    ]);
+    let (spots, _) = Spots::from_settings(&s);
+    let mut img = scene();
+    apply(&mut img, &spots, (100, 40), None);
+    assert_eq!(hash(&img), 5510446539126753229, "pixels changed");
+}
+
+#[test]
+fn a_sidecar_with_thousands_of_spots_keeps_the_cap() {
+    let areas = (0..5_000)
+        .map(|i| {
+            area(
+                "clone",
+                0.1 + (i % 50) as f64 * 0.01,
+                0.5,
+                0.01,
+                Some((0.6, 0.5)),
+            )
+        })
+        .collect();
+    let (spots, _) = Spots::from_settings(&settings(areas));
+    assert_eq!(spots.spots.len(), MAX_SPOTS);
+}

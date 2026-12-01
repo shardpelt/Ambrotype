@@ -33,7 +33,8 @@ const CLIP_SHARE: f32 = 0.1;
 /// The most a gain may be: darker corners than this are a holder in the
 /// shot, not light to correct.
 const MAX_GAIN: f32 = 8.0;
-/// Largest profile file read.
+/// Largest profile file read: a 64 x 64 grid is about 150 KB of JSON, so
+/// this is over a hundred times a real one.
 const MAX_FILE: u64 = 16 << 20;
 
 /// A flat-field profile: `gains[y * width + x]` is red, green and blue's
@@ -246,10 +247,8 @@ pub fn load(path: &Path) -> Result<Arc<FlatField>, String> {
             return Ok(f);
         }
     }
-    if meta.len() > MAX_FILE {
-        return Err(format!("{}: larger than 16 MB", path.display()));
-    }
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let bytes = amb_presets::files::read_limited(path, MAX_FILE).map_err(|e| e.to_string())?;
+    let text = String::from_utf8(bytes).map_err(|_| format!("{}: not text", path.display()))?;
     let f = Arc::new(FlatField::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?);
     if let Ok(mut c) = cache.lock() {
         c.insert(path.to_path_buf(), (stamp.0, stamp.1, f.clone()));

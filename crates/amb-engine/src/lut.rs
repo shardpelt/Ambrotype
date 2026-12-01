@@ -251,10 +251,9 @@ pub fn load(path: &Path) -> Result<Arc<CubeLut>, String> {
             return Ok(lut);
         }
     }
-    if meta.len() > 64 << 20 {
-        return Err(format!("{}: larger than 64 MB", path.display()));
-    }
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let bytes = amb_presets::files::read_limited(path, amb_presets::limits::MAX_LUT_BYTES)
+        .map_err(|e| e.to_string())?;
+    let text = String::from_utf8(bytes).map_err(|_| format!("{}: not text", path.display()))?;
     let lut = Arc::new(CubeLut::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?);
     if let Ok(mut c) = cache.lock() {
         c.insert(path.to_path_buf(), (stamp.0, stamp.1, lut.clone()));
@@ -265,6 +264,13 @@ pub fn load(path: &Path) -> Result<Arc<CubeLut>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_or_device_is_not_a_lut() {
+        assert!(load(&std::env::temp_dir()).is_err());
+        #[cfg(unix)]
+        assert!(load(Path::new("/dev/zero")).is_err());
+    }
 
     /// A 3D table of `f` at `n`³ points.
     fn cube(n: usize, f: impl Fn([f32; 3]) -> [f32; 3]) -> String {

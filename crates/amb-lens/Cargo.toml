@@ -9,5 +9,6 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+amb-presets = { path = "../amb-presets" }
 quick-xml.workspace = true
 thiserror.workspace = true

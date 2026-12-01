@@ -20,3 +20,29 @@ pub const MAX_POLYGON_POINTS: usize = 2_000;
 /// Most colour samples one colour-range mask may have. Every pixel is
 /// measured against every sample.
 pub const MAX_COLOR_SAMPLES: usize = 32;
+
+/// Most effects (`amb:Effects`) one edit may hold. Each is a full-frame pass.
+pub const MAX_EFFECTS: usize = 64;
+
+/// Most spots (heal and clone) one edit may hold. Each searches and heals a
+/// region, and a photo has no use for more than a few dozen.
+pub const MAX_SPOTS: usize = 1_000;
+
+/// Largest `.cube` colour table read from a path a sidecar names. The
+/// largest table we read (a 129-point cube) is about 40 MB of text.
+pub const MAX_LUT_BYTES: u64 = 64 << 20;
+
+/// Largest preset or sidecar file read (they are short settings lists).
+pub const MAX_PRESET_BYTES: u64 = 4 << 20;
+
+/// Largest file a preset's XMP is looked for in when it isn't a text preset
+/// (a DNG or a JPEG with the settings embedded): raw files are big.
+pub const MAX_EMBEDDED_BYTES: u64 = 1 << 30;
+
+/// Largest lens profile file (an `.lcp` or a lensfun `.xml`) read. Real ones
+/// are under 1 MB; lensfun's largest database file is a few MB.
+pub const MAX_PROFILE_BYTES: u64 = 32 << 20;
+
+/// Most entries (lenses, cameras, calibrations) one lens profile file may
+/// hold. The whole lensfun database is a few thousand.
+pub const MAX_PROFILE_ENTRIES: usize = 10_000;

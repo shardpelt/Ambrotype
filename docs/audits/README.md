@@ -62,7 +62,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 ## Autonomous run (started 2026-11-30)
 
-**Paused 2026-12-01 at the owner's request**, after the tasks then running (the full checks and merge into `main`, scans U4, U5, X1). The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next card: F16.
+**Paused 2026-12-01 at the owner's request**, after the tasks then running (the full checks and merge into `main`, scans U4, U5, X1). The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next card: F4.
 
 The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
 
@@ -87,7 +87,7 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 | F10 | Bulk jobs carry on; threads survive one bad item; reload keeps snapshots | S2-1, A11, S3-5, S2-2 |
 | F11 | Smaller must-fix: XML-safe names, EXIF text, trash in chunks | S1-1, S1-17, S5-3, S1-3 |
 | F12 | AI-free lets models that only look run (the owner's purpose decides) | GAPS row |
-| F16 | AI tools are marked (an "AI" tag and one shared tint, the theme variable `--ai`, both from `data-ai`; the tint is the owner's idea of 2026-12-01, the tag keeps it readable without colour) and the first AI step on a clean photo asks once, so nobody marks a photo as AI unknowingly ([design/ai-free.md](../design/ai-free.md)) | owner's request 2026-12-01 |
+| F16 | **Done 2026-12-01 (dae3646).** AI tools are marked (an "AI" tag and one shared tint, the theme variable `--ai`, both from `data-ai`; the tint is the owner's idea of 2026-12-01, the tag keeps it readable without colour) and the first AI step on a clean photo asks once, so nobody marks a photo as AI unknowingly ([design/ai-free.md](../design/ai-free.md)) | owner's request 2026-12-01 |
 | F15 | **Done 2026-12-01 (65905b8).** Dialogs: Escape is always Cancel (a dialog's `returnValue` is reset each time it opens), Enter submits only where it should, and import's Move mode asks first | U3-1, U3-2, U3-3 |
 | F14 | **Done 2026-12-01 (f33ea32).** A change worked out for one photo names that photo: `run()` and the editor command `execute` carry the photo's path, and the session refuses when another photo is open (the assistant's Undo, info saves, auto flows, crop, preset to a folder) | U1-1, U2-1, U2-2, U2-4, B5 |
 | F13 | **F13a done 2026-12-01 (621baa8): decoders guarded, sizes checked, crop clamped, gain maps capped, invert3 safe.** **F13b done 2026-12-01 (e1149c3): read_limited for named files, spots capped, no per-spot photo copy.** Untrusted pictures: a crafted raw, JPEG or TIFF can't crash the program (decoder panics caught, size checked before decoding, crop and active area inside the picture); many spots can't hang a render; a LUT or flat field named in a sidecar is read with a size cap from a regular file only | E5-1, E5-2, E5-3, E5-4, E1-3, E4-1 |

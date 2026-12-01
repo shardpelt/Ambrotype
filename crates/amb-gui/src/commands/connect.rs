@@ -30,10 +30,10 @@ fn amb_path() -> Option<PathBuf> {
 }
 
 fn work_folder(state: &AppState) -> PathBuf {
-    let photo = state.session.lock().ok().and_then(|s| {
-        s.as_ref()
-            .and_then(|s| s.path.parent().map(Path::to_path_buf))
-    });
+    let photo = state
+        .session()
+        .as_ref()
+        .and_then(|s| s.path.parent().map(Path::to_path_buf));
     photo
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
         .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from))
@@ -135,7 +135,7 @@ pub(crate) fn ai_guide(name: String) -> Res<String> {
 /// command line where `{prompt}` is where its first message goes, from
 /// ai-apps.json), the agent starts there, told where the guides are and
 /// what for: `aim` is "photos" (the default) or "editor".
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn open_terminal(
     agent: Option<String>,
     aim: Option<String>,

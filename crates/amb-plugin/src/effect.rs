@@ -13,7 +13,7 @@
 //!   the manifest's `margin`, each in a fresh instance (so the memory cap
 //!   holds for any photo size).
 
-use crate::{FUEL, Plugin, instantiate, pass, trap};
+use crate::{FUEL, Plugin, TOO_LONG, instantiate, pass, trap};
 use serde_json::{Map, Value};
 
 /// Points per side of a colour effect's table.
@@ -23,6 +23,16 @@ const FUEL_PER_POINT: u64 = 20_000;
 const FUEL_PER_PIXEL: u64 = 2_000;
 /// Floats per strip (16 MB, well under the memory cap).
 const STRIP_FLOATS: usize = 4 << 20;
+
+/// Rows a strip keeps (without its overlap): what memory allows, but at
+/// least `4 × margin` so a big margin doesn't make one-row strips that
+/// each redo the overlap.
+fn strip_rows(width: usize, margin: usize) -> usize {
+    (STRIP_FLOATS / (width * 3))
+        .saturating_sub(2 * margin)
+        .max(4 * margin)
+        .max(1)
+}
 
 /// Where the pixels sit in the whole photo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +113,21 @@ impl Plugin {
         height: usize,
         region: Region,
     ) -> Result<(), String> {
+        // One budget for the whole job, spent down across its strips.
+        let budget = FUEL + FUEL_PER_PIXEL * (width * height) as u64;
+        self.apply_pixels_with(params, seed, rgb, (width, height), region, budget)
+    }
+
+    /// `apply_pixels` with the job's fuel given (a test passes a small one).
+    fn apply_pixels_with(
+        &self,
+        params: &Map<String, Value>,
+        seed: u64,
+        rgb: &mut [f32],
+        (width, height): (usize, usize),
+        region: Region,
+        budget: u64,
+    ) -> Result<(), String> {
         if self.manifest.effect != "pixels" {
             return Err(format!("{} isn't a pixel effect", self.manifest.name));
         }
@@ -124,12 +149,7 @@ impl Plugin {
             info["height"] = height.into();
             info["full_width"] = region.full_width.into();
             info["full_height"] = region.full_height.into();
-            call(
-                self,
-                &info,
-                rgb,
-                FUEL + FUEL_PER_PIXEL * (width * height) as u64,
-            )?;
+            call(self, &info, rgb, budget)?;
             for v in rgb.iter_mut() {
                 *v = if v.is_finite() {
                     v.clamp(0.0, 1.0)
@@ -139,9 +159,8 @@ impl Plugin {
             }
             return Ok(());
         }
-        let rows = (STRIP_FLOATS / (width * 3))
-            .saturating_sub(2 * margin)
-            .max(1);
+        let rows = strip_rows(width, margin);
+        let mut left = budget;
         let mut y0 = 0;
         while y0 < height {
             let y1 = (y0 + rows).min(height);
@@ -155,8 +174,7 @@ impl Plugin {
             info["height"] = (b - a).into();
             info["full_width"] = region.full_width.into();
             info["full_height"] = region.full_height.into();
-            let fuel = FUEL + FUEL_PER_PIXEL * (width * (b - a)) as u64;
-            call(self, &info, &mut strip, fuel)?;
+            left -= call(self, &info, &mut strip, left)?;
             let keep = &strip[(y0 - a) * width * 3..(y1 - a) * width * 3];
             for (o, v) in rgb[y0 * width * 3..y1 * width * 3].iter_mut().zip(keep) {
                 *o = if v.is_finite() {
@@ -230,10 +248,17 @@ fn native_pixels(
     Ok(())
 }
 
-/// One call to `amb_effect` in a fresh instance.
-fn call(plugin: &Plugin, info: &Value, data: &mut [f32], fuel: u64) -> Result<(), String> {
+/// One call to `amb_effect` in a fresh instance with `fuel` to spend;
+/// returns the fuel it used.
+fn call(plugin: &Plugin, info: &Value, data: &mut [f32], fuel: u64) -> Result<u64, String> {
     let name = &plugin.manifest.name;
-    let fail = |e: String| format!("{name}: {e}");
+    let fail = |e: String| {
+        if e == TOO_LONG {
+            format!("The plugin {name} took too long and was stopped.")
+        } else {
+            format!("{name}: {e}")
+        }
+    };
     let (mut store, instance) = instantiate(&plugin.wasm, fuel).map_err(fail)?;
     let run = instance
         .get_typed_func::<(i32, i32, i32, i32), i64>(&store, "amb_effect")
@@ -246,6 +271,7 @@ fn call(plugin: &Plugin, info: &Value, data: &mut [f32], fuel: u64) -> Result<()
     let packed = run
         .call(&mut store, (info_ptr, info_bytes.len() as i32, px, n))
         .map_err(|e| fail(trap(&e)))? as u64;
+    let used = fuel.saturating_sub(store.get_fuel().unwrap_or(0));
     let memory = instance
         .get_memory(&store, "memory")
         .ok_or_else(|| fail("no memory".into()))?;
@@ -267,7 +293,7 @@ fn call(plugin: &Plugin, info: &Value, data: &mut [f32], fuel: u64) -> Result<()
     for (v, b) in data.iter_mut().zip(out.chunks_exact(4)) {
         *v = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
     }
-    Ok(())
+    Ok(used)
 }
 
 /// The engine's resolver for effect plugins: finds each effect with `find`
@@ -337,4 +363,47 @@ pub fn resolver(
             Resolved::Pixels(run)
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pixel effect whose `amb_effect` never returns.
+    fn endless() -> Plugin {
+        let wasm = wat::parse_str(
+            r#"(module
+                (memory (export "memory") 200)
+                (func (export "amb_alloc") (param i32) (result i32) i32.const 1024)
+                (func (export "amb_effect") (param i32 i32 i32 i32) (result i64)
+                  (loop $l br $l) i64.const 0))"#,
+        )
+        .unwrap();
+        let manifest = r#"{ "format": "ambrotype-plugin/1", "id": "endless", "name": "Endless",
+            "version": "1.0.0", "kind": "effect", "effect": "pixels", "params": [] }"#;
+        Plugin::from_parts(manifest, &wasm).unwrap()
+    }
+
+    #[test]
+    fn a_big_margin_does_not_make_one_row_strips() {
+        let w = 6000;
+        assert_eq!(strip_rows(w, 0), STRIP_FLOATS / (w * 3));
+        assert!(strip_rows(w, 256) >= 4 * 256);
+        assert_eq!(strip_rows(1 << 22, 0), 1);
+    }
+
+    #[test]
+    fn one_budget_covers_all_strips_of_a_job() {
+        let region = Region {
+            x: 0,
+            y: 0,
+            full_width: 8,
+            full_height: 8,
+        };
+        let mut rgb = vec![0.5; 8 * 8 * 3];
+        let err = endless()
+            .apply_pixels_with(&Map::new(), 1, &mut rgb, (8, 8), region, 50_000)
+            .unwrap_err();
+        assert_eq!(err, "The plugin Endless took too long and was stopped.");
+    }
 }

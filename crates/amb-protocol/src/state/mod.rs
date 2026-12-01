@@ -255,6 +255,20 @@ impl DevelopState {
         diff
     }
 
+    /// Would these commands put the first AI part into an edit that holds
+    /// none? The editor asks the person once before it does ([`ai_parts`]).
+    /// A command that fails counts as no: the real run reports why.
+    ///
+    /// [`ai_parts`]: amb_presets::ai_free::ai_parts
+    pub fn adds_first_ai_part(&self, cmds: &[Command]) -> bool {
+        use amb_presets::ai_free::ai_parts;
+        if !ai_parts(self.settings()).is_empty() {
+            return false;
+        }
+        let mut trial = self.clone();
+        trial.execute_all(cmds).is_ok() && !ai_parts(trial.settings()).is_empty()
+    }
+
     /// Run several commands as one transaction: if any fails, the state is
     /// left exactly as it was and the error names the failing command.
     pub fn execute_all(&mut self, cmds: &[Command]) -> Result<Vec<Outcome>, Error> {

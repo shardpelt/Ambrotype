@@ -30,6 +30,7 @@ mod preset_files;
 mod progress;
 mod schema;
 mod session;
+mod share_gate;
 mod sizes;
 mod slideshow;
 mod state;
@@ -59,7 +60,7 @@ use commands::hub::*;
 use commands::plugins::*;
 use commands::presets::*;
 use config::{BUILTIN_MASK_EFFECTS, Config, EditIn, ImportChoice, MaskEffect, save_config};
-use state::{AppState, empty_lens, save_open_edits};
+use state::{AppState, empty_lens, locked, save_open_edits};
 
 /// Recipes the user saved, per plugin id.
 type PluginRecipes = std::collections::BTreeMap<String, Vec<amb_plugin::Recipe>>;
@@ -170,6 +171,9 @@ fn main() {
             let _ = app.emit("menu", event.id().as_ref());
         })
         .setup(|app| {
+            // AI-free mode first, before anything else can run a model: once
+            // it is on, none does. Read whether or not there is a config folder.
+            amb_presets::ai_free::set(amb_library::ai_free::load());
             // Lightroom catalogues opened in place: their photos' edits are
             // read from them from the start.
             if let Ok(dir) = app.path().app_config_dir() {
@@ -189,8 +193,6 @@ fn main() {
                     }
                 }
                 // Select Subject: the model in the models folder, fetched on first use.
-                // AI-free mode first: once it is on, no model runs.
-                amb_presets::ai_free::set(amb_library::ai_free::load());
                 if let Some(models) = path.parent().map(|d| d.join("models")) {
                     amb_ai::hooks::install(&models);
                     // Fetched in the background at the first start, so the

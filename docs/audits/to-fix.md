@@ -11,10 +11,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A1 | Must | fixed (F1) | A sidecar that can't be read (bad UTF-8, a permission error) counts as absent, and `write_info` writes a fresh one over it: the photo's edit is lost | `crates/amb-presets/src/linked.rs:44`, `crates/amb-library/src/info.rs:21` | R1 |
 | A2 | Must | fixed (F3b) | A brush stroke with huge coordinates fills `dabs_along`'s inner loop before the `MAX_DABS` check; one agent call hangs the editor or `amb mcp` | `crates/amb-protocol/src/masks/mod.rs:202` | R1 |
 | B1 | Must | fixed (F2) | `settings.json` is written with `let _ = std::fs::write`; a cut-off file reads as defaults, and the next save keeps them | `crates/amb-gui/src/config.rs:195` | R1 |
-| B2 | Must | open | 89 `.lock()?` in the editor, against codestyle §4: after one panic no photo command works until restart | `crates/amb-gui/src/commands/preview.rs:40` and others | R1 |
-| B3 | Must | open | Sync editor commands wait on the UI thread for the session lock that export and Match look hold: the window freezes (not run) | `crates/amb-gui/src/commands/photo.rs:184` | R1 |
-| B4 | Must | open | wasm tables are not capped in the plugin sandbox: a plugin can abort the editor (not run) | `crates/amb-plugin/src/lib.rs:424` | R1 |
-| B5 | Must | fixed (F14) | `run_plugin` doesn't check the open photo is the same after the run: its changes can land on another photo | `crates/amb-gui/src/commands/plugins.rs:94` | R1 |
+| B2 | Must | fixed a6184e1 | 89 `.lock()?` in the editor, against codestyle §4: after one panic no photo command works until restart | `crates/amb-gui/src/commands/preview.rs:40` and others | R1 |
+| B3 | Must | fixed 1281c19 | Sync editor commands wait on the UI thread for the session lock that export and Match look hold: the window freezes (not run) | `crates/amb-gui/src/commands/photo.rs:184` | R1 |
+| B4 | Must | fixed 93fd9bc | wasm tables are not capped in the plugin sandbox: a plugin can abort the editor (not run) | `crates/amb-plugin/src/lib.rs:424` | R1 |
+| B5 | Must | fixed f33ea32 | `run_plugin` doesn't check the open photo is the same after the run: its changes can land on another photo | `crates/amb-gui/src/commands/plugins.rs:94` | R1 |
 | A3 | Should | open | Two writers on one sidecar (editor, `amb`, agent) lose each other's changes; threads share one temp name | `crates/amb-protocol/src/sidecar/write.rs:569` | R1 |
 | A4 | Should | fixed (F1) | No `sync_all`: import Move deletes the card's original before its copy is on disk | `crates/amb-library/src/import/run.rs:48` | R1 |
 | A5 | Should | fixed (F1) | Seven library writers use a fixed temp name or plain `std::fs::write`; `Synonyms::load` turns bad JSON into an empty list | `crates/amb-library/src/collections.rs:155` and others | R1 |
@@ -23,13 +23,13 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A8 | Should | open | Opening one folder parses the whole catalogue (`Catalog::all()`) | `crates/amb-gui/src/library.rs:85` | R1 |
 | A9 | Should | open | Deleting a snapshot adds no undo step | `crates/amb-protocol/src/state/snapshots.rs:56` | R1 |
 | A10 | Should | open | Trash stops half-way on an error, and trashes a symlink's target instead of the link | `crates/amb-library/src/files.rs:242` | R1 |
-| A11 | Should | open | A keyword rename stops at the first bad sidecar with no list of what changed; `relink` ignores write errors | `crates/amb-library/src/keywords/mod.rs:217` | R1 |
+| A11 | Should | fixed b277938 | A keyword rename stops at the first bad sidecar with no list of what changed; `relink` ignores write errors | `crates/amb-library/src/keywords/mod.rs:217` | R1 |
 | A12 | Should | partly fixed (F1): unreadable sidecar and failed write tested; apply rollback and two writers open | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
 | B6 | Should | open | Hub update of an interface or plugin deletes the old copy before the new one is in place | `crates/amb-gui/src/hub/kinds.rs:471`, `crates/amb-gui/src/plugins.rs:254` | R1 |
 | B7 | Should | fixed (F2) | Thumbnail cache files are written in place; a cut-off one stays broken | `crates/amb-gui/src/folder.rs:321` | R1 |
 | B8 | Should | open | Hub Browse fetches over the network on rayon's pool, stalling previews | `crates/amb-gui/src/hub/mod.rs:405` | R1 |
-| B9 | Should | open | `files_apply` and `files_trash` move or trash any path the page sends | `crates/amb-gui/src/commands/files.rs:35` | R1 |
-| B10 | Should | open | Plugin id joined to a path unchecked in `open_plugins_folder`, `plugin_share_plan`, `share_plugin` | `crates/amb-gui/src/commands/plugins.rs:294` | R1 |
+| B9 | Should | fixed 037f9a6 | `files_apply` and `files_trash` move or trash any path the page sends | `crates/amb-gui/src/commands/files.rs:35` | R1 |
+| B10 | Should | fixed 93fd9bc | Plugin id joined to a path unchecked in `open_plugins_folder`, `plugin_share_plan`, `share_plugin` | `crates/amb-gui/src/commands/plugins.rs:294` | R1 |
 | A13 | Nice | open | The weekly catalogue backup runs inside `Catalog::open`, and its error is dropped | `crates/amb-library/src/safety/backup.rs:169` | R1 |
 | B11 | Nice | open | `save_config` writes the file while holding locks; `config_path` could be a `OnceLock` | `crates/amb-gui/src/config.rs:179` | R1 |
 | B12 | Nice | open | Fixed file names in `/tmp`, one a script that is then run | `crates/amb-gui/src/commands/connect.rs:167` | R1 |
@@ -54,9 +54,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S1-18 | Should | open | Zero f-number counts as "wide open" in Insights | `crates/amb-library/src/insights/advice.rs:338-352` | R2 |
 | S1-19 | Should | open | The GPX reader accepts positions that are not on Earth | `crates/amb-library/src/gpx.rs:38-44` | R2 |
 | S1-20 | Should | open | The lens database installer has no size limit on unpacking, and keeps stale files | `crates/amb-library/src/lensdb.rs:137-141` | R2 |
-| S2-1 | Must | open | A bulk job stops at the first bad photo, and the page is told nothing changed | `crates/amb-gui/src/commands/library.rs:192-196` | R3 |
-| S2-2 | Must | open | Another writer's snapshots are dropped at the next Save | `crates/amb-gui/src/session/mod.rs:483-500` | R3 |
-| S2-3 | Must | open | A size preset or collage template can ask for a picture too big for memory, and the editor aborts | `crates/amb-gui/src/sizes.rs:13` | R3 |
+| S2-1 | Must | fixed 902525d | A bulk job stops at the first bad photo, and the page is told nothing changed | `crates/amb-gui/src/commands/library.rs:192-196` | R3 |
+| S2-2 | Must | fixed 0843809 | Another writer's snapshots are dropped at the next Save | `crates/amb-gui/src/session/mod.rs:483-500` | R3 |
+| S2-3 | Must | fixed 3c47a7f | A size preset or collage template can ask for a picture too big for memory, and the editor aborts | `crates/amb-gui/src/sizes.rs:13` | R3 |
 | S2-4 | Should | open | The open photo's lens profile goes stale after the lens database is downloaded | `crates/amb-gui/src/session/render.rs:19-31` | R3 |
 | S2-5 | Should | open | A tiny image or tiny crop panics in the 100% view and poisons the session lock | `crates/amb-gui/src/session/render.rs:237-240` | R3 |
 | S2-6 | Should | open | Long jobs have no Stop, and a second start runs alongside the first | `crates/amb-gui/src/commands/batch.rs:10-133` | R3 |
@@ -70,31 +70,31 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S2-14 | Nice | open | Encoding a preview drops the encoder's error and narrows the size to 16 bits | `crates/amb-gui/src/session/render.rs:533-541` | R3 |
 | S2-15 | Nice | open | The same upsert and remove code is written three times, and ids are reused | `crates/amb-gui/src/borders.rs:84-111` | R3 |
 | S2-16 | Nice | open | Near-copies in this slice | `commands/batch.rs:24-32` | R3 |
-| S3-1 | Must | open | The assistant can send your API key to any host | `crates/amb-gui/src/assistant.rs:61-66` | R4 |
+| S3-1 | Must | fixed 4b04090 | The assistant can send your API key to any host | `crates/amb-gui/src/assistant.rs:61-66` | R4 |
 | S3-2 | Must | fixed (F2) | One bad field in `settings.json`, or an unplugged drive, wipes the user's settings | `crates/amb-gui/src/config.rs:7-12` | R4 |
 | S3-3 | Must | fixed (F2) | Quitting with a failed save loses the open photo's edits without a word | `crates/amb-gui/src/main.rs:245-250` | R4 |
-| S3-4 | Must | open | Long commands hold the session lock; the window freezes | `crates/amb-gui/src/commands/presets.rs:608-614` | R4 |
-| S3-5 | Must | open | The background worker has no panic guard; one odd raw stops it and the Index button for the rest of the session | `crates/amb-gui/src/background.rs:64-99` | R4 |
-| S3-6 | Should | open | `preset_submit` reads any file and puts it in a GitHub link | `crates/amb-gui/src/commands/presets.rs:441-461` | R4 |
-| S3-7 | Should | open | Sharing to the hub has no server-side gate | `crates/amb-gui/src/commands/settings.rs:346-369` | R4 |
+| S3-4 | Must | fixed cb24df6 | Long commands hold the session lock; the window freezes | `crates/amb-gui/src/commands/presets.rs:608-614` | R4 |
+| S3-5 | Must | fixed 2309cf7 | The background worker has no panic guard; one odd raw stops it and the Index button for the rest of the session | `crates/amb-gui/src/background.rs:64-99` | R4 |
+| S3-6 | Should | fixed 037f9a6 | `preset_submit` reads any file and puts it in a GitHub link | `crates/amb-gui/src/commands/presets.rs:441-461` | R4 |
+| S3-7 | Should | fixed 44ee628 | Sharing to the hub has no server-side gate | `crates/amb-gui/src/commands/settings.rs:346-369` | R4 |
 | S3-8 | Should | open | The background thumbnail fill re-checks the whole library every 30 minutes and retries bad files for ever | `crates/amb-gui/src/background.rs:137-155` | R4 |
 | S3-9 | Should | open | "Save as preset" silently overwrites a preset of the same name | `crates/amb-gui/src/preset_files.rs:121-129` | R4 |
 | S3-10 | Should | open | A preview image next to a preset hides the preset; the scan is quadratic | `crates/amb-gui/src/preset_files.rs:375-396` | R4 |
 | S3-11 | Should | open | "Apply to many photos" writes a sidecar for a photo that is not there | `crates/amb-gui/src/library.rs:247-257` | R4 |
 | S3-12 | Should | open | Smart collections parse the whole catalogue once per folder | `crates/amb-gui/src/library.rs:113-118` | R4 |
 | S3-13 | Should | open | An assistant request that fails half-way hides the edits it already made | `crates/amb-gui/src/assistant.rs:383` | R4 |
-| S3-14 | Should | open | AI-free is set late, inside the config-folder branch | `crates/amb-gui/src/main.rs:175-202` | R4 |
+| S3-14 | Should | fixed 2026-12-01 (346413f) | AI-free is set late, inside the config-folder branch | `crates/amb-gui/src/main.rs:175-202` | R4 |
 | S3-15 | Should | not a bug: the owner decided 2026-11-30 that the purpose allows it (no pixels changed, no mark written; [design/ai-free.md](../design/ai-free.md)) | In AI-free mode the assistant still uploads the photo to a cloud AI (owner question) | `crates/amb-gui/src/commands/assistant.rs:100-118` | R4 |
-| S3-16 | Should | open | Commands that write or open a page-supplied path | `crates/amb-gui/src/commands/collage.rs:186-224` | R4 |
+| S3-16 | Should | fixed 037f9a6 | Commands that write or open a page-supplied path | `crates/amb-gui/src/commands/collage.rs:186-224` | R4 |
 | S3-17 | Nice | fixed (F2) | User-made looks and setups are written in place, and two setup names can share a file | `crates/amb-gui/src/looks/mod.rs:442` | R4 |
 | S3-18 | Nice | open | Start-up failures only reach stderr | `crates/amb-gui/src/folder.rs:113-115` | R4 |
 | S3-19 | Nice | open | One unreachable folder fails the whole multi-folder grid | `crates/amb-gui/src/library.rs:47-63` | R4 |
 | S3-20 | Nice | open | Three copies of parts that exist | see the report | R4 |
-| S4-1 | Must | open | Convert gives two photos the same output name | `crates/amb-ops/src/convert.rs:133-143` | R5 |
-| S4-2 | Must | open | Convert can put the wrong photo's picture into a file | `crates/amb-ops/src/convert.rs:290-297` | R5 |
-| S4-3 | Must | open | A cut-off JPEG counts as done, for ever | `crates/amb-ops/src/convert.rs:135-141` | R5 |
+| S4-1 | Must | fixed eee27ea | Convert gives two photos the same output name | `crates/amb-ops/src/convert.rs:133-143` | R5 |
+| S4-2 | Must | fixed eee27ea | Convert can put the wrong photo's picture into a file | `crates/amb-ops/src/convert.rs:290-297` | R5 |
+| S4-3 | Must | fixed 2fdcd4e | A cut-off JPEG counts as done, for ever | `crates/amb-ops/src/convert.rs:135-141` | R5 |
 | S4-4 | Must | open | A merge loads every frame at full size at the same time | `crates/amb-ops/src/merge.rs:90-96` | R5 |
-| S4-5 | Must | open | A merge or denoise can overwrite a file it should not, and leaves a half file when it fails | `crates/amb-ops/src/merge.rs:83-89` | R5 |
+| S4-5 | Must | fixed 89d2d7c | A merge or denoise can overwrite a file it should not, and leaves a half file when it fails | `crates/amb-ops/src/merge.rs:83-89` | R5 |
 | S4-6 | Should | open | Splitting a strip can stop half done and then refuse to run again, and can erase a sidecar it could not read | `crates/amb-ops/src/frames.rs:180-195` | R5 |
 | S4-7 | Should | open | Batch export silently exports without the edit when a sidecar can't be read | `crates/amb-ops/src/render.rs:58-77` | R5 |
 | S4-8 | Should | open | One panic in a worker thread kills the whole batch and loses its report | `crates/amb-ops/src/convert.rs:127-148` | R5 |
@@ -110,8 +110,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S4-18 | Nice | open | Slow first phase shows no progress | `crates/amb-ops/src/cleanup.rs:184` | R5 |
 | S4-19 | Nice | open | A guard that the other crates have is missing here: file headers | `crates/amb-ops/src/object/tests.rs:1` | R5 |
 | S4-20 | Nice | open | Moving an object by a huge distance can overflow | `crates/amb-ops/src/object/remove.rs:346` | R5 |
-| S5-1 | Must | open | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
-| S5-2 | Must | open | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
+| S5-1 | Must | fixed 2fdcd4e | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
+| S5-2 | Must | fixed 3c47a7f | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
 | S5-3 | Must | open | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
 | S5-4 | Should | open | The smaller copy can leave a file over its limit, and loosens a small limit | `small.rs:186,192,204-213` | R6 |
 | S5-5 | Should | open | Nothing tests that "strip location" removes GPS in every format | `exif.rs:378` | R6 |
@@ -122,11 +122,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S5-10 | Nice | open | MP4 sizes and the picture width wrap silently | `video.rs:300-301,326,350,356` | R6 |
 | S5-11 | Nice | open | `draw_caption` can write past the canvas edge on a very narrow frame | `border.rs:554-566` | R6 |
 | S5-12 | Nice | open | A 32-bit TIFF export copies the whole picture twice | `lib.rs:439` | R6 |
-| S6-1 | Must | open | The export tool can overwrite the original photo | `crates/amb-cli/src/mcp.rs:609-634` | R7 |
-| S6-2 | Must | open | `list_photos` has no limit, so a big folder breaks it | `crates/amb-cli/src/mcp.rs:636-685` | R7 |
+| S6-1 | Must | fixed 2026-12-01 (91309eb) | The export tool can overwrite the original photo | `crates/amb-cli/src/mcp.rs:609-634` | R7 |
+| S6-2 | Must | fixed 2026-12-01 (e03a7e4) | `list_photos` has no limit, so a big folder breaks it | `crates/amb-cli/src/mcp.rs:636-685` | R7 |
 | S6-3 | Must | open | A slow tool call blocks the whole server, and a call the client gave up on still writes later | `crates/amb-cli/src/mcp.rs:34-57` | R7 |
-| S6-4 | Must | open | `--dry-run` is accepted by every command, and many that write ignore it | `crates/amb-cli/src/main.rs:117-129` | R7 |
-| S6-5 | Must | open | AI-free switched on after `amb mcp` started is not seen | `crates/amb-cli/src/main.rs:104` | R7 |
+| S6-4 | Must | fixed 2026-12-01 (d5d3704, 12accda) | `--dry-run` is accepted by every command, and many that write ignore it | `crates/amb-cli/src/main.rs:117-129` | R7 |
+| S6-5 | Must | fixed 2026-12-01 (346413f) | AI-free switched on after `amb mcp` started is not seen | `crates/amb-cli/src/main.rs:104` | R7 |
 | S6-6 | Should | open | MCP can read or write any path on the disk | `crates/amb-cli/src/mcp.rs:317-323` | R7 |
 | S6-7 | Should | open | Three copies of "change a photo's info", and they disagree | `crates/amb-cli/src/mcp.rs:687-735` | R7 |
 | S6-8 | Should | open | `duplicates --stack` can join unrelated photos, and `--reject` overwrites the user's flags | `crates/amb-cli/src/organise.rs:307-326` | R7 |
@@ -162,7 +162,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-16 | Nice | open | The preset report calls a mask "AI" because of a name the user typed | `crates/amb-presets/src/report.rs:73-90` | R8 |
 | S7-17 | Nice | open | Select Object loads one decoder for each number of points and keeps them all | `crates/amb-ai/src/objects.rs:110-117` | R8 |
 | S8-1 | Must | open | The hub sync script can write outside its folder | `tools/sync-hub.py:45` | R9 |
-| S8-2 | Must | open | An effect plugin can run for hours: the "one billion instructions" limit is per call, and an export makes thousands of calls | `crates/amb-plugin/src/effect.rs:142-168` | R9 |
+| S8-2 | Must | fixed 93fd9bc | An effect plugin can run for hours: the "one billion instructions" limit is per call, and an export makes thousands of calls | `crates/amb-plugin/src/effect.rs:142-168` | R9 |
 | S8-3 | Should | open | Fuji recipe "DR200 (ISO 400+)" becomes DR400 | `crates/amb-plugin/src/fuji.rs:320-323` | R9 |
 | S8-4 | Should | open | "Monochrome Color: WC +2 & MG -1" is read as Color Chrome | `crates/amb-plugin/src/fuji.rs:349` | R9 |
 | S8-5 | Should | open | A folder can make the editor run built-in native code with its own manifest | `crates/amb-plugin/src/native.rs:16-24` | R9 |
@@ -314,7 +314,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A22-13 | Nice | open | A foreign attribute with an unknown entity makes every save of that sidecar fail | `sidecar/write.rs:377` | R18 |
 | A22-14 | Nice | open | The undo history stores the full local path of a preset in the sidecar | `command.rs` | R18 |
 | A22-15 | Nice | open | `write_atomic` drops the sidecar's permissions and replaces a symlinked sidecar | `crates/amb-presets/src/files.rs:28-38` | R18 |
-| U1-1 | Must | fixed (F14) | An edit made for photo A can land on photo B | `ui/core/app.js:162-187` | R19 |
+| U1-1 | Must | fixed f33ea32 | An edit made for photo A can land on photo B | `ui/core/app.js:162-187` | R19 |
 | U1-2 | Must | fixed 882bbf8 | An agent can switch AI-free mode off | `ui/core/agent-control.js:250-253` | R19 |
 | U1-3 | Must | fixed 882bbf8 | CI stops at the first failing UI script, so 19 scripts never run | `.github/workflows/ci.yml:82-84` | R19 |
 | U1-4 | Should | open | Opening Settings again adds more "Save shortcuts" and "Load shortcuts" handlers | `ui/core/keys.js:563-564` | R19 |
@@ -334,13 +334,13 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U1-18 | Nice | open | `agent.running` stays above zero while a flow waits for its dialog | `ui/core/agent-control.js:287-294` | R19 |
 | U1-19 | Nice | open | Waits and checks that depend on a sleep | `tests/ui/smoke.js:12` | R19 |
 | U1-20 | Nice | open | Two small timing slips | `ui/core/app.js:217-233` | R19 |
-| U2-1 | Must | fixed (F14) | The assistant's "Undo" button can undo another photo's steps | `ui/dialogs/assistant.js:151-166` | R20 |
-| U2-2 | Should | fixed (F14) | Edits and rating saves name no photo, and the saved info can be the previous photo's | `ui/develop/info.js:61-88` | R20 |
+| U2-1 | Must | fixed f33ea32 | The assistant's "Undo" button can undo another photo's steps | `ui/dialogs/assistant.js:151-166` | R20 |
+| U2-2 | Should | fixed f33ea32 | Edits and rating saves name no photo, and the saved info can be the previous photo's | `ui/develop/info.js:61-88` | R20 |
 | U2-3 | Should | open | Cancelling Match look does not stop it; the late result paints a look that is not applied | `ui/develop/presets.js:371-408` | R20 |
-| U2-4 | Should | fixed (F14) | "Apply to all photos in the folder" can put one photo's state on another | `ui/develop/presets.js:56-69` | R20 |
+| U2-4 | Should | fixed f33ea32 | "Apply to all photos in the folder" can put one photo's state on another | `ui/develop/presets.js:56-69` | R20 |
 | U2-5 | Should | open | A slow folder list can replace a newer one in the filmstrip | `ui/develop/filmstrip.js:124-136` | R20 |
 | U2-6 | Should | open | Filmstrip pictures are never freed | `ui/develop/filmstrip.js:252` | R20 |
-| U2-7 | Should | open | `run()` never reports failure, so callers announce success | `ui/core/app.js:171-187` | R20 |
+| U2-7 | Should | fixed f33ea32 | `run()` never reports failure, so callers announce success | `ui/core/app.js:171-187` | R20 |
 | U2-8 | Should | open | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
 | U2-9 | Should | open | The AI-free badge and note can show an older answer | `ui/dialogs/ai-free.js:93-100` | R20 |
 | U2-10 | Should | open | Settings' ranges and names are typed into scripts | `ui/develop/wheels.js:252-254` | R20 |
@@ -352,9 +352,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-16 | Nice | open | Last click does not win when opening photos | `ui/develop/photo.js:38-80` | R20 |
 | U2-17 | Nice | open | The vectorscope, Frame and Border previews keep their own copies of Rust maths | `ui/dialogs/borders.js:101-140` | R20 |
 | U2-18 | Nice | open | AI-free: the badge's page-wide observer, and a UI that starts "off" when it cannot read the switch | `ui/dialogs/ai-free.js:132-133` | R20 |
-| U3-1 | Must | open | Escape counts as "OK" in any dialog that was confirmed once before | see the report | R21 |
-| U3-2 | Must | open | Enter in a field of "Guess places" writes the old guesses | see the report | R21 |
-| U3-3 | Must | open | Import "Move" deletes the card's originals with no question, and starts selected from last time | see the report | R21 |
+| U3-1 | Must | fixed 65905b8 | Escape counts as "OK" in any dialog that was confirmed once before | see the report | R21 |
+| U3-2 | Must | fixed 65905b8 | Enter in a field of "Guess places" writes the old guesses | see the report | R21 |
+| U3-3 | Must | fixed 65905b8 | Import "Move" deletes the card's originals with no question, and starts selected from last time | see the report | R21 |
 | U3-4 | Must | open | The Map view dies on a big library | see the report | R21 |
 | U3-5 | Should | open | Removing an AI model asks nothing, and the delete guard cannot see it | see the report | R21 |
 | U3-6 | Should | open | "Save" under an existing name replaces it without a word | see the report | R21 |
@@ -415,6 +415,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | X1-8 | Nice | open | `resize_preserves_flat_fields_and_averages` ignores the green channel, and `resize_targets` skips the other modes | `crates/amb-export/src/geometry.rs:700-715` | R24 |
 | X1-9 | Nice | open | The default watermark shadow is never checked for how it looks | `crates/amb-export/src/watermark.rs:480-610` | R24 |
 | X1-10 | Nice | open | The logo test sends the colour through identity functions | `crates/amb-export/src/watermark.rs:526-553` | R24 |
+| F14-1 | Should | open | A sidecar holding a redo list (steps undone, not redone) can leave the Exposure box out of step with its setting: smoke.js then saw "+0.07" for a setting of 1. Seen while testing F14, not looked into. Again in F6: smoke.js failed ("Undo all … back to the photo as it opened") after collage, print and organise ran on the same config and photo, and passed on fresh ones. Likely tied to U1-13 | `crates/amb-gui/tests/ui/smoke.js` | F14 fixer |
+| F4-1 | Should | open | A free collage cell scaled past 256 megapixels is left out without a word: `Canvas::place` returns nothing, so the collage is made with a hole | `crates/amb-export/src/collage.rs` (`Canvas::place`) | F4 fixer |
+| F9-1 | Should | open | Locks still cut short by a poisoned mutex and not counted by the guard: `.lock().map_err(..)?` and `if let Ok(..) = x.lock()` in the editor's select.rs, photo.rs, models.rs, menu.rs, settings.rs, connect.rs. Use `locked`, and widen the LOCK_LIMIT count to these forms | `crates/amb-gui/src/commands/` | F9 fixer |
+| F16-1 | Should | open | Styles, presets, paste settings, sync and plugins that carry an AI setting still go through `Session::execute` without asking; so do the assistant (its edit errors go back to the model, not the page), library Denoise, `amb` and MCP | `crates/amb-gui/src/commands/{styles,presets,batch,plugins,assistant}.rs` | F16 |
+| F14-2 | Must | fixed (merge of F14 twins) | `execute` and `set_photo_info` required `path`, so a custom interface (the minimal example, `docs/ai/custom-interface.md`) that sends none got "missing required key path" on every edit; `path` is optional now, checked when given | `crates/amb-gui/src/commands/photo.rs` (`execute`) | L |
 
 ## Codestyle rules proposed
 

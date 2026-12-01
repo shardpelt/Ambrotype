@@ -222,19 +222,7 @@ pub fn write_pdf(pages: &[PdfPage], out: &Path) -> Result<(), String> {
         return Err("a PDF needs at least one page".into());
     }
     let bytes = build(pages);
-    let name = out
-        .file_name()
-        .ok_or_else(|| format!("{}: not a file path", out.display()))?;
-    let tmp = out.with_file_name(format!(
-        ".{}.amb-tmp-{}",
-        name.to_string_lossy(),
-        std::process::id()
-    ));
-    std::fs::write(&tmp, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;
-    std::fs::rename(&tmp, out).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("{}: {e}", out.display())
-    })
+    amb_presets::files::write_atomic(out, &bytes).map_err(|e| format!("{}: {e}", out.display()))
 }
 
 #[cfg(test)]

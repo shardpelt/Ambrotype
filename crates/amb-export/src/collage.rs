@@ -187,6 +187,9 @@ impl Template {
         if !(16..=MAX_SIDE).contains(&self.width) || !(16..=MAX_SIDE).contains(&self.height) {
             return Err(format!("width and height must be 16 to {MAX_SIDE} px"));
         }
+        if let Err(e) = crate::check_pixels(self.width.into(), self.height.into()) {
+            return Err(e.to_string());
+        }
         if crate::border::parse_color(&self.background)
             .is_none_or(|c| c == crate::border::Fill::Auto)
         {
@@ -387,6 +390,15 @@ impl Canvas {
             return;
         };
         let photo = turn(photo, p.turns);
+        // A free cell may be 3x the canvas: skip one too big to scale.
+        if crate::check_pixels(
+            (r.w as u64).saturating_add(2),
+            (r.h as u64).saturating_add(2),
+        )
+        .is_err()
+        {
+            return;
+        }
         let (x, y, w, h) = window(photo.width, photo.height, r.w, r.h, p);
         // Cut a whole-pixel window just around it, resize, then trim to the cell.
         let (x0, y0) = (x.floor() as usize, y.floor() as usize);
@@ -577,6 +589,14 @@ mod tests {
             cells: vec![[0.0, 0.0, 0.5, 1.0].into(), [0.5, 0.0, 0.5, 1.0].into()],
             free: false,
         }
+    }
+
+    #[test]
+    fn a_template_past_the_pixel_cap_is_refused() {
+        let mut t = two_up();
+        t.width = 20_000;
+        t.height = 20_000;
+        assert!(t.validate().is_err());
     }
 
     #[test]

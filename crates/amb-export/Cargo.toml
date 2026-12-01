@@ -11,6 +11,7 @@ repository.workspace = true
 [dependencies]
 amb-color = { path = "../amb-color" }
 amb-engine = { path = "../amb-engine" }
+amb-presets = { path = "../amb-presets" }
 flate2.workspace = true
 fontdue = "0.9.4"
 half = "2.7"

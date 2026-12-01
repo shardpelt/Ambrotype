@@ -24,9 +24,9 @@ async function askName(title, hint = "", value = "", allowEmpty = false) {
   const input = dlg.querySelector("input[name=value]");
   input.value = value;
   input.required = !allowEmpty;
-  dlg.showModal();
+  const asked = askDialog(dlg);
   input.select();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await asked;
   const name = input.value.trim();
   if (choice !== "ok") return null;
   return name || (allowEmpty ? "" : null);

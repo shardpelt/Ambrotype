@@ -453,10 +453,12 @@ pub(crate) fn index_library(app: tauri::AppHandle) -> bool {
     let Ok(file) = roots_file(&app) else {
         return false;
     };
-    if !background::try_claim() {
+    let Some(claim) = background::try_claim() else {
         return false;
-    }
-    std::thread::spawn(move || background::run_index(&app, amb_library::roots::load(&file), false));
+    };
+    std::thread::spawn(move || {
+        background::run_index(&app, amb_library::roots::load(&file), false, claim)
+    });
     true
 }
 

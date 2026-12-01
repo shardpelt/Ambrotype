@@ -5,7 +5,7 @@ use crate::*;
 
 /// The folder for the user's own looks (next to the settings file).
 pub(crate) fn looks_dir(state: &AppState) -> Option<PathBuf> {
-    let path = state.config_path.lock().ok()?;
+    let path = locked(&state.config_path);
     Some(path.as_ref()?.parent()?.join("looks"))
 }
 

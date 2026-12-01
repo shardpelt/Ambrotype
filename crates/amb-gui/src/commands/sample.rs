@@ -14,7 +14,7 @@ const SIDECAR: &str = include_str!("../../data/sample/d750.xmp");
 
 /// Where the sample is kept: `sample/` in the settings folder.
 fn sample_dir(state: &AppState) -> Res<PathBuf> {
-    let path = state.config_path.lock()?;
+    let path = locked(&state.config_path);
     path.as_ref()
         .and_then(|p| p.parent())
         .map(|d| d.join("sample"))

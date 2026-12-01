@@ -417,7 +417,9 @@ fn follow(moves: &[(PathBuf, PathBuf)], options: &Options) {
         cat.forget(&moves.iter().map(|m| m.0.clone()).collect::<Vec<_>>());
     }
     if let Ok(dir) = collections_dir(options) {
-        collections::relink(&dir, moves);
+        for e in collections::relink(&dir, moves).errors {
+            eprintln!("amb: collection not updated: {e}");
+        }
     }
 }
 

@@ -57,7 +57,7 @@ pub(crate) async fn auto_settings(
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let result = s.auto(tone, white, lens);
@@ -87,7 +87,7 @@ pub(crate) async fn match_look(
         let paths: Vec<&Path> = references.iter().map(Path::new).collect();
         // The references are measured before the photo is locked.
         let target = amb_library::look::target_look(&paths)?;
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let opts = amb_engine::matching::MatchOptions {
@@ -295,7 +295,7 @@ pub(crate) async fn presets(state: tauri::State<'_, AppState>) -> Res<Vec<Preset
 /// The folders presets are read from: the ones added, and the app's own
 /// ("Save as preset…") when it exists.
 fn preset_folders(state: &AppState) -> Res<Vec<PathBuf>> {
-    let mut dirs = state.preset_dirs.lock()?.clone();
+    let mut dirs = locked(&state.preset_dirs).clone();
     if let Some(own) = own_presets_dir(state).filter(|d| d.is_dir() && !dirs.contains(d)) {
         dirs.push(own);
     }
@@ -303,7 +303,7 @@ fn preset_folders(state: &AppState) -> Res<Vec<PathBuf>> {
 }
 
 pub(crate) fn own_presets_dir(state: &AppState) -> Option<PathBuf> {
-    let path = state.config_path.lock().ok()?;
+    let path = locked(&state.config_path);
     Some(path.as_ref()?.parent()?.join("presets"))
 }
 
@@ -317,7 +317,7 @@ pub(crate) async fn save_preset(
 ) -> Res<Vec<PresetEntry>> {
     let dir = own_presets_dir(state.inner()).ok_or("the settings folder isn't available")?;
     let settings = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         guard
             .as_ref()
             .ok_or("open a photo first")?
@@ -392,7 +392,7 @@ pub(crate) async fn save_preset_to(
     state: tauri::State<'_, AppState>,
 ) -> Res<Option<Vec<PresetEntry>>> {
     let settings = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         guard
             .as_ref()
             .ok_or("open a photo first")?
@@ -425,7 +425,7 @@ pub(crate) async fn save_preset_to(
     // so taking it while holding preset_dirs could deadlock.
     let own = own_presets_dir(state.inner());
     {
-        let mut dirs = state.preset_dirs.lock()?;
+        let mut dirs = locked(&state.preset_dirs);
         if !dirs.iter().chain(own.iter()).any(|d| folder.starts_with(d)) {
             dirs.push(folder);
         }
@@ -445,7 +445,8 @@ pub(crate) fn preset_submit(
     state: tauri::State<'_, AppState>,
 ) -> Res<&'static str> {
     use tauri_plugin_opener::OpenerExt;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+    let folders = preset_folders(state.inner())?;
+    let text = preset_files::submittable_preset(Path::new(&path), &folders)?;
     let index = crate::commands::hub::hub_index(state.inner());
     match crate::hub::submit_preset_url(&index, &name, &text)? {
         Ok(url) => {
@@ -480,7 +481,7 @@ pub(crate) async fn add_preset_folder(
         .and_then(|p| p.into_path().ok())
     {
         {
-            let mut dirs = state.preset_dirs.lock()?;
+            let mut dirs = locked(&state.preset_dirs);
             if !dirs.contains(&dir) {
                 dirs.push(dir);
             }
@@ -517,7 +518,7 @@ pub(crate) fn delete_size_preset(
 
 /// Where the user keeps `.cube` files for the LUT menu.
 pub(crate) fn luts_dir(state: &AppState) -> Option<PathBuf> {
-    let path = state.config_path.lock().ok()?;
+    let path = locked(&state.config_path);
     Some(path.as_ref()?.parent()?.join("luts"))
 }
 
@@ -605,11 +606,19 @@ pub(crate) async fn apply_to_photos(
             odd: 0,
         };
         for path in &paths {
-            let mut guard = slot.lock()?;
-            let result = match guard.as_mut().filter(|s| s.path == Path::new(path)) {
-                Some(s) => s
-                    .execute(&commands, Some(&label))
-                    .map(|_| out.state = Some(s.state_info())),
+            // The lock is for the open photo only; other sidecars are written without it.
+            let open = {
+                let mut guard = locked(&slot);
+                guard
+                    .as_mut()
+                    .filter(|s| s.path == Path::new(path))
+                    .map(|s| {
+                        s.execute(&commands, Some(&label))
+                            .map(|_| out.state = Some(s.state_info()))
+                    })
+            };
+            let result = match open {
+                Some(r) => r,
                 None => library::paste_to_file(Path::new(path), &commands),
             };
             match result {
@@ -642,28 +651,37 @@ pub(crate) async fn preset_thumbnails(
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
-        let s = guard.as_mut().ok_or("open a photo first")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        Ok(paths
-            .iter()
-            .take(64)
-            .map(|path| {
-                let commands = [Command::ApplyPreset {
-                    path: path.clone(),
-                    amount,
-                    include_groups: None,
-                    exclude_groups: None,
-                }];
-                let mut trial = s.state.clone();
-                trial.execute_all(&commands).ok()?;
-                let overrides: BTreeMap<String, Value> = trial
-                    .settings()
-                    .iter()
-                    .filter(|(k, v)| s.state.settings().get(*k) != Some(*v))
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                let p = s.preview(160, &overrides, false, false, lens);
+        // Under the lock: the edits and what each preview needs; the renders run without it.
+        let jobs: Vec<Option<_>> = {
+            let mut guard = locked(&slot);
+            let s = guard.as_mut().ok_or("open a photo first")?;
+            paths
+                .iter()
+                .take(64)
+                .map(|path| {
+                    let commands = [Command::ApplyPreset {
+                        path: path.clone(),
+                        amount,
+                        include_groups: None,
+                        exclude_groups: None,
+                    }];
+                    let mut trial = s.state.clone();
+                    trial.execute_all(&commands).ok()?;
+                    let overrides: BTreeMap<String, Value> = trial
+                        .settings()
+                        .iter()
+                        .filter(|(k, v)| s.state.settings().get(*k) != Some(*v))
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect();
+                    Some(s.preview_job(160, &overrides, false, false, lens, None))
+                })
+                .collect()
+        };
+        Ok(jobs
+            .into_iter()
+            .map(|job| {
+                let p = job?.render(None);
                 Some(format!(
                     "data:image/jpeg;base64,{}",
                     plugins::base64(&p.jpeg)
@@ -688,31 +706,41 @@ pub(crate) async fn surprise(
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
-        let s = guard.as_mut().ok_or("open a photo first")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        (0..count.min(12) as u64)
-            .map(|i| {
-                let seed = seed.wrapping_add(i);
-                let ctx = s.plugin_context(&plugin.manifest.permissions, seed);
-                let commands = plugin.run(&ctx, &params)?.commands;
-                // The look on a copy of the edit, shown as overrides.
-                let mut trial = s.state.clone();
-                trial.execute_all(&commands)?;
-                let overrides: BTreeMap<String, Value> = trial
-                    .settings()
-                    .iter()
-                    .filter(|(k, v)| s.state.settings().get(*k) != Some(*v))
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                let p = s.preview(240, &overrides, false, false, lens);
-                Ok(Variant {
+        // Under the lock: the looks and what each preview needs; the renders run without it.
+        let jobs = {
+            let mut guard = locked(&slot);
+            let s = guard.as_mut().ok_or("open a photo first")?;
+            (0..count.min(12) as u64)
+                .map(|i| {
+                    let seed = seed.wrapping_add(i);
+                    let ctx = s.plugin_context(&plugin.manifest.permissions, seed);
+                    let commands = plugin.run(&ctx, &params)?.commands;
+                    // The look on a copy of the edit, shown as overrides.
+                    let mut trial = s.state.clone();
+                    trial.execute_all(&commands)?;
+                    let overrides: BTreeMap<String, Value> = trial
+                        .settings()
+                        .iter()
+                        .filter(|(k, v)| s.state.settings().get(*k) != Some(*v))
+                        .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect();
+                    let job = s.preview_job(240, &overrides, false, false, lens, None);
+                    Ok((seed, commands, job))
+                })
+                .collect::<Res<Vec<_>>>()?
+        };
+        Ok(jobs
+            .into_iter()
+            .map(|(seed, commands, job)| {
+                let p = job.render(None);
+                Variant {
                     seed,
                     commands,
                     image: format!("data:image/jpeg;base64,{}", plugins::base64(&p.jpeg)),
-                })
+                }
             })
-            .collect()
+            .collect())
     })
     .await?
 }

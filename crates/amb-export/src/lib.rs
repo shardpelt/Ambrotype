@@ -48,6 +48,21 @@ pub use master::MasterCurve;
 use small::export_small;
 pub use small::{SMALL_MIN_QUALITY, small_path};
 
+/// The most pixels one picture we make may have: 256 megapixels, about 3 GB
+/// as f32 RGB. Well above any camera today; past it an allocation aborts the process.
+pub const MAX_PIXELS: u64 = 256_000_000;
+
+/// Refuse a `w × h` picture over [`MAX_PIXELS`], before any buffer is made.
+pub fn check_pixels(w: u64, h: u64) -> Result<(), Error> {
+    if w.saturating_mul(h) > MAX_PIXELS {
+        return Err(Error::Unsupported(format!(
+            "This would make a picture of {w} × {h} pixels, more than the {} megapixels Ambrotype makes at once. Choose a smaller size, border or canvas.",
+            MAX_PIXELS / 1_000_000
+        )));
+    }
+    Ok(())
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{0}")]
@@ -569,6 +584,9 @@ fn export_one(
         .border
         .as_ref()
         .map(|b| border::plan(b, s.resize, s.enlarge, upright.width, upright.height));
+    if let Some(p) = &plan {
+        check_pixels(p.canvas.0 as u64, p.canvas.1 as u64)?;
+    }
     let mut out = match &plan {
         Some(p) => {
             if let Some((x, y, w, h)) = p.crop {
@@ -582,6 +600,7 @@ fn export_one(
                 upright = geometry::cut(&upright, x, y, w, h);
             }
             let (ow, oh) = s.resize.target(upright.width, upright.height, s.enlarge);
+            check_pixels(ow as u64, oh as u64)?;
             geometry::resize(&upright, ow, oh)
         }
     };
@@ -628,7 +647,7 @@ fn export_one(
     } else {
         bytes
     };
-    std::fs::write(path, &bytes).map_err(|source| Error::Io {
+    amb_presets::files::write_atomic(path, &bytes).map_err(|source| Error::Io {
         path: path.to_path_buf(),
         source,
     })?;
@@ -753,6 +772,22 @@ mod tests {
                 _ => [0.1, 0.05, t],
             }
         })
+    }
+
+    #[test]
+    fn pixels_are_capped_and_an_exact_resize_past_it_is_refused() {
+        assert!(check_pixels(16_000, 16_000).is_ok());
+        assert!(check_pixels(16_001, 16_000).is_err());
+        let mut s = ExportSettings::new(Format::Png);
+        s.resize = Resize::Exact(60_000, 60_000);
+        let err = export(
+            &test_image(),
+            &PhotoMetadata::default(),
+            &s,
+            &tmp("huge.png"),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("megapixels"), "{err}");
     }
 
     #[test]
@@ -995,6 +1030,35 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// A re-export replaces the file by a rename, so the old bytes stay whole
+    /// until the new file is complete (a hard link still sees them), and a
+    /// failed one leaves no temp file.
+    #[cfg(unix)]
+    #[test]
+    fn export_replaces_by_rename_and_leaves_no_temp() {
+        let dir = tmp("atomic");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (target, link) = (dir.join("a.png"), dir.join("old.png"));
+        std::fs::write(&target, b"old bytes").unwrap();
+        std::fs::hard_link(&target, &link).unwrap();
+        let s = ExportSettings::new(Format::Png);
+        export(&test_image(), &PhotoMetadata::default(), &s, &target).unwrap();
+        assert_eq!(std::fs::read(&link).unwrap(), b"old bytes");
+        assert_ne!(std::fs::read(&target).unwrap(), b"old bytes");
+        // A target that can't be replaced (a folder) fails and leaves the folder.
+        let blocked = dir.join("b.png");
+        std::fs::create_dir(&blocked).unwrap();
+        std::fs::write(blocked.join("keep"), b"x").unwrap();
+        assert!(export(&test_image(), &PhotoMetadata::default(), &s, &blocked).is_err());
+        assert!(blocked.join("keep").exists());
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(names.iter().all(|n| !n.contains("amb-tmp")), "{names:?}");
     }
 
     #[test]

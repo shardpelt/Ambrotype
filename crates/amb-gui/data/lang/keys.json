@@ -1952,6 +1952,9 @@
  "Delete the watermark {name}?": [
   "dialogs/watermark-maker.js"
  ],
+ "Delete the {photos} from the card after copying?": [
+  "library/import.js"
+ ],
  "Delete this border preset?": [
   "dialogs/borders.js"
  ],
@@ -3298,6 +3301,9 @@
  ],
  "Import Photos…": [
   "core/menu.js"
+ ],
+ "Import and delete from the card": [
+  "library/import.js"
  ],
  "Import every photo listed": [
   "index.html"
@@ -7578,9 +7584,6 @@
  "There is no source code in the folder. Reviewers need it to check and rebuild plugin.wasm; add the plugin's src/ and Cargo.toml.": [
   "dialogs/plugins.js"
  ],
- "These edits were on {name}, which is no longer open.": [
-  "dialogs/assistant.js"
- ],
  "These files go to {target} in {repo}, as a pull request from your GitHub account. The hub's reviewers check it before anyone can install it.": [
   "dialogs/plugins.js"
  ],
@@ -7622,6 +7625,9 @@
  ],
  "This plugin isn't installed here, so the effect isn't shown. Install it to see it, or remove it.": [
   "develop/fx.js"
+ ],
+ "This uses an AI model, and a shared photo with an AI edit may be labelled AI. Go on?": [
+  "dialogs/ai-free.js"
  ],
  "Three times in a row and tips stop (Settings → General turns them on again)": [
   "index.html"

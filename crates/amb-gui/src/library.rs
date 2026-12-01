@@ -325,6 +325,16 @@ mod tests {
         d
     }
 
+    #[test]
+    fn a_copy_sidecar_without_its_photo_is_not_deleted() {
+        let dir = temp("orphan-copy");
+        let orphan = dir.join("gone.copy-2.xmp");
+        std::fs::write(&orphan, "x").unwrap();
+        assert!(delete_virtual_copy(&orphan).is_err());
+        assert!(orphan.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn dng(dir: &Path, name: &str) -> PathBuf {
         let p = dir.join(name);
         amb_testkit::dng::write(

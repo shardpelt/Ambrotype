@@ -124,7 +124,8 @@ impl Encoder {
         }
         let av1c = self.ctx.container_sequence_header();
         let bytes = mp4(&self.settings, &av1c, &self.samples);
-        std::fs::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        amb_presets::files::write_atomic(path, &bytes)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(bytes.len() as u64)
     }
 }

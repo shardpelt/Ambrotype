@@ -22,7 +22,7 @@ async function presetCommands(path, extra = {}) {
 
 // Quietly: the photo and History show what it did.
 async function applyPreset(p) {
-  run(await presetCommands(p.path), `Preset: ${p.name}`, { quiet: true });
+  run(presetCommands(p.path), `Preset: ${p.name}`, { quiet: true });
 }
 
 function wirePresetOriginal() {
@@ -56,17 +56,17 @@ async function togglePresetFavourite(p) {
 async function applyPresetToFolder(p) {
   const paths = folderPhotos();
   if (!paths.length) return;
-  const open = ui.info?.path;
   status(t("Applying \"{name}\" to {n} photos…", { name: p.name, n: paths.length }));
+  const at = ui.info?.path;
   const r = await invoke("apply_to_photos", {
     paths, label: `preset ${p.name} on the folder`,
     commands: await presetCommands(p.path),
   });
-  // The open photo's new state, unless another photo was opened meanwhile.
-  if (ui.info?.path === open) {
+  // The person may have moved to another photo meanwhile: its state is not r.state.
+  if (ui.info?.path === at) {
     if (r.state) setState(r.state);
     requestPreview(false);
-    loadFolder(open, true);
+    loadFolder(at, true);
   }
   const photos = plural(r.changed.length, "photo");
   toast(r.errors.length ? t("\"{name}\" applied to {photos}; {n} failed: {why}", { name: p.name, photos, n: r.errors.length, why: r.errors[0] }) : t("\"{name}\" applied to {photos}", { name: p.name, photos }), r.errors.length > 0);
@@ -89,8 +89,7 @@ async function applyPresetPartly(p) {
   $("paste-what").textContent = t("Only the ticked groups' settings come from the preset; the rest of the edit stays as it is.");
   const list = $("paste-groups");
   list.replaceChildren(...ui.pasteGroups.map((g) => presetGroupRow(g, ui.presetGroups?.has(g.name) ?? true)));
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   dlg.querySelector("h2").textContent = t("Paste settings");
   dlg.querySelector("button.primary").textContent = t("Paste");
   if (choice !== "ok") return;
@@ -157,9 +156,9 @@ async function savePresetFlow(name = "", group = null) {
   const f = dlg.querySelector("form");
   f.preset_name.value = name;
   if (group != null) f.preset_group.value = group;
-  dlg.showModal();
+  const asked = askDialog(dlg);
   f.preset_name.focus();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await asked;
   if (choice !== "ok" && choice !== "to") return;
   try {
     if (choice === "to") {
@@ -197,9 +196,9 @@ async function fujiRecipeFlow() {
     const model = camera.replace(/fujifilm/i, "").trim();
     f.fuji_sensor.dataset.camera = model;
   }
-  dlg.showModal();
+  const asked = askDialog(dlg);
   f.fuji_text.focus();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await asked;
   if (choice !== "ok" || !f.fuji_text.value.trim()) return;
   try {
     const sensor = f.fuji_sensor.value || f.fuji_sensor.dataset.camera || null;
@@ -221,7 +220,7 @@ async function fujiRecipeFlow() {
 // white balance (WB: Auto), worked out on a small copy, one undo step.
 async function autoFlow(tone, white) {
   if (!ui.info) return;
-  const path = ui.info.path; // its settings are worked out for this photo
+  const at = ui.info.path;
   status(tone ? t("Auto tone…") : t("Auto white balance…"));
   $("busy").hidden = false;
   try {
@@ -231,7 +230,7 @@ async function autoFlow(tone, white) {
       commands.push({ cmd: "set_param", name: "WhiteBalance", value: "Auto" });
       if (!tone) toast(t("Too little grey in this photo to judge the light by, so Auto keeps the camera's white balance."));
     }
-    if (!(await run(commands, tone ? "Auto" : "Auto white balance", { path }))) return;
+    if (!(await run(commands, tone ? "Auto" : "Auto white balance", { path: at }))) return;
     explainShow(reasons, tone ? t("Auto") : t("Auto white balance"));
   } catch (e) {
     showError(e);
@@ -248,7 +247,7 @@ async function autoFlow(tone, white) {
 async function autoEditFlow() {
   if (!ui.info) return toast(t("Open a photo first."), true);
   if (ui.crop.on) await exitCrop(true);
-  const path = ui.info.path; // its settings are worked out for this photo
+  const at = ui.info.path;
   status(t("Auto edit…"));
   $("busy").hidden = false;
   const btn = $("btn-auto");
@@ -275,7 +274,7 @@ async function autoEditFlow() {
         did.push(t("levelled {angle}°", { angle: `${a > 0 ? "+" : ""}${a.toFixed(1)}` }));
       }
     }
-    if (!(await run(commands, "Auto edit", { path }))) return;
+    if (!(await run(commands, "Auto edit", { path: at }))) return;
     explainShow(reasons, t("Auto edit"));
     toast(t("Auto edit: {did}. A starting point to adjust; Undo (Ctrl+Z) takes it all back.", { did: did.join(", ") }));
   } catch (e) {
@@ -297,6 +296,7 @@ const surprise = { opening: 0 };
 async function surpriseFlow() {
   if (!ui.info) return toast(t("Open a photo first."), true);
   const opening = ++surprise.opening;
+  const path = ui.info.path;
   const current = () => opening === surprise.opening;
   const dlg = $("surprise-dialog");
   const grid = $("surprise-grid");
@@ -333,7 +333,7 @@ async function surpriseFlow() {
         b.append(img, label);
         b.addEventListener("click", async () => {
           dlg.close("cancel");
-          await run(v.commands, `Surprise me (seed ${v.seed})`);
+          await run(v.commands, `Surprise me (seed ${v.seed})`, { path });
         });
         return b;
       }));
@@ -356,6 +356,7 @@ async function surpriseFlow() {
 // them on the photo, and apply them as one undo step.
 async function matchFlow() {
   if (!ui.info) return toast(t("Open a photo first."), true);
+  const path = ui.info.path;
   const refs = await invoke("pick_references");
   if (!refs.length) return;
   const dlg = $("match-dialog");
@@ -381,8 +382,7 @@ async function matchFlow() {
     $("match-apply").disabled = true;
     $("match-status").textContent = t("Finding settings…");
     try {
-      const path = ui.info.path;
-      proposal = { ...(await invoke("match_look", { references: refs, parts })), path };
+      proposal = await invoke("match_look", { references: refs, parts });
       table.replaceChildren(...proposal.lines.map((l) => {
         const tr = el("tr");
         for (const cell of [t(l.label), l.before, "→", l.after]) {
@@ -405,12 +405,12 @@ async function matchFlow() {
     }
   };
   $("match-find").onclick = find;
-  dlg.showModal();
+  const asked = askDialog(dlg);
   find();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await asked;
   ui.overrides = {};
   if (choice === "ok" && proposal) {
-    await run(proposal.commands, "Match look", { path: proposal.path });
+    if (!(await run(proposal.commands, "Match look", { path }))) return;
     explainShow(proposal.reasons, t("Match look"));
   } else requestPreview(false);
 }

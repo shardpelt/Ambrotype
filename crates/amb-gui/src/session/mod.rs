@@ -10,6 +10,7 @@ mod tools;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 use amb_engine::pipeline::{self, DevelopSettings};
@@ -26,7 +27,7 @@ pub struct Session {
     pub path: PathBuf,
     full: CameraImage,
     /// Downscaled copy for interactive previews, with its long edge.
-    preview_src: Option<(u32, CameraImage)>,
+    preview_src: Option<(u32, Arc<CameraImage>)>,
     pub state: DevelopState,
     pub sidecar: PathBuf,
     /// Its JPEGs are for the editor's window, so they are converted to the
@@ -240,6 +241,19 @@ pub struct Preview {
 
 pub use amb_engine::raw::downscale;
 
+/// Said when a change was made for a photo that is no longer open.
+/// The code the page reads (not shown to anyone) when an edit would put the
+/// first AI part into a photo and the person has not said yes yet.
+pub const AI_ASK: &str = "ai-ask";
+
+pub const OTHER_PHOTO: &str =
+    "This change was for another photo, which is no longer open. Nothing changed.";
+
+/// Whether `asked` names the photo at `open`.
+pub fn same_photo(open: &Path, asked: &str) -> bool {
+    open.display().to_string() == asked
+}
+
 /// Where a photo's edits are kept ([`amb_engine::sidecar_path`]).
 pub fn sidecar_path(photo: &Path) -> PathBuf {
     amb_engine::sidecar_path(photo)
@@ -354,6 +368,15 @@ impl Session {
         amb_export::border::caption_text(template, &self.full.metadata, &tags)
     }
 
+    /// Ok when `path` (as `info().path` sent it to the page) is the open photo.
+    pub fn ensure_open(&self, path: &str) -> Result<(), String> {
+        if same_photo(&self.path, path) {
+            Ok(())
+        } else {
+            Err(OTHER_PHOTO.into())
+        }
+    }
+
     pub fn info(&self) -> PhotoInfo {
         let m = &self.full.metadata;
         let (t, tint) = pipeline::as_shot_temp_tint(&self.full);
@@ -451,32 +474,29 @@ impl Session {
         }
     }
 
-    /// A change worked out for one photo names it (as `info().path` gave
-    /// it): refused when another photo is open now, because the page or an
-    /// agent moved on while it waited for an answer.
-    pub fn check_photo(&self, path: &str) -> Result<(), String> {
-        let open = self.path.display().to_string();
-        if path == open {
-            return Ok(());
-        }
-        let name = |p: &str| {
-            Path::new(p)
-                .file_name()
-                .map_or(p.to_string(), |n| n.to_string_lossy().into_owned())
-        };
-        Err(format!(
-            "That change was for {}, but {} is open now, so it wasn't applied.",
-            name(path),
-            name(&open)
-        ))
-    }
-
-    /// Run commands; with a `group` label they become one undo step.
+    /// Run commands; with a `group` label they become one undo step. For
+    /// callers whose edit the person already chose (a button that says what it
+    /// does); the page's own edits go through [`execute_asking`](Self::execute_asking).
     pub fn execute(
         &mut self,
         cmds: &[Command],
         group: Option<&str>,
     ) -> Result<Vec<Outcome>, String> {
+        self.execute_asking(cmds, group, true)
+    }
+
+    /// Like [`execute`](Self::execute), but without `ai_ok` an edit that would
+    /// put the first AI part into the photo is not done and the answer is
+    /// [`AI_ASK`]: the page asks the person once, then asks again with `ai_ok`.
+    pub fn execute_asking(
+        &mut self,
+        cmds: &[Command],
+        group: Option<&str>,
+        ai_ok: bool,
+    ) -> Result<Vec<Outcome>, String> {
+        if !ai_ok && self.state.adds_first_ai_part(cmds) {
+            return Err(AI_ASK.into());
+        }
         match group {
             Some(label) => self.state.execute_grouped(label, cmds),
             None => self.state.execute_all(cmds),
@@ -498,8 +518,8 @@ impl Session {
 
     /// Read the sidecar again if something else changed it since we read or
     /// wrote it (another app, or an AI agent over MCP): its develop settings
-    /// become one undo step, its rating and keywords are taken as they are.
-    /// `None` when the file is as we left it.
+    /// become one undo step, its rating, keywords and snapshots are taken as
+    /// they are (so the next Save keeps their snapshots), plus ours not yet saved. `None` when the file is as we left it.
     pub fn reload_sidecar(&mut self) -> Result<Option<usize>, String> {
         let Ok(text) = std::fs::read_to_string(&self.sidecar) else {
             return Ok(None);
@@ -511,6 +531,19 @@ impl Session {
         let changes = self
             .state
             .adopt(theirs.settings().clone(), "Changed outside Ambrotype");
+        // Ours made since the last save stay (still unsaved) unless theirs
+        // has one of that name; the rest are theirs as they are.
+        let mine: Vec<_> = self
+            .state
+            .snapshots()
+            .iter()
+            .filter(|m| !self.saved_snapshots.contains(m))
+            .filter(|m| !theirs.snapshots().iter().any(|t| t.name == m.name))
+            .cloned()
+            .collect();
+        self.saved_snapshots = theirs.snapshots().to_vec();
+        self.state
+            .adopt_snapshots([theirs.snapshots(), &mine].concat());
         self.info = amb_protocol::sidecar::read_info(&text);
         self.base_xmp = Some(text);
         self.saved = self.state.settings().clone();
@@ -532,13 +565,35 @@ impl Session {
         info: &amb_protocol::sidecar::PhotoInfo,
     ) -> Result<amb_protocol::sidecar::PhotoInfo, String> {
         use amb_protocol::sidecar;
-        let on_disk = std::fs::read_to_string(&self.sidecar).ok();
+        let mut on_disk = std::fs::read_to_string(&self.sidecar).ok();
+        // Another writer's develop change is adopted first, not written over
+        // by this save of the rating.
+        if self.develop_changed_on_disk(on_disk.as_deref()) {
+            self.reload_sidecar()?;
+            on_disk = std::fs::read_to_string(&self.sidecar).ok();
+        }
         let text = sidecar::with_info(on_disk.as_deref(), info).map_err(|e| e.to_string())?;
         sidecar::write_atomic(&self.sidecar, &text).map_err(|e| e.to_string())?;
         self.info = sidecar::read_info(&text);
         self.base_xmp = Some(text);
         self.follow_orientation();
         Ok(self.info.clone())
+    }
+
+    /// Whether `disk` (the sidecar's text) holds develop settings or snapshots
+    /// other than those this session last read or wrote.
+    fn develop_changed_on_disk(&self, disk: Option<&str>) -> bool {
+        let Some(disk) = disk else {
+            return false;
+        };
+        if self.base_xmp.as_deref() == Some(disk) {
+            return false;
+        }
+        // No sidecar when we opened the photo: what we last saw is `saved`.
+        match DevelopState::from_xmp_str(disk) {
+            Ok(d) => d.settings() != &self.saved || d.snapshots() != self.saved_snapshots,
+            Err(_) => false,
+        }
     }
 
     /// The sidecar's turn (`info.orientation`), on what is shown and
@@ -553,7 +608,7 @@ impl Session {
         };
         self.full.metadata.orientation = o;
         for img in [
-            self.preview_src.as_mut().map(|(_, i)| i),
+            self.preview_src.as_mut().map(|(_, i)| Arc::make_mut(i)),
             self.globals_src.as_mut(),
             self.draft_src.as_mut().map(|(_, i)| i),
         ]

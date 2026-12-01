@@ -4,7 +4,7 @@
 use crate::*;
 
 pub(crate) fn plugins_dir(state: &AppState) -> Option<PathBuf> {
-    let path = state.config_path.lock().ok()?;
+    let path = locked(&state.config_path);
     Some(path.as_ref()?.parent()?.join("plugins"))
 }
 
@@ -97,23 +97,22 @@ pub(crate) async fn run_plugin(
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
             .unwrap_or(1);
-        let (photo, ctx) = {
-            let guard = slot.lock()?;
+        let (ctx, at) = {
+            let guard = locked(&slot);
             let s = guard.as_ref().ok_or("open a photo first")?;
             (
-                s.path.display().to_string(),
                 s.plugin_context(&plugin.manifest.permissions, seed),
+                s.path.display().to_string(),
             )
         };
         let out = plugin.run(&ctx, &params)?;
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
-        // The photo is not locked while the plugin runs: its edits are for
-        // the photo it saw, not one opened since.
-        s.check_photo(&photo)?;
+        s.ensure_open(&at)?;
         let outcomes = if out.commands.is_empty() {
             Vec::new()
         } else {
+            // shortcut: plugins run no models, so no AI question; revisit if a plugin may set an AI setting.
             s.execute(
                 &out.commands,
                 Some(&format!("plugin {}", plugin.manifest.name)),
@@ -198,7 +197,7 @@ pub(crate) async fn run_plugin_many(
             let seed = seed.wrapping_add(i as u64);
             let result = (|| -> Res<bool> {
                 let open = {
-                    let guard = slot.lock()?;
+                    let guard = locked(&slot);
                     guard
                         .as_ref()
                         .filter(|s| s.path == photo)
@@ -216,7 +215,7 @@ pub(crate) async fn run_plugin_many(
                     return Ok(false);
                 }
                 if open.is_some() {
-                    let mut guard = slot.lock()?;
+                    let mut guard = locked(&slot);
                     if let Some(s) = guard.as_mut().filter(|s| s.path == photo) {
                         s.execute(&run.commands, Some(&label))?;
                         out.state = Some(s.state_info());
@@ -296,7 +295,7 @@ pub(crate) fn open_plugins_folder(
 ) -> Res<()> {
     let dir = plugins_dir(state.inner()).ok_or("the plugins folder isn't available")?;
     let dir = match id {
-        Some(id) if plugins::builtin(&id).is_none() => dir.join(id),
+        Some(id) if plugins::builtin(&id).is_none() => plugins::plugin_folder(&dir, &id)?,
         _ => dir,
     };
     std::fs::create_dir_all(&dir)?;
@@ -313,9 +312,10 @@ pub(crate) async fn plugin_share_plan(
 ) -> Res<plugins::SharePlan> {
     let dir = plugins_dir(state.inner()).ok_or("the plugins folder isn't available")?;
     let index = hub_index(state.inner());
-    tauri::async_runtime::spawn_blocking(move || plugins::share_plan(&dir, &id, &index))
-        .await?
-        .map_err(Into::into)
+    crate::share_gate::inside(&plugins::plugin_folder(&dir, &id)?, &dir)?;
+    let plan = tauri::async_runtime::spawn_blocking(move || plugins::share_plan(&dir, &id, &index))
+        .await??;
+    Ok(state.share_gate.show(plan))
 }
 
 /// Share a plugin as a pull request to the hub, with the GitHub CLI (gh), or
@@ -325,21 +325,22 @@ pub(crate) async fn plugin_share_plan(
 pub(crate) async fn share_plugin(
     id: String,
     browser: bool,
+    fingerprint: String,
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Res<String> {
     let dir = plugins_dir(state.inner()).ok_or("the plugins folder isn't available")?;
     let index = hub_index(state.inner());
-    let folder = dir.join(&id);
-    let url = tauri::async_runtime::spawn_blocking(move || {
-        let plan = plugins::share_plan(&dir, &id, &index)?;
-        if browser {
-            Ok(plan.upload_url)
-        } else {
-            plugins::share(&plan)
-        }
-    })
-    .await??;
+    let folder = plugins::plugin_folder(&dir, &id)?;
+    crate::share_gate::inside(&folder, &dir)?;
+    let plan = tauri::async_runtime::spawn_blocking(move || plugins::share_plan(&dir, &id, &index))
+        .await??;
+    state.share_gate.allow(&plan, &fingerprint)?;
+    let url = if browser {
+        plan.upload_url
+    } else {
+        tauri::async_runtime::spawn_blocking(move || plugins::share(&plan)).await??
+    };
     if browser {
         let _ = app
             .opener()

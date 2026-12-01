@@ -237,3 +237,48 @@ fn bad_synonyms_json_is_an_error_not_an_empty_list() {
     assert!(Synonyms::load(&file).is_err());
     assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
 }
+
+#[test]
+fn a_rename_carries_on_past_a_sidecar_it_cannot_write() {
+    let dir = std::env::temp_dir().join(format!("amb-kwbad-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let ramp = amb_testkit::patterns::generate("ramp").unwrap();
+    let (a, b) = (dir.join("a.dng"), dir.join("b.dng"));
+    for p in [&a, &b] {
+        amb_testkit::dng::write(p, &ramp, &Default::default()).unwrap();
+        crate::info::change_info(
+            p,
+            &InfoChange {
+                add_paths: vec!["Places > Europe".into()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    let cat = Catalog::in_memory();
+    cat.scan(std::slice::from_ref(&dir)).unwrap();
+    // b's sidecar turns to garbage of the same size and time, so the
+    // catalogue still has its old record but the file can't be rewritten.
+    let side = amb_engine::sidecar_path(&b);
+    let (len, when) = {
+        let m = std::fs::metadata(&side).unwrap();
+        (m.len() as usize, m.modified().unwrap())
+    };
+    std::fs::write(&side, vec![0u8; len]).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&side)
+        .unwrap()
+        .set_modified(when)
+        .unwrap();
+    let done = rename(&cat, "Places|Europe", "Places|EU", false).unwrap();
+    assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+    assert_eq!(done.changed.len(), 1);
+    assert_eq!(
+        crate::info::read_info(&a).keyword_paths,
+        ["Places|EU"],
+        "the good photo still changed"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -246,7 +246,8 @@ async function selectApply(action, by = null) {
   const filling = ["remove", "move"].includes(action);
   const done = showWorking(filling ? t("Removing…") : t("Working…"));
   try {
-    const r = await invoke("selection_apply", { action, by });
+    const r = await aiAsking((aiOk) => invoke("selection_apply", { action, by, aiOk }));
+    if (!r) return;
     setState(r.state);
     ui.preview.filling = filling;
     done();

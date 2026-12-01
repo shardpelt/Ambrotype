@@ -281,6 +281,14 @@ pub fn render(
         .map_err(|e| format!("{}: {e}", out.display()))
 }
 
+/// What `render_batch` made: the pages written, and a line for each page that
+/// failed (the others are kept).
+#[derive(Debug, Default)]
+pub struct BatchPages {
+    pub written: Vec<std::path::PathBuf>,
+    pub errors: Vec<String>,
+}
+
 /// Many photos as pages of one layout: `dir/<layout name>-001.<ext>`, ...
 /// Photos are matched to cells by shape (`photos` are path and width/height
 /// of the upright photo), each placed with the default fit.
@@ -295,7 +303,7 @@ pub fn render_batch(
     settings: &amb_export::ExportSettings,
     lens: &crate::LensSources,
     progress: &mut dyn FnMut(usize, usize, usize, usize),
-) -> Result<Vec<std::path::PathBuf>, String> {
+) -> Result<BatchPages, String> {
     template.validate()?;
     let aspects: Vec<f64> = photos
         .iter()
@@ -315,7 +323,7 @@ pub fn render_batch(
         .collect();
     let stem = stem.trim_matches('-');
     let stem = if stem.is_empty() { "collage" } else { stem };
-    let mut written = Vec::new();
+    let mut out = BatchPages::default();
     for (i, page) in pages.iter().enumerate() {
         let cells: Vec<CellPhoto> = page
             .iter()
@@ -324,22 +332,25 @@ pub fn render_batch(
                 placement: Placement::default(),
             })
             .collect();
-        let out = dir.join(format!(
+        let file = dir.join(format!(
             "{stem}-{:03}.{}",
             i + 1,
             settings.format.extension()
         ));
-        render(
+        let result = render(
             template,
             &cells,
-            &out,
+            &file,
             settings,
             lens,
             &mut |done, total| progress(i + 1, pages.len(), done, total),
-        )?;
-        written.push(out);
+        );
+        match result {
+            Ok(_) => out.written.push(file),
+            Err(e) => out.errors.push(e),
+        }
     }
-    Ok(written)
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -367,6 +378,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_page_that_fails_doesnt_stop_the_others() {
+        let dir = std::env::temp_dir().join(format!("amb-collage-bad-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("ramp.dng");
+        amb_testkit::dng::write(
+            &photo,
+            &amb_testkit::patterns::generate("ramp").unwrap(),
+            &Default::default(),
+        )
+        .unwrap();
+        let mut t = builtin()[0].template.clone();
+        t.name = "Side by side".into();
+        t.width = 200;
+        t.height = 100;
+        // A folder where page 1 goes: that page can't be written.
+        std::fs::create_dir(dir.join("Side-by-side-001.png")).unwrap();
+        let photos: Vec<(String, f64)> =
+            (0..4).map(|_| (photo.display().to_string(), 1.5)).collect();
+        let r = render_batch(
+            &t,
+            &photos,
+            None,
+            &dir,
+            &amb_export::ExportSettings::new(amb_export::Format::Png),
+            &crate::LensSources::default(),
+            &mut |_, _, _, _| {},
+        )
+        .unwrap();
+        assert_eq!(r.errors.len(), 1, "{:?}", r.errors);
+        assert_eq!(r.written.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -430,6 +476,7 @@ mod tests {
         )
         .unwrap();
         let names: Vec<_> = pages
+            .written
             .iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
             .collect();

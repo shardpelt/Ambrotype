@@ -90,6 +90,7 @@ function wireImport() {
     f[kind].addEventListener("input", () => planImport(400));
   }
   for (const name of ["first_number", "subfolders"]) f[name].addEventListener("change", () => planImport());
+  f.mode.addEventListener("change", importSummary);
   f.eject.addEventListener("change", () => store.set("amb.importEject", f.eject.checked));
   $("import-all").addEventListener("click", () => importTick(false));
   $("import-none").addEventListener("click", () => importTick(true));
@@ -125,7 +126,7 @@ function importSummary() {
   $("import-summary").textContent = !imp.plan.length ? t("No photos found there.")
     : imp.plan.length > IMPORT_SHOWN ? t("{text} The first {n} are listed.", { text: base, n: IMPORT_SHOWN }) : base;
   go.disabled = fresh === 0 || imp.running;
-  go.textContent = fresh ? t("Import {n}", { n: fresh }) : t("Import");
+  go.textContent = importForm().mode.value === "move" ? t("Import and delete from the card") : fresh ? t("Import {n}", { n: fresh }) : t("Import");
 }
 
 // One row of the list: a tick for a new photo, then from, an arrow and to.
@@ -203,7 +204,7 @@ async function importFlow() {
     }));
   f.preset.value = presetsShown().some((p) => p.path === d.options.preset) ? d.options.preset : "";
   f.backup.value = d.options.backup ?? "";
-  f.mode.value = d.options.mode === "move" ? "move" : "copy";
+  f.mode.value = "copy"; // Move deletes from the card: always a fresh choice
   f.eject.checked = store.get("amb.importEject", false) === true;
   imp.result = null;
   imp.off.clear();
@@ -227,6 +228,7 @@ async function importStart() {
   const f = importForm();
   const dlg = $("import-dialog");
   const source = f.source.value;
+  if (f.mode.value === "move" && !await askYes(t("Delete the {photos} from the card after copying?", { photos: plural(importTicked(), "photo") }))) return;
   const off = await tauri.event.listen("import-progress", (e) => {
     const p = e.payload;
     const line = p.done < p.total ? t("Importing {n} of {total}: {name}", { n: p.done + 1, total: p.total, name: p.name }) : t("Imported");

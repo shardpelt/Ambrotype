@@ -9,6 +9,7 @@
 const pluginUi = {
   list: [],               // PluginEntry from src/plugins.rs
   selected: null,         // plugin id
+  shared: "",             // fingerprint of the share plan on show
   params: new Map(),      // id -> { name: value } chosen this session
   recipes: {},            // id -> the user's saved recipes [{ name, params }]
   recipe: new Map(),      // id -> the recipe picked ("b:<name>" built in, "u:<name>" yours)
@@ -335,6 +336,7 @@ async function shareSelectedPlugin() {
   if (!p) return;
   try {
     const plan = await invoke("plugin_share_plan", { id: p.id });
+    pluginUi.shared = plan.fingerprint;
     showPluginPanel("share");
     $("share-what").textContent = t("These files go to {target} in {repo}, as a pull request from your GitHub account. The hub's reviewers check it before anyone can install it.", { target: plan.target, repo: plan.repo });
     $("share-files").replaceChildren(...plan.files.map((f) => el("li", {}, `${f.path}  (${f.bytes < 1000 ? f.bytes + " B" : Math.round(f.bytes / 1000) + " KB"})`)));
@@ -355,7 +357,7 @@ async function sendShare(browser) {
   if (!p) return;
   $("share-how").textContent = browser ? t("Opening GitHub…") : t("Sending…");
   try {
-    const url = await invoke("share_plugin", { id: p.id, browser });
+    const url = await invoke("share_plugin", { id: p.id, browser, fingerprint: pluginUi.shared });
     toast(browser ? t("GitHub's upload page is open in your browser") : t("Pull request opened"));
     $("share-how").textContent = browser ? t("Opened {url}", { url }) : t("Pull request: {url}", { url });
   } catch (e) {

@@ -19,12 +19,12 @@ pub(crate) fn font_data(id: String) -> Response {
 }
 
 /// A border caption as the open photo's export would set it, and the tokens.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn caption_preview(
     template: String,
     state: tauri::State<'_, AppState>,
 ) -> Res<(String, Vec<(String, String)>)> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     let text = guard
         .as_ref()
         .map(|s| s.caption_text(&template))
@@ -145,7 +145,7 @@ pub(crate) async fn share_compare(
     state: tauri::State<'_, AppState>,
 ) -> Res<Option<String>> {
     let stem = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         let s = guard.as_ref().ok_or("open a photo first")?;
         s.path
             .file_stem()
@@ -174,7 +174,7 @@ pub(crate) async fn share_compare(
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         s.compare_page(&out, 2048, lens)?;
@@ -194,7 +194,7 @@ pub(crate) async fn export_replay(
     state: tauri::State<'_, AppState>,
 ) -> Res<Option<amb_ops::replay::Replay>> {
     let photo = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         guard.as_ref().ok_or("open a photo first")?.path.clone()
     };
     // The History as it is now, with the photo's last change.
@@ -280,15 +280,11 @@ pub(crate) async fn export(
     tauri::async_runtime::spawn_blocking(move || {
         let mut s = export_settings(&options)?;
         if options.include_tags {
-            if let Some(info) = slot
-                .lock()
-                .ok()
-                .and_then(|g| g.as_ref().map(|s| s.info.clone()))
-            {
+            if let Some(info) = locked(&slot).as_ref().map(|s| s.info.clone()) {
                 s.tags = amb_ops::render::tags(&info);
             }
         }
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let session = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let label = amb_ops::ai_label::check(session.state.settings());
@@ -566,7 +562,7 @@ pub(crate) async fn edit_in(
         s.color_space = amb_color::space::OutputSpace::from_id(&settings.color_space)
             .unwrap_or(amb_color::space::OutputSpace::ProPhoto);
         s.metadata = MetadataPolicy::All;
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let session = guard.as_mut().ok_or("no photo open")?;
         let i = &session.info;
         s.tags = amb_ops::render::tags(i);

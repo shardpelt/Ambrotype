@@ -119,7 +119,7 @@ pub(crate) fn ai_free_info() -> AiFreeInfo {
 /// Will `path` carry AI marks (`amb_ops::ai_label`)? The open photo's
 /// edit as it is now (saved or not), any other photo's sidecar. Its
 /// `left_out` is what AI-free mode leaves out of the picture and exports.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn ai_label(
     path: String,
     state: tauri::State<'_, AppState>,

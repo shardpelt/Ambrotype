@@ -7,9 +7,7 @@
 // commas.
 "use strict";
 
-// `path`: the photo `info` is about. A save names it, so info loaded for one
-// photo is never written over another's.
-const infoState = { path: null, info: { rating: null, keywords: [], label: null, flag: null }, recent: [], busy: Promise.resolve() };
+const infoState = { info: { rating: null, keywords: [], label: null, flag: null }, recent: [], busy: Promise.resolve(), path: null };
 
 const FLAG_DONE = { pick: tKey("Flagged as a pick"), reject: tKey("Flagged as rejected"), "": tKey("Flag removed") };
 
@@ -62,8 +60,9 @@ function renderInfo() {
 
 async function loadInfo() {
   try {
+    const at = ui.info?.path;
     const r = await invoke("photo_info");
-    infoState.path = r.path;
+    infoState.path = at ?? null;
     infoState.info = r.info;
     infoState.recent = r.recent;
   } catch (e) {
@@ -75,12 +74,12 @@ async function loadInfo() {
 
 // Changes are written one after another, so a fast 3-then-4 ends as 4.
 function saveInfo(info) {
-  const path = infoState.path;
   infoState.info = info;
   renderInfo();
+  const path = infoState.path;
   infoState.busy = infoState.busy.then(async () => {
     try {
-      const r = await invoke("set_photo_info", { path, info });
+      const r = await invoke("set_photo_info", { info, path });
       infoState.recent = r.recent;
       if (infoState.info === info) infoState.info = r.info;
     } catch (e) {

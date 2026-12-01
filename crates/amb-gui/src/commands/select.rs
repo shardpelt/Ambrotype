@@ -16,7 +16,7 @@ pub(crate) async fn spot_source(
 ) -> Res<[f64; 2]> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let guard = slot.lock()?;
+        let guard = locked(&slot);
         let session = guard.as_ref().ok_or("no photo open")?;
         // A brushed spot: searched for the stroke's own shape.
         let (sx, sy) = match &points {
@@ -33,7 +33,7 @@ pub(crate) async fn spot_source(
 pub(crate) async fn find_dust(state: tauri::State<'_, AppState>) -> Res<Executed> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let found = s.find_dust();
         if !found.commands.is_empty() {
@@ -89,7 +89,7 @@ pub(crate) async fn find_dust_in(
 ) -> Res<Executed> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let found = s.find_dust_in(area);
         heal_found(s, found, "dust in an area")
@@ -107,7 +107,7 @@ pub(crate) async fn find_dust_along(
 ) -> Res<Executed> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let found = s.find_dust_along(&points, radius);
         heal_found(s, found, "dust along a stroke")
@@ -123,6 +123,7 @@ pub(crate) async fn remove_object(
     rect: Option<[f64; 4]>,
     point: Option<[f64; 2]>,
     part: Option<bool>,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
     use amb_ops::object::Target;
@@ -134,10 +135,11 @@ pub(crate) async fn remove_object(
     };
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let found = s.remove_object(target.clone())?;
-        s.execute(&[found.command], Some("remove object"))?;
+        // The model has run by now; a "yes" after the question runs it again (accepted).
+        s.execute_asking(&[found.command], Some("remove object"), ai_ok.unwrap_or(false))?;
         let what = match target {
             Target::Click(_) | Target::Part(_) | Target::Clicks(_) => {
                 format!("{:.0} % of the photo", found.share * 100.0)
@@ -206,7 +208,7 @@ pub(crate) async fn select_object(
     };
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         Ok(Selected::of(
             s.select_object(&target, shadow == Some(true))?,
@@ -233,7 +235,7 @@ pub(crate) async fn select_words(
         let found = model.words(&words)?;
         let like =
             |rgb: &[f32], w: usize, h: usize| model.image(rgb, w, h).map(|v| found.score(&v));
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         Ok(Selected::of(s.select_words(&like)?))
     })
@@ -245,7 +247,7 @@ pub(crate) async fn select_words(
 pub(crate) async fn selection_shadow(on: bool, state: tauri::State<'_, AppState>) -> Res<Selected> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let sel = s.selection.as_mut().ok_or("select an object first")?;
         sel.set_shadow(on);
@@ -262,6 +264,7 @@ pub(crate) async fn selection_shadow(on: bool, state: tauri::State<'_, AppState>
 pub(crate) async fn selection_apply(
     action: String,
     by: Option<[f64; 2]>,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
     let slot = state.session.clone();
@@ -361,7 +364,8 @@ pub(crate) async fn selection_apply(
             ),
             other => return Err(format!("unknown action {other:?}")),
         };
-        s.execute(&cmds, Some(label))?;
+        // The model ran when the object was selected; no re-run here.
+        s.execute_asking(&cmds, Some(label), ai_ok.unwrap_or(false))?;
         Ok(Executed {
             state: s.state_info(),
             notes: vec![note],
@@ -380,7 +384,7 @@ pub(crate) async fn heal_line(
 ) -> Res<Executed> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let cmds = s.scratch_spots(from, to);
         s.execute(&cmds, Some("scratch"))?;

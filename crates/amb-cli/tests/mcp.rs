@@ -14,7 +14,16 @@ struct Server {
 
 impl Server {
     fn start() -> Server {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_amb"))
+        Server::start_in(None)
+    }
+
+    /// With its own config folder (where AI-free mode is saved), if given.
+    fn start_in(config: Option<&std::path::Path>) -> Server {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_amb"));
+        if let Some(config) = config {
+            command.env("XDG_CONFIG_HOME", config).env("HOME", config);
+        }
+        let mut child = command
             .arg("mcp")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -158,6 +167,90 @@ fn edit_describe_preview_and_export_over_stdio() {
     assert!(matched.contains("not applied"), "{matched}");
     let again = s.tool("export_photo", json!({ "photo": p, "out": out }));
     assert_eq!(again["isError"], true);
+    // Even told to overwrite, never the photo itself or its sidecar.
+    let before = std::fs::read(&photo).unwrap();
+    for own in [p.clone(), dir.join("a.xmp").display().to_string()] {
+        let own_file = s.tool(
+            "export_photo",
+            json!({ "photo": p, "out": own, "overwrite": true }),
+        );
+        assert_eq!(own_file["isError"], true, "{own_file}");
+    }
+    assert_eq!(std::fs::read(&photo).unwrap(), before);
+
+    drop(s.child.stdin.take());
+    let _ = s.child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn list_photos_returns_a_page_and_the_total() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-list-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for i in 0..500 {
+        std::fs::write(dir.join(format!("p{i:03}.nef")), b"x").unwrap();
+    }
+    let mut s = Server::start();
+    let folder = dir.display().to_string();
+    let mut page = |args: Value| -> Value {
+        let mut a = json!({ "folder": folder });
+        a.as_object_mut()
+            .unwrap()
+            .extend(args.as_object().unwrap().clone());
+        serde_json::from_str(&text(&s.tool("list_photos", a))).unwrap()
+    };
+    let first = page(json!({ "limit": 50 }));
+    assert_eq!(first["photos"].as_array().unwrap().len(), 50);
+    assert_eq!(first["total"], 500);
+    let last = page(json!({ "limit": 50, "offset": 480 }));
+    assert_eq!(last["photos"].as_array().unwrap().len(), 20);
+    assert!(
+        last["photos"][0]["photo"]
+            .as_str()
+            .unwrap()
+            .ends_with("p480.nef")
+    );
+    // No limit: the default page, not the folder.
+    assert_eq!(page(json!({}))["photos"].as_array().unwrap().len(), 200);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn ai_free_switched_on_after_the_server_started_is_seen() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-aifree-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let config = dir.join("config");
+    std::fs::create_dir_all(&dir).unwrap();
+    let photo = dir.join("a.dng");
+    amb_testkit::dng::write(
+        &photo,
+        &amb_testkit::patterns::generate("ramp").unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    let p = photo.display().to_string();
+
+    let mut s = Server::start_in(Some(&config));
+    let edit = |s: &mut Server| {
+        s.tool(
+            "edit_photo",
+            json!({ "photo": p, "do": "subject:exp=+0.5", "dry_run": true }),
+        )
+    };
+    let before = edit(&mut s);
+    assert!(!text(&before).contains("AI-free mode is on"), "{before}");
+    let on = Command::new(env!("CARGO_BIN_EXE_amb"))
+        .args(["ai-free", "on"])
+        .env("XDG_CONFIG_HOME", &config)
+        .env("HOME", &config)
+        .output()
+        .unwrap();
+    assert!(on.status.success());
+    let after = edit(&mut s);
+    assert_eq!(after["isError"], true, "{after}");
+    assert!(text(&after).contains("AI-free mode is on"), "{after}");
 
     drop(s.child.stdin.take());
     let _ = s.child.wait();

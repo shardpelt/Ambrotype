@@ -43,6 +43,11 @@ pub(crate) fn profile_list(
     Ok(())
 }
 
+/// `amb_ops::output::refuse_own_files` for one photo.
+pub(crate) fn refuse_own_files(photo: &Path, out: &Path) -> Result<(), String> {
+    amb_ops::output::refuse_own_files(&[photo], out)
+}
+
 pub(crate) fn render(
     input: &Path,
     out: &Path,
@@ -53,6 +58,7 @@ pub(crate) fn render(
     options: &BTreeMap<&str, &str>,
 ) -> Result<(), String> {
     use amb_engine::{pipeline, raw};
+    refuse_own_files(input, out)?;
     let start = std::time::Instant::now();
     // A virtual copy (IMG.copy-2.xmp) renders its photo.
     let source = amb_engine::source_path(input);
@@ -168,6 +174,7 @@ pub(crate) fn render_quiet(
     options: &BTreeMap<&str, &str>,
     sources: &amb_ops::render::Sources,
 ) -> Result<(), String> {
+    refuse_own_files(input, out)?;
     let flags = ["--preset", "--amount", "--look", "--calibration"];
     if !flags.iter().any(|f| options.contains_key(f)) {
         let o = amb_ops::render::PhotoOptions::default();

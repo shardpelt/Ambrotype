@@ -60,7 +60,7 @@ pub(crate) async fn watermark_preview(
         let out =
             std::env::temp_dir().join(format!("amb-watermark-preview-{}.jpg", std::process::id()));
         let result = {
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             let session = guard.as_mut().ok_or("no photo open")?;
             let lens = lens.get().unwrap_or_else(|| empty_lens());
             // Read and remove the file under the lock, so two previews in

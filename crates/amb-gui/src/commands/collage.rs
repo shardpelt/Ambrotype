@@ -78,6 +78,7 @@ pub(crate) async fn save_collage_project(
             p
         }
     };
+    crate::state::refuse_source_photo(&path)?;
     let path = if path
         .extension()
         .is_some_and(|e| e == collages::PROJECT_EXTENSION)
@@ -157,7 +158,7 @@ pub(crate) async fn edited_thumbnail(
         let edge = edge.unwrap_or(1024).clamp(64, 2048) as usize;
         let none = Default::default();
         {
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             if let Some(s) = guard.as_mut().filter(|s| s.path == Path::new(&path)) {
                 return Ok(Response::new(
                     s.preview(edge, &none, false, false, lens).jpeg,
@@ -192,6 +193,19 @@ pub(crate) async fn export_collage(
     state: tauri::State<'_, AppState>,
 ) -> Res<Exported> {
     use tauri::Emitter;
+    crate::state::refuse_source_photo(Path::new(&path))?;
+    // A collage never replaces one of its own photos.
+    let out = std::fs::canonicalize(&path).ok();
+    if out.is_some()
+        && cells
+            .iter()
+            .filter_map(|c| c.path.as_deref())
+            .any(|c| std::fs::canonicalize(c).ok() == out)
+    {
+        return Err(
+            "That would replace one of the collage's own photos. Choose another name.".into(),
+        );
+    }
     let lens = state.lens.clone();
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -230,6 +244,13 @@ pub(crate) struct BatchPhoto {
     pub(crate) aspect: f64,
 }
 
+/// What `export_collage_batch` wrote, and a line for each page that failed.
+#[derive(Serialize)]
+pub(crate) struct CollagePages {
+    pub(crate) written: Vec<String>,
+    pub(crate) errors: Vec<String>,
+}
+
 /// Many photos into pages of the same layout: DIR/<name>-001.<ext>, ...
 #[tauri::command]
 pub(crate) async fn export_collage_batch(
@@ -240,7 +261,7 @@ pub(crate) async fn export_collage_batch(
     options: ExportOptions,
     dir: Option<String>,
     state: tauri::State<'_, AppState>,
-) -> Res<Option<Vec<String>>> {
+) -> Res<Option<CollagePages>> {
     use tauri::Emitter;
     let mut dialog = app.dialog().file();
     // Where the last export went.
@@ -281,8 +302,14 @@ pub(crate) async fn export_collage_batch(
                 );
             },
         )?;
-        let written: Vec<String> = written.iter().map(|p| p.display().to_string()).collect();
-        Ok(Some(written))
+        Ok(Some(CollagePages {
+            written: written
+                .written
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect(),
+            errors: written.errors,
+        }))
     })
     .await?
 }

@@ -36,9 +36,9 @@ Other clients: run `amb mcp` as a stdio server. Lens profiles (`AMB_LENSFUN_DB`,
 | `photo_stats` | The photo developed small as a few numbers: L* percentiles, clipped shadows and highlights, midtone colour cast, chroma. A cheap check before a picture. |
 | `render_preview` | Renders the photo with its edit (or with a preset instead, at an Amount) and returns a JPEG, 256–2048 pixels, with the as-shot white balance and anything not rendered. |
 | `match_look` | Finds the settings that make the photo look like reference images (white balance, tone, the parametric tone curve, Clarity/Texture, Vibrance/Saturation, Color Grading tints, the Color Mixer) and shows them; `apply` writes them as one step. |
-| `export_photo` | Writes the edited photo to a file (format from the extension), with size, quality and colour space. Never overwrites unless told to. |
+| `export_photo` | Writes the edited photo to a file (format from the extension), with size, quality and colour space. Never overwrites unless told to, and never the photo or its sidecar. |
 | `editor_actions`, `editor_run`, `editor_state` | Drive the open editor, as a person would with menus and keys. `editor_actions` lists the actions (id, label, group, whether available now, on/off for toggles); `editor_run` runs one by id (one per call; its edits are undoable in the editor with Ctrl+Z; ask the user before dialogs and file writes); `editor_state` gives the photo, the view, the tool open and the library selection. They need the editor open with **Let AI agents drive the editor** on (Settings → AI models, off by default); otherwise they say so. In a terminal: `amb editor actions\|run ID\|state [--json]`. |
-| `list_photos` | The photos in a folder, with virtual copies, ratings, flags, labels, keywords and whether they're edited. |
+| `list_photos` | A page of the photos in a folder (`limit`, default 200, at most 1000; `offset`; the reply has the `total`), with virtual copies, ratings, flags, labels, keywords and whether they're edited. |
 | `set_photo_info` | Rating, colour label, pick/reject flag and keywords, written where Lightroom reads them. |
 | `settings_reference` | The setting groups, or one group's settings with ranges, defaults and meanings. |
 

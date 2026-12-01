@@ -39,8 +39,7 @@ async function openPath(path) {
   status(t("Opening {name}…", { name: path }), true);
   $("busy").hidden = false;
   try {
-    // Edits still on their way land on the photo they were made for.
-    await ui.runChain;
+    await ui.runChain; // an edit still on its way belongs to the photo being left
     const r = await invoke("open_photo", { path });
     if (ui.crop.on) {
       setCropMode(false);
@@ -139,10 +138,13 @@ function folderPhotos() {
 }
 
 // Apply a preset to every photo in the folder (the open one as one undo step).
-function freezeNegative() {
+async function freezeNegative() {
   if (!ui.info) return;
-  // Handed to `run` as a promise: its answer is for the photo open now.
-  return run(invoke("negative_freeze"), "Freeze negative analysis");
+  try {
+    run(invoke("negative_freeze"), "Freeze negative analysis");
+  } catch (e) {
+    showError(e);
+  }
 }
 
 // Pick a negative's film base on the photo; `measure`: forget a picked one,

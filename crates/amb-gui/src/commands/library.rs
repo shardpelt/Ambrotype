@@ -92,7 +92,7 @@ pub(crate) fn watch_folders(
 ) -> Res<()> {
     use notify::{EventKind, RecursiveMode, Watcher};
     use std::sync::atomic::{AtomicBool, Ordering};
-    let mut slot = state.folder_watch.lock()?;
+    let mut slot = locked(&state.folder_watch);
     *slot = None;
     if dirs.is_empty() {
         return Ok(());
@@ -178,6 +178,14 @@ pub(crate) struct InfoUpdate {
     pub(crate) info: amb_protocol::sidecar::PhotoInfo,
 }
 
+/// What `library_set_info` did: the photos that changed, and a line for each
+/// that couldn't (one bad sidecar doesn't stop the rest).
+#[derive(Serialize)]
+pub(crate) struct InfoDone {
+    pub(crate) updates: Vec<InfoUpdate>,
+    pub(crate) errors: Vec<String>,
+}
+
 /// Rate, label or keyword many photos: each sidecar is written at once (the
 /// open photo's through its session, so the editor stays in step).
 #[tauri::command]
@@ -185,17 +193,23 @@ pub(crate) async fn library_set_info(
     paths: Vec<String>,
     change: library::InfoChange,
     state: tauri::State<'_, AppState>,
-) -> Res<Vec<InfoUpdate>> {
+) -> Res<InfoDone> {
     let slot = state.session.clone();
-    let updates = tauri::async_runtime::spawn_blocking(move || -> Res<Vec<InfoUpdate>> {
-        let mut out = Vec::new();
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        let mut out = InfoDone {
+            updates: Vec::new(),
+            errors: Vec::new(),
+        };
         for path in paths {
-            let info = change_one(&slot, &path, &change)?;
-            out.push(InfoUpdate { path, info });
+            match change_one(&slot, &path, &change) {
+                Ok(info) => out.updates.push(InfoUpdate { path, info }),
+                Err(e) => out.errors.push(format!("{path}: {}", e.text())),
+            }
         }
-        Ok(out)
+        out
     })
-    .await??;
+    .await?;
+    let updates = &done.updates;
     state.change_prefs(|p| {
         let recent = &mut p.recent_keywords;
         for k in updates.iter().flat_map(|u| u.info.keywords.iter()).rev() {
@@ -204,7 +218,7 @@ pub(crate) async fn library_set_info(
         }
         recent.truncate(200);
     })?;
-    Ok(updates)
+    Ok(done)
 }
 
 /// Change one photo's info: through its session when it is the open photo
@@ -214,7 +228,7 @@ pub(crate) fn change_one(
     path: &str,
     change: &library::InfoChange,
 ) -> Res<amb_protocol::sidecar::PhotoInfo> {
-    let mut guard = slot.lock()?;
+    let mut guard = locked(slot);
     match guard.as_mut().filter(|s| s.path == Path::new(path)) {
         Some(s) => {
             let new = change.apply(&change.base(s.info.clone(), Path::new(path))?);
@@ -252,14 +266,10 @@ pub(crate) async fn create_virtual_copy(
 }
 
 /// Delete a virtual copy (not while it's open in the editor).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn delete_virtual_copy(path: String, state: tauri::State<'_, AppState>) -> Res<()> {
     let copy = PathBuf::from(&path);
-    let open = state
-        .session
-        .lock()?
-        .as_ref()
-        .is_some_and(|s| s.path == copy);
+    let open = state.session().as_ref().is_some_and(|s| s.path == copy);
     if open {
         return Err("this copy is open in the editor; open another photo first".into());
     }

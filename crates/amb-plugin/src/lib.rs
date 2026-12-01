@@ -38,6 +38,9 @@ use wasmi::{Caller, Config, Engine, Linker, Module, Store, StoreLimits, StoreLim
 pub const FUEL: u64 = 1_000_000_000;
 /// The most memory a plugin may use.
 pub const MEMORY: usize = 64 << 20;
+/// The most entries in a plugin's function table (a module may declare
+/// billions, and allocating them would abort the editor).
+const MAX_TABLE_ELEMENTS: usize = 10_000;
 const MAX_OUTPUT: usize = 1 << 20;
 const MAX_COMMANDS: usize = 1000;
 const MAX_LOG_LINES: usize = 200;
@@ -134,6 +137,15 @@ pub fn builtin(id: &str) -> Option<Plugin> {
         .and_then(|(m, _, w)| Plugin::from_parts(m, w).ok())
 }
 
+/// Whether `id` can name a plugin folder: lowercase letters, digits and `-`
+/// only, so it never becomes a path outside the plugins folder.
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
 /// A plugin by id: built in, or the folder of that name in `dir` (the
 /// editor's plugins folder).
 pub fn find(dir: Option<&Path>, id: &str) -> Result<Plugin, String> {
@@ -141,11 +153,7 @@ pub fn find(dir: Option<&Path>, id: &str) -> Result<Plugin, String> {
         return Ok(p);
     }
     let dir = dir.ok_or("the plugins folder isn't available")?;
-    if id.is_empty()
-        || !id
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
-    {
+    if !valid_id(id) {
         return Err(format!("no plugin {id:?}"));
     }
     if !dir.join(id).join("plugin.json").is_file() {
@@ -424,6 +432,9 @@ fn instantiate(wasm: &[u8], fuel: u64) -> Result<(Store<HostState>, wasmi::Insta
         HostState {
             limits: StoreLimitsBuilder::new()
                 .memory_size(MEMORY)
+                .table_elements(MAX_TABLE_ELEMENTS)
+                .tables(1)
+                .memories(1)
                 .instances(1)
                 .build(),
             log: Vec::new(),
@@ -502,10 +513,13 @@ fn execute(wasm: &[u8], input: &[u8]) -> Result<(Vec<u8>, Vec<String>, u64), Str
     Ok((output, std::mem::take(&mut store.data_mut().log), fuel_used))
 }
 
+/// What `trap` says when the fuel ran out.
+const TOO_LONG: &str = "it ran too long and was stopped";
+
 fn trap(e: &wasmi::Error) -> String {
     let text = e.to_string();
     if text.contains("fuel") {
-        "it ran too long and was stopped".into()
+        TOO_LONG.into()
     } else {
         format!("it stopped with an error: {text}")
     }

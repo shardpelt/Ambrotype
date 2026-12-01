@@ -106,8 +106,14 @@ fn run(
 ) -> Result<(), String> {
     let cat = open_catalog(options)?;
     let mut changed = Vec::new();
+    let mut errors = Vec::new();
     for edit in edits {
-        let Report { changed: done, .. } = kw::apply(&cat, &edit, dry_run)?;
+        let Report {
+            changed: done,
+            errors: failed,
+            ..
+        } = kw::apply(&cat, &edit, dry_run)?;
+        errors.extend(failed);
         if !dry_run {
             kw::follow_synonyms(&edit)?;
         }
@@ -118,7 +124,8 @@ fn run(
         }
     }
     if json {
-        return print_json(&serde_json::to_value(&changed).map_err(|e| e.to_string())?);
+        print_json(&serde_json::json!({ "changed": changed, "errors": errors }))?;
+        return failed(&errors);
     }
     eprintln!(
         "{} {} photo{}",
@@ -126,7 +133,18 @@ fn run(
         changed.len(),
         if changed.len() == 1 { "" } else { "s" }
     );
-    Ok(())
+    failed(&errors)
+}
+
+/// Say which photos couldn't be written, and fail when there are any.
+fn failed(errors: &[String]) -> Result<(), String> {
+    for e in errors {
+        eprintln!("amb: {e}");
+    }
+    match errors.len() {
+        0 => Ok(()),
+        n => Err(format!("{n} photo(s) couldn't be changed; the others were")),
+    }
 }
 
 fn synonyms(path: &str, set: Option<&str>, json: bool) -> Result<(), String> {

@@ -13,7 +13,7 @@ pub(crate) struct Opened {
 
 #[tauri::command]
 pub(crate) fn take_initial_path(state: tauri::State<'_, AppState>) -> Option<String> {
-    state.initial_path.lock().ok()?.take()
+    locked(&state.initial_path).take()
 }
 
 #[tauri::command]
@@ -77,7 +77,7 @@ pub(crate) async fn open_photo(
     state: tauri::State<'_, AppState>,
 ) -> Res<Opened> {
     let slot = state.session.clone();
-    let proof = *state.proof.lock()?;
+    let proof = *locked(&state.proof);
     let opened = tauri::async_runtime::spawn_blocking(move || {
         // The photo that's open already (another interface's page asking
         // again) keeps its edits and history.
@@ -112,7 +112,7 @@ pub(crate) async fn open_photo(
     })
     .await??;
     let (opened, sidecar) = opened;
-    *state.sidecar_watch.lock()? = watch_sidecar(app, &sidecar);
+    *locked(&state.sidecar_watch) = watch_sidecar(app, &sidecar);
     Ok(opened)
 }
 
@@ -162,9 +162,9 @@ pub(crate) struct Reloaded {
 
 /// Take the sidecar's settings, rating and keywords if something else
 /// changed it since we read or wrote it. `None` when it is as we left it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn reload_sidecar(state: tauri::State<'_, AppState>) -> Res<Option<Reloaded>> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     let Some(s) = guard.as_mut() else {
         return Ok(None);
     };
@@ -182,19 +182,20 @@ pub(crate) struct Executed {
 
 /// Run commands on the open photo. `path`, the photo they were made for, is
 /// optional so custom interfaces written before it keep working.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn execute(
-    path: Option<String>,
     commands: Vec<Command>,
     group: Option<String>,
+    path: Option<String>,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     let s = guard.as_mut().ok_or("no photo open")?;
     if let Some(path) = &path {
-        s.check_photo(path)?;
+        s.ensure_open(path)?;
     }
-    let outcomes = s.execute(&commands, group.as_deref())?;
+    let outcomes = s.execute_asking(&commands, group.as_deref(), ai_ok.unwrap_or(false))?;
     let notes = outcomes
         .iter()
         .flat_map(|o| {
@@ -210,9 +211,9 @@ pub(crate) fn execute(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_sidecar(state: tauri::State<'_, AppState>) -> Res<String> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     guard
         .as_mut()
         .ok_or("no photo open")?
@@ -222,22 +223,19 @@ pub(crate) fn save_sidecar(state: tauri::State<'_, AppState>) -> Res<String> {
 
 #[derive(Serialize)]
 pub(crate) struct InfoState {
-    /// The photo `info` is about, to name when saving it (`set_photo_info`).
-    pub(crate) path: Option<String>,
     pub(crate) info: amb_protocol::sidecar::PhotoInfo,
     /// Keywords used lately, for suggestions.
     pub(crate) recent: Vec<String>,
 }
 
 pub(crate) fn info_state(state: &AppState) -> Res<InfoState> {
-    let (path, info) = state
-        .session
-        .lock()?
+    let info = state
+        .session()
         .as_ref()
-        .map(|s| (Some(s.path.display().to_string()), s.info.clone()))
+        .map(|s| s.info.clone())
         .unwrap_or_default();
     let recent = state.prefs(|p| p.recent_keywords.clone())?;
-    Ok(InfoState { path, info, recent })
+    Ok(InfoState { info, recent })
 }
 
 /// The open photo's rating and keywords.
@@ -249,17 +247,17 @@ pub(crate) fn photo_info(state: tauri::State<'_, AppState>) -> Res<InfoState> {
 /// Set the open photo's rating and keywords; they're written to its sidecar
 /// at once. `path` is the photo the page's info is about (optional, as for
 /// `execute`).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_photo_info(
-    path: Option<String>,
     info: amb_protocol::sidecar::PhotoInfo,
+    path: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Res<InfoState> {
     let saved = {
-        let mut guard = state.session.lock()?;
+        let mut guard = state.session();
         let s = guard.as_mut().ok_or("no photo is open")?;
         if let Some(path) = &path {
-            s.check_photo(path)?;
+            s.ensure_open(path)?;
         }
         // Only Rotate and Flip turn a photo: a rating or keyword written
         // with the info the page had keeps the turn made since.
@@ -282,12 +280,12 @@ pub(crate) fn set_photo_info(
 
 /// The settings `commands` would change on the open photo, as preview
 /// overrides; nothing is applied (a preset's look while hovering it).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn trial_overrides(
     commands: Vec<Command>,
     state: tauri::State<'_, AppState>,
 ) -> Res<serde_json::Map<String, serde_json::Value>> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     let s = guard.as_ref().ok_or("no photo open")?;
     let mut trial = s.state.clone();
     trial.execute_all(&commands)?;
@@ -376,7 +374,7 @@ pub(crate) async fn copy_image(
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let none = Default::default();
         let jpeg = {
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             match guard.as_mut().filter(|s| s.path == Path::new(&path)) {
                 Some(s) => {
                     // In sRGB, not the monitor's colours the preview is in.
@@ -415,12 +413,12 @@ pub(crate) fn copy_text(app: tauri::AppHandle, text: String) -> Res<()> {
 
 /// The camera profiles found for the open photo's camera; `None` while the
 /// profile folders are still being read.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn camera_profiles(state: tauri::State<'_, AppState>) -> Res<Option<Vec<String>>> {
     let Some(lens) = state.lens.get() else {
         return Ok(None);
     };
-    let guard = state.session.lock()?;
+    let guard = state.session();
     Ok(Some(
         guard
             .as_ref()

@@ -103,6 +103,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
   - `amb contact`, the library's Contact sheet….
   - With a `.pdf` output the pages go into one PDF (`amb_library::contact::write`).
 - Paper sizes and print layouts as data (`paper.rs`, `data/papers.json`, `data/print-layouts.json`): one table for contact sheets and printing.
+- Every file `amb-export` writes (pictures, DNG, MP4, PDF) goes through `amb_presets::files::write_atomic`; `amb_ops::output::refuse_own_files` keeps an operation from writing over its sources.
 - Our own PDF writer (`pdf.rs`): pages of JPEGs and Helvetica text, PDF 1.4, no dependency; written whole or not at all.
 - AV1 video in our own MP4 writer (`video.rs`, rav1e) for Edit Replay:
   - Frames come from `amb_ops::replay`.

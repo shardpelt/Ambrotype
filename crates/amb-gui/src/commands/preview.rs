@@ -37,7 +37,7 @@ pub(crate) async fn preview(
             .iter()
             .filter_map(|(k, v)| Some((k.clone(), to_value(v)?)))
             .collect();
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let gpu = gpu.get().copied().flatten();
@@ -102,7 +102,7 @@ pub(crate) async fn region_draft(
             .iter()
             .filter_map(|(k, v)| Some((k.clone(), to_value(v)?)))
             .collect();
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let r = s.region_draft(cx, cy, width, height, &overrides, lens);
@@ -144,7 +144,7 @@ pub(crate) async fn region(
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let r = s.region(cx, cy, width, height, before, clipping, lens);
@@ -155,7 +155,7 @@ pub(crate) async fn region(
 
 /// Soft proofing: show the photo as it exports to `space` (an output space
 /// id), with the colours beyond it marked when `warn`; `None` turns it off.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_proof(
     space: Option<String>,
     warn: bool,
@@ -169,8 +169,8 @@ pub(crate) fn set_proof(
         )),
         None => None,
     };
-    *state.proof.lock()? = proof;
-    if let Some(s) = state.session.lock()?.as_mut() {
+    *locked(&state.proof) = proof;
+    if let Some(s) = state.session().as_mut() {
         s.set_proof(proof);
     }
     Ok(())
@@ -179,9 +179,9 @@ pub(crate) fn set_proof(
 /// Peek at the negative: the preview shows the scan as it is (the conversion
 /// off) while `on`. Nothing is saved and there is no undo step; the page asks
 /// for a fresh preview afterwards.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_peek_negative(on: bool, state: tauri::State<'_, AppState>) -> Res<()> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     let s = guard.as_mut().ok_or("open a photo first")?;
     s.set_peek_negative(on);
     Ok(())

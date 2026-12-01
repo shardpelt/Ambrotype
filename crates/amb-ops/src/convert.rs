@@ -121,6 +121,16 @@ pub fn convert(
         gpu,
     };
     let ext = export.format.extension();
+    // Names are planned up front, so two photos with one name (`a/DSC_0001`
+    // and `b/DSC_0001`) get `-2`, the same on every run for the same list.
+    let mut taken = std::collections::HashSet::new();
+    let names: Vec<PathBuf> = photos
+        .iter()
+        .map(|photo| {
+            let stem = photo.file_stem().unwrap_or_default().to_string_lossy();
+            crate::export_batch::unique_name(out_dir, &stem, ext, &mut taken, false)
+        })
+        .collect();
     let next = AtomicUsize::new(0);
     let finished = AtomicUsize::new(0);
     let results = Mutex::new(vec![None; photos.len()]);
@@ -130,8 +140,7 @@ pub fn convert(
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(photo) = photos.get(i) else { break };
-                    let stem = photo.file_stem().unwrap_or_default().to_string_lossy();
-                    let out = out_dir.join(format!("{stem}.{ext}"));
+                    let out = names[i].clone();
                     let result = if out.exists() {
                         Outcome::Skipped
                     } else {
@@ -287,21 +296,18 @@ fn camera(
     };
     // Through a file, so it reads like any photo (sRGB, as the camera saved
     // it); PNG, so the camera's JPEG isn't compressed a second time.
-    let tmp = std::env::temp_dir().join(format!(
-        "amb-convert-{}-{}.png",
-        std::process::id(),
-        photo.file_stem().unwrap_or_default().to_string_lossy()
-    ));
+    let tmp = TempPng(temp_png(photo));
+    let tmp = &tmp.0;
     preview
-        .save_with_format(&tmp, image::ImageFormat::Png)
+        .save_with_format(tmp, image::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
     let long = preview.width().max(preview.height());
     let raw_long = amb_engine::raw::raw_size(&source).map(|(w, h)| w.max(h) as f64);
     let full_size =
         long >= CAMERA_JPEG_EDGE && raw_long.is_none_or(|r| f64::from(long) >= FULL_SIZE * r);
-    let result = if full_size {
+    if full_size {
         (|| {
-            let img = amb_engine::raw::load(&tmp).map_err(|e| e.to_string())?;
+            let img = amb_engine::raw::load(tmp).map_err(|e| e.to_string())?;
             let develop = matching::develop_plain(&Default::default());
             let (rendered, _) = amb_gpu::full::render(gpu, &img, &develop);
             // The raw's date, camera and lens; the JPEG is upright already.
@@ -312,7 +318,7 @@ fn camera(
             Ok(true)
         })()
     } else {
-        look::reference_look(&tmp).and_then(|target: LookStats| {
+        look::reference_look(tmp).and_then(|target: LookStats| {
             developed(
                 photo,
                 export,
@@ -324,9 +330,29 @@ fn camera(
             )
             .map(|()| false)
         })
-    };
-    let _ = std::fs::remove_file(&tmp);
-    result
+    }
+}
+
+/// A temp file of the camera's JPEG, removed when dropped, on every path
+/// out of [`camera`] (an early `?` too).
+struct TempPng(PathBuf);
+
+impl Drop for TempPng {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// A name no other photo of this run or process shares, even with the same
+/// stem (`a/DSC_0001.NEF` and `b/DSC_0001.NEF` are converted side by side).
+fn temp_png(photo: &Path) -> PathBuf {
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    std::env::temp_dir().join(format!(
+        "amb-convert-{}-{}-{}.png",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed),
+        photo.file_stem().unwrap_or_default().to_string_lossy()
+    ))
 }
 
 type Solver<'a> = dyn Fn(
@@ -422,6 +448,48 @@ mod tests {
         assert_eq!(done.written.len(), 1, "{:?}", done.errors);
         let loaded = DevelopState::load(&amb_engine::sidecar_path(&dark)).unwrap();
         assert!(format!("{:?}", loaded.undo_stack()).contains("Style: Bright"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn same_stem_photos_get_their_own_temp_file() {
+        let (a, b) = (Path::new("a/DSC_0001.NEF"), Path::new("b/DSC_0001.NEF"));
+        assert_ne!(temp_png(a), temp_png(b));
+        assert_ne!(temp_png(a), temp_png(a));
+    }
+
+    #[test]
+    fn same_name_photos_in_two_folders_give_two_files() {
+        let dir = std::env::temp_dir().join(format!("amb-ops-convsame-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+        let photos: Vec<PathBuf> = ["a", "b"]
+            .iter()
+            .map(|d| {
+                std::fs::create_dir_all(dir.join(d)).unwrap();
+                let p = dir.join(d).join("DSC_0001.dng");
+                amb_testkit::dng::write(&p, &img, &Default::default()).unwrap();
+                p
+            })
+            .collect();
+        let export = amb_export::ExportSettings::new(amb_export::Format::Jpeg);
+        let run = || {
+            convert(
+                &photos,
+                &Look::Auto,
+                &export,
+                &dir.join("out"),
+                false,
+                None,
+                &|_, _| {},
+            )
+        };
+        let done = run();
+        assert_eq!(done.written.len(), 2, "{:?}", done.errors);
+        assert_ne!(done.written[0], done.written[1]);
+        // The same list again finds both names taken.
+        let again = run();
+        assert_eq!((again.skipped, again.written.len()), (2, 0));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

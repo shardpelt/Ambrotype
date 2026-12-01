@@ -18,6 +18,7 @@ pub const MAX_STEPS: usize = 5;
 /// Most earlier messages sent along with a request.
 const MAX_HISTORY: usize = 16;
 const MAX_TOKENS: u32 = 1024;
+const ANTHROPIC_BASE: &str = "https://api.anthropic.com";
 const KEYCHAIN_SERVICE: &str = "Ambrotype assistant";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,7 +46,7 @@ impl Provider {
         let base = self.base_url.trim().trim_end_matches('/');
         match (base.is_empty(), self.kind) {
             (false, _) => base,
-            (true, Kind::Anthropic) => "https://api.anthropic.com",
+            (true, Kind::Anthropic) => ANTHROPIC_BASE,
             (true, Kind::OpenAi) => "http://localhost:11434/v1",
         }
     }
@@ -57,12 +58,23 @@ impl Provider {
         }
     }
 
-    /// A model on this computer.
+    /// A model on this computer: plain http, and the host is exactly
+    /// localhost, 127.0.0.1 or [::1] (a prefix match let `localhost.evil.example`
+    /// and `localhost@evil.example` pass).
     fn is_local(&self) -> bool {
         let url = self.endpoint();
-        ["http://localhost", "http://127.0.0.1", "http://[::1]"]
-            .iter()
-            .any(|p| url.starts_with(p))
+        let Some(rest) = url.strip_prefix("http://") else {
+            return false;
+        };
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        if authority.contains('@') {
+            return false;
+        }
+        let host = match authority.strip_prefix('[') {
+            Some(v6) => v6.split_once(']').map(|(h, _)| format!("[{h}]")),
+            None => Some(authority.split(':').next().unwrap_or("").to_string()),
+        };
+        matches!(host.as_deref(), Some("localhost" | "127.0.0.1" | "[::1]"))
     }
 
     /// The address is safe to send a key to: https, or this computer.
@@ -80,7 +92,9 @@ impl Provider {
     /// The keychain entry for this provider's key.
     fn key_name(&self) -> String {
         match self.kind {
-            Kind::Anthropic => "anthropic".into(),
+            Kind::Anthropic if self.base() == ANTHROPIC_BASE => "anthropic".into(),
+            // A key is only sent to the address it was saved for.
+            Kind::Anthropic => format!("anthropic {}", self.base()),
             Kind::OpenAi => format!("openai {}", self.base()),
         }
     }
@@ -495,6 +509,49 @@ pub fn store_key(provider: &Provider, key: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn at(kind: Kind, base: &str) -> Provider {
+        Provider {
+            kind,
+            base_url: base.into(),
+            model: String::new(),
+        }
+    }
+
+    #[test]
+    fn only_this_computer_is_local() {
+        for bad in [
+            "http://localhost.evil.example/v1",
+            "http://localhost@evil.example/v1",
+            "http://127.0.0.1.evil.example",
+            "https://localhost",
+        ] {
+            assert!(!at(Kind::OpenAi, bad).is_local(), "{bad}");
+        }
+        for ok in [
+            "http://localhost:11434/v1",
+            "http://127.0.0.1:8080",
+            "http://[::1]:1/v1",
+        ] {
+            assert!(at(Kind::OpenAi, ok).is_local(), "{ok}");
+        }
+        assert!(at(Kind::OpenAi, "").is_local());
+        assert!(
+            at(Kind::OpenAi, "http://localhost.evil.example")
+                .check_address()
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn an_anthropic_key_is_kept_per_address() {
+        let default = at(Kind::Anthropic, "").key_name();
+        assert_eq!(default, "anthropic");
+        assert_ne!(
+            at(Kind::Anthropic, "https://evil.example").key_name(),
+            default
+        );
+    }
 
     #[test]
     fn reads_the_models_requests() {

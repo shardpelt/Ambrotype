@@ -113,6 +113,15 @@ function status(text, routine = false) {
   note.timer = setTimeout(() => (note.hidden = true), 3500);
 }
 
+// Opens a <dialog> modally; resolves to its returnValue once closed. The value
+// is reset first: Escape closes without setting one, and would repeat the last.
+function askDialog(dlg) {
+  dlg.returnValue = "";
+  const closed = new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  dlg.showModal();
+  return closed;
+}
+
 // Yes or no, in the system's own dialog. (The page's confirm() can't be used:
 // the dialog plugin turns it into a call that fails.)
 async function askYes(message) {
@@ -131,10 +140,15 @@ async function askYes(message) {
 // A change to photos' info (rating, label, flag, keywords, …), sent one at
 // a time in the order made: each answer carries the photos' whole info, so a
 // slower answer landing after a newer one would show older values (two keys
-// pressed quickly). Resolves to library_set_info's answer.
+// pressed quickly). Resolves to the changed photos' updates; a photo that
+// couldn't be written shows its error and doesn't stop the others.
 const infoQueue = { last: Promise.resolve() };
 function setInfo(paths, change) {
-  const write = infoQueue.last.then(() => invoke("library_set_info", { paths, change }));
+  const write = infoQueue.last.then(async () => {
+    const r = await invoke("library_set_info", { paths, change });
+    if (r.errors.length) showError(r.errors[0]);
+    return r.updates;
+  });
   infoQueue.last = write.catch(() => {});
   return write;
 }

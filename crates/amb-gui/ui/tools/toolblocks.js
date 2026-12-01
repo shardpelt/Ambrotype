@@ -10,7 +10,7 @@
 async function levelFlow() {
   if (!ui.info) return toast(t("Open a photo first."), true);
   if (ui.crop.on) await exitCrop(true);
-  const path = ui.info.path; // the angle is measured on this photo
+  const path = ui.info.path;
   try {
     const a = await invoke("level_angle");
     if (a == null) return toast(t("No clear horizon or straight lines to level by: try Crop (R) and turn it by hand."), true);

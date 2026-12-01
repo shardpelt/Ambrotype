@@ -62,7 +62,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 ## Autonomous run (started 2026-11-30)
 
-Paused 2026-12-01 at the owner's request, after scans U4, U5 and X1; **resumed 2026-12-01** at the owner's word, in a session without the scheduled task (it no longer exists). Next card: F4.
+**Paused 2026-12-01 at the owner's request**, after the tasks then running (the full checks and merge into `main`, scans U4, U5, X1). The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next card: F11.
 
 The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
 
@@ -78,18 +78,18 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 | F1 | **Done 2026-11-30 (c6fd077).** Never write over a sidecar we can't read; one atomic write (`amb-presets`), used by the library | A1, S1-13, A5, A4, S1-15 (write), A12 (tests) |
 | F2 | **Done 2026-11-30 (ed73ae5).** The editor's own files: settings, quit, thumbnails, looks | B1, S3-2, S3-3, B7, S3-17 |
 | F3 | **F3a done 2026-12-01 (19f8f9a): the check at the door (as_f64 finite, numbers clamped to the registry in from_settings).** **F3b done 2026-12-01 (ed2d516).** Caps on sizes from outside in the protocol, presets and AI; one check at the door for every number read from a sidecar or preset (finite, clamped to the registry's range), which also closes the engine's NaN, crop and lens rows | A2, S1-2, S7-1, S7-2, E1-2, E1-4, E1-5, E1-6, E2-3, E2-5, E3-1, E3-2, E3-4 |
-| F4 | Caps on picture sizes in the editor and export | S2-3, S5-2 |
-| F5 | The plugin sandbox and plugin commands | B4, S8-2, B5, B10 |
-| F6 | Paths and keys from the page | S3-1, S3-6, S3-16, B9, S3-7 |
-| F7 | `amb` and the MCP server; AI-free read fresh | S6-1, S6-2, S6-4, S6-5, S3-14 |
-| F8 | Convert and export write safely | S4-1, S4-2, S4-3, S4-5, S5-1 |
-| F9 | Locks and the UI thread | B2, B3, S3-4 |
-| F10 | Bulk jobs carry on; threads survive one bad item; reload keeps snapshots | S2-1, A11, S3-5, S2-2 |
+| F4 | **Done 2026-12-01 (3c47a7f).** Caps on picture sizes in the editor and export | S2-3, S5-2 |
+| F5 | **Done 2026-12-01 (93fd9bc).** The plugin sandbox and plugin commands | B4, S8-2, B5, B10 |
+| F6 | **Done 2026-12-01 (4b04090 keys, 037f9a6 paths, 44ee628 sharing gate).** Paths and keys from the page | S3-1, S3-6, S3-16, B9, S3-7 |
+| F7 | **Done 2026-12-01 (91309eb render and export, e03a7e4 list_photos, d5d3704 + 12accda dry-run, 346413f AI-free).** `amb` and the MCP server; AI-free read fresh | S6-1, S6-2, S6-4, S6-5, S3-14 |
+| F8 | **Done 2026-12-01 (2fdcd4e, 89d2d7c, eee27ea).** Convert and export write safely | S4-1, S4-2, S4-3, S4-5, S5-1 |
+| F9 | **Done 2026-12-01 (a6184e1, 1281c19, cb24df6).** Locks and the UI thread | B2, B3, S3-4 |
+| F10 | **Done 2026-12-01 (902525d, b277938, 2309cf7, 0843809).** Bulk jobs carry on; threads survive one bad item; reload keeps snapshots | S2-1, A11, S3-5, S2-2 |
 | F11 | Smaller must-fix: XML-safe names, EXIF text, trash in chunks | S1-1, S1-17, S5-3, S1-3 |
 | F12 | AI-free lets models that only look run (the owner's purpose decides) | GAPS row |
-| F16 | AI tools are marked (an "AI" tag from `data-ai`) and the first AI step on a clean photo asks once, so nobody marks a photo as AI unknowingly ([design/ai-free.md](../design/ai-free.md)) | owner's request 2026-12-01 |
-| F15 | Dialogs: Escape is always Cancel (a dialog's `returnValue` is reset each time it opens), Enter submits only where it should, and import's Move mode asks first | U3-1, U3-2, U3-3 |
-| F14 | **Done 2026-12-01.** A change worked out for one photo names that photo: `run()` and the editor command `execute` carry the photo's path, and the session refuses when another photo is open (the assistant's Undo, info saves, auto flows, crop, preset to a folder) | U1-1, U2-1, U2-2, U2-4, B5 |
+| F16 | **Done 2026-12-01 (dae3646).** AI tools are marked (an "AI" tag and one shared tint, the theme variable `--ai`, both from `data-ai`; the tint is the owner's idea of 2026-12-01, the tag keeps it readable without colour) and the first AI step on a clean photo asks once, so nobody marks a photo as AI unknowingly ([design/ai-free.md](../design/ai-free.md)) | owner's request 2026-12-01 |
+| F15 | **Done 2026-12-01 (65905b8).** Dialogs: Escape is always Cancel (a dialog's `returnValue` is reset each time it opens), Enter submits only where it should, and import's Move mode asks first | U3-1, U3-2, U3-3 |
+| F14 | **Done 2026-12-01 (f33ea32).** A change worked out for one photo names that photo: `run()` and the editor command `execute` carry the photo's path, and the session refuses when another photo is open (the assistant's Undo, info saves, auto flows, crop, preset to a folder) | U1-1, U2-1, U2-2, U2-4, B5 |
 | F13 | **F13a done 2026-12-01 (621baa8): decoders guarded, sizes checked, crop clamped, gain maps capped, invert3 safe.** **F13b done 2026-12-01 (e1149c3): read_limited for named files, spots capped, no per-spot photo copy.** Untrusted pictures: a crafted raw, JPEG or TIFF can't crash the program (decoder panics caught, size checked before decoding, crop and active area inside the picture); many spots can't hang a render; a LUT or flat field named in a sidecar is read with a size cap from a regular file only | E5-1, E5-2, E5-3, E5-4, E1-3, E4-1 |
 
 After F12: the remaining Should rows, grouped the same way, a card at a time.

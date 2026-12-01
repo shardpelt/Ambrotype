@@ -154,18 +154,19 @@ function notesForPeople(notes) {
 
 // Run protocol commands; several commands with a `group` label are one undo step.
 // `quiet`: no note on screen afterwards. `commands` may be a promise of them.
-// `path`: the photo they were worked out for, when that began before an
-// `await` (it defaults to the photo open at the call); Rust refuses them
-// once another photo is open. Gives true when they were applied.
 // One at a time, in call order: two requests in flight can be handled, or
 // answered, the other way round, and a Ctrl+Z right after a change then
 // undid the wrong step or showed a stale state.
 // With none waiting it is sent at once, so a request made right after it
 // still reaches Rust after it.
+// The change is for the photo open when `run` is called (`opts.path`: the
+// one it was worked out for, when `run` comes after an await): Rust and
+// `runNow` refuse it when another photo is open by then. Resolves to
+// true when it was applied, false when not (the error is on screen).
 function run(commands, group = null, opts = {}) {
+  opts = { ...opts, path: opts.path ?? ui.info?.path };
   if (commands?.then) commands.catch(() => {}); // reported by runNow, when its turn comes
-  const path = opts.path ?? ui.info?.path;
-  const go = () => runNow(commands, group, { ...opts, path });
+  const go = () => runNow(commands, group, opts);
   const done = ui.runWaiting ? ui.runChain.then(go) : go();
   ui.runWaiting += 1;
   ui.runChain = done.catch(() => {}).finally(() => { ui.runWaiting -= 1; });
@@ -173,10 +174,12 @@ function run(commands, group = null, opts = {}) {
 }
 
 async function runNow(commands, group, { quiet = false, path }) {
-  if (!ui.info || !path) return false;
+  if (!ui.info || ui.info.path !== path) return false;
   try {
     const list = commands?.then ? await commands : commands;
-    const r = await invoke("execute", { path, commands: list, group });
+    // The first AI part in a clean photo asks once (aiAsking).
+    const r = await aiAsking((aiOk) => invoke("execute", { commands: list, group, path, aiOk }));
+    if (!r) { ui.overrides = {}; syncControls(); return false; }
     setState(r.state);
     const said = !quiet && notesForPeople(r.notes);
     if (said) toast(said);
@@ -303,8 +306,7 @@ async function feedbackFlow() {
   f.oninput = refresh;
   f.onchange = refresh;
   await refresh();
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   const title = f.title.value || f.kind.value;
   if (choice === "copy") return copyText(`[${f.kind.value}] ${title}\n\n${f.preview.value}`, tKey("The report"));
   if (choice !== "ok" && choice !== "email") return;
@@ -437,7 +439,7 @@ async function init() {
   for (const form of document.querySelectorAll('dialog form[method="dialog"]')) {
     form.addEventListener("keydown", (e) => {
       const ok = form.querySelector("button.primary");
-      if (e.key !== "Enter" || !ok || e.target.tagName !== "INPUT" || ["checkbox", "radio"].includes(e.target.type)) return;
+      if (e.key !== "Enter" || !ok || e.target.tagName !== "INPUT" || ["checkbox", "radio", "number"].includes(e.target.type)) return;
       e.preventDefault();
       form.requestSubmit(ok);
     });

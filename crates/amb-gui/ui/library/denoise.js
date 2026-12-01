@@ -58,8 +58,9 @@ async function installDenoiseModel() {
 async function runDenoise() {
   $("denoise-status").textContent = t("Starting…");
   await withBusy($("denoise-go"), $("denoise-status"), async () => {
-    const reports = await invoke("photo_denoise", { paths: denoise.photos, amount: Number($("denoise-amount").value) });
+    const { reports, errors } = await invoke("photo_denoise", { paths: denoise.photos, amount: Number($("denoise-amount").value) });
     $("denoise-dialog").close();
+    if (errors.length) showError(errors[0]);
     const first = reports[0]?.output;
     const vars = { photos: plural(reports.length, "photo"), name: first ? fileName(first) : "", seconds: Math.round(reports.reduce((s, r) => s + r.seconds, 0)) };
     status(first ? t("Denoised {photos}: {name} ({seconds} s)", vars) : t("Denoised {photos} ({seconds} s)", vars));

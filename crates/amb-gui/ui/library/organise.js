@@ -190,7 +190,8 @@ async function deleteFlow() {
     : t("Move {photos} to the trash, with their sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.", { photos: plural(n, "photo") }));
   if (!ok) return;
   try {
-    const [files, closed] = await invoke("files_trash", { paths: photos.map((p) => p.path) });
+    const [files, closed, refused] = await invoke("files_trash", { paths: photos.map((p) => p.path) });
+    if (refused.length) toast(refused[0], true);
     if (closed) photoGone();
     lib.selected.clear();
     status(t("Moved {photos} ({files} files) to the trash", { photos: plural(n, "photo"), files }));

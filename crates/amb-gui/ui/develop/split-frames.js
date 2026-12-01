@@ -86,7 +86,7 @@ async function splitGo() {
   const path = ui.info.path;
   const ok = await withBusy($("split-go"), $("split-status"), async () => {
     await invoke("negative_split_copies", { crops: rest });
-    await run(splitCropCommands(first), t("Split into frames"));
+    if (!(await run(splitCropCommands(first), t("Split into frames"), { path }))) return;
     $("split-dialog").close();
     if (lib.dir) await loadLibrary(lib.dir);
     await loadFolder(path, true);

@@ -46,7 +46,7 @@ pub(crate) fn percent_encode(s: &str) -> String {
 }
 
 /// The feedback text that would be sent (shown to the user before opening).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn feedback_body(
     kind: String,
     text: String,
@@ -56,7 +56,7 @@ pub(crate) fn feedback_body(
     let mut body = format!("**Kind:** {kind}\n\n{}\n", text.trim());
     if include_context {
         body.push_str("\n**Context** (added by Ambrotype; no photo is attached)\n");
-        match state.session.lock().ok().as_ref().and_then(|g| g.as_ref()) {
+        match state.session().as_ref() {
             Some(s) => body.push_str(&s.feedback_context(true)),
             None => body.push_str(&format!(
                 "- Ambrotype {} on {} ({}), no photo open\n",
@@ -235,7 +235,7 @@ pub(crate) fn open_settings_folder(
 
 /// Where installed custom interfaces live: `interfaces/<name>/` in the settings folder.
 pub(crate) fn interfaces_dir(state: &AppState) -> Res<PathBuf> {
-    let path = state.config_path.lock()?;
+    let path = locked(&state.config_path);
     path.as_ref()
         .and_then(|p| p.parent())
         .map(|d| d.join("interfaces"))
@@ -334,11 +334,12 @@ pub(crate) async fn interface_share_plan(
     state: tauri::State<'_, AppState>,
 ) -> Res<crate::plugins::SharePlan> {
     let index = crate::commands::hub::hub_index(state.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::share_gate::inside(Path::new(&path), &interfaces_dir(state.inner())?)?;
+    let plan = tauri::async_runtime::spawn_blocking(move || {
         crate::interface::share_plan(Path::new(&path), &index)
     })
-    .await?
-    .map_err(Into::into)
+    .await??;
+    Ok(state.share_gate.show(plan))
 }
 
 /// Share an interface as a pull request to the hub, like a plugin: with the
@@ -347,20 +348,23 @@ pub(crate) async fn interface_share_plan(
 pub(crate) async fn share_interface(
     path: String,
     browser: bool,
+    fingerprint: String,
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Res<String> {
     let index = crate::commands::hub::hub_index(state.inner());
     let folder = path.clone();
-    let url = tauri::async_runtime::spawn_blocking(move || {
-        let plan = crate::interface::share_plan(Path::new(&path), &index)?;
-        if browser {
-            Ok(plan.upload_url)
-        } else {
-            crate::plugins::share(&plan)
-        }
+    crate::share_gate::inside(Path::new(&path), &interfaces_dir(state.inner())?)?;
+    let plan = tauri::async_runtime::spawn_blocking(move || {
+        crate::interface::share_plan(Path::new(&path), &index)
     })
     .await??;
+    state.share_gate.allow(&plan, &fingerprint)?;
+    let url = if browser {
+        plan.upload_url
+    } else {
+        tauri::async_runtime::spawn_blocking(move || crate::plugins::share(&plan)).await??
+    };
     if browser {
         let _ = app.opener().open_path(folder, None::<&str>);
     }

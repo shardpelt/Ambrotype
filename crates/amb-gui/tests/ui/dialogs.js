@@ -76,3 +76,14 @@ await t.step("each colour swatch shows its own colour", async () => {
     t.expect(hex === b.dataset.color, `${b.dataset.color} shows ${hex}`);
   }
 });
+
+await t.step("Escape always cancels: a dialog's last answer is not reused", async () => {
+  const dlg = $("name-dialog");
+  const first = askName("Name", "", "kept");
+  dlg.querySelector("input[name=value]").value = "kept";
+  dlg.close("ok");
+  t.expect(await first === "kept", "OK gives the name");
+  const second = askName("Name", "", "other");
+  dlg.close(); // what Escape does: no value, the old one stays unless reset
+  t.expect(await second === null, "Escape after an OK is a cancel");
+});

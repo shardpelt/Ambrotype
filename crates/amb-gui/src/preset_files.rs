@@ -28,6 +28,29 @@ pub fn preset_deletable(path: &Path, own: &Path) -> bool {
     real.is_file() && is_preset_extension(&real) && real.starts_with(root)
 }
 
+/// Biggest preset file offered to the hub (bytes).
+const MAX_SUBMIT_BYTES: u64 = 4 << 20;
+
+/// The text of a preset the app knows (inside one of `folders`, a preset
+/// extension) that parses as a preset. The page names the path, so it can't
+/// make the editor read or publish another file.
+pub fn submittable_preset(path: &Path, folders: &[PathBuf]) -> Result<String, String> {
+    let refuse = || "Only a preset from your presets folders can be shared.".to_string();
+    let real = std::fs::canonicalize(path).map_err(|_| refuse())?;
+    let inside = folders
+        .iter()
+        .filter_map(|f| std::fs::canonicalize(f).ok())
+        .any(|f| real.starts_with(f));
+    if !real.is_file() || !is_preset_extension(&real) || !inside {
+        return Err(refuse());
+    }
+    let bytes = amb_presets::files::read_limited(&real, MAX_SUBMIT_BYTES)
+        .map_err(|e| format!("{}: {e}", real.display()))?;
+    let text = String::from_utf8(bytes).map_err(|_| refuse())?;
+    amb_presets::Preset::parse(&text).map_err(|_| refuse())?;
+    Ok(text)
+}
+
 fn is_preset_extension(p: &Path) -> bool {
     p.extension()
         .and_then(|x| x.to_str())
@@ -686,5 +709,24 @@ mod tests {
             src.is_file() && amb_presets::Preset::from_path(&src).unwrap().name() == Some("Warm")
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn only_known_presets_can_be_submitted() {
+        let base = tmp("submit");
+        let own = base.join("own");
+        std::fs::create_dir_all(&own).unwrap();
+        let secret = base.join("id_rsa");
+        std::fs::write(&secret, "-----BEGIN KEY-----").unwrap();
+        let folders = vec![own.clone()];
+        assert!(submittable_preset(&secret, &folders).is_err(), "outside");
+        let sneaky = own.join("../id_rsa");
+        assert!(submittable_preset(&sneaky, &folders).is_err(), "..");
+        let junk = own.join("junk.xmp");
+        std::fs::write(&junk, "not a preset").unwrap();
+        assert!(submittable_preset(&junk, &folders).is_err(), "no preset");
+        let txt = own.join("a.txt");
+        std::fs::write(&txt, "x").unwrap();
+        assert!(submittable_preset(&txt, &folders).is_err(), "extension");
     }
 }

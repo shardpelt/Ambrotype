@@ -81,6 +81,9 @@ impl Caption {
     }
 }
 
+/// Each caption line gets a band of its own, so the lines are capped.
+const MAX_CAPTION_LINES: usize = 5;
+
 pub const DEFAULT_CAPTION: &str = "{camera} · {exposure}";
 
 fn default_caption() -> String {
@@ -362,6 +365,9 @@ impl Border {
             if !crate::fonts::is_known(&c.font) {
                 return Err(format!("no font {:?}", c.font));
             }
+            if c.lines() > MAX_CAPTION_LINES {
+                return Err(format!("a caption has at most {MAX_CAPTION_LINES} lines"));
+            }
             if !(5.0..=90.0).contains(&c.size) {
                 return Err("caption size must be 5 to 90 (percent of the bottom band)".into());
             }
@@ -570,6 +576,18 @@ fn draw_caption_line(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_huge_border_or_caption_is_refused() {
+        let mut b = Border::simple(20_000.0, "#fff");
+        b.unit = Unit::Px;
+        b.validate().unwrap();
+        let p = plan(&b, Resize::None, false, 6000, 4000);
+        assert!(crate::check_pixels(p.canvas.0 as u64, p.canvas.1 as u64).is_err());
+        let mut b = Border::simple(5.0, "#fff");
+        b.caption = Some(Caption::new(&"x\n".repeat(1000)));
+        assert!(b.validate().is_err());
+    }
 
     #[test]
     fn colours_and_specs() {

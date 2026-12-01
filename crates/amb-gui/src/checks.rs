@@ -48,7 +48,10 @@ fn declared_commands() -> BTreeSet<String> {
     for (_, text) in src_text() {
         let lines: Vec<&str> = text.lines().collect();
         for (i, line) in lines.iter().enumerate() {
-            if line.trim() != "#[tauri::command]" {
+            if !matches!(
+                line.trim(),
+                "#[tauri::command]" | "#[tauri::command(async)]"
+            ) {
                 continue;
             }
             let decl = lines[i + 1..]
@@ -174,6 +177,7 @@ const TOP_LEVEL_LET_LIMIT: usize = 0;
 const TOAST_STRING_LIMIT: usize = 0;
 const LOCAL_STORAGE_LIMIT: usize = 0;
 const CREATE_ELEMENT_LIMIT: usize = 0;
+const RETURN_VALUE_LIMIT: usize = 0;
 
 #[test]
 fn old_idioms_may_only_fall() {
@@ -232,6 +236,12 @@ fn old_idioms_may_only_fall() {
             count("document.createElement(", "core/core.js"),
             CREATE_ELEMENT_LIMIT,
             "`el` from core.js",
+        ),
+        (
+            ".returnValue outside core/core.js",
+            count(".returnValue", "core/core.js"),
+            RETURN_VALUE_LIMIT,
+            "`askDialog`, which resets it on every open",
         ),
     ];
     let mut problems = Vec::new();

@@ -29,6 +29,8 @@ pub(crate) fn open_osm_copyright(app: tauri::AppHandle) -> Res<()> {
 #[derive(Serialize)]
 pub(crate) struct GpxMatch {
     pub(crate) updates: Vec<InfoUpdate>,
+    /// Photos whose sidecar couldn't be written.
+    pub(crate) errors: Vec<String>,
     /// Taken while the track wasn't recording, or with no capture time.
     pub(crate) unplaced: usize,
     /// Already had a place, and `replace` wasn't asked for.
@@ -54,6 +56,7 @@ pub(crate) async fn library_match_gpx(
         let track = amb_library::gpx::parse(&text)?;
         let mut out = GpxMatch {
             updates: Vec::new(),
+            errors: Vec::new(),
             unplaced: 0,
             kept: 0,
             track: [track.points[0].0, track.points[track.points.len() - 1].0].map(utc_text),
@@ -74,8 +77,10 @@ pub(crate) async fn library_match_gpx(
                 gps: Some(format!("{lat:.6},{lon:.6}")),
                 ..Default::default()
             };
-            let info = change_one(&slot, &path, &change)?;
-            out.updates.push(InfoUpdate { path, info });
+            match change_one(&slot, &path, &change) {
+                Ok(info) => out.updates.push(InfoUpdate { path, info }),
+                Err(e) => out.errors.push(format!("{path}: {}", e.text())),
+            }
         }
         Ok(out)
     })

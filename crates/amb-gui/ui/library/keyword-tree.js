@@ -96,8 +96,9 @@ function kwtButtons() {
 // Run a change on the library, then show what it did.
 async function kwtRun(command, args, done) {
   try {
-    const n = await invoke(command, args);
-    status(done(n));
+    const r = await invoke(command, args);
+    status(done(r.changed));
+    if (r.errors.length) showError(r.errors[0]);
     await kwtLoadAliases();
     await kwtRender();
     await reloadLibraryView();

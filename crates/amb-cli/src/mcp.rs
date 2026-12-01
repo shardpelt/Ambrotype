@@ -94,6 +94,9 @@ pub fn handle(msg: &Value) -> Option<Value> {
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
+            // AI-free mode read fresh: it may have been switched on since the
+            // server started (`amb ai-free on`, or the editor's setting).
+            amb_presets::ai_free::set(amb_library::ai_free::load());
             eprintln!("[amb mcp] {name} {}", short(&args));
             let result = match call(name, &args) {
                 Ok(content) => json!({ "content": content }),
@@ -260,8 +263,16 @@ fn tools() -> Value {
         },
         {
             "name": "list_photos",
-            "description": "The photos in a folder (raws and rendered images; a raw's same-name JPEG is left out), with virtual copies, ratings, flags, labels, keywords and whether they are edited.",
-            "inputSchema": { "type": "object", "properties": { "folder": { "type": "string" } }, "required": ["folder"] },
+            "description": "A page of the photos in a folder (raws and rendered images; a raw's same-name JPEG is left out), in path order, with virtual copies, ratings, flags, labels, keywords and whether they are edited. Reply: total, offset, photos; ask again with offset for the next page.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "folder": { "type": "string" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": LIST_LIMIT_MAX, "description": "Photos to return (default 200). The reply's total says how many there are." },
+                    "offset": { "type": "integer", "minimum": 0, "description": "Photos to skip, in path order (default 0)." },
+                },
+                "required": ["folder"],
+            },
         },
         {
             "name": "set_photo_info",
@@ -378,7 +389,9 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
         "photo_stats" => photo_stats(&photo(args)?, args),
         "match_look" => match_look(&photo(args)?, args),
         "export_photo" => export(&photo(args)?, args),
-        "list_photos" => list_photos(Path::new(arg(args, "folder")?)).map(|v| vec![json_text(&v)]),
+        "list_photos" => {
+            list_photos(Path::new(arg(args, "folder")?), args).map(|v| vec![json_text(&v)])
+        }
         "set_photo_info" => set_info(&photo(args)?, args).map(|v| vec![json_text(&v)]),
         "ai_models" => {
             let dir = amb_ai::default_dir().ok_or("no home folder; set AMB_MODELS")?;
@@ -608,6 +621,7 @@ fn render_preview(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
 
 fn export(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
     let out = PathBuf::from(arg(args, "out")?);
+    crate::render::refuse_own_files(p, &out)?;
     if out.exists()
         && !args
             .get("overwrite")
@@ -633,7 +647,16 @@ fn export(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
     Ok(vec![text(&amb_render(&a)?)])
 }
 
-fn list_photos(dir: &Path) -> Result<Value, String> {
+/// Photos `list_photos` returns by default, and at most (a page, not the folder).
+const LIST_LIMIT_DEFAULT: usize = 200;
+const LIST_LIMIT_MAX: usize = 1000;
+
+fn list_photos(dir: &Path, args: &Value) -> Result<Value, String> {
+    let number = |key: &str| args.get(key).and_then(Value::as_u64).map(|n| n as usize);
+    let limit = number("limit")
+        .unwrap_or(LIST_LIMIT_DEFAULT)
+        .clamp(1, LIST_LIMIT_MAX);
+    let offset = number("offset").unwrap_or(0);
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut files: Vec<PathBuf> = entries
         .flatten()
@@ -652,7 +675,7 @@ fn list_photos(dir: &Path) -> Result<Value, String> {
         .filter(|p| amb_engine::raw::is_raw_path(p))
         .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase()))
         .collect();
-    let photos: Vec<Value> = files
+    let all: Vec<&PathBuf> = files
         .iter()
         .filter(|p| {
             let jpeg_of_raw = amb_engine::raster::is_raster(p)
@@ -660,6 +683,13 @@ fn list_photos(dir: &Path) -> Result<Value, String> {
                     .is_some_and(|s| raw_stems.contains(&s.to_string_lossy().to_lowercase()));
             (is_photo(p) && !jpeg_of_raw) || amb_engine::virtual_copy_of(p).is_some()
         })
+        .collect();
+    let total = all.len();
+    // Sidecars are read for the page only.
+    let photos: Vec<Value> = all
+        .into_iter()
+        .skip(offset)
+        .take(limit)
         .map(|p| {
             let xmp = amb_engine::sidecar_text(p);
             let info = xmp
@@ -681,7 +711,9 @@ fn list_photos(dir: &Path) -> Result<Value, String> {
             })
         })
         .collect();
-    Ok(json!({ "folder": dir.display().to_string(), "photos": photos }))
+    Ok(
+        json!({ "folder": dir.display().to_string(), "total": total, "offset": offset, "photos": photos }),
+    )
 }
 
 fn set_info(p: &Path, args: &Value) -> Result<Value, String> {

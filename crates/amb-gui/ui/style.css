@@ -10,6 +10,7 @@
   --faint: #6c6f77;
   --accent: #e8b05c;
   --accent-ink: #1b1c1f;
+  --ai: #a78bfa; /* what runs an AI model; themes may set their own */
   --danger: #e5675a;
   --viewer: #111214;
   --hover: #33363c;
@@ -1761,3 +1762,17 @@ body.photo-only .viewer { grid-column: 1 / -1; }
 .print-cell img.fill { width: 100%; height: 100%; object-fit: cover; }
 .print-cell img:not([src]) { visibility: hidden; }
 .print-pager { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+
+/* AI tools: one tint and an "AI" tag on every control marked data-ai, so a
+   model's use is plain at a glance (docs/design/ai-free.md). Off in AI-free
+   mode they are dimmed like any disabled control, and keep the mark. */
+[data-ai] { border-color: var(--ai); }
+button[data-ai]::after, .tool-tile[data-ai]::after {
+  content: "AI"; margin-inline-start: 5px; padding: 0 4px; border-radius: var(--radius);
+  background: var(--ai); color: var(--accent-ink); font-size: .75em; font-weight: 700;
+  line-height: 1.4; vertical-align: middle; white-space: nowrap;
+}
+.tool-tile[data-ai] { position: relative; }
+/* Room for the tag, so a long title never runs under it. */
+.tool-tile[data-ai] strong { padding-inline-end: 26px; }
+.tool-tile[data-ai]::after { position: absolute; top: 6px; right: 6px; margin: 0; }

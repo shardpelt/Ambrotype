@@ -37,15 +37,14 @@ pub(crate) struct PresetContents {
     photo: Vec<preset_files::Held>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn preset_contents(
     path: String,
     state: tauri::State<'_, AppState>,
 ) -> Res<PresetContents> {
     let preset = amb_presets::Preset::from_path(Path::new(&path))?;
     let photo = state
-        .session
-        .lock()?
+        .session()
         .as_ref()
         .map(|s| preset_files::photo_additions(s.state.settings(), &preset.settings))
         .unwrap_or_default();
@@ -75,7 +74,7 @@ pub(crate) async fn update_preset(
         );
     };
     let photo = if from_photo {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         Some(
             guard
                 .as_ref()

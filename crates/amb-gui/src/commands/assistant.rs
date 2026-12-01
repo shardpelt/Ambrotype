@@ -15,7 +15,7 @@ pub(crate) async fn assistant_settings(
     state: tauri::State<'_, AppState>,
 ) -> Res<AssistantSettings> {
     let provider = state.prefs(|p| p.assistant.clone())?;
-    let session_key = state.assistant_key.lock()?.is_some();
+    let session_key = locked(&state.assistant_key).is_some();
     let p = provider.clone();
     let saved =
         tauri::async_runtime::spawn_blocking(move || assistant::load_key(&p).is_some()).await?;
@@ -40,7 +40,7 @@ pub(crate) async fn assistant_save(
     let p = provider.clone();
     let k = key.clone();
     let stored = tauri::async_runtime::spawn_blocking(move || assistant::store_key(&p, &k)).await?;
-    let mut session_key = state.assistant_key.lock()?;
+    let mut session_key = locked(&state.assistant_key);
     match stored {
         Ok(()) => {
             *session_key = None;
@@ -72,16 +72,14 @@ pub(crate) async fn assistant_ask(
     state: tauri::State<'_, AppState>,
 ) -> Res<AssistantAnswer> {
     let provider = state.prefs(|p| p.assistant.clone())?;
-    let session_key = state.assistant_key.lock()?.clone();
+    let session_key = locked(&state.assistant_key).clone();
     let slot = state.session.clone();
     let lens = state.lens.clone();
     let log = assistant_log_path(&state);
     tauri::async_runtime::spawn_blocking(move || {
         let key = session_key.or_else(|| assistant::load_key(&provider));
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        let photo = slot
-            .lock()
-            ?
+        let photo = locked(&slot)
             .as_ref()
             .ok_or("no photo open")?
             .path
@@ -89,7 +87,7 @@ pub(crate) async fn assistant_ask(
         // The photo is locked only to look and to edit, not while the
         // model thinks; a request ends if another photo was opened.
         let with_photo = |f: &mut dyn FnMut(&mut Session) -> Res<String>| -> Res<String> {
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             match guard.as_mut() {
                 Some(s) if s.path == photo => f(s),
                 _ => Err("another photo was opened; the request stopped".into()),
@@ -154,7 +152,7 @@ pub(crate) async fn assistant_ask(
                 done.map_err(Into::into)
             },
         )?;
-        let guard = slot.lock()?;
+        let guard = locked(&slot);
         let s = guard.as_ref().ok_or("no photo open")?;
         Ok(AssistantAnswer {
             outcome,
@@ -169,7 +167,7 @@ pub(crate) async fn assistant_ask(
 /// the request, the edits in the compact syntax, and what happened), in
 /// the app's settings folder, so the user can see what the model did.
 pub(crate) fn assistant_log_path(state: &AppState) -> Option<PathBuf> {
-    let path = state.config_path.lock().ok()?;
+    let path = locked(&state.config_path);
     Some(path.as_ref()?.parent()?.join("assistant-log.jsonl"))
 }
 

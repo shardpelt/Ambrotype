@@ -82,9 +82,9 @@ async function runLrcatPlan() {
 async function lrcatFlow() {
   wireLrcat();
   const dlg = $("lrcat-dialog");
-  dlg.showModal();
+  const asked = askDialog(dlg);
   if (lrcatArgs().catalog) planLrcat();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await asked;
   if (choice === "inplace") return openLightroomCatalogue(lrcatArgs().catalog);
   if (choice !== "ok" || !lrc.plan) return;
   $("busy").hidden = false;

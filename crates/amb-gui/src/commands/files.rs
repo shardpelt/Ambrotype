@@ -60,20 +60,21 @@ pub(crate) async fn files_apply(
 }
 
 /// Move photos and all their files to the system's trash. Returns how many
-/// files went, and whether the open photo was one of them (it is closed).
+/// files went, whether the open photo was one of them (it is closed), and
+/// the paths refused because they aren't photos' files.
 #[tauri::command]
 pub(crate) async fn files_trash(
     paths: Vec<String>,
     state: tauri::State<'_, AppState>,
-) -> Res<(usize, bool)> {
+) -> Res<(usize, bool, Vec<String>)> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let photos: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
         let all: Vec<PathBuf> = photos.iter().flat_map(|p| files::companions(p)).collect();
         let closed = close_if_touched(&slot, photos.iter().chain(&all))?.is_some();
-        let n = files::trash(&photos)?;
+        let (n, refused) = files::trash_checked(&photos)?;
         folder::catalog().forget(&photos);
-        Ok((n, closed))
+        Ok((n, closed, refused))
     })
     .await?
 }
@@ -85,7 +86,7 @@ fn close_if_touched<'a>(
     files: impl Iterator<Item = &'a PathBuf>,
 ) -> Res<Option<PathBuf>> {
     let files: std::collections::HashSet<&PathBuf> = files.collect();
-    let mut guard = slot.lock()?;
+    let mut guard = locked(slot);
     let touched = guard.as_ref().is_some_and(|s| {
         files.contains(&s.path) || files.contains(&amb_engine::source_path(&s.path))
     });
@@ -102,7 +103,9 @@ fn close_if_touched<'a>(
 fn follow(moves: &[(PathBuf, PathBuf)], collections: Option<&Path>) {
     folder::catalog().forget(&moves.iter().map(|m| m.0.clone()).collect::<Vec<_>>());
     if let Some(dir) = collections {
-        amb_library::collections::relink(dir, moves);
+        for e in amb_library::collections::relink(dir, moves).errors {
+            eprintln!("collection not updated: {e}");
+        }
     }
 }
 

@@ -1,49 +1,46 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A change worked out for one photo stays with it when another photo opens
-// meanwhile: edits, Auto's settings and info saves name their photo, and
-// Rust refuses them once another is open (Session::check_photo).
+// A change made for one photo never lands on another: a run for a photo that
+// is not open is refused, and Auto started on A and followed at once by
+// opening B leaves B's history alone.
 // Run: ambrotype --ui-test crates/amb-gui/tests/ui/photo-switch.js photo.dng
-// (with a folder "more" holding a photo next to it: amb testimage ramp more/other.dng)
+// (with a second photo: amb testimage ramp more/other.dng, next to it)
 
-await t.step("the photo opens", async () => {
-  await t.until("the photo", () => ui.info, 60000);
+const a = await t.until("the photo", () => ui.info?.path, 60000);
+const b = a.replace(/[^/]+$/, "more/other.dng");
+const steps0 = t.historyLength();
+
+await t.step("a run for a photo that is not open is refused and changes nothing", async () => {
+  const ok = await run([{ cmd: "set_param", name: "Exposure2012", value: 1 }], null, { path: "/not/open.dng" });
+  t.expect(ok === false, "run says it did not apply");
+  t.expect(t.historyLength() === steps0, "no history step");
 });
 
-const first = ui.info.path;
-const sep = first.includes("\\") ? "\\" : "/";
-const other = `${dirOf(first)}${sep}more${sep}other.dng`;
-const before = t.setting("Exposure2012") ?? 0;
-
-await t.step("an edit still waiting lands on its photo, not the one opened next", async () => {
-  let release;
-  const later = new Promise((r) => { release = r; });
-  const edit = run(later.then(() => [{ cmd: "set_param", name: "Exposure2012", value: 0.7 }]), "late edit");
-  // Rust's answer for the first photo comes after the switch was asked for.
-  setTimeout(release, 2000);
-  t.expect(await openPath(other), "the other photo opens");
-  t.expect(await edit, "the edit is applied");
-  t.expect(ui.info.path === other, "the other photo open");
-  t.expect(t.historyLength() === 0 && t.setting("Exposure2012") !== 0.7, `no step on the other photo (history ${t.historyLength()}, Exposure ${t.setting("Exposure2012")})`);
+await t.step("Auto on A, then opening B at once, leaves B alone", async () => {
+  autoFlow(true, false);
+  const opened = openPath(b);
+  await opened;
+  await t.until("B open", () => ui.info?.path === b, 60000);
+  const steps = t.historyLength();
+  await new Promise((r) => setTimeout(r, 1500));
+  t.expect(t.historyLength() === steps && steps === 0, `B has ${t.historyLength()} steps`);
 });
 
-await t.step("commands made for another photo are refused", async () => {
-  const applied = await run([{ cmd: "set_param", name: "Exposure2012", value: 0.4 }], "for the first photo", { path: first });
-  t.expect(applied === false, "run says it wasn't applied");
-  t.expect(t.historyLength() === 0 && t.setting("Exposure2012") !== 0.4, "the open photo unchanged");
-});
-
-await t.step("info loaded for one photo isn't saved over another's", async () => {
-  const theirs = await t.invoke("photo_info");
-  t.expect(theirs.path === other, "photo_info names the open photo");
+await t.step("info saved for A is refused while B is open", async () => {
   let refused = false;
-  await t.invoke("set_photo_info", { path: first, info: { ...theirs.info, title: "not this photo" } }).catch(() => { refused = true; });
-  t.expect(refused, "a save for the first photo is refused");
-  t.expect((await t.invoke("photo_info")).info.title !== "not this photo", "the open photo's title unchanged");
+  await invoke("set_photo_info", { path: a, info: { ...infoState.info, title: "not B" } }).catch(() => { refused = true; });
+  t.expect(refused, "the save refused");
+  t.expect((await invoke("photo_info")).info.title !== "not B", "B's title unchanged");
 });
 
-await t.step("back on the first photo, the waiting edit is there", async () => {
-  t.expect(await openPath(first), "the first photo opens");
-  t.expect(t.setting("Exposure2012") === 0.7, `Exposure 0.7 on the first photo (${t.setting("Exposure2012")})`);
-  await run([{ cmd: "set_param", name: "Exposure2012", value: before }], "clean up");
+await t.step("A is put back for the next script", async () => {
+  await openPath(a);
+  await t.until("A open", () => ui.info?.path === a, 60000);
+  await t.until("Auto's step on A", () => t.historyLength() > steps0, 30000);
+  // Auto's step is saved with A. Undoing it would leave a redo list in the
+  // sidecar that the next script trips over, so reset what Auto set instead.
+  const names = ["Exposure2012", "Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012"];
+  // Sent as a custom interface does, naming no photo: that still works.
+  setState((await invoke("execute", { commands: names.map((name) => ({ cmd: "reset_param", name })), group: "reset A" })).state);
+  await t.until("A as it was", () => names.every((n) => !t.setting(n)));
   await invoke("save_sidecar");
 });

@@ -158,6 +158,16 @@ fn edit_describe_preview_and_export_over_stdio() {
     assert!(matched.contains("not applied"), "{matched}");
     let again = s.tool("export_photo", json!({ "photo": p, "out": out }));
     assert_eq!(again["isError"], true);
+    // Even told to overwrite, never the photo itself or its sidecar.
+    let before = std::fs::read(&photo).unwrap();
+    for own in [p.clone(), dir.join("a.xmp").display().to_string()] {
+        let own_file = s.tool(
+            "export_photo",
+            json!({ "photo": p, "out": own, "overwrite": true }),
+        );
+        assert_eq!(own_file["isError"], true, "{own_file}");
+    }
+    assert_eq!(std::fs::read(&photo).unwrap(), before);
 
     drop(s.child.stdin.take());
     let _ = s.child.wait();

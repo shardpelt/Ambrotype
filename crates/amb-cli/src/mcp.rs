@@ -618,6 +618,7 @@ fn export(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
             "{} already exists; ask the user, then pass overwrite: true",
             out.display()
         ));
+    crate::render::refuse_own_files(p, &out)?;
     }
     let mut a = render_args(p, None);
     a.insert(1, out.display().to_string());

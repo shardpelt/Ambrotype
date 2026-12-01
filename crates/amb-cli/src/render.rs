@@ -43,6 +43,37 @@ pub(crate) fn profile_list(
     Ok(())
 }
 
+/// Refuses an output that is the photo, the file it decodes or its sidecar,
+/// however the paths are spelled (relative, `..`, a link): an export must never
+/// write over what it reads.
+pub(crate) fn refuse_own_files(photo: &Path, out: &Path) -> Result<(), String> {
+    fn real(p: &Path) -> PathBuf {
+        if let Ok(c) = p.canonicalize() {
+            return c;
+        }
+        // Not there yet: its folder's real place, and its name.
+        let dir = p.parent().filter(|d| !d.as_os_str().is_empty());
+        let dir = dir.map_or_else(|| Path::new(".").canonicalize(), |d| d.canonicalize());
+        match (dir, p.file_name()) {
+            (Ok(d), Some(n)) => d.join(n),
+            _ => p.to_path_buf(),
+        }
+    }
+    let target = real(out);
+    let own = [
+        photo.to_path_buf(),
+        amb_engine::source_path(photo),
+        amb_engine::sidecar_path(photo),
+    ];
+    if own.iter().any(|f| real(f) == target) {
+        return Err(format!(
+            "{} is the photo or its sidecar; give another file name so the original is kept",
+            out.display()
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn render(
     input: &Path,
     out: &Path,
@@ -53,6 +84,7 @@ pub(crate) fn render(
     options: &BTreeMap<&str, &str>,
 ) -> Result<(), String> {
     use amb_engine::{pipeline, raw};
+    refuse_own_files(input, out)?;
     let start = std::time::Instant::now();
     // A virtual copy (IMG.copy-2.xmp) renders its photo.
     let source = amb_engine::source_path(input);
@@ -168,6 +200,7 @@ pub(crate) fn render_quiet(
     options: &BTreeMap<&str, &str>,
     sources: &amb_ops::render::Sources,
 ) -> Result<(), String> {
+    refuse_own_files(input, out)?;
     let flags = ["--preset", "--amount", "--look", "--calibration"];
     if !flags.iter().any(|f| options.contains_key(f)) {
         let o = amb_ops::render::PhotoOptions::default();

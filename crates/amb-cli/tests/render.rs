@@ -140,3 +140,30 @@ fn a_master_is_a_16_bit_tiff_with_its_profile() {
     let jpeg = refuse(&["render", "a.dng", "r.jpg", "--master", "log"]);
     assert!(jpeg.contains("16-bit TIFF"), "{jpeg}");
 }
+
+#[test]
+fn render_never_writes_over_the_photo_it_reads() {
+    let work = Work::new("own");
+    work.amb(&["render", "a.dng", "p.tif"]);
+    std::fs::create_dir(work.dir.join("sub")).unwrap();
+    let before = std::fs::read(work.dir.join("p.tif")).unwrap();
+    for (photo, out) in [
+        ("p.tif", "p.tif"),
+        ("p.tif", "./sub/../p.tif"),
+        ("a.dng", "a.dng"),
+    ] {
+        let bytes = std::fs::read(work.dir.join(photo)).unwrap();
+        let run = Command::new(env!("CARGO_BIN_EXE_amb"))
+            .args(["render", photo, out])
+            .current_dir(&work.dir)
+            .env("HOME", &work.dir)
+            .env("XDG_CONFIG_HOME", work.dir.join("config"))
+            .output()
+            .expect("amb runs");
+        assert!(!run.status.success(), "render {photo} {out} went on");
+        let err = String::from_utf8_lossy(&run.stderr);
+        assert!(err.contains("give another file name"), "{err}");
+        assert_eq!(std::fs::read(work.dir.join(photo)).unwrap(), bytes);
+    }
+    assert_eq!(std::fs::read(work.dir.join("p.tif")).unwrap(), before);
+}

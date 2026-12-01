@@ -451,6 +451,7 @@ fn edit_workflow_writes_sidecar_and_keeps_foreign_metadata() {
         commands: cmds,
         out: None,
         dry_run: true,
+        ai_ok: true,
     })
     .unwrap();
     assert!(report.written.is_none());
@@ -464,6 +465,7 @@ fn edit_workflow_writes_sidecar_and_keeps_foreign_metadata() {
         commands: cmds,
         out: None,
         dry_run: false,
+        ai_ok: true,
     })
     .unwrap();
     let text = report.to_text();
@@ -503,6 +505,7 @@ fn edit_workflow_writes_sidecar_and_keeps_foreign_metadata() {
         commands: r#"[{"cmd":"set_param","name":"Vibrance","value":5},{"cmd":"undo"},{"cmd":"undo"},{"cmd":"undo"},{"cmd":"undo"},{"cmd":"undo"}]"#,
         out: None,
         dry_run: false,
+        ai_ok: true,
     })
     .unwrap_err();
     assert!(
@@ -520,6 +523,7 @@ fn edit_workflow_writes_sidecar_and_keeps_foreign_metadata() {
         commands: r#"{"cmd":"set_param","name":"Texture","value":20}"#,
         out: Some(&out),
         dry_run: false,
+        ai_ok: true,
     })
     .unwrap();
     assert!(!fresh.exists());
@@ -597,6 +601,7 @@ fn edit_out_to_another_xmp_keeps_the_source_metadata() {
         commands: cmds,
         out: Some(&alt),
         dry_run: false,
+        ai_ok: true,
     })
     .unwrap();
     let written = std::fs::read_to_string(&alt).unwrap();
@@ -611,6 +616,7 @@ fn edit_out_to_another_xmp_keeps_the_source_metadata() {
         commands: cmds,
         out: Some(&other),
         dry_run: false,
+        ai_ok: true,
     })
     .unwrap();
     let written = std::fs::read_to_string(&other).unwrap();
@@ -979,6 +985,7 @@ fn compact_edit_with_a_brief_report() {
         commands,
         out: None,
         dry_run,
+        ai_ok: true,
     };
     let dry = edit::run_compact(&req("exp=+0.9 con+=10 sh=140", true)).unwrap();
     assert_eq!(
@@ -1057,4 +1064,37 @@ fn first_ai_part_is_found_before_it_is_added() {
     assert!(!st.adds_first_ai_part(&[set("EnhanceDenoiseLumaAmount", json!(60))]));
     // A failing command is no.
     assert!(!DevelopState::new().adds_first_ai_part(&[set("NoSuchSetting", json!(1)), ai]));
+}
+
+#[test]
+fn a_photos_first_ai_part_needs_ai_ok() {
+    let dir = temp_dir("ai-ok");
+    let sidecar = dir.join("photo.xmp");
+    let run = |cmds: &str, dry_run, ai_ok| {
+        edit::run_compact(&EditRequest {
+            sidecar: &sidecar,
+            commands: cmds,
+            out: None,
+            dry_run,
+            ai_ok,
+        })
+    };
+    let ai = "EnhanceDenoiseLumaAmount=40";
+    assert!(matches!(run(ai, false, false), Err(Error::AiAsk)));
+    assert!(!sidecar.exists());
+    assert!(matches!(run(ai, true, false), Err(Error::AiAsk)));
+    run(ai, false, true).unwrap();
+    assert!(sidecar.exists());
+    // The photo now holds an AI part: no second question.
+    run("EnhanceDenoiseLumaAmount=60", false, false).unwrap();
+    let clean = dir.join("clean.xmp");
+    edit::run_compact(&EditRequest {
+        sidecar: &clean,
+        commands: "Exposure2012=0.5",
+        out: None,
+        dry_run: false,
+        ai_ok: false,
+    })
+    .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }

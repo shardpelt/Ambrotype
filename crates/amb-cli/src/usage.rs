@@ -38,14 +38,15 @@ USAGE:
                                             --skip-existing leaves files that are newer than their photo and
                                             its edit, so a stopped run carries on (change DIR when you change
                                             the size). Ends with a summary; --dry-run lists the files
-    amb do <PHOTO|SIDECAR.xmp> \"<EDITS>\" [--dry-run] [--json]
+    amb do <PHOTO|SIDECAR.xmp> \"<EDITS>\" [--dry-run] [--ai-ok] [--json]
                                             Edit in the compact syntax as one undoable step and print
                                             only what changed, e.g. \"exp=+0.5 con+=10 hl=-40 reset:hsl
                                             preset:film.xmp@50\" (Name=v, Name+=d, Name-=d, reset:X,
                                             preset:P[@amount], snap:N, load:N, undo, redo; short names
                                             temp tint exp con hl sh wh bl tex cla deh vib sat sharp nr
-                                            cnr vig grain; docs/ai/core.md)
-    amb edit <SIDECAR.xmp> --commands <CMDS.json|-> [--out <NEW.xmp|.json>] [--dry-run] [--brief] [--json]
+                                            cnr vig grain; docs/ai/core.md). --ai-ok: say yes to the photo's
+                                            first AI part (without it such an edit is refused)
+    amb edit <SIDECAR.xmp> --commands <CMDS.json|-> [--out <NEW.xmp|.json>] [--dry-run] [--ai-ok] [--brief] [--json]
                                             Apply protocol commands (set_param, adjust_param, reset_param,
                                             reset_group, apply_preset, add_mask, set_mask, paint_mask,
                                             remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot, undo, redo)

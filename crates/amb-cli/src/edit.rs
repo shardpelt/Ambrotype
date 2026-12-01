@@ -41,6 +41,7 @@ pub(crate) fn edit_output(
     commands: &str,
     out: Option<&Path>,
     dry_run: bool,
+    ai_ok: bool,
     output: Output,
 ) -> Result<String, String> {
     let report = amb_protocol::edit::run(&amb_protocol::edit::EditRequest {
@@ -48,6 +49,7 @@ pub(crate) fn edit_output(
         commands,
         out,
         dry_run,
+        ai_ok,
     })
     .map_err(|e| e.to_string())?;
     report_output(&report, output)
@@ -58,10 +60,14 @@ pub(crate) fn edit(
     commands: &str,
     out: Option<&Path>,
     dry_run: bool,
+    ai_ok: bool,
     output: Output,
 ) -> Result<(), String> {
     let commands = read_input(commands)?;
-    println!("{}", edit_output(sidecar, &commands, out, dry_run, output)?);
+    println!(
+        "{}",
+        edit_output(sidecar, &commands, out, dry_run, ai_ok, output)?
+    );
     Ok(())
 }
 
@@ -83,6 +89,7 @@ pub(crate) fn do_edits(
     target: &Path,
     edits: &str,
     dry_run: bool,
+    ai_ok: bool,
     json: bool,
 ) -> Result<String, String> {
     let sidecar = edit_target(target);
@@ -91,6 +98,7 @@ pub(crate) fn do_edits(
         commands: edits,
         out: None,
         dry_run,
+        ai_ok,
     })
     .map_err(|e| e.to_string())?;
     report_output(&report, if json { Output::Json } else { Output::Brief })

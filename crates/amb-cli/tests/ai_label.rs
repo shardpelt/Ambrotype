@@ -43,7 +43,11 @@ fn the_label_names_ai_parts_of_the_edit() {
         r#"{"cmd":"set_param","name":"EnhanceDenoiseVersion","value":"1"}"#,
     )
     .unwrap();
-    amb(&dir, &config, &["edit", "p.xmp", "--commands", "cmds.json"]);
+    amb(
+        &dir,
+        &config,
+        &["edit", "p.xmp", "--commands", "cmds.json", "--ai-ok"],
+    );
     let l = label(&[]);
     assert_eq!(l["verdict"], "ai_in_edit");
     assert_eq!(l["edit_parts"].as_array().unwrap().len(), 1);
@@ -63,5 +67,28 @@ fn the_label_names_ai_parts_of_the_edit() {
         &["render", "--preset", "p.xmp", "q.dng", "q.jpg"],
     );
     assert!(out.contains("left out for AI-free mode"), "{out}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_first_ai_part_needs_ai_ok() {
+    let dir = std::env::temp_dir().join(format!("amb-cli-aiok-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let run = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_amb"))
+            .args(["do", "X.xmp", "EnhanceDenoiseLumaAmount=40"])
+            .args(extra)
+            .current_dir(&dir)
+            .env("XDG_CONFIG_HOME", dir.join("config"))
+            .env("HOME", &dir)
+            .output()
+            .unwrap()
+    };
+    let refused = run(&[]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("--ai-ok"));
+    assert!(!dir.join("X.xmp").exists());
+    assert!(run(&["--ai-ok"]).status.success());
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -97,6 +97,7 @@ fn apply_preset(photo: &Path, preset: &Path) -> Result<bool, String> {
         commands: &command.to_string(),
         out: None,
         dry_run: false,
+        ai_ok: true,
     })
     .map_err(|e| e.to_string())?;
     Ok(true)

@@ -405,6 +405,7 @@ pub fn run(
             commands: &commands,
             out: None,
             dry_run,
+            ai_ok: true,
         })
         .map_err(|e| e.to_string())?;
         return if json {
@@ -447,6 +448,7 @@ pub fn run(
         commands: &commands,
         out: None,
         dry_run,
+        ai_ok: true,
     })
     .map_err(|e| e.to_string())?;
     if json {

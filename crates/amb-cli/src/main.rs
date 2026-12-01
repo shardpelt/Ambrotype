@@ -130,8 +130,8 @@ fn main() -> ExitCode {
             "--dry-run" => dry_run = true,
             "--brief" => brief = true,
             "--progressive" | "--enlarge" | "--slides" | "--force" | "--no-subfolders"
-            | "--no-align" | "--no-crop" | "--no-lens" | "--apply" | "--tone" | "--wb"
-            | "--explain" | "--watermark-tile" | "--sigmoid" | "--softmax" | "--nhwc"
+            | "--no-align" | "--no-crop" | "--no-lens" | "--apply" | "--ai-ok" | "--tone"
+            | "--wb" | "--explain" | "--watermark-tile" | "--sigmoid" | "--softmax" | "--nhwc"
             | "--invert" | "--replace" | "--guess" | "--names" | "--stack" | "--reject"
             | "--shuffle" | "--window" | "--subfolders" | "--no-scenes" | "--no-odd"
             | "--own-midtone" | "--landscape" | "--no-edits" | "--best-of-bursts"
@@ -409,6 +409,7 @@ fn main() -> ExitCode {
                 commands,
                 options.get("--out").map(Path::new),
                 dry_run,
+                options.contains_key("--ai-ok"),
                 if json {
                     Output::Json
                 } else if brief {
@@ -420,7 +421,13 @@ fn main() -> ExitCode {
             None => Err("edit needs --commands <file.json> (or - for stdin)".into()),
         },
         ["do", target, edits @ ..] if !edits.is_empty() => {
-            do_edits(Path::new(target), &edits.join(" "), dry_run, json)
+            do_edits(
+                Path::new(target),
+                &edits.join(" "),
+                dry_run,
+                options.contains_key("--ai-ok"),
+                json,
+            )
                 .map(|text| println!("{text}"))
         }
         ["match", photo, refs @ ..] if !refs.is_empty() => match_look(
@@ -634,7 +641,7 @@ mod tests {
         .unwrap();
         let cmds = r#"[{"cmd":"adjust_param","name":"Exposure2012","delta":0.2},
                        {"cmd":"set_param","name":"Vibrance","value":150}]"#;
-        let text = edit_output(&sidecar, cmds, None, false, Output::Text).unwrap();
+        let text = edit_output(&sidecar, cmds, None, false, false, Output::Text).unwrap();
         assert!(text.contains("Exposure2012: +0.3 -> +0.5"), "{text}");
         assert!(text.contains("clamped: Vibrance = 150"), "{text}");
         let written = std::fs::read_to_string(&sidecar).unwrap();
@@ -646,6 +653,7 @@ mod tests {
             r#"{"cmd":"reset_param","name":"Vibrance"}"#,
             None,
             true,
+            false,
             Output::Json,
         )
         .unwrap();
@@ -661,6 +669,7 @@ mod tests {
             r#"{"cmd":"set_param","name":"Exposur","value":1}"#,
             None,
             false,
+            false,
             Output::Text,
         )
         .unwrap_err();
@@ -668,12 +677,12 @@ mod tests {
 
         // `amb do` on the photo finds its sidecar, and reports briefly.
         let photo = dir.join("photo.nef");
-        let text = do_edits(&photo, "exp+=0.25 vib=10", false, false).unwrap();
+        let text = do_edits(&photo, "exp+=0.25 vib=10", false, false, false).unwrap();
         assert_eq!(
             text,
             "Exposure2012 +0.5→+0.75\nVibrance +100→+10\nsaved photo.xmp"
         );
-        let text = do_edits(&sidecar, "undo", true, false).unwrap();
+        let text = do_edits(&sidecar, "undo", true, false, false).unwrap();
         assert!(text.ends_with("dry run, not saved"), "{text}");
         let _ = std::fs::remove_dir_all(&dir);
     }

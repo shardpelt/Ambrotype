@@ -86,6 +86,11 @@ pub enum Error {
     /// AI-free mode refused the change ([`amb_presets::ai_free`]).
     #[error("{0}")]
     AiFree(String),
+    /// An edit would add the photo's first AI part and nobody said yes ([`edit::EditRequest::ai_ok`]).
+    #[error(
+        "this adds the photo's first AI part (a shared photo with an AI edit may be labelled AI); ask the person, then send it again with --ai-ok (amb) or ai_ok: true (MCP)"
+    )]
+    AiAsk,
     #[error("{0}")]
     Load(String),
     #[error("{0}")]

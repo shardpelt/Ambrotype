@@ -345,6 +345,7 @@ mod tests {
             commands: "con=+40",
             out: None,
             dry_run: false,
+            ai_ok: true,
         })
         .unwrap();
         let state = amb_protocol::DevelopState::load(&sidecar).unwrap();

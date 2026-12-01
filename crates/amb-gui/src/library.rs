@@ -246,11 +246,13 @@ pub fn paste_commands(source: &Path, groups: &[String]) -> Vec<amb_protocol::Com
 /// Paste onto a photo that isn't open: through the protocol, into its sidecar.
 pub fn paste_to_file(photo: &Path, commands: &[amb_protocol::Command]) -> Result<(), String> {
     let text = serde_json::to_string(commands).map_err(|e| e.to_string())?;
+    // Its callers already asked through `ask_first_ai`.
     amb_protocol::edit::run(&amb_protocol::edit::EditRequest {
         sidecar: &crate::session::sidecar_path(photo),
         commands: &text,
         out: None,
         dry_run: false,
+        ai_ok: true,
     })
     .map(|_| ())
     .map_err(|e| format!("{}: {e}", photo.display()))

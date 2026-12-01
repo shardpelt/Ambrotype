@@ -31,7 +31,7 @@ Other clients: run `amb mcp` as a stdio server. Lens profiles (`AMB_LENSFUN_DB`,
 | Tool | What it does |
 |---|---|
 | `describe_photo` | Camera, lens, exposure, capture time, rating, flag, label, keywords, the current edit (settings, masks, spots), its snapshots and settings that don't render yet. |
-| `edit_photo` | Runs edit commands (`set_param`, `adjust_param`, `apply_preset`, `add_mask`, `add_spot`, `save_snapshot`, `undo`, …) on the photo's sidecar as one step, or `do`, a compact line (`"exp=+0.5 con+=10 hl=-40"`, see [core.md](core.md)) that replies with the net changes only (`brief` does that for commands too). `dry_run` reports the changes without writing. |
+| `edit_photo` | Runs edit commands (`set_param`, `adjust_param`, `apply_preset`, `add_mask`, `add_spot`, `save_snapshot`, `undo`, …) on the photo's sidecar as one step, or `do`, a compact line (`"exp=+0.5 con+=10 hl=-40"`, see [core.md](core.md)) that replies with the net changes only (`brief` does that for commands too). `dry_run` reports the changes without writing. An edit that adds the photo's first AI part is refused until you ask the user and send it again with `ai_ok`. |
 | `query_photo` | Read-only queries: `get_param`, `list_params`, `describe`, `list_groups`, `list_masks`, `list_spots`, `list_snapshots`. |
 | `photo_stats` | The photo developed small as a few numbers: L* percentiles, clipped shadows and highlights, midtone colour cast, chroma. A cheap check before a picture. |
 | `render_preview` | Renders the photo with its edit (or with a preset instead, at an Amount) and returns a JPEG, 256–2048 pixels, with the as-shot white balance and anything not rendered. |

@@ -179,7 +179,7 @@ fn tools() -> Value {
         },
         {
             "name": "edit_photo",
-            "description": "Apply edit commands to a photo's XMP sidecar as one undoable step: set_param, adjust_param, reset_param, reset_group, apply_preset, add_mask, set_mask, paint_mask, remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot, save_snapshot, apply_snapshot, rename_snapshot, delete_snapshot, undo, redo. Values outside a setting's range are clamped and reported. Give either commands (JSON) or do, a compact line such as \"exp=+0.5 con+=10 hl=-40 reset:hsl\" (Name=v, Name+=d, Name-=d, reset:X, preset:PATH[@amount], sky:Name=v,… for a sky mask with those sliders (subject:, background:, people: likewise), snap:N, load:N, undo, redo; short names temp tint exp con hl sh wh bl tex cla deh vib sat sharp nr cnr vig grain). With do (or brief) the reply lists only the net changes. Use dry_run first and show the user the diff.",
+            "description": "Apply edit commands to a photo's XMP sidecar as one undoable step: set_param, adjust_param, reset_param, reset_group, apply_preset, add_mask, set_mask, paint_mask, remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot, save_snapshot, apply_snapshot, rename_snapshot, delete_snapshot, undo, redo. Values outside a setting's range are clamped and reported. Give either commands (JSON) or do, a compact line such as \"exp=+0.5 con+=10 hl=-40 reset:hsl\" (Name=v, Name+=d, Name-=d, reset:X, preset:PATH[@amount], sky:Name=v,… for a sky mask with those sliders (subject:, background:, people: likewise), snap:N, load:N, undo, redo; short names temp tint exp con hl sh wh bl tex cla deh vib sat sharp nr cnr vig grain). With do (or brief) the reply lists only the net changes. Use dry_run first and show the user the diff. An edit that adds the photo's first AI part is refused until you ask the user and send it again with ai_ok.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -188,6 +188,7 @@ fn tools() -> Value {
                     "do": { "type": "string", "description": "The edits as one compact line instead of commands, e.g. \"exp=+0.5 con+=10\"." },
                     "dry_run": { "type": "boolean", "description": "Report the changes without writing (default false)." },
                     "brief": { "type": "boolean", "description": "Reply with the net changes only (default: true with do, false with commands)." },
+                    "ai_ok": { "type": "boolean", "description": "The person said yes to the photo's first AI part (an AI mask, AI Denoise…). Without it such an edit is refused: ask them first (default false)." },
                 },
                 "required": ["photo"],
             },
@@ -356,6 +357,7 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
                     .get("dry_run")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
+                ai_ok: args.get("ai_ok").and_then(Value::as_bool).unwrap_or(false),
             };
             let report = match line {
                 Some(_) => amb_protocol::edit::run_compact(&req),
@@ -891,5 +893,34 @@ mod tests {
         assert_eq!(base64(b"f"), "Zg==");
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn edit_photo_refuses_a_first_ai_part_without_ai_ok() {
+        let dir = std::env::temp_dir().join(format!("amb-mcp-aiok-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("a.nef");
+        std::fs::write(&photo, b"x").unwrap();
+        let edit = |extra: Value| {
+            let mut args = json!({ "photo": photo, "do": "EnhanceDenoiseLumaAmount=40" });
+            args.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            let call = json!({ "name": "edit_photo", "arguments": args });
+            handle(&req(1, "tools/call", call)).unwrap()["result"].clone()
+        };
+        let refused = edit(json!({}));
+        assert_eq!(refused["isError"], true, "{refused}");
+        assert!(
+            refused["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("ai_ok")
+        );
+        assert!(!amb_engine::sidecar_path(&photo).exists());
+        let ok = edit(json!({ "ai_ok": true }));
+        assert!(ok.get("isError").is_none_or(|e| e == false), "{ok}");
+        assert!(amb_engine::sidecar_path(&photo).exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -23,6 +23,10 @@ pub struct EditRequest<'a> {
     pub out: Option<&'a Path>,
     /// Report the diff without writing anything.
     pub dry_run: bool,
+    /// The person said yes to the photo's first AI part. Without it, an edit
+    /// that would put the first AI part into a photo that holds none is
+    /// refused ([`Error::AiAsk`]), dry run or not.
+    pub ai_ok: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -50,6 +54,9 @@ pub fn run_compact(req: &EditRequest) -> Result<EditReport, Error> {
 fn apply(req: &EditRequest, commands: &[crate::Command]) -> Result<EditReport, Error> {
     let created = !req.sidecar.exists();
     let mut state = DevelopState::load_or_new(req.sidecar)?;
+    if !req.ai_ok && state.adds_first_ai_part(commands) {
+        return Err(Error::AiAsk);
+    }
     let results = state.execute_all(commands)?;
     let dest = req.out.unwrap_or(req.sidecar);
     let changed = results.iter().any(|o| !o.diff.is_empty());

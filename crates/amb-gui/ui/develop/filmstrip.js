@@ -24,6 +24,8 @@ const strip = {
   anchor: null,        // where a Shift-click range starts
 };
 
+const stripIndex = {};
+const stripPhoto = (path) => photoByPath(stripIndex, strip.photos, path);
 const stripSelected = () => strip.photos.filter((p) => strip.selected.has(p.path));
 
 // Ctrl-click toggles a photo, Shift-click picks the range from where the last
@@ -250,7 +252,7 @@ function stripLoadThumb(path) {
       const img = cell.querySelector("img");
       if (strip.edited.has(path)) return;
       img.src = URL.createObjectURL(new Blob([new Uint8Array(buf)], { type: "image/jpeg" }));
-      if (strip.photos.find((p) => p.path === path)?.edited) strip.waiting.push(path);
+      if (stripPhoto(path)?.edited) strip.waiting.push(path);
     })
     .catch(() => cell.classList.add("no-thumb"));
 }
@@ -305,7 +307,7 @@ function stripShowPreview(img) {
 // The strip's copy of a photo and its cell's marks, after a change (the
 // "photo-changed" event).
 function stripUpdate(path, { rating, label, edited, keywords, flag, gps } = {}) {
-  const p = strip.photos.find((x) => x.path === path);
+  const p = stripPhoto(path);
   const cell = p && strip.cells.get(p.path);
   if (!cell) return;
   if (rating !== undefined) {

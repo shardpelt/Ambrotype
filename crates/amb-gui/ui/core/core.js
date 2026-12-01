@@ -137,6 +137,18 @@ async function askYes(message) {
   }
 }
 
+// A photo by path in one step, not a scan: `index` ({}) keeps a Map of the
+// `list` it was built from, rebuilt when the list is replaced or changes length.
+function photoByPath(index, list, path) {
+  if (index.of !== list || index.n !== list.length) {
+    index.of = list;
+    index.n = list.length;
+    index.map = new Map();
+    for (const p of list) if (!index.map.has(p.path)) index.map.set(p.path, p);
+  }
+  return index.map.get(path);
+}
+
 // A change to photos' info (rating, label, flag, keywords, …), sent one at
 // a time in the order made: each answer carries the photos' whole info, so a
 // slower answer landing after a newer one would show older values (two keys

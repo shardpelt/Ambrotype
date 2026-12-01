@@ -415,6 +415,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | X1-8 | Nice | open | `resize_preserves_flat_fields_and_averages` ignores the green channel, and `resize_targets` skips the other modes | `crates/amb-export/src/geometry.rs:700-715` | R24 |
 | X1-9 | Nice | open | The default watermark shadow is never checked for how it looks | `crates/amb-export/src/watermark.rs:480-610` | R24 |
 | X1-10 | Nice | open | The logo test sends the colour through identity functions | `crates/amb-export/src/watermark.rs:526-553` | R24 |
+| F14-1 | Should | open | A sidecar holding a redo list (steps undone, not redone) can leave the Exposure box out of step with its setting: smoke.js then saw "+0.07" for a setting of 1. Seen while testing F14, not looked into | `crates/amb-gui/tests/ui/smoke.js` | F14 fixer |
 
 ## Codestyle rules proposed
 

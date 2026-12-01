@@ -240,7 +240,6 @@ pub struct Preview {
 
 pub use amb_engine::raw::downscale;
 
-/// Where a photo's edits are kept ([`amb_engine::sidecar_path`]).
 /// Said when a change was made for a photo that is no longer open.
 pub const OTHER_PHOTO: &str =
     "This change was for another photo, which is no longer open. Nothing changed.";
@@ -250,6 +249,7 @@ pub fn same_photo(open: &Path, asked: &str) -> bool {
     open.display().to_string() == asked
 }
 
+/// Where a photo's edits are kept ([`amb_engine::sidecar_path`]).
 pub fn sidecar_path(photo: &Path) -> PathBuf {
     amb_engine::sidecar_path(photo)
 }

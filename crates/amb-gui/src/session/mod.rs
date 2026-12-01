@@ -519,7 +519,7 @@ impl Session {
     /// Read the sidecar again if something else changed it since we read or
     /// wrote it (another app, or an AI agent over MCP): its develop settings
     /// become one undo step, its rating, keywords and snapshots are taken as
-    /// they are (so the next Save keeps their snapshots). `None` when the file is as we left it.
+    /// they are (so the next Save keeps their snapshots), plus ours not yet saved. `None` when the file is as we left it.
     pub fn reload_sidecar(&mut self) -> Result<Option<usize>, String> {
         let Ok(text) = std::fs::read_to_string(&self.sidecar) else {
             return Ok(None);
@@ -531,11 +531,22 @@ impl Session {
         let changes = self
             .state
             .adopt(theirs.settings().clone(), "Changed outside Ambrotype");
-        self.state.adopt_snapshots(theirs.snapshots().to_vec());
+        // Ours made since the last save stay (still unsaved) unless theirs
+        // has one of that name; the rest are theirs as they are.
+        let mine: Vec<_> = self
+            .state
+            .snapshots()
+            .iter()
+            .filter(|m| !self.saved_snapshots.contains(m))
+            .filter(|m| !theirs.snapshots().iter().any(|t| t.name == m.name))
+            .cloned()
+            .collect();
+        self.saved_snapshots = theirs.snapshots().to_vec();
+        self.state
+            .adopt_snapshots([theirs.snapshots(), &mine].concat());
         self.info = amb_protocol::sidecar::read_info(&text);
         self.base_xmp = Some(text);
         self.saved = self.state.settings().clone();
-        self.saved_snapshots = self.state.snapshots().to_vec();
         // Turned by another writer (`amb tag --rotate`): shown turned too.
         self.follow_orientation();
         Ok(Some(changes.len()))

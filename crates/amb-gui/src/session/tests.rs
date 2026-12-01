@@ -587,6 +587,24 @@ fn another_writers_snapshot_survives_a_reload_and_a_save() {
 }
 
 #[test]
+fn our_unsaved_snapshot_survives_a_reload() {
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    s.execute(
+        &[Command::SaveSnapshot {
+            name: "Mine".into(),
+        }],
+        None,
+    )
+    .unwrap();
+    other_writer(&path, &[snapshot_b()]);
+    s.reload_sidecar().unwrap();
+    let names: Vec<_> = s.state.snapshots().iter().map(|x| x.name.clone()).collect();
+    assert_eq!(names, ["B", "Mine"]);
+    assert!(s.has_unsaved_edits(), "ours is not saved yet");
+}
+
+#[test]
 fn a_reload_of_only_their_snapshot_leaves_nothing_unsaved() {
     let path = synthetic("ramp");
     let mut s = Session::open(&path).unwrap();

@@ -118,15 +118,15 @@ async function exportBatch() {
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
     $("col-progress").textContent = t("Choose a folder…");
-    const done = await invoke("export_collage_batch", {
+    const batch = await invoke("export_collage_batch", {
       template: templateForExport(),
       photos: photos.map((p, i) => ({ path: p.path, aspect: shapes[i] })),
       groups: batchGroups(),
       options: exportOptions(),
       dir: lastExportDir(),
     });
-    const written = done?.written;
-    if (done?.errors.length) showError(done.errors[0]);
+    const written = batch?.written;
+    if (batch?.errors.length) showError(batch.errors[0]);
     // The pages' folder: next time's start.
     if (written?.length) store.setText("amb.exportDir", dirOf(written[0]));
     if (written) {

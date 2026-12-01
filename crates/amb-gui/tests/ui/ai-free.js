@@ -5,6 +5,11 @@
 // It leaves the mode off, as every script after it expects.
 // Run: ambrotype --ui-test crates/amb-gui/tests/ui/ai-free.js photo.dng
 
+// The first AI part in a clean photo asks once (ai-mark.js tests that); here
+// the answer is always yes.
+const askReal = window.askYes;
+window.askYes = async () => true;
+
 await t.step("the photo opens; the mode starts off", async () => {
   await t.until("the photo", () => ui.info, 60000);
   await t.until("the preview", () => t.visible("#preview") && $("preview").naturalWidth > 0, 60000);
@@ -78,3 +83,5 @@ await t.step("the key action turns it off again and the controls come back", asy
   t.expect(!(await invoke("ai_free_get")), "the editor says it is off");
   t.key("M");
 });
+
+window.askYes = askReal;

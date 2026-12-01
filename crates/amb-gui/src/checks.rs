@@ -257,6 +257,48 @@ fn old_idioms_may_only_fall() {
 
 /// Every script runs in strict mode, so a typo makes an error, not a global
 /// (docs/codestyle.md §11: SPDX line, what it holds, then "use strict").
+/// A syntax error in one script stops the page, and every UI test with it,
+/// and only those tests (in CI) would see it. Node parses each script where
+/// it is installed (CI has it); without it this check says so and passes.
+#[test]
+fn every_script_parses() {
+    use std::io::Write as _;
+    use std::process::{Command, Stdio};
+    if Command::new("node").arg("--version").output().is_err() {
+        eprintln!("node is not installed: the UI scripts' syntax is not checked");
+        return;
+    }
+    // The editor's scripts are classic scripts; the UI tests' are run as the
+    // body of an async function, so they parse as modules (top-level await).
+    let mut scripts: Vec<(String, String, &str)> = ui_text("js")
+        .into_iter()
+        .map(|(f, t)| (format!("ui/{f}"), t, "commonjs"))
+        .collect();
+    scripts.extend(
+        files_under(&gui_root().join("tests/ui"), "js")
+            .into_iter()
+            .map(|(f, t)| (format!("tests/ui/{f}"), t, "module")),
+    );
+    let mut broken = Vec::new();
+    for (file, text, kind) in &scripts {
+        let mut node = Command::new("node")
+            .args([&format!("--input-type={kind}"), "--check"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        node.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        let out = node.wait_with_output().unwrap();
+        if !out.status.success() {
+            let why = String::from_utf8_lossy(&out.stderr);
+            let line = why.lines().find(|l| l.contains("Error")).unwrap_or("");
+            broken.push(format!("{file}: {line}"));
+        }
+    }
+    assert!(broken.is_empty(), "scripts that don't parse: {broken:#?}");
+}
+
 #[test]
 fn every_script_is_strict() {
     let loose: Vec<String> = ui_text("js")

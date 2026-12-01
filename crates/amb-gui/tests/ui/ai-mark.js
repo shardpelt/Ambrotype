@@ -15,6 +15,20 @@ await t.step("a marked control shows the AI tag and the shared tint", async () =
   t.expect(getComputedStyle(document.documentElement).getPropertyValue("--ai").trim() !== "", "--ai is defined");
 });
 
+await t.step("a light theme gets the darker --ai, unless it sets its own", async () => {
+  const ai = () => getComputedStyle(document.documentElement).getPropertyValue("--ai").trim();
+  const was = findLook("theme", ui.looks?.active_theme)?.data ?? null;
+  try {
+    applyTheme({ scheme: "light", tokens: {} });
+    t.expect(ai() === "#7c3aed", `light default, got ${ai()}`);
+    applyTheme({ scheme: "light", tokens: { ai: "#123456" } });
+    t.expect(ai() === "#123456", "the theme's own token wins");
+  } finally {
+    applyTheme(was);
+  }
+  t.expect(ai() !== "#7c3aed", "dark back to its own tint");
+});
+
 const real = window.askYes;
 const asked = [];
 await t.step("No to the question leaves the photo alone", async () => {

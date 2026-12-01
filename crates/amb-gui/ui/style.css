@@ -26,6 +26,9 @@
   color-scheme: dark;
 }
 
+/* applyTheme sets color-scheme inline; a light theme gets a tint that reads on white (its own --ai still wins). */
+:root[style*="color-scheme: light"] { --ai: #7c3aed; }
+
 * { box-sizing: border-box; }
 /* Thin scroll bars that show only while the pointer is over what scrolls,
    or while it scrolls (core/core.js adds .scrolling for a moment). */

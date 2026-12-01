@@ -194,6 +194,9 @@ pub struct Report {
     pub dry_run: bool,
     /// The photos changed.
     pub changed: Vec<PathBuf>,
+    /// A line for each photo whose sidecar couldn't be written; the rest are
+    /// still changed.
+    pub errors: Vec<String>,
 }
 
 /// Every photo the catalogue can reach, read again where its file changed.
@@ -213,7 +216,7 @@ pub fn current(cat: &Catalog) -> Vec<(PathBuf, PhotoInfo)> {
 }
 
 /// Make `edit` on every photo that has the keyword; sidecars are written
-/// unless `dry_run`.
+/// unless `dry_run`. A photo that can't be written goes in `errors`.
 pub fn apply(cat: &Catalog, edit: &Edit, dry_run: bool) -> Result<Report, String> {
     let mut report = Report {
         dry_run,
@@ -228,7 +231,10 @@ pub fn apply(cat: &Catalog, edit: &Edit, dry_run: bool) -> Result<Report, String
                 keyword_edit: Some(edit.clone()),
                 ..Default::default()
             };
-            change_info(&path, &change).map_err(|e| format!("{}: {e}", path.display()))?;
+            if let Err(e) = change_info(&path, &change) {
+                report.errors.push(format!("{}: {e}", path.display()));
+                continue;
+            }
         }
         report.changed.push(path);
     }

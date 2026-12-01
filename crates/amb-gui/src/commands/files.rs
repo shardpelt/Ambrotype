@@ -103,7 +103,9 @@ fn close_if_touched<'a>(
 fn follow(moves: &[(PathBuf, PathBuf)], collections: Option<&Path>) {
     folder::catalog().forget(&moves.iter().map(|m| m.0.clone()).collect::<Vec<_>>());
     if let Some(dir) = collections {
-        amb_library::collections::relink(dir, moves);
+        for e in amb_library::collections::relink(dir, moves).errors {
+            eprintln!("collection not updated: {e}");
+        }
     }
 }
 

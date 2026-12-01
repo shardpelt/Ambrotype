@@ -221,11 +221,11 @@ pub fn move_to_set(dir: &Path, name: &str, set: &str) -> Result<Collection, Stri
 }
 
 /// Photos moved or renamed: `moves` (old path, new path) are followed in
-/// every collection. Returns how many collections changed.
-pub fn relink(dir: &Path, moves: &[(PathBuf, PathBuf)]) -> usize {
+/// every collection. A collection that can't be written goes in `errors`.
+pub fn relink(dir: &Path, moves: &[(PathBuf, PathBuf)]) -> Relinked {
     let map: std::collections::HashMap<&PathBuf, &PathBuf> =
         moves.iter().map(|(a, b)| (a, b)).collect();
-    let mut changed = 0;
+    let mut out = Relinked::default();
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
         let Some(mut c) = std::fs::read_to_string(&path)
@@ -241,11 +241,22 @@ pub fn relink(dir: &Path, moves: &[(PathBuf, PathBuf)]) -> usize {
                 touched = true;
             }
         }
-        if touched && write(&path, &c).is_ok() {
-            changed += 1;
+        if touched {
+            match write(&path, &c) {
+                Ok(_) => out.changed += 1,
+                Err(e) => out.errors.push(format!("{}: {e}", path.display())),
+            }
         }
     }
-    changed
+    out
+}
+
+/// What [`relink`] did.
+#[derive(Debug, Default, Clone, Serialize)]
+pub struct Relinked {
+    /// Collections that now point at the moved photos.
+    pub changed: usize,
+    pub errors: Vec<String>,
 }
 
 /// Delete a collection (not its photos).
@@ -281,6 +292,20 @@ mod tests {
         // Files without a set still read.
         let text = std::fs::read_to_string(find(&dir, "Notes").unwrap().0).unwrap();
         assert!(!text.contains("\"set\""));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relink_follows_moves_and_reports() {
+        let dir = temp("relink");
+        let moves = [(PathBuf::from("/p/a.nef"), PathBuf::from("/q/a.nef"))];
+        add(&dir, "Rome", &[PathBuf::from("/p/a.nef")]).unwrap();
+        let r = relink(&dir, &moves);
+        assert_eq!((r.changed, r.errors.len()), (1, 0));
+        assert_eq!(
+            find(&dir, "Rome").unwrap().1.photos,
+            [PathBuf::from("/q/a.nef")]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

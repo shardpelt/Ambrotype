@@ -357,11 +357,9 @@ async function presetsOnPhotos(paths) {
   status(t("Applying \"{name}\" to {n} photos…", { name: chosen.name, n: paths.length }));
   $("busy").hidden = false;
   try {
-    const r = await invoke("apply_to_photos", {
-      paths,
-      label: `preset ${chosen.name}`,
-      commands: await presetCommands(chosen.path, { amount: Number(amount.value) }),
-    });
+    const commands = await presetCommands(chosen.path, { amount: Number(amount.value) });
+    const r = await aiAsking((aiOk) => invoke("apply_to_photos", { paths, label: `preset ${chosen.name}`, commands, aiOk }));
+    if (!r) return;
     for (const path of r.changed) {
       photoChanged(path, { edited: true });
       refreshThumb(path);
@@ -401,7 +399,8 @@ async function libraryPasteSettings() {
   if (!groups.length) return;
   status(t("Pasting settings onto {n} photos…", { n: targets.length }));
   try {
-    const r = await invoke("paste_settings", { source: lib.copied, targets, groups });
+    const r = await aiAsking((aiOk) => invoke("paste_settings", { source: lib.copied, targets, groups, aiOk }));
+    if (!r) return;
     for (const path of targets) {
       photoChanged(path, { edited: true });
       refreshThumb(path);

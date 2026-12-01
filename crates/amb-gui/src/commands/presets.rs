@@ -594,10 +594,17 @@ pub(crate) async fn apply_to_photos(
     paths: Vec<String>,
     commands: Vec<Command>,
     label: String,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<RollSync> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let open = library::open_state(&slot);
+        let jobs: Vec<_> = paths
+            .iter()
+            .map(|p| (Path::new(p), &commands[..]))
+            .collect();
+        library::ask_first_ai(ai_ok, open.as_ref().map(|(p, s)| (p.as_path(), s)), &jobs)?;
         let mut out = RollSync {
             changed: Vec::new(),
             errors: Vec::new(),
@@ -613,7 +620,7 @@ pub(crate) async fn apply_to_photos(
                     .as_mut()
                     .filter(|s| s.path == Path::new(path))
                     .map(|s| {
-                        s.execute(&commands, Some(&label))
+                        s.execute_asking(&commands, Some(&label), ai_ok.unwrap_or(false))
                             .map(|_| out.state = Some(s.state_info()))
                     })
             };

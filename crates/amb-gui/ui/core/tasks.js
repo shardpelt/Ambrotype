@@ -55,7 +55,8 @@ async function runTaskTool(tool) {
   }
   if (!ui.info) return toast(t("Open a photo first."), true);
   if (tool.effect) return setEffect(tool.effect, toolEffect(tool), tool.label);
-  const r = await invoke("run_plugin", { id: tool.plugin, params: tool.params ?? {} });
+  const r = await aiAsking((aiOk) => invoke("run_plugin", { id: tool.plugin, params: tool.params ?? {}, aiOk }));
+  if (!r) return;
   setState(r.state);
   requestPreview(false);
   if (r.message) toast(`${tool.label}: ${r.message}`);

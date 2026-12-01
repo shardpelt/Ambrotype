@@ -429,7 +429,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | F10-2 | Should | open | A syntax error in one UI script stops every script, and no Rust check catches it (only the UI tests in CI). F10 shipped one (`done` declared twice in `collage.js`), fixed in the next commit. Guard: parse every script in a check (e.g. `node --check` in CI) or make the UI-test harness fail at once when a script doesn't load | `crates/amb-gui/ui/`, `crates/amb-gui/src/checks.rs` | lead |
 | F14-2 | Should | open | The refusals of `execute`, `set_photo_info` and `run_plugin` for another photo have no Rust test (only `same_photo` and the UI script) | `crates/amb-gui/src/commands/photo.rs`, `plugins.rs` | F14 fixer |
 | F16-2 | Nice | open | Light themes don't set their own `--ai`; the tool-tile tag's final position was not checked by a screenshot | `crates/amb-gui/ui/style.css` | F16 fixer |
-| F16-1 | Should | open | Styles, presets, paste settings, sync and plugins that carry an AI setting still go through `Session::execute` without asking; so do the assistant (its edit errors go back to the model, not the page), library Denoise, `amb` and MCP | `crates/amb-gui/src/commands/{styles,presets,batch,plugins,assistant}.rs` | F16 |
+| F16-1 | Should | partly fixed (F17): the editor's batches, plugins and Denoise ask; the assistant, amb and MCP open | Styles, presets, paste settings, sync and plugins that carry an AI setting still go through `Session::execute` without asking; so do the assistant (its edit errors go back to the model, not the page), library Denoise, `amb` and MCP | `crates/amb-gui/src/commands/{styles,presets,batch,plugins,assistant}.rs` | F16 |
 
 ## Codestyle rules proposed
 

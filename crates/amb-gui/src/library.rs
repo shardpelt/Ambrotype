@@ -256,6 +256,38 @@ pub fn paste_to_file(photo: &Path, commands: &[amb_protocol::Command]) -> Result
     .map_err(|e| format!("{}: {e}", photo.display()))
 }
 
+/// A batch edit that would give any photo its first AI part is refused with
+/// [`session::AI_ASK`] before anything is written, unless the person already
+/// said yes (`ai_ok`). `open` is the open photo's path and state (its edit may
+/// be unsaved); the others are read from their sidecars. A sidecar that
+/// can't be read counts as no: the real write reports why.
+pub fn ask_first_ai(
+    ai_ok: Option<bool>,
+    open: Option<(&Path, &amb_protocol::DevelopState)>,
+    jobs: &[(&Path, &[amb_protocol::Command])],
+) -> Result<(), String> {
+    if ai_ok == Some(true) {
+        return Ok(());
+    }
+    let adds = |(photo, cmds): &(&Path, &[amb_protocol::Command])| match open {
+        Some((p, state)) if p == *photo => state.adds_first_ai_part(cmds),
+        _ => amb_protocol::DevelopState::load_or_new(&crate::session::sidecar_path(photo))
+            .is_ok_and(|state| state.adds_first_ai_part(cmds)),
+    };
+    if jobs.iter().any(adds) {
+        return Err(crate::session::AI_ASK.into());
+    }
+    Ok(())
+}
+
+/// The open photo's path and a copy of its state, for [`ask_first_ai`].
+pub fn open_state(
+    slot: &std::sync::Mutex<Option<crate::session::Session>>,
+) -> Option<(PathBuf, amb_protocol::DevelopState)> {
+    let guard = crate::state::locked(slot);
+    guard.as_ref().map(|s| (s.path.clone(), s.state.clone()))
+}
+
 /// What a batch export did.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ExportedMany {
@@ -559,6 +591,30 @@ mod tests {
         let text = String::from_utf8_lossy(&bytes);
         assert!(text.contains("xmp:Rating=\"5\"") && text.contains("xmp:Label=\"Blue\""));
         assert_eq!(seen.last().unwrap().0, 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_batch_with_a_first_ai_part_asks_before_writing() {
+        let dir = temp("ai-ask");
+        let (a, b) = (dng(&dir, "a.dng"), dng(&dir, "b.dng"));
+        let cmds = [amb_protocol::Command::SetParam {
+            name: "EnhanceDenoiseLumaAmount".into(),
+            value: serde_json::json!(40),
+        }];
+        let jobs: Vec<(&Path, &[amb_protocol::Command])> =
+            vec![(a.as_path(), &cmds), (b.as_path(), &cmds)];
+        for ai_ok in [None, Some(false)] {
+            assert_eq!(ask_first_ai(ai_ok, None, &jobs), Err("ai-ask".into()));
+        }
+        assert!(!crate::session::sidecar_path(&a).exists());
+        assert!(ask_first_ai(Some(true), None, &jobs).is_ok());
+        for (p, c) in &jobs {
+            paste_to_file(p, c).unwrap();
+        }
+        assert!(crate::session::sidecar_path(&a).exists());
+        // Now both hold an AI part: nothing new to ask.
+        assert!(ask_first_ai(None, None, &jobs).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

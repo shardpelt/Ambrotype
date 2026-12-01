@@ -111,6 +111,9 @@ pub(crate) async fn styles_apply_batch(
     name: String,
     photos: Vec<String>,
     amount: f64,
+    // Only the open photo can be asked: a style solves tone and colour on each
+    // photo and never sets an AI part in the others.
+    ai_ok: Option<bool>,
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Res<StyleBatch> {
@@ -140,7 +143,11 @@ pub(crate) async fn styles_apply_batch(
                 if cmds.is_empty() {
                     batch.report.unchanged.push(PathBuf::from(open));
                 } else {
-                    s.execute(&cmds, Some(&format!("Style: {}", style.name)))?;
+                    s.execute_asking(
+                        &cmds,
+                        Some(&format!("Style: {}", style.name)),
+                        ai_ok.unwrap_or(false),
+                    )?;
                     s.save_sidecar()?;
                     batch.state = Some(s.state_info());
                     batch.report.changed.push(PathBuf::from(open));

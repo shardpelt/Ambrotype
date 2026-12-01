@@ -237,7 +237,11 @@ async function runPluginBatch(p) {
     if (q.done < q.total) $("plugin-result").textContent = t("Running on {n} of {total}: {name}", { n: q.done + 1, total: q.total, name: q.name });
   });
   try {
-    const r = await invoke("run_plugin_many", { id: p.id, params: paramValues(p), paths });
+    const r = await aiAsking((aiOk) => invoke("run_plugin_many", { id: p.id, params: paramValues(p), paths, aiOk }));
+    if (!r) {
+      $("plugin-result").textContent = "";
+      return;
+    }
     for (const path of r.changed) {
       photoChanged(path, { edited: true });
       refreshThumb(path);
@@ -269,7 +273,11 @@ async function runSelectedPlugin() {
       return;
     }
     if (pluginUi.batch) return await runPluginBatch(p);
-    const r = await invoke("run_plugin", { id: p.id, params: paramValues(p) });
+    const r = await aiAsking((aiOk) => invoke("run_plugin", { id: p.id, params: paramValues(p), aiOk }));
+    if (!r) {
+      $("plugin-result").textContent = "";
+      return;
+    }
     setState(r.state);
     requestPreview(false);
     const note = r.message || (r.edits ? t("{n} change(s)", { n: r.edits }) : t("No changes"));

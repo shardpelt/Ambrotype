@@ -58,10 +58,9 @@ async function applyPresetToFolder(p) {
   if (!paths.length) return;
   status(t("Applying \"{name}\" to {n} photos…", { name: p.name, n: paths.length }));
   const at = ui.info?.path;
-  const r = await invoke("apply_to_photos", {
-    paths, label: `preset ${p.name} on the folder`,
-    commands: await presetCommands(p.path),
-  });
+  const commands = await presetCommands(p.path);
+  const r = await aiAsking((aiOk) => invoke("apply_to_photos", { paths, label: `preset ${p.name} on the folder`, commands, aiOk }));
+  if (!r) return status(t("Ready"));
   // The person may have moved to another photo meanwhile: its state is not r.state.
   if (ui.info?.path === at) {
     if (r.state) setState(r.state);

@@ -29,6 +29,21 @@ await t.step("No to the question leaves the photo alone", async () => {
   t.expect(!t.setting("EnhanceDenoiseLumaAmount"), "setting not set");
 });
 
+await t.step("a batch (apply_to_photos) asks too, and No leaves the photo unchanged", async () => {
+  asked.length = 0;
+  window.askYes = async (m) => { asked.push(m); return false; };
+  let r;
+  try {
+    r = await aiAsking((aiOk) => invoke("apply_to_photos", { paths: [ui.info.path], commands: ai, label: "ai test", aiOk }));
+  } finally {
+    window.askYes = real;
+  }
+  t.expect(r === null, "the batch was not done");
+  t.expect(asked.length === 1 && asked[0].includes("labelled AI"), asked.join());
+  t.expect(t.historyLength() === steps0, "no history step");
+  t.expect(!t.setting("EnhanceDenoiseLumaAmount"), "setting not set");
+});
+
 await t.step("Yes applies it, and a second AI step does not ask again", async () => {
   asked.length = 0;
   window.askYes = async (m) => { asked.push(m); return true; };

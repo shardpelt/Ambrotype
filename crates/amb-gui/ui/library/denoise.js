@@ -56,6 +56,8 @@ async function installDenoiseModel() {
 }
 
 async function runDenoise() {
+  // It always makes AI pictures, so it asks every time.
+  if (!(await aiFreeAsk())) return;
   $("denoise-status").textContent = t("Starting…");
   await withBusy($("denoise-go"), $("denoise-status"), async () => {
     const { reports, errors } = await invoke("photo_denoise", { paths: denoise.photos, amount: Number($("denoise-amount").value) });

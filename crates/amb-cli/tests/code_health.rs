@@ -429,7 +429,7 @@ const WRITE_LIMIT: usize = 28;
 const READ_OK_LIMIT: usize = 17;
 const LOOP_TRY_LIMIT: usize = 26;
 const JOIN_LIMIT: usize = 13;
-const LOCK_LIMIT: usize = 4;
+const LOCK_LIMIT: usize = 9;
 const SYNC_SESSION_LIMIT: usize = 0;
 const PROGRESS_LIMIT: usize = 13;
 
@@ -595,11 +595,16 @@ fn safety_counts_may_only_fall() {
         }),
     );
     report(
-        ".lock()? / .lock().ok()",
+        ".lock()? / .lock().ok() / .lock().map_err( / if let Ok(..lock())",
         LOCK_LIMIT,
         "take a lock with unwrap_or_else(|e| e.into_inner()) (docs/codestyle.md §4)",
         each(&[], &|_, t| {
-            t.matches(".lock()?").count() + t.matches(".lock().ok()").count()
+            t.matches(".lock()?").count()
+                + t.matches(".lock().ok()").count()
+                + t.matches(".lock().map_err(").count()
+                + t.lines()
+                    .filter(|l| l.contains("if let Ok(") && l.contains(".lock()"))
+                    .count()
         }),
     );
     report(

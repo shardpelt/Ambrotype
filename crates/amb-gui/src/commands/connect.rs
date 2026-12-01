@@ -149,11 +149,7 @@ pub(crate) fn open_terminal(
         Some(template) => {
             let guides = app.path().app_data_dir()?.join("guides");
             write_guides(&guides)?;
-            let photo = state
-                .session
-                .lock()
-                .ok()
-                .and_then(|s| s.as_ref().map(|s| s.path.clone()));
+            let photo = state.session().as_ref().map(|s| s.path.clone());
             let primer = amb_protocol::guides::primer(
                 &guides,
                 photo.as_deref(),

@@ -249,7 +249,7 @@ pub(crate) async fn create_virtual_copy(
     tauri::async_runtime::spawn_blocking(move || {
         let photo = PathBuf::from(&path);
         let open = {
-            let guard = slot.lock().map_err(|e| e.to_string())?;
+            let guard = locked(&slot);
             guard
                 .as_ref()
                 .filter(|s| s.path == photo)

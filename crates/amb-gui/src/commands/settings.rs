@@ -185,10 +185,7 @@ pub(crate) struct SettingsInfo {
 /// For the Settings dialog: the app version and where its settings live.
 #[tauri::command]
 pub(crate) fn settings_info(state: tauri::State<'_, AppState>) -> SettingsInfo {
-    let folder = state
-        .config_path
-        .lock()
-        .ok()
+    let folder = Some(locked(&state.config_path))
         .and_then(|p| Some(p.as_ref()?.parent()?.display().to_string()));
     SettingsInfo {
         version: env!("CARGO_PKG_VERSION"),
@@ -305,12 +302,11 @@ pub(crate) fn show_interface(app: &tauri::AppHandle, dir: Option<PathBuf>) -> Re
     // The photo that's open opens again in the new page, edits and all.
     let state = app.state::<AppState>();
     let open = state
-        .session
-        .lock()
-        .ok()
-        .and_then(|s| s.as_ref().map(|s| s.path.display().to_string()));
-    if let (Some(path), Ok(mut initial)) = (open, state.initial_path.lock()) {
-        initial.get_or_insert(path);
+        .session()
+        .as_ref()
+        .map(|s| s.path.display().to_string());
+    if let Some(path) = open {
+        locked(&state.initial_path).get_or_insert(path);
     }
     // The built-in interface puts up its own menus when it loads.
     if custom {

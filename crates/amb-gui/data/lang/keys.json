@@ -9091,6 +9091,9 @@
  "{n} collage template|{n} collage templates": [
   "dialogs/hub.js"
  ],
+ "{n} collections not updated: {error}": [
+  "library/organise.js"
+ ],
  "{n} collection|{n} collections": [
   "library/lightroom.js",
   "library/lrcat.js"

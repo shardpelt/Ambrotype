@@ -26,6 +26,15 @@ pub(crate) struct Moved {
     #[serde(flatten)]
     done: Done,
     reopen: Option<String>,
+    /// Collections that couldn't be written, one line each.
+    collection_errors: Vec<String>,
+}
+
+/// What looking for moved photos found, and the collections it couldn't update.
+#[derive(Serialize)]
+pub(crate) struct FoundMoved {
+    found: Vec<(PathBuf, PathBuf)>,
+    collection_errors: Vec<String>,
 }
 
 /// Carry out a plan (or, given a done move's files reversed, undo it).
@@ -45,7 +54,7 @@ pub(crate) async fn files_apply(
             plan.iter().flat_map(|p| p.files.iter().map(|f| &f.0)),
         )?;
         let done = files::apply(&plan);
-        follow(&done.moves, collections.as_deref());
+        let collection_errors = follow(&done.moves, collections.as_deref());
         let reopen = open.map(|o| {
             done.moves
                 .iter()
@@ -54,7 +63,11 @@ pub(crate) async fn files_apply(
                 .display()
                 .to_string()
         });
-        Ok(Moved { done, reopen })
+        Ok(Moved {
+            done,
+            reopen,
+            collection_errors,
+        })
     })
     .await?
 }
@@ -100,13 +113,11 @@ fn close_if_touched<'a>(
 }
 
 /// The catalogue and collections follow moved files.
-fn follow(moves: &[(PathBuf, PathBuf)], collections: Option<&Path>) {
+fn follow(moves: &[(PathBuf, PathBuf)], collections: Option<&Path>) -> Vec<String> {
     folder::catalog().forget(&moves.iter().map(|m| m.0.clone()).collect::<Vec<_>>());
-    if let Some(dir) = collections {
-        for e in amb_library::collections::relink(dir, moves).errors {
-            eprintln!("collection not updated: {e}");
-        }
-    }
+    collections.map_or_else(Vec::new, |dir| {
+        amb_library::collections::relink(dir, moves).errors
+    })
 }
 
 /// Photos the catalogue knows whose files are gone from a folder that can
@@ -127,17 +138,17 @@ pub(crate) async fn files_missing() -> Res<Vec<String>> {
 /// and size; the ones found are followed there (catalogue, collections).
 /// Returns them, old and new.
 #[tauri::command]
-pub(crate) async fn files_find_moved(
-    folder: String,
-    app: tauri::AppHandle,
-) -> Res<Vec<(PathBuf, PathBuf)>> {
+pub(crate) async fn files_find_moved(folder: String, app: tauri::AppHandle) -> Res<FoundMoved> {
     let collections = commands::catalog::collections_dir(&app).ok();
     tauri::async_runtime::spawn_blocking(move || {
         let found = files::find_moved(&folder::catalog().missing(), Path::new(&folder));
-        follow(&found, collections.as_deref());
+        let collection_errors = follow(&found, collections.as_deref());
         // Read where they are now, so All photos lists them at once.
         folder::catalog().records(&found.iter().map(|f| f.1.clone()).collect::<Vec<_>>());
-        Ok(found)
+        Ok(FoundMoved {
+            found,
+            collection_errors,
+        })
     })
     .await?
 }

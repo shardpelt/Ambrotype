@@ -75,7 +75,7 @@ pub static PENDING: Mutex<Option<Start>> = Mutex::new(None);
 
 #[tauri::command]
 pub(crate) async fn take_slideshow() -> Result<Option<Show>, String> {
-    let Some(s) = PENDING.lock().map_err(|e| e.to_string())?.take() else {
+    let Some(s) = crate::state::locked(&PENDING).take() else {
         return Ok(None);
     };
     tauri::async_runtime::spawn_blocking(move || {

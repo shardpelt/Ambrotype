@@ -208,9 +208,7 @@ fn main() {
                 amb_engine::plugin_effects::set_resolver(amb_plugin::effect::resolver(move |id| {
                     amb_plugin::find(plugins.as_deref(), id)
                 }));
-                if let Ok(mut p) = state.config_path.lock() {
-                    *p = Some(path);
-                }
+                *locked(&state.config_path) = Some(path);
                 // "Let AI agents drive the editor" was left on.
                 if state.prefs(|p| p.agent_control).unwrap_or(false) {
                     if let Err(e) = state.agent.start(app.handle()) {

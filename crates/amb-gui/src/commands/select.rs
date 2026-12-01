@@ -269,7 +269,7 @@ pub(crate) async fn selection_apply(
 ) -> Res<Executed> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock().map_err(|e| e.to_string())?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let sel = s.selection.clone().ok_or("select an object first")?;
         let masks_now = amb_protocol::masks::describe(s.state.settings())["masks"]

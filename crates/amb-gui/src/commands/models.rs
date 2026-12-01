@@ -40,10 +40,8 @@ fn list(state: &AppState) -> Res<ModelsList> {
 
 /// A change of model changes how masks render: the next preview runs it.
 fn forget_renders(state: &AppState) {
-    if let Ok(mut slot) = state.session.lock() {
-        if let Some(s) = slot.as_mut() {
-            s.forget_renders();
-        }
+    if let Some(s) = state.session().as_mut() {
+        s.forget_renders();
     }
 }
 
@@ -197,7 +195,7 @@ pub(crate) fn search_model(
             "{what} needs a search model: Settings → AI models → Search."
         ));
     }
-    let mut slot = SEARCH_MODEL.lock().map_err(|e| e.to_string())?;
+    let mut slot = locked(&SEARCH_MODEL);
     Ok(match slot.as_ref().filter(|m| m.spec.id == spec.id) {
         Some(m) => m.clone(),
         None => {

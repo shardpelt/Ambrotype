@@ -30,7 +30,8 @@ pub(crate) fn read_config(path: &Path) -> (Config, Option<String>) {
 /// Puts the saved settings into the app's state, and gives back the
 /// custom interface's folder, which `main` opens.
 pub(crate) fn apply_config(state: &AppState, mut config: Config) -> Option<PathBuf> {
-    if let Ok(mut dirs) = state.preset_dirs.lock() {
+    {
+        let mut dirs = locked(&state.preset_dirs);
         for d in &config.preset_dirs {
             // Kept even while its drive is away: only the scan skips it.
             if !dirs.contains(d) {

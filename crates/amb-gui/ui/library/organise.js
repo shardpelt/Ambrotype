@@ -142,10 +142,16 @@ async function movePhotosTo(paths, folder) {
   }
 }
 
+// Collections that couldn't follow moved photos.
+function orgCollectionErrors(errors) {
+  if (errors.length) toast(t("{n} collections not updated: {error}", { n: errors.length, error: errors[0] }), true);
+}
+
 async function applyFiles(plan, undo = false) {
   try {
     const r = await invoke("files_apply", { plan });
     if (r.errors.length) toast(t("{n} couldn't be moved: {error}", { n: r.errors.length, error: r.errors[0] }), true);
+    orgCollectionErrors(r.collection_errors);
     if (!undo) {
       org.last = r.moves;
       $("lib-undo-move").hidden = !r.moves.length;
@@ -239,7 +245,8 @@ async function lookForMissing() {
   if (!folder) return;
   $("missing-status").textContent = t("Looking in {folder}…", { folder });
   try {
-    const found = await invoke("files_find_moved", { folder });
+    const { found, collection_errors } = await invoke("files_find_moved", { folder });
+    orgCollectionErrors(collection_errors);
     toast(found.length ? t("Found {photos}", { photos: plural(found.length, "photo") }) : t("None of them is in that folder"), !found.length);
     await missingFlow();
     await reloadLibraryView();

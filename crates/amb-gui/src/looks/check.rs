@@ -497,10 +497,6 @@ pub fn check_theme(v: &Value) -> Vec<Problem> {
     c.problems
 }
 
-/// Other functions that draw a file or another element into the page (and so
-/// load a file, or hide a panel behind a copy of another).
-const THEME_CSS_BANNED_MORE: [&str; 3] = ["cross-fade(", "src(", "element("];
-
 /// A theme's own CSS is drawn over the editor's, so it may restyle anything,
 /// but never load a file or reach the network.
 fn check_theme_css(c: &mut Checker, css: &Value) {
@@ -512,7 +508,7 @@ fn check_theme_css(c: &mut Checker, css: &Value) {
         c.error(format!("\"css\" is longer than {MAX_THEME_CSS} characters"));
     }
     let lower = css.to_ascii_lowercase();
-    for banned in THEME_CSS_BANNED.iter().chain(&THEME_CSS_BANNED_MORE) {
+    for banned in THEME_CSS_BANNED {
         if lower.contains(banned) {
             c.error(format!(
                 "\"css\" may not contain {banned}: a theme can't load files or reach the network"

@@ -220,9 +220,20 @@ pub const NUMBER_TOKENS: [(&str, f64, f64); 4] = [
 /// The longest a theme's own `css` may be, in characters.
 pub const MAX_THEME_CSS: usize = 20_000;
 /// What a theme's `css` may not contain: anything that loads a file or reaches
-/// the network (`url(`, `@import`, `image-set(`), a backslash (CSS escapes could
-/// spell those out in disguise) and `<` (it can't close the style element).
-pub const THEME_CSS_BANNED: [&str; 5] = ["url(", "@import", "image-set(", "\\", "<"];
+/// the network (`url(`, `@import`, `image-set(`, `cross-fade(`, `src(`), or draws
+/// another element into the page (`element(`, which can hide a panel behind a
+/// copy of another); a backslash (CSS escapes could spell those out in disguise)
+/// and `<` (it can't close the style element).
+pub const THEME_CSS_BANNED: [&str; 8] = [
+    "url(",
+    "@import",
+    "image-set(",
+    "\\",
+    "<",
+    "cross-fade(",
+    "src(",
+    "element(",
+];
 /// The widest a side column may be, in px.
 const MAX_WIDTH: f64 = 800.0;
 

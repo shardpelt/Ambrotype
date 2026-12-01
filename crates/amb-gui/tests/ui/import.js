@@ -55,3 +55,19 @@ await t.step("Stop is hidden until an import runs", async () => {
   $("import-cancel").click();
   await t.until("the dialog closed", () => !$("import-dialog").open);
 });
+
+await t.step("it opens on Copy, and Move says it deletes", async () => {
+  importFlow();
+  await t.until("the dialog", () => $("import-dialog").open);
+  const f = importForm();
+  f.mode.value = "move";
+  f.mode.dispatchEvent(new Event("change"));
+  t.expect($("import-go").textContent === "Import and delete from the card", "the button says it deletes");
+  $("import-cancel").click();
+  await t.until("closed", () => !$("import-dialog").open);
+  importFlow();
+  await t.until("the dialog again", () => $("import-dialog").open);
+  t.expect(importForm().mode.value === "copy", "Copy again after a Move");
+  $("import-cancel").click();
+  await t.until("closed again", () => !$("import-dialog").open);
+});

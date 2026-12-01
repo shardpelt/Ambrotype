@@ -433,8 +433,7 @@ async function exportFlow(batch = null, master = "") {
   updateQualityName();
   updateExportSize();
   aiFreeExportNote(!batch);
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   if (choice !== "ok") return;
   const f = $("export-form");
   const flat = f.master.value || null;

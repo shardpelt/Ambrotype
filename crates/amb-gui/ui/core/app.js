@@ -304,8 +304,7 @@ async function feedbackFlow() {
   f.oninput = refresh;
   f.onchange = refresh;
   await refresh();
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   const title = f.title.value || f.kind.value;
   if (choice === "copy") return copyText(`[${f.kind.value}] ${title}\n\n${f.preview.value}`, tKey("The report"));
   if (choice !== "ok" && choice !== "email") return;
@@ -438,7 +437,7 @@ async function init() {
   for (const form of document.querySelectorAll('dialog form[method="dialog"]')) {
     form.addEventListener("keydown", (e) => {
       const ok = form.querySelector("button.primary");
-      if (e.key !== "Enter" || !ok || e.target.tagName !== "INPUT" || ["checkbox", "radio"].includes(e.target.type)) return;
+      if (e.key !== "Enter" || !ok || e.target.tagName !== "INPUT" || ["checkbox", "radio", "number"].includes(e.target.type)) return;
       e.preventDefault();
       form.requestSubmit(ok);
     });

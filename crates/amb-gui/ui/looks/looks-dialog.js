@@ -279,14 +279,12 @@ async function looksFlow() {
   $("looks-name").addEventListener("keydown", enter);
 
   render();
-  dlg.returnValue = "";
-  dlg.showModal();
-  await new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
+  const choice = await askDialog(dlg);
   for (const [id, h] of wired) $(id).removeEventListener("click", h);
   $("looks-name").removeEventListener("change", rename);
   $("looks-name").removeEventListener("keydown", enter);
 
-  if (dlg.returnValue === "ok") {
+  if (choice === "ok") {
     // Keep what it was, so one click brings it back.
     if (sel.layout !== before.layout || sel.theme !== before.theme) {
       invoke("setup_save", { name: LOOKS_PREVIOUS, layout: before.layout, theme: before.theme }).catch(() => {});

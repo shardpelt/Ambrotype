@@ -113,6 +113,15 @@ function status(text, routine = false) {
   note.timer = setTimeout(() => (note.hidden = true), 3500);
 }
 
+// Opens a <dialog> modally; resolves to its returnValue once closed. The value
+// is reset first: Escape closes without setting one, and would repeat the last.
+function askDialog(dlg) {
+  dlg.returnValue = "";
+  const closed = new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  dlg.showModal();
+  return closed;
+}
+
 // Yes or no, in the system's own dialog. (The page's confirm() can't be used:
 // the dialog plugin turns it into a call that fails.)
 async function askYes(message) {

@@ -1952,6 +1952,9 @@
  "Delete the watermark {name}?": [
   "dialogs/watermark-maker.js"
  ],
+ "Delete the {photos} from the card after copying?": [
+  "library/import.js"
+ ],
  "Delete this border preset?": [
   "dialogs/borders.js"
  ],
@@ -3298,6 +3301,9 @@
  ],
  "Import Photos…": [
   "core/menu.js"
+ ],
+ "Import and delete from the card": [
+  "library/import.js"
  ],
  "Import every photo listed": [
   "index.html"

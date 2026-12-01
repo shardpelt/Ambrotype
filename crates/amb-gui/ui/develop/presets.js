@@ -89,8 +89,7 @@ async function applyPresetPartly(p) {
   $("paste-what").textContent = t("Only the ticked groups' settings come from the preset; the rest of the edit stays as it is.");
   const list = $("paste-groups");
   list.replaceChildren(...ui.pasteGroups.map((g) => presetGroupRow(g, ui.presetGroups?.has(g.name) ?? true)));
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   dlg.querySelector("h2").textContent = t("Paste settings");
   dlg.querySelector("button.primary").textContent = t("Paste");
   if (choice !== "ok") return;
@@ -157,9 +156,9 @@ async function savePresetFlow(name = "", group = null) {
   const f = dlg.querySelector("form");
   f.preset_name.value = name;
   if (group != null) f.preset_group.value = group;
-  dlg.showModal();
+  const asked = askDialog(dlg);
   f.preset_name.focus();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await asked;
   if (choice !== "ok" && choice !== "to") return;
   try {
     if (choice === "to") {
@@ -197,9 +196,9 @@ async function fujiRecipeFlow() {
     const model = camera.replace(/fujifilm/i, "").trim();
     f.fuji_sensor.dataset.camera = model;
   }
-  dlg.showModal();
+  const asked = askDialog(dlg);
   f.fuji_text.focus();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await asked;
   if (choice !== "ok" || !f.fuji_text.value.trim()) return;
   try {
     const sensor = f.fuji_sensor.value || f.fuji_sensor.dataset.camera || null;
@@ -406,9 +405,9 @@ async function matchFlow() {
     }
   };
   $("match-find").onclick = find;
-  dlg.showModal();
+  const asked = askDialog(dlg);
   find();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await asked;
   ui.overrides = {};
   if (choice === "ok" && proposal) {
     if (!(await run(proposal.commands, "Match look", { path }))) return;

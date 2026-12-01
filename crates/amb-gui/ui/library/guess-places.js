@@ -61,9 +61,9 @@ async function guessPlacesFlow() {
   $("guess-within").onchange = roll;
   $("guess-clock").onchange = roll;
   $("guess-all").onclick = () => list.querySelectorAll("input").forEach((b) => { b.checked = true; });
-  dlg.showModal();
+  const asked = askDialog(dlg);
   await roll();
-  const answer = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const answer = await asked;
   // Its boxes keep the focus once closed, and would take the keys.
   if (dlg.contains(document.activeElement)) document.activeElement.blur();
   if (answer !== "ok") return;

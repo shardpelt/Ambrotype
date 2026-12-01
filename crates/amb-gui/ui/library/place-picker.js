@@ -21,10 +21,10 @@ async function pickPlace(start = null, title = t("Choose the place")) {
   const at = start ?? (typeof lib !== "undefined" ? lib.shown?.map((p) => p.gps ?? p.camera_gps).find(Boolean) : null);
   picker.z = at ? (start ? 14 : 10) : 2;
   [picker.x, picker.y] = at ? project(at[0], at[1], picker.z) : [TILE * 2, TILE * 2 * 0.62];
-  dlg.showModal();
+  const asked = askDialog(dlg);
   requestAnimationFrame(drawPicker);
   showPickedPlace();
-  const answer = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const answer = await asked;
   if (dlg.contains(document.activeElement)) document.activeElement.blur();
   return answer === "ok" && picker.pin ? `${picker.pin[0].toFixed(6)},${picker.pin[1].toFixed(6)}` : null;
 }

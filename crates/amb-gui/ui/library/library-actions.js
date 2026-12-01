@@ -118,8 +118,7 @@ async function contactSheetFlow() {
   $("contact-what").textContent = t("{photos}, in the order shown.", { photos: plural(paths.length, "photo") });
   const style = $("contact-style");
   style.onchange = () => { $("contact-columns").value = style.value === "film" ? 6 : 5; };
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   if (choice !== "ok") return;
   const options = {
     style: style.value,
@@ -189,8 +188,7 @@ async function syncNegativeRoll() {
   $("roll-baseline").disabled = !focus;
   $("roll-baseline").checked = false;
   $("roll-baseline-label").textContent = focus ? t("Use {name} as the baseline", { name: fileName(focus) }) : t("Use this frame as the baseline (click one first)");
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   if (choice !== "ok") return;
   const options = {
     scenes: $("roll-scenes").checked,
@@ -294,8 +292,7 @@ async function convertRawsFlow() {
   showLike();
   if (!like && f.convert_look.value === "like") f.convert_look.value = "camera";
   await convertStyles(f);
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   if (choice !== "ok") return;
   const options = {
     look: f.convert_look.value,
@@ -353,9 +350,9 @@ async function presetsOnPhotos(paths) {
   filter.value = "";
   filter.oninput = render;
   render();
-  dlg.showModal();
+  const asked = askDialog(dlg);
   filter.focus();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await asked;
   if (choice !== "ok" || !chosen) return;
   status(t("Applying \"{name}\" to {n} photos…", { name: chosen.name, n: paths.length }));
   $("busy").hidden = false;
@@ -397,8 +394,7 @@ async function libraryPasteSettings() {
     row.append(box, el("span", {}, t(g.label)));
     return row;
   }));
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   if (choice !== "ok") return;
   const groups = [...list.querySelectorAll("input:checked")].map((b) => b.value);
   lib.pasteChoice = new Set(groups);
@@ -459,8 +455,7 @@ async function libraryMergeHdr() {
   if (sel.length < 2) return toast(t("Select two or more raws of one scene, shot at different exposures."), true);
   const dlg = $("hdr-dialog");
   $("hdr-what").textContent = t("{n} photos: {names}", { n: sel.length, names: sel.map((p) => p.name).join(", ") });
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   if (choice !== "ok") return;
   status(t("Merging {n} photos to HDR…", { n: sel.length }));
   $("busy").hidden = false;
@@ -490,8 +485,7 @@ async function libraryMergePano() {
   if (sel.length < 2) return toast(t("Select two or more overlapping raws."), true);
   const dlg = $("pano-dialog");
   $("pano-what").textContent = t("{n} photos: {names}", { n: sel.length, names: sel.map((p) => p.name).join(", ") });
-  dlg.showModal();
-  const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  const choice = await askDialog(dlg);
   if (choice !== "ok") return;
   status(t("Stitching {n} photos into a panorama…", { n: sel.length }));
   $("busy").hidden = false;
@@ -523,8 +517,7 @@ async function libraryMergePano() {
 async function mergeFocusAsk(sel) {
   const dlg = $("focus-dialog");
   $("focus-what").textContent = t("{n} photos: {names}", { n: sel.length, names: sel.map((p) => p.name).join(", ") });
-  dlg.showModal();
-  return new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
+  return askDialog(dlg);
 }
 
 // Photo Merge > Focus stack: the selected frames into one DNG sharp

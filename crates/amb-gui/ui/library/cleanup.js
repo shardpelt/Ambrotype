@@ -142,17 +142,7 @@ async function cleanTrash() {
     ? t("Move {photos} to the trash, with its sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.", { photos: plural(n, "photo") })
     : t("Move {photos} to the trash, with their sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.", { photos: plural(n, "photo") });
   if (!(await askYes(ask))) return;
-  try {
-    const [files, closed, refused] = await invoke("files_trash", { paths });
-    if (refused.length) toast(refused[0], true);
-    if (closed) photoGone();
-    lib.selected.clear();
-    $("clean-dialog").close();
-    status(t("Moved {photos} ({files} files) to the trash", { photos: plural(n, "photo"), files }));
-    await reloadLibraryView();
-  } catch (e) {
-    showError(e);
-  }
+  if (await trashPhotos(paths)) $("clean-dialog").close();
 }
 
 async function cleanReject() {

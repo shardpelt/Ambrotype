@@ -428,7 +428,7 @@ const READ_OK_LIMIT: usize = 17;
 const LOOP_TRY_LIMIT: usize = 34;
 const JOIN_LIMIT: usize = 13;
 const LOCK_LIMIT: usize = 4;
-const SYNC_SESSION_LIMIT: usize = 25;
+const SYNC_SESSION_LIMIT: usize = 0;
 const PROGRESS_LIMIT: usize = 13;
 
 /// `text` with comments and literals blanked, line breaks kept.

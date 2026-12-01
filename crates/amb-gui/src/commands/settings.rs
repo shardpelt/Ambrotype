@@ -46,7 +46,7 @@ pub(crate) fn percent_encode(s: &str) -> String {
 }
 
 /// The feedback text that would be sent (shown to the user before opening).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn feedback_body(
     kind: String,
     text: String,

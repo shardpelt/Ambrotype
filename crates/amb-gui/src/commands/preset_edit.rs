@@ -37,7 +37,7 @@ pub(crate) struct PresetContents {
     photo: Vec<preset_files::Held>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn preset_contents(
     path: String,
     state: tauri::State<'_, AppState>,

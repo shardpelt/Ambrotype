@@ -76,7 +76,7 @@ pub(crate) struct PickRound {
 }
 
 /// The settings Pick Better goes through for the open photo, in order.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn darkroom_pick_rounds(state: tauri::State<'_, AppState>) -> Res<Vec<PickRound>> {
     let guard = state.session();
     let s = guard.as_ref().ok_or("open a photo first")?;

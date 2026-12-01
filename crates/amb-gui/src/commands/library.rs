@@ -252,7 +252,7 @@ pub(crate) async fn create_virtual_copy(
 }
 
 /// Delete a virtual copy (not while it's open in the editor).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn delete_virtual_copy(path: String, state: tauri::State<'_, AppState>) -> Res<()> {
     let copy = PathBuf::from(&path);
     let open = state.session().as_ref().is_some_and(|s| s.path == copy);

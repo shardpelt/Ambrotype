@@ -135,7 +135,7 @@ pub(crate) fn ai_guide(name: String) -> Res<String> {
 /// command line where `{prompt}` is where its first message goes, from
 /// ai-apps.json), the agent starts there, told where the guides are and
 /// what for: `aim` is "photos" (the default) or "editor".
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn open_terminal(
     agent: Option<String>,
     aim: Option<String>,

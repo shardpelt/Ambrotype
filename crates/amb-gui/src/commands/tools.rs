@@ -5,14 +5,14 @@ use crate::*;
 use commands::photo::Executed;
 
 /// The committed crop, upright on the uncropped photo (the crop tool's start).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn crop_state(state: tauri::State<'_, AppState>) -> Res<CropState> {
     let guard = state.session();
     Ok(guard.as_ref().ok_or("no photo open")?.crop_state())
 }
 
 /// The mask tool's map from the shown photo to mask coordinates.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn mask_frame(state: tauri::State<'_, AppState>) -> Res<session::MaskFrame> {
     let guard = state.session();
     Ok(guard.as_ref().ok_or("no photo open")?.mask_frame())
@@ -55,7 +55,7 @@ pub(crate) fn mask_sliders() -> Vec<MaskSlider> {
 
 /// The protocol commands that set the crop to `rect`; the UI runs them as one
 /// undo step.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn crop_commands(
     rect: CropRect,
     state: tauri::State<'_, AppState>,
@@ -66,7 +66,7 @@ pub(crate) fn crop_commands(
 
 /// White balance from a clicked neutral spot: sets WB to Custom with the
 /// picked Temperature/Tint (one undoable step).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn pick_white(u: f64, v: f64, state: tauri::State<'_, AppState>) -> Res<Executed> {
     let mut guard = state.session();
     let s = guard.as_mut().ok_or("no photo open")?;
@@ -103,7 +103,7 @@ pub(crate) fn pick_white(u: f64, v: f64, state: tauri::State<'_, AppState>) -> R
 
 /// Film base from a click on the clear film between frames: stores it (and
 /// turns the conversion on) as one undoable step.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn pick_film_base(u: f64, v: f64, state: tauri::State<'_, AppState>) -> Res<Executed> {
     let mut guard = state.session();
     let s = guard.as_mut().ok_or("no photo open")?;
@@ -132,7 +132,7 @@ pub(crate) fn pick_film_base(u: f64, v: f64, state: tauri::State<'_, AppState>) 
 
 /// The negative's metering box on the photo as shown, for Meter area to
 /// draw while it is active.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn meter_area_shown(state: tauri::State<'_, AppState>) -> Res<[f64; 4]> {
     let guard = state.session();
     Ok(guard.as_ref().ok_or("no photo open")?.meter_box_shown())
@@ -141,7 +141,7 @@ pub(crate) fn meter_area_shown(state: tauri::State<'_, AppState>) -> Res<[f64; 4
 /// A metering box dragged on the photo as shown (`shown`: two corners as
 /// fractions): kept in the stored orientation like the crop, with the
 /// conversion on, as one undoable step.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn meter_area(shown: [f64; 4], state: tauri::State<'_, AppState>) -> Res<Executed> {
     let mut guard = state.session();
     let s = guard.as_mut().ok_or("no photo open")?;
@@ -172,7 +172,7 @@ pub(crate) fn meter_area(shown: [f64; 4], state: tauri::State<'_, AppState>) -> 
 /// The negative's darkroom readouts (range, clipping at the scan) and, with
 /// `at` (a point of the photo as shown, fractions), the density and zone
 /// there. `None` with the conversion off.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn negative_readout(
     at: Option<[f64; 2]>,
     state: tauri::State<'_, AppState>,
@@ -190,7 +190,7 @@ pub(crate) struct Guided {
 
 /// Guided Upright for the open photo: the Transform sliders that straighten
 /// `guides` (fractions of the upright, uncropped photo).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn guided_upright(
     guides: Vec<[f64; 4]>,
     state: tauri::State<'_, AppState>,
@@ -205,7 +205,7 @@ pub(crate) fn guided_upright(
 }
 
 /// The guides Guided Upright kept for the open photo.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn upright_guides(state: tauri::State<'_, AppState>) -> Res<Vec<[f64; 4]>> {
     let guard = state.session();
     Ok(guard

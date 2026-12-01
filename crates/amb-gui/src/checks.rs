@@ -48,7 +48,10 @@ fn declared_commands() -> BTreeSet<String> {
     for (_, text) in src_text() {
         let lines: Vec<&str> = text.lines().collect();
         for (i, line) in lines.iter().enumerate() {
-            if line.trim() != "#[tauri::command]" {
+            if !matches!(
+                line.trim(),
+                "#[tauri::command]" | "#[tauri::command(async)]"
+            ) {
                 continue;
             }
             let decl = lines[i + 1..]

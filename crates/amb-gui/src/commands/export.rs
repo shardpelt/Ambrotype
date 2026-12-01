@@ -19,7 +19,7 @@ pub(crate) fn font_data(id: String) -> Response {
 }
 
 /// A border caption as the open photo's export would set it, and the tokens.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn caption_preview(
     template: String,
     state: tauri::State<'_, AppState>,

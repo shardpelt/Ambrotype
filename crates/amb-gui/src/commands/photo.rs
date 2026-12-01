@@ -162,7 +162,7 @@ pub(crate) struct Reloaded {
 
 /// Take the sidecar's settings, rating and keywords if something else
 /// changed it since we read or wrote it. `None` when it is as we left it.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn reload_sidecar(state: tauri::State<'_, AppState>) -> Res<Option<Reloaded>> {
     let mut guard = state.session();
     let Some(s) = guard.as_mut() else {
@@ -180,7 +180,7 @@ pub(crate) struct Executed {
     pub(crate) notes: Vec<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn execute(
     commands: Vec<Command>,
     group: Option<String>,
@@ -207,7 +207,7 @@ pub(crate) fn execute(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn save_sidecar(state: tauri::State<'_, AppState>) -> Res<String> {
     let mut guard = state.session();
     guard
@@ -241,7 +241,7 @@ pub(crate) fn photo_info(state: tauri::State<'_, AppState>) -> Res<InfoState> {
 }
 
 /// Set the open photo's rating and keywords; they're written to its sidecar at once.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_photo_info(
     info: amb_protocol::sidecar::PhotoInfo,
     path: String,
@@ -272,7 +272,7 @@ pub(crate) fn set_photo_info(
 
 /// The settings `commands` would change on the open photo, as preview
 /// overrides; nothing is applied (a preset's look while hovering it).
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn trial_overrides(
     commands: Vec<Command>,
     state: tauri::State<'_, AppState>,
@@ -405,7 +405,7 @@ pub(crate) fn copy_text(app: tauri::AppHandle, text: String) -> Res<()> {
 
 /// The camera profiles found for the open photo's camera; `None` while the
 /// profile folders are still being read.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn camera_profiles(state: tauri::State<'_, AppState>) -> Res<Option<Vec<String>>> {
     let Some(lens) = state.lens.get() else {
         return Ok(None);

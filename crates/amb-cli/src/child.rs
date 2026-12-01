@@ -91,7 +91,7 @@ mod tests {
     fn output_is_collected() {
         let mut c = Command::new("sh");
         c.args(["-c", "echo hi; echo oops >&2"]);
-        let o = run_child(c, "sh", Duration::from_secs(10)).unwrap();
+        let o = run_child(c, "sh", Duration::from_secs(10)).expect("child runs");
         assert_eq!(o.stdout, b"hi\n");
         assert_eq!(o.stderr, b"oops\n");
     }
@@ -100,7 +100,7 @@ mod tests {
     fn big_output_does_not_deadlock() {
         let mut c = Command::new("head");
         c.args(["-c", "2000000", "/dev/zero"]);
-        let o = run_child(c, "head", Duration::from_secs(10)).unwrap();
+        let o = run_child(c, "head", Duration::from_secs(10)).expect("child runs");
         assert_eq!(o.stdout.len(), 2_000_000);
     }
 }

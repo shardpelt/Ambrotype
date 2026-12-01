@@ -124,6 +124,22 @@ fn memory_is_capped() {
 }
 
 #[test]
+fn a_huge_table_is_refused() {
+    let wasm = module("{}", "", "(table 4000000000 funcref)");
+    let p = Plugin::from_parts(&manifest("[]"), &wasm).unwrap();
+    let err = p.run(&Context::default(), &Map::new()).unwrap_err();
+    assert!(err.contains("couldn't start"), "{err}");
+}
+
+#[test]
+fn only_plain_ids_name_a_plugin_folder() {
+    for bad in ["../x", "a/b", "", ".", "..", "A", "a b"] {
+        assert!(!crate::valid_id(bad), "{bad:?}");
+    }
+    assert!(crate::valid_id("heat-camera2"));
+}
+
+#[test]
 fn input_holds_only_what_is_permitted() {
     let ctx = Context {
         settings: serde_json::json!({ "Exposure2012": 1.0 })

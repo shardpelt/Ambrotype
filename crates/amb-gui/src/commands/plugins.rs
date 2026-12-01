@@ -295,7 +295,7 @@ pub(crate) fn open_plugins_folder(
 ) -> Res<()> {
     let dir = plugins_dir(state.inner()).ok_or("the plugins folder isn't available")?;
     let dir = match id {
-        Some(id) if plugins::builtin(&id).is_none() => dir.join(id),
+        Some(id) if plugins::builtin(&id).is_none() => plugins::plugin_folder(&dir, &id)?,
         _ => dir,
     };
     std::fs::create_dir_all(&dir)?;
@@ -329,7 +329,7 @@ pub(crate) async fn share_plugin(
 ) -> Res<String> {
     let dir = plugins_dir(state.inner()).ok_or("the plugins folder isn't available")?;
     let index = hub_index(state.inner());
-    let folder = dir.join(&id);
+    let folder = plugins::plugin_folder(&dir, &id)?;
     let url = tauri::async_runtime::spawn_blocking(move || {
         let plan = plugins::share_plan(&dir, &id, &index)?;
         if browser {

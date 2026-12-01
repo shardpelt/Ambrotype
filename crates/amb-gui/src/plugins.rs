@@ -351,11 +351,20 @@ fn pr_body(p: &Plugin, has_source: bool) -> String {
     )
 }
 
+/// The folder of the installed plugin `id`; an id from the page is checked
+/// before it becomes part of a path.
+pub fn plugin_folder(dir: &Path, id: &str) -> Result<std::path::PathBuf, String> {
+    if !amb_plugin::valid_id(id) {
+        return Err(format!("Not a plugin id: {id}"));
+    }
+    Ok(dir.join(id))
+}
+
 pub fn share_plan(dir: &Path, id: &str, index_url: &str) -> Result<SharePlan, String> {
     if builtin(id).is_some() {
         return Err("built-in plugins are already part of Ambrotype".into());
     }
-    let src = dir.join(id);
+    let src = plugin_folder(dir, id)?;
     let plugin = Plugin::load(&src)?;
     let (repo, branch, folder) = crate::hub::github_repo(index_url).ok_or(
         "sharing needs a hub on GitHub (an address on raw.githubusercontent.com); see Settings → General",

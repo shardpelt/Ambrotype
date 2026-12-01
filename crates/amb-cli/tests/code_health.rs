@@ -426,7 +426,7 @@ fn every_command_takes_json_or_says_why_not() {
 const WRITE_LIMIT: usize = 32;
 const READ_OK_LIMIT: usize = 17;
 const LOOP_TRY_LIMIT: usize = 34;
-const JOIN_LIMIT: usize = 15;
+const JOIN_LIMIT: usize = 13;
 const LOCK_LIMIT: usize = 102;
 const SYNC_SESSION_LIMIT: usize = 25;
 const PROGRESS_LIMIT: usize = 13;

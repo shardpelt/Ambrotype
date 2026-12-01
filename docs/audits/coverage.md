@@ -368,47 +368,47 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gui/ui/core/lazy.js` | 66 | U1 | read 2026-12-01 (U1) |
 | `crates/amb-gui/ui/core/menu.js` | 180 | U1 | read 2026-12-01 (U1) |
 | `crates/amb-gui/ui/core/photo-row.js` | 207 | U1 | read 2026-12-01 (U1) |
-| `crates/amb-gui/ui/core/picker.js` | 142 | U2 | — |
-| `crates/amb-gui/ui/core/pinch.js` | 66 | U2 | — |
-| `crates/amb-gui/ui/core/search.js` | 364 | U2 | — |
-| `crates/amb-gui/ui/core/second-window.js` | 56 | U2 | — |
-| `crates/amb-gui/ui/core/tasks.js` | 361 | U2 | — |
-| `crates/amb-gui/ui/core/toolbar.js` | 104 | U2 | — |
-| `crates/amb-gui/ui/core/uitest.js` | 106 | U2 | — |
-| `crates/amb-gui/ui/develop/controls.js` | 282 | U2 | — |
-| `crates/amb-gui/ui/develop/curve.js` | 504 | U2 | — |
-| `crates/amb-gui/ui/develop/darkroom.js` | 219 | U2 | — |
-| `crates/amb-gui/ui/develop/explain.js` | 86 | U2 | — |
-| `crates/amb-gui/ui/develop/filmstrip.js` | 390 | U2 | — |
-| `crates/amb-gui/ui/develop/flat-field.js` | 57 | U2 | — |
-| `crates/amb-gui/ui/develop/frame.js` | 350 | U2 | — |
-| `crates/amb-gui/ui/develop/fx.js` | 209 | U2 | — |
-| `crates/amb-gui/ui/develop/history.js` | 276 | U2 | — |
-| `crates/amb-gui/ui/develop/info.js` | 195 | U2 | — |
-| `crates/amb-gui/ui/develop/meter.js` | 65 | U2 | — |
-| `crates/amb-gui/ui/develop/photo.js` | 267 | U2 | — |
-| `crates/amb-gui/ui/develop/pick-better.js` | 99 | U2 | — |
-| `crates/amb-gui/ui/develop/preset-edit.js` | 108 | U2 | — |
-| `crates/amb-gui/ui/develop/preset-grid.js` | 133 | U2 | — |
-| `crates/amb-gui/ui/develop/preset-hide.js` | 123 | U2 | — |
-| `crates/amb-gui/ui/develop/presetlib.js` | 117 | U2 | — |
-| `crates/amb-gui/ui/develop/presets.js` | 420 | U2 | — |
-| `crates/amb-gui/ui/develop/preview.js` | 571 | U2 | — |
-| `crates/amb-gui/ui/develop/print-aids.js` | 214 | U2 | — |
-| `crates/amb-gui/ui/develop/quickzoom.js` | 290 | U2 | — |
-| `crates/amb-gui/ui/develop/rows.js` | 194 | U2 | — |
-| `crates/amb-gui/ui/develop/scope.js` | 174 | U2 | — |
-| `crates/amb-gui/ui/develop/side-by-side.js` | 208 | U2 | — |
-| `crates/amb-gui/ui/develop/speed-edit.js` | 78 | U2 | — |
-| `crates/amb-gui/ui/develop/split-frames.js` | 104 | U2 | — |
-| `crates/amb-gui/ui/develop/split.js` | 90 | U2 | — |
-| `crates/amb-gui/ui/develop/styles.js` | 150 | U2 | — |
-| `crates/amb-gui/ui/develop/touch.js` | 139 | U2 | — |
-| `crates/amb-gui/ui/develop/wheels.js` | 368 | U2 | — |
-| `crates/amb-gui/ui/develop/zones.js` | 128 | U2 | — |
-| `crates/amb-gui/ui/dialogs/ai-free.js` | 134 | U2 | — |
-| `crates/amb-gui/ui/dialogs/assistant.js` | 178 | U2 | — |
-| `crates/amb-gui/ui/dialogs/borders.js` | 328 | U2 | — |
+| `crates/amb-gui/ui/core/picker.js` | 142 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/core/pinch.js` | 66 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/core/search.js` | 364 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/core/second-window.js` | 56 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/core/tasks.js` | 361 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/core/toolbar.js` | 104 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/core/uitest.js` | 106 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/controls.js` | 282 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/curve.js` | 504 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/darkroom.js` | 219 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/explain.js` | 86 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/filmstrip.js` | 390 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/flat-field.js` | 57 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/frame.js` | 350 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/fx.js` | 209 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/history.js` | 276 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/info.js` | 195 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/meter.js` | 65 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/photo.js` | 267 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/pick-better.js` | 99 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/preset-edit.js` | 108 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/preset-grid.js` | 133 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/preset-hide.js` | 123 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/presetlib.js` | 117 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/presets.js` | 420 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/preview.js` | 571 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/print-aids.js` | 214 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/quickzoom.js` | 290 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/rows.js` | 194 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/scope.js` | 174 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/side-by-side.js` | 208 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/speed-edit.js` | 78 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/split-frames.js` | 104 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/split.js` | 90 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/styles.js` | 150 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/touch.js` | 139 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/wheels.js` | 368 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/develop/zones.js` | 128 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/dialogs/ai-free.js` | 134 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/dialogs/assistant.js` | 178 | U2 | read 2026-12-01 (U2) |
+| `crates/amb-gui/ui/dialogs/borders.js` | 328 | U2 | read 2026-12-01 (U2) |
 | `crates/amb-gui/ui/dialogs/connect.js` | 85 | U3 | — |
 | `crates/amb-gui/ui/dialogs/export.js` | 485 | U3 | — |
 | `crates/amb-gui/ui/dialogs/hub.js` | 344 | U3 | — |

@@ -57,7 +57,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 | A21 | `crates/amb-library` and the start of `crates/amb-protocol`, re-read with a file list (slice A gave none) | ~8.5k | done 2026-12-01: [report](2026-12-01-A21.md) |
 | A22 | the rest of `crates/amb-protocol`, with its tests | ~6k | done 2026-12-01: [report](2026-12-01-A22.md) |
 | E1–E7 | `amb-color`, `amb-engine`, `amb-gpu`, `amb-lens`, `amb-testkit`, in path order (Slice column of [coverage.md](coverage.md)) | ~53k | done 2026-11-30: [E1](2026-11-30-E1.md), [E2](2026-11-30-E2.md), [E3](2026-11-30-E3.md), [E4](2026-11-30-E4.md), [E5](2026-11-30-E5.md), [E6](2026-11-30-E6.md), [E7](2026-11-30-E7.md) |
-| U1–U5 | the editor's UI scripts, CSS and HTML, its UI tests, `examples/` | ~37k | U1 done 2026-12-01: [report](2026-12-01-U1.md); U2 running |
+| U1–U5 | the editor's UI scripts, CSS and HTML, its UI tests, `examples/` | ~37k | U1, U2 done 2026-12-01: [U1](2026-12-01-U1.md), [U2](2026-12-01-U2.md); U3 running |
 | X1 | leftovers: the test parts of three `amb-export` files, `crates/amb-gui/build.rs`, `crates/amb-plugin/tests/builtin.rs` | ~2k | to do |
 
 ## Autonomous run (started 2026-11-30)
@@ -85,6 +85,7 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 | F10 | Bulk jobs carry on; threads survive one bad item; reload keeps snapshots | S2-1, A11, S3-5, S2-2 |
 | F11 | Smaller must-fix: XML-safe names, EXIF text, trash in chunks | S1-1, S1-17, S5-3, S1-3 |
 | F12 | AI-free lets models that only look run (the owner's purpose decides) | GAPS row |
+| F14 | A change worked out for one photo names that photo: `run()` and the editor command `execute` carry the photo's path, and the session refuses when another photo is open (the assistant's Undo, info saves, auto flows, crop, preset to a folder) | U1-1, U2-1, U2-2, U2-4, B5 |
 | F13 | **F13a done 2026-12-01 (621baa8): decoders guarded, sizes checked, crop clamped, gain maps capped, invert3 safe.** Still open as F13b: the files a sidecar, preset or agent names (LUT, flat field, preset path, lens profiles) and many spots. Untrusted pictures: a crafted raw, JPEG or TIFF can't crash the program (decoder panics caught, size checked before decoding, crop and active area inside the picture); many spots can't hang a render; a LUT or flat field named in a sidecar is read with a size cap from a regular file only | E5-1, E5-2, E5-3, E5-4, E1-3, E4-1 |
 
 After F12: the remaining Should rows, grouped the same way, a card at a time.

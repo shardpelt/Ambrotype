@@ -87,6 +87,20 @@ fn on_gpu(
     Ok((out, gpu.name()))
 }
 
+/// `plan` rendered on `gpu` for the editor's preview, or why not (the caller
+/// then renders on the CPU). Refuses after any GPU failure, and a plan past
+/// what one render takes; a panic or an error from the render turns the GPU
+/// off the same way a failed full-size render does.
+pub fn preview(gpu: &Gpu, plan: &amb_engine::plan::Plan) -> Result<Image, String> {
+    if FAILED.load(Ordering::Relaxed) {
+        return Err("the GPU failed an earlier render".into());
+    }
+    match plan.width.checked_mul(plan.height) {
+        Some(n) if n <= gpu.max_pixels() => safely(gpu, plan),
+        _ => Err("the picture is too large for the GPU".into()),
+    }
+}
+
 /// `plan` rendered on `gpu`, or why not. wgpu reports running out of
 /// memory, or a lost device, by panicking; either turns the GPU off for
 /// full-size renders.
@@ -230,6 +244,30 @@ mod tests {
         eprintln!("tiled dehaze: max {max:.2e}, mean {mean:.2e}");
         // The haze is measured on a small copy, as the CPU's regions do.
         assert!(max < 3e-2 && mean < 3e-3, "max {max}, mean {mean}");
+    }
+
+    #[test]
+    fn a_preview_past_the_gpu_s_size_or_after_a_failure_is_an_error() {
+        let Some(gpu) = gpu() else { return };
+        let img = photo(64, 48);
+        let mut plan = amb_engine::plan::plan(&img, &settings(&[])).unwrap();
+        assert!(preview(&gpu, &plan).is_ok());
+        // Past max_pixels, or a product that overflows: refused before render.
+        let width = plan.width;
+        plan.width = gpu.max_pixels() / plan.height + 1;
+        assert!(preview(&gpu, &plan).unwrap_err().contains("too large"));
+        plan.width = usize::MAX;
+        assert!(preview(&gpu, &plan).unwrap_err().contains("too large"));
+        assert!(
+            !FAILED.load(Ordering::Relaxed),
+            "a size refusal is not a failure"
+        );
+        // After a failure the GPU is not asked again. (No cheap plan makes
+        // the render itself panic, so the flag is set by hand.)
+        plan.width = width;
+        FAILED.store(true, Ordering::Relaxed);
+        assert!(preview(&gpu, &plan).unwrap_err().contains("earlier"));
+        FAILED.store(false, Ordering::Relaxed);
     }
 
     #[test]

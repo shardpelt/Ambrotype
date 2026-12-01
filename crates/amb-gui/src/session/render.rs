@@ -561,7 +561,10 @@ impl RenderJob {
         // On the GPU when there is one and the edit allows it.
         let plan = gpu.map(|g| (g, amb_engine::plan::plan(src, &develop)));
         let (developed, gpu) = match plan {
-            Some((g, Ok(plan))) => (g.render(&plan), Some(Ok(g.name()))),
+            Some((g, Ok(plan))) => match amb_gpu::full::preview(g, &plan) {
+                Ok(out) => (out, Some(Ok(g.name()))),
+                Err(why) => (pipeline::render(src, &develop), Some(Err(why))),
+            },
             Some((_, Err(why))) => (pipeline::render(src, &develop), Some(Err(why))),
             None => (pipeline::render(src, &develop), None),
         };

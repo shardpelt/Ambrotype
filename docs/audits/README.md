@@ -62,7 +62,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 ## Autonomous run (started 2026-11-30)
 
-**Paused 2026-12-01 at the owner's request**, after the tasks then running (the full checks and merge into `main`, scans U4, U5, X1). The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next card: F5.
+**Paused 2026-12-01 at the owner's request**, after the tasks then running (the full checks and merge into `main`, scans U4, U5, X1). The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next card: F6.
 
 The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
 
@@ -79,7 +79,7 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 | F2 | **Done 2026-11-30 (ed73ae5).** The editor's own files: settings, quit, thumbnails, looks | B1, S3-2, S3-3, B7, S3-17 |
 | F3 | **F3a done 2026-12-01 (19f8f9a): the check at the door (as_f64 finite, numbers clamped to the registry in from_settings).** **F3b done 2026-12-01 (ed2d516).** Caps on sizes from outside in the protocol, presets and AI; one check at the door for every number read from a sidecar or preset (finite, clamped to the registry's range), which also closes the engine's NaN, crop and lens rows | A2, S1-2, S7-1, S7-2, E1-2, E1-4, E1-5, E1-6, E2-3, E2-5, E3-1, E3-2, E3-4 |
 | F4 | **Done 2026-12-01 (3c47a7f).** Caps on picture sizes in the editor and export | S2-3, S5-2 |
-| F5 | The plugin sandbox and plugin commands | B4, S8-2, B5, B10 |
+| F5 | **Done 2026-12-01 (93fd9bc).** The plugin sandbox and plugin commands | B4, S8-2, B5, B10 |
 | F6 | Paths and keys from the page | S3-1, S3-6, S3-16, B9, S3-7 |
 | F7 | `amb` and the MCP server; AI-free read fresh | S6-1, S6-2, S6-4, S6-5, S3-14 |
 | F8 | Convert and export write safely | S4-1, S4-2, S4-3, S4-5, S5-1 |

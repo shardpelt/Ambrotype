@@ -130,6 +130,12 @@ function assistantStatus(text) {
   $("assistant-status").textContent = [text, used].filter(Boolean).join(" ");
 }
 
+// Run the edits held for the person's yes (run() asks the editor's own
+// question); true when they were made, as one undo step.
+async function assistantRunHeld(held) {
+  return run(held, "Assistant", { path: asst.photo });
+}
+
 async function askAssistant() {
   const input = $("assistant-input");
   const request = input.value.trim();
@@ -151,10 +157,21 @@ async function askAssistant() {
     if (r.edits) {
       setState(r.state);
       requestPreview(false);
+    }
+    // An edit that adds the photo's first AI part waits for the person's yes.
+    let heldOk = false;
+    if (r.held?.length) {
+      heldOk = await assistantRunHeld(r.held);
+      assistantMessage("app", heldOk ? t("Made the held AI edit.") : t("Not applied: the AI edit."));
+      asst.history.push({ role: "user", content: heldOk
+        ? "[app]\nThe person said yes: the held edit is made."
+        : "[app]\nThe person said no: the held edit was not made." });
+    }
+    const steps = r.edits + (heldOk ? 1 : 0);
+    if (steps) {
       // Undo takes back this request's edits, if nothing came after them.
-      const steps = r.edits;
       const path = ui.info?.path;
-      const done = r.state.history.length;
+      const done = ui.state.history.length;
       const undo = el("button", {
         type: "button",
         class: "small",

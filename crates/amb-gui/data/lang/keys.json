@@ -4017,6 +4017,9 @@
  "Made a virtual copy of {name}": [
   "library/library-actions.js"
  ],
+ "Made the held AI edit.": [
+  "dialogs/assistant.js"
+ ],
  "Made the preset “{name}” (Fuji, {sensor}).{notes}": [
   "develop/presets.js"
  ],
@@ -4735,6 +4738,9 @@
  ],
  "Not allowed for agents: {why}": [
   "core/agent-control.js"
+ ],
+ "Not applied: the AI edit.": [
+  "dialogs/assistant.js"
  ],
  "Not available now: {action} ({why})": [
   "core/agent-control.js"

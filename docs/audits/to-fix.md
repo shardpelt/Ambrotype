@@ -352,9 +352,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-16 | Nice | open | Last click does not win when opening photos | `ui/develop/photo.js:38-80` | R20 |
 | U2-17 | Nice | open | The vectorscope, Frame and Border previews keep their own copies of Rust maths | `ui/dialogs/borders.js:101-140` | R20 |
 | U2-18 | Nice | open | AI-free: the badge's page-wide observer, and a UI that starts "off" when it cannot read the switch | `ui/dialogs/ai-free.js:132-133` | R20 |
-| U3-1 | Must | open | Escape counts as "OK" in any dialog that was confirmed once before | see the report | R21 |
-| U3-2 | Must | open | Enter in a field of "Guess places" writes the old guesses | see the report | R21 |
-| U3-3 | Must | open | Import "Move" deletes the card's originals with no question, and starts selected from last time | see the report | R21 |
+| U3-1 | Must | fixed 65905b8 | Escape counts as "OK" in any dialog that was confirmed once before | see the report | R21 |
+| U3-2 | Must | fixed 65905b8 | Enter in a field of "Guess places" writes the old guesses | see the report | R21 |
+| U3-3 | Must | fixed 65905b8 | Import "Move" deletes the card's originals with no question, and starts selected from last time | see the report | R21 |
 | U3-4 | Must | open | The Map view dies on a big library | see the report | R21 |
 | U3-5 | Should | open | Removing an AI model asks nothing, and the delete guard cannot see it | see the report | R21 |
 | U3-6 | Should | open | "Save" under an existing name replaces it without a word | see the report | R21 |

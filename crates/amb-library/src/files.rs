@@ -16,6 +16,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+/// Most paths in one call to the system's trash helper (PowerShell, the
+/// Finder): Windows caps a command line near 32,000 characters, and a
+/// Finder call that runs past its 2-minute timeout stops half done.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+const TRASH_CHUNK: usize = 50;
+
 /// A photo's files: its own first, then the others in its folder with its
 /// photo name. A virtual copy stands for its photo.
 pub fn companions(photo: &Path) -> Vec<PathBuf> {
@@ -272,7 +278,27 @@ pub fn trash(photos: &[PathBuf]) -> Result<usize, String> {
         return Ok(0);
     }
     trash_files(&files)?;
+    // The helpers can answer "done" with files left (PowerShell gives the
+    // last statement's result): what is still there decides.
+    still_there(&files)?;
     Ok(files.len())
+}
+
+/// An error naming the files that are still on disk.
+fn still_there(files: &[PathBuf]) -> Result<(), String> {
+    let left: Vec<String> = files
+        .iter()
+        .filter(|f| f.exists())
+        .map(|f| f.display().to_string())
+        .collect();
+    match left.as_slice() {
+        [] => Ok(()),
+        [one] => Err(format!("{one}: couldn't be moved to the trash")),
+        [first, ..] => Err(format!(
+            "{} files couldn't be moved to the trash, {first} among them",
+            left.len()
+        )),
+    }
 }
 
 /// [`trash`] for paths from the page: those that aren't a photo's files
@@ -407,6 +433,15 @@ fn iso_time(secs: i64) -> String {
 /// The Finder's trash, so "Put Back" works.
 #[cfg(target_os = "macos")]
 pub fn trash_files(files: &[PathBuf]) -> Result<(), String> {
+    for chunk in files.chunks(TRASH_CHUNK) {
+        run_helper("osascript", &["-e", &finder_script(chunk)])?;
+    }
+    Ok(())
+}
+
+/// The AppleScript that moves `files` to the Finder's trash.
+#[cfg(any(target_os = "macos", test))]
+fn finder_script(files: &[PathBuf]) -> String {
     let list: Vec<String> = files
         .iter()
         .map(|f| {
@@ -418,36 +453,47 @@ pub fn trash_files(files: &[PathBuf]) -> Result<(), String> {
             format!("POSIX file \"{s}\"")
         })
         .collect();
-    let script = format!(
+    format!(
         "tell application \"Finder\" to delete {{{}}}",
         list.join(", ")
-    );
-    let out = std::process::Command::new("osascript")
-        .args(["-e", &script])
-        .output()
-        .map_err(|e| format!("osascript: {e}"))?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-    }
+    )
 }
 
 /// The Recycle Bin.
 #[cfg(target_os = "windows")]
 pub fn trash_files(files: &[PathBuf]) -> Result<(), String> {
+    for chunk in files.chunks(TRASH_CHUNK) {
+        let script = recycle_script(chunk);
+        run_helper(
+            "powershell",
+            &["-NoProfile", "-NonInteractive", "-Command", &script],
+        )?;
+    }
+    Ok(())
+}
+
+/// The PowerShell that moves `files` to the Recycle Bin. It goes on past
+/// a file that fails and exits 1 if any did (on its own, PowerShell's exit
+/// code is only the last file's).
+#[cfg(any(target_os = "windows", test))]
+fn recycle_script(files: &[PathBuf]) -> String {
     let list: Vec<String> = files
         .iter()
         .map(|f| format!("'{}'", f.display().to_string().replace('\'', "''")))
         .collect();
-    let script = format!(
-        "Add-Type -AssemblyName Microsoft.VisualBasic; foreach ($f in @({})) {{ [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') }}",
+    format!(
+        "Add-Type -AssemblyName Microsoft.VisualBasic; $failed = 0; foreach ($f in @({})) {{ try {{ [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') }} catch {{ $failed = 1; [Console]::Error.WriteLine(\"${{f}}: $($_.Exception.Message)\") }} }}; exit $failed",
         list.join(", ")
-    );
-    let out = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+    )
+}
+
+/// Run a trash helper; its error output is the message when it fails.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn run_helper(program: &str, args: &[&str]) -> Result<(), String> {
+    let out = std::process::Command::new(program)
+        .args(args)
         .output()
-        .map_err(|e| format!("powershell: {e}"))?;
+        .map_err(|e| format!("{program}: {e}"))?;
     if out.status.success() {
         Ok(())
     } else {
@@ -520,6 +566,43 @@ mod tests {
             .collect();
         v.sort();
         v
+    }
+
+    #[test]
+    fn trash_helpers_get_a_bounded_list_and_report_every_failure() {
+        // 300 files with long Windows paths: in one call, 36,000 characters.
+        let files: Vec<PathBuf> = (0..300)
+            .map(|i| {
+                PathBuf::from(format!(
+                    "C:\\Users\\someone\\Pictures\\2026\\{}\\DSC_{i:05}.NEF",
+                    "x".repeat(80)
+                ))
+            })
+            .collect();
+        let chunks: Vec<&[PathBuf]> = files.chunks(TRASH_CHUNK).collect();
+        assert_eq!(chunks.len(), 6);
+        for c in chunks {
+            let ps = recycle_script(c);
+            assert!(ps.len() < 32_000, "{} characters", ps.len());
+            assert!(ps.contains("catch") && ps.ends_with("exit $failed"), "{ps}");
+            assert!(finder_script(c).len() < 32_000);
+        }
+        let odd = [PathBuf::from("it's \"here\".jpg")];
+        assert!(recycle_script(&odd).contains("@('it''s \"here\".jpg')"));
+        assert!(finder_script(&odd).contains(r#"POSIX file "it's \"here\".jpg""#));
+    }
+
+    #[test]
+    fn files_still_there_after_trashing_are_an_error() {
+        let dir = folder("still-there");
+        touch(&dir, &["a.NEF", "b.NEF"]);
+        let gone = dir.join("gone.NEF");
+        assert!(still_there(std::slice::from_ref(&gone)).is_ok());
+        let one = still_there(&[gone.clone(), dir.join("a.NEF")]).unwrap_err();
+        assert!(one.contains("a.NEF"), "{one}");
+        let two = still_there(&[dir.join("a.NEF"), dir.join("b.NEF")]).unwrap_err();
+        assert!(two.starts_with("2 files"), "{two}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

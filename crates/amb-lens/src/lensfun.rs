@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::interp::{self, DEFAULT_DISTANCE_M, VigPoint};
-use crate::model::{Correction, Distortion, Frame, Source, Tca, Vignetting};
+use crate::model::{Correction, Distortion, Frame, Source, Tca, Vignetting, sane};
 use crate::names;
 use crate::xml::Element;
 use crate::{Error, ShotInfo};
@@ -685,6 +685,13 @@ fn parse_calibration(
             _ => {}
         }
     }
+    // A sample that would blank, mirror or fold the picture is dropped, as
+    // unknown models are.
+    let frame = Frame::HuginShortSide {
+        cal_crop: crop_factor,
+        cal_aspect: aspect_ratio,
+    };
+    c.distortion.retain(|(_, d)| sane(d, &frame));
     sort_calibration(&mut c);
     c
 }

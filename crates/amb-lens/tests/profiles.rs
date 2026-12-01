@@ -653,3 +653,41 @@ fn resolve_priority() {
     assert!(resolve(&unknown, &none, Some(&lib), Some(&db)).is_none());
     assert!(resolve(&s, &none, None, None).is_none());
 }
+
+// ---------------------------------------------------------------- bad samples
+
+#[test]
+fn lensfun_drops_samples_that_blank_mirror_or_fold() {
+    let xml = r#"<lensdatabase version="2"><lens>
+        <maker>Acme</maker><model>Odd 35mm</model><mount>X</mount><cropfactor>1</cropfactor>
+        <calibration>
+        <distortion model="ptlens" focal="35" a="0.02" b="-0.03" c="0.01"/>
+        <distortion model="ptlens" focal="36" a="0.6" b="0.6" c="0.2"/>
+        <distortion model="poly5" focal="37" k1="-3" k2="0"/>
+        <distortion model="poly3" focal="38" k1="1e300"/>
+        </calibration></lens></lensdatabase>"#;
+    let mut db = LensfunDb::default();
+    db.load_str(xml, Path::new("odd.xml")).unwrap();
+    let d = &db.lenses[0].calibrations[0].distortion;
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].0, 35.0);
+}
+
+#[test]
+fn lcp_drops_a_sample_with_no_focal_length() {
+    let text = std::fs::read_to_string(fixtures().join("lcp").join(ZOOMAR_LCP)).unwrap();
+    let s = zoomar("FF-1", 24.0);
+    let good = LcpFile::parse_str(&text, "good.lcp").unwrap();
+    assert!(good.correction(&s).unwrap().distortion.is_some());
+    let blank: String = text
+        .lines()
+        .map(|l| match l.contains("<stCamera:FocalLengthX>") {
+            true => "<stCamera:FocalLengthX>0</stCamera:FocalLengthX>",
+            false => l,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let blank = LcpFile::parse_str(&blank, "blank.lcp").unwrap();
+    let c = blank.correction(&s);
+    assert!(c.is_none_or(|c| c.distortion.is_none()));
+}

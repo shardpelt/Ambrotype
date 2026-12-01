@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -245,6 +245,40 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E4-7 | Should | open | Tests are missing for the paths above and for the readouts | `crates/amb-engine/src/negative/tests.rs` | R14 |
 | E4-8 | Nice | open | Three per-pixel stages do many `powf`, `log10` and `exp` calls | `crates/amb-engine/src/negative/mod.rs:654-666` | R14 |
 | E4-9 | Nice | open | Panorama cost grows with the square of the frame count, and nothing checks the frame set | `crates/amb-engine/src/pano/align.rs:176-179, 443-449` | R14 |
+| E6-1 | Must | open | A GPU error in the editor preview freezes the photo for good | `crates/amb-gui/src/session/render.rs:112` | R15 |
+| E6-2 | Should | open | Big convolutions and matrix products overflow the dispatch size | `crates/amb-gpu/src/nn/session.rs:319-327` | R15 |
+| E6-3 | Should | open | The memory estimate misses stages, and one failure turns the GPU off for the session | `crates/amb-gpu/src/full.rs:19-26` | R15 |
+| E6-4 | Should | open | One NaN or infinite pixel disables the GPU for the whole session | `crates/amb-gpu/src/full.rs:96-100` | R15 |
+| E6-5 | Should | open | GPU smoothstep differs from the CPU's when the edges meet or cross | `crates/amb-gpu/src/shaders/common.wgsl:9-12` | R15 |
+| E6-6 | Should | open | Two of the engine tests write the same file at the same time | `crates/amb-engine/tests/synthetic_roundtrip.rs:9-20` | R15 |
+| E6-7 | Should | open | The GPU tests pass when there is no GPU | `crates/amb-gpu/src/device.rs:297-305` | R15 |
+| E6-8 | Should | open | Tiled exports measure the noise per tile | `crates/amb-gpu/src/full.rs:143-154` | R15 |
+| E6-9 | Should | open | Some AI layers give wrong answers silently | `crates/amb-gpu/src/shaders/nn.wgsl:84,121,517-519` | R15 |
+| E6-10 | Nice | open | X-Trans: negative remainders in the first tile | `crates/amb-engine/src/xtrans.rs:259` | R15 |
+| E6-11 | Nice | open | X-Trans: images 12 and 13 pixels wide or high | `xtrans.rs:59-61` | R15 |
+| E6-12 | Nice | open | Every render allocates and clears all its buffers again | `crates/amb-gpu/src/device.rs:111-144` | R15 |
+| E6-13 | Nice | open | The NN session never gives memory back until it ends | `crates/amb-gpu/src/nn/session.rs:21-23` | R15 |
+| E6-14 | Nice | open | `Kernel::dispatch` panics on zero items | `crates/amb-gpu/src/device.rs:270-273` | R15 |
+| E6-15 | Nice | open | Dust bench appends forever and checks nothing | `crates/amb-engine/tests/dust_bench.rs:148-166` | R15 |
+| E6-16 | Nice | open | The GPU doc says OpenGL works, the code does not ask for it | `crates/amb-gpu/src/device.rs:30-33` | R15 |
+| E7-1 | Must | open | A deeply nested profile file kills the program | `crates/amb-lens/src/xml.rs:116-173` | R16 |
+| E7-2 | Must | open | Profile files have no size or count limit | `crates/amb-lens/src/lcp.rs:141` | R16 |
+| E7-3 | Must | open | A profile can hold numbers that blank, mirror or fold the photo, and nothing checks them | `crates/amb-lens/src/lcp.rs:105-129` | R16 |
+| E7-4 | Should | open | A different generation of a lens gets the old one's profile | `crates/amb-lens/src/names.rs:552-575` | R16 |
+| E7-5 | Should | open | Every photo can re-read the whole Adobe profile folder | `crates/amb-lens/src/lcp.rs:641-650` | R16 |
+| E7-6 | Should | open | The crop factor is the camera's, not the picture's | `crates/amb-lens/src/lensfun.rs:299-303` | R16 |
+| E7-7 | Should | open | A zoom outside its calibrated range gets the nearest entry, at any distance | `crates/amb-lens/src/interp.rs:292-297` | R16 |
+| E7-8 | Should | open | The GPU warp's "beyond the horizon" branch is never compared with the CPU, and the GPU tests can pass without a GPU | `crates/amb-gpu/src/warp.rs:396-526` | R16 |
+| E7-9 | Should | open | The synthetic dust "curved hair" is half straight | `crates/amb-testkit/src/patterns.rs:286` | R16 |
+| E7-10 | Nice | open | A named profile that is broken silently falls back to another | `crates/amb-lens/src/lib.rs:88-96` | R16 |
+| E7-11 | Nice | open | A symlink loop can fan out | `crates/amb-lens/src/lcp.rs:667-687` | R16 |
+| E7-12 | Nice | open | `Distortion::Knots` can panic in `Display` | `crates/amb-lens/src/model.rs:507` | R16 |
+| E7-13 | Nice | open | Stale text and names in the testkit | `crates/amb-testkit/src/lib.rs:32` | R16 |
+| E7-14 | Nice | open | The DNG writer clips quietly | `crates/amb-testkit/src/dng.rs:159-163` | R16 |
+| E7-15 | Nice | open | Dead and pass-through code | `crates/amb-lens/src/lib.rs:65-68` | R16 |
+| L1 | Must | fixed 6911f7f | CI's Windows jobs fail on `main`: clippy's dead-code error for `unescape_mount` and `mount_of`, which only Linux uses | `crates/amb-library/src/import/eject.rs:55` | L |
+| L2 | Should | open | UI test `master.js` fails ("resize_mode is greyed"): after choosing a master greys the size fields, something re-enables `resize_mode` (`updateExportSize` sets it from the exact size). Fails every run on a debug build; seen before F1 and F2 changed no UI code | `crates/amb-gui/ui/dialogs/export.js:128` | L |
+| L3 | Should | open | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |
 
 ## Codestyle rules proposed
 

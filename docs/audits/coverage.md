@@ -73,7 +73,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-cli/tests/print.rs` | 101 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/tests/recipes.rs` | 89 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/tests/render.rs` | 142 | S6 | read 2026-11-30 (S6) |
-| `crates/amb-cli/tests/robustness.rs` | 231 | S6 | read 2026-11-30 (S6) |
+| `crates/amb-cli/tests/robustness.rs` | 231 | S6 | read 2026-11-30 (E7) |
 | `crates/amb-cli/tests/safety.rs` | 128 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/tests/share.rs` | 114 | S6 | read 2026-11-30 (S6) |
 | `crates/amb-cli/tests/style.rs` | 115 | S6 | read 2026-11-30 (S6) |
@@ -118,11 +118,11 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/src/lens/map.rs` | 234 | E2 | read 2026-11-30 (E2) |
 | `crates/amb-engine/src/lens/mod.rs` | 255 | E2 | read 2026-11-30 (E2) |
 | `crates/amb-engine/src/lens/tests.rs` | 561 | E2 | read 2026-11-30 (E2) |
-| `crates/amb-engine/src/lens/warp.rs` | 373 | E2 | read 2026-11-30 (E2) |
+| `crates/amb-engine/src/lens/warp.rs` | 373 | E2 | read 2026-11-30 (E7) |
 | `crates/amb-engine/src/lib.rs` | 208 | E2 | read 2026-11-30 (E2) |
 | `crates/amb-engine/src/local.rs` | 1410 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/local_tone.rs` | 218 | E3 | read 2026-11-30 (E3) |
-| `crates/amb-engine/src/lut.rs` | 353 | E3 | read 2026-11-30 (E3) |
+| `crates/amb-engine/src/lut.rs` | 353 | E3 | read 2026-11-30 (E7) |
 | `crates/amb-engine/src/mask/apply.rs` | 461 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/mask/geometry.rs` | 382 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/mask/mod.rs` | 611 | E3 | read 2026-11-30 (E3) |
@@ -185,9 +185,9 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/src/tone.rs` | 346 | E5 | read 2026-11-30 (E5) |
 | `crates/amb-engine/src/transform.rs` | 473 | E5 | read 2026-11-30 (E5) |
 | `crates/amb-engine/src/upright.rs` | 876 | E5 | read 2026-11-30 (E5) |
-| `crates/amb-engine/src/xtrans.rs` | 630 | E6 | — |
-| `crates/amb-engine/tests/dust_bench.rs` | 222 | E6 | — |
-| `crates/amb-engine/tests/synthetic_roundtrip.rs` | 140 | E6 | — |
+| `crates/amb-engine/src/xtrans.rs` | 630 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-engine/tests/dust_bench.rs` | 222 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-engine/tests/synthetic_roundtrip.rs` | 140 | E6 | read 2026-11-30 (E6) |
 | `crates/amb-export/src/border.rs` | 763 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/collage.rs` | 707 | X1 | partly 2026-11-30 (S5: tests not read) |
 | `crates/amb-export/src/compare.rs` | 119 | S5 | read 2026-11-30 (S5) |
@@ -209,38 +209,38 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-export/src/tiff_file.rs` | 153 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/video.rs` | 435 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/watermark.rs` | 625 | X1 | partly 2026-11-30 (S5: tests not read) |
-| `crates/amb-gpu/src/denoise.rs` | 230 | E6 | — |
-| `crates/amb-gpu/src/develop.rs` | 1392 | E6 | — |
-| `crates/amb-gpu/src/device.rs` | 338 | E6 | — |
-| `crates/amb-gpu/src/fringe.rs` | 334 | E6 | — |
-| `crates/amb-gpu/src/full.rs` | 267 | E6 | — |
-| `crates/amb-gpu/src/lib.rs` | 22 | E6 | — |
-| `crates/amb-gpu/src/local.rs` | 462 | E6 | — |
-| `crates/amb-gpu/src/memory.rs` | 109 | E6 | — |
-| `crates/amb-gpu/src/nn/kernels.rs` | 113 | E6 | — |
-| `crates/amb-gpu/src/nn/mod.rs` | 21 | E6 | — |
-| `crates/amb-gpu/src/nn/ops.rs` | 238 | E6 | — |
-| `crates/amb-gpu/src/nn/session.rs` | 499 | E6 | — |
-| `crates/amb-gpu/src/nn/tests.rs` | 160 | E6 | — |
-| `crates/amb-gpu/src/shaders/blank.wgsl` | 27 | E6 | — |
-| `crates/amb-gpu/src/shaders/cnr.wgsl` | 296 | E6 | — |
-| `crates/amb-gpu/src/shaders/color.wgsl` | 154 | E6 | — |
-| `crates/amb-gpu/src/shaders/common.wgsl` | 37 | E6 | — |
-| `crates/amb-gpu/src/shaders/dehaze.wgsl` | 128 | E6 | — |
-| `crates/amb-gpu/src/shaders/effects.wgsl` | 117 | E6 | — |
-| `crates/amb-gpu/src/shaders/fringe.wgsl` | 278 | E6 | — |
-| `crates/amb-gpu/src/shaders/grain.wgsl` | 145 | E6 | — |
-| `crates/amb-gpu/src/shaders/lnr.wgsl` | 206 | E6 | — |
-| `crates/amb-gpu/src/shaders/local.wgsl` | 190 | E6 | — |
-| `crates/amb-gpu/src/shaders/matrix.wgsl` | 101 | E6 | — |
-| `crates/amb-gpu/src/shaders/nn.wgsl` | 520 | E6 | — |
-| `crates/amb-gpu/src/shaders/planes.wgsl` | 144 | E6 | — |
-| `crates/amb-gpu/src/shaders/sharpen.wgsl` | 151 | E6 | — |
-| `crates/amb-gpu/src/shaders/tables.wgsl` | 349 | E6 | — |
-| `crates/amb-gpu/src/shaders/tone.wgsl` | 88 | E6 | — |
-| `crates/amb-gpu/src/shaders/warp.wgsl` | 111 | E6 | — |
-| `crates/amb-gpu/src/tables.rs` | 313 | E7 | — |
-| `crates/amb-gpu/src/warp.rs` | 213 | E7 | — |
+| `crates/amb-gpu/src/denoise.rs` | 230 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/develop.rs` | 1392 | E6 | read 2026-11-30 (E7) |
+| `crates/amb-gpu/src/device.rs` | 338 | E6 | read 2026-11-30 (E7) |
+| `crates/amb-gpu/src/fringe.rs` | 334 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/full.rs` | 267 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/lib.rs` | 22 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/local.rs` | 462 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/memory.rs` | 109 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/nn/kernels.rs` | 113 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/nn/mod.rs` | 21 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/nn/ops.rs` | 238 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/nn/session.rs` | 499 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/nn/tests.rs` | 160 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/blank.wgsl` | 27 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/cnr.wgsl` | 296 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/color.wgsl` | 154 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/common.wgsl` | 37 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/dehaze.wgsl` | 128 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/effects.wgsl` | 117 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/fringe.wgsl` | 278 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/grain.wgsl` | 145 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/lnr.wgsl` | 206 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/local.wgsl` | 190 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/matrix.wgsl` | 101 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/nn.wgsl` | 520 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/planes.wgsl` | 144 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/sharpen.wgsl` | 151 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/tables.wgsl` | 349 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/tone.wgsl` | 88 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/shaders/warp.wgsl` | 111 | E6 | read 2026-11-30 (E6) |
+| `crates/amb-gpu/src/tables.rs` | 313 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-gpu/src/warp.rs` | 213 | E7 | read 2026-11-30 (E7) |
 | `crates/amb-gui/build.rs` | 29 | X1 | — |
 | `crates/amb-gui/src/agent_control.rs` | 362 | B | read 2026-11-30 (B) |
 | `crates/amb-gui/src/assistant.rs` | 636 | S3 | read 2026-11-30 (S3) |
@@ -305,7 +305,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gui/src/schema.rs` | 588 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/session/context.rs` | 115 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/session/mod.rs` | 564 | S2 | read 2026-11-30 (S2) |
-| `crates/amb-gui/src/session/render.rs` | 542 | S2 | read 2026-11-30 (S2) |
+| `crates/amb-gui/src/session/render.rs` | 542 | S2 | read 2026-11-30 (E7) |
 | `crates/amb-gui/src/session/retouch.rs` | 111 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/session/tests.rs` | 549 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/session/tools.rs` | 437 | S2 | read 2026-11-30 (S2) |
@@ -480,16 +480,16 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gui/ui/viewer/viewer.js` | 104 | U5 | — |
 | `crates/amb-gui/ui/widgets-demo.html` | 110 | U5 | — |
 | `crates/amb-gui/ui/widgets.css` | 74 | U5 | — |
-| `crates/amb-lens/src/geometry.rs` | 299 | E7 | — |
-| `crates/amb-lens/src/interp.rs` | 154 | E7 | — |
-| `crates/amb-lens/src/lcp.rs` | 706 | E7 | — |
-| `crates/amb-lens/src/lensfun.rs` | 704 | E7 | — |
-| `crates/amb-lens/src/lib.rs` | 105 | E7 | — |
-| `crates/amb-lens/src/model.rs` | 670 | E7 | — |
-| `crates/amb-lens/src/names.rs` | 223 | E7 | — |
-| `crates/amb-lens/src/xml.rs` | 158 | E7 | — |
-| `crates/amb-lens/tests/profiles.rs` | 655 | E7 | — |
-| `crates/amb-lens/tests/real_db.rs` | 154 | E7 | — |
+| `crates/amb-lens/src/geometry.rs` | 299 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-lens/src/interp.rs` | 154 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-lens/src/lcp.rs` | 706 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-lens/src/lensfun.rs` | 704 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-lens/src/lib.rs` | 105 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-lens/src/model.rs` | 670 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-lens/src/names.rs` | 223 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-lens/src/xml.rs` | 158 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-lens/tests/profiles.rs` | 655 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-lens/tests/real_db.rs` | 154 | E7 | read 2026-11-30 (E7) |
 | `crates/amb-library/src/ai_free.rs` | 71 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/catalog/mod.rs` | 661 | A21 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-library/src/catalog/prints.rs` | 132 | A21 | partly 2026-11-30 (A, no file list) |
@@ -559,7 +559,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-ops/src/object/tests.rs` | 160 | S4 | read 2026-11-30 (S4) |
 | `crates/amb-ops/src/object/words.rs` | 224 | S4 | read 2026-11-30 (S4) |
 | `crates/amb-ops/src/print.rs` | 372 | S4 | read 2026-11-30 (S4) |
-| `crates/amb-ops/src/render.rs` | 261 | S4 | read 2026-11-30 (S4) |
+| `crates/amb-ops/src/render.rs` | 261 | S4 | read 2026-11-30 (E7) |
 | `crates/amb-ops/src/replay.rs` | 296 | S4 | read 2026-11-30 (S4) |
 | `crates/amb-ops/src/snap.rs` | 157 | S4 | read 2026-11-30 (S4) |
 | `crates/amb-ops/src/style.rs` | 121 | S4 | read 2026-11-30 (S4) |
@@ -613,9 +613,9 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-protocol/src/state/query.rs` | 140 | A22 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/src/state/snapshots.rs` | 105 | A22 | partly 2026-11-30 (A, no file list) |
 | `crates/amb-protocol/tests/protocol.rs` | 1014 | A22 | — |
-| `crates/amb-testkit/src/dng.rs` | 331 | E7 | — |
-| `crates/amb-testkit/src/lib.rs` | 540 | E7 | — |
-| `crates/amb-testkit/src/patterns.rs` | 343 | E7 | — |
+| `crates/amb-testkit/src/dng.rs` | 331 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-testkit/src/lib.rs` | 540 | E7 | read 2026-11-30 (E7) |
+| `crates/amb-testkit/src/patterns.rs` | 343 | E7 | read 2026-11-30 (E7) |
 | `examples/interfaces/minimal/app.js` | 105 | U5 | — |
 | `examples/interfaces/minimal/index.html` | 24 | U5 | — |
 | `examples/interfaces/minimal/style.css` | 17 | U5 | — |

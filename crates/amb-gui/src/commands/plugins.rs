@@ -312,9 +312,10 @@ pub(crate) async fn plugin_share_plan(
 ) -> Res<plugins::SharePlan> {
     let dir = plugins_dir(state.inner()).ok_or("the plugins folder isn't available")?;
     let index = hub_index(state.inner());
-    tauri::async_runtime::spawn_blocking(move || plugins::share_plan(&dir, &id, &index))
-        .await?
-        .map_err(Into::into)
+    crate::share_gate::inside(&plugins::plugin_folder(&dir, &id)?, &dir)?;
+    let plan = tauri::async_runtime::spawn_blocking(move || plugins::share_plan(&dir, &id, &index))
+        .await??;
+    Ok(state.share_gate.show(plan))
 }
 
 /// Share a plugin as a pull request to the hub, with the GitHub CLI (gh), or
@@ -324,21 +325,22 @@ pub(crate) async fn plugin_share_plan(
 pub(crate) async fn share_plugin(
     id: String,
     browser: bool,
+    fingerprint: String,
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Res<String> {
     let dir = plugins_dir(state.inner()).ok_or("the plugins folder isn't available")?;
     let index = hub_index(state.inner());
     let folder = plugins::plugin_folder(&dir, &id)?;
-    let url = tauri::async_runtime::spawn_blocking(move || {
-        let plan = plugins::share_plan(&dir, &id, &index)?;
-        if browser {
-            Ok(plan.upload_url)
-        } else {
-            plugins::share(&plan)
-        }
-    })
-    .await??;
+    crate::share_gate::inside(&folder, &dir)?;
+    let plan = tauri::async_runtime::spawn_blocking(move || plugins::share_plan(&dir, &id, &index))
+        .await??;
+    state.share_gate.allow(&plan, &fingerprint)?;
+    let url = if browser {
+        plan.upload_url
+    } else {
+        tauri::async_runtime::spawn_blocking(move || plugins::share(&plan)).await??
+    };
     if browser {
         let _ = app
             .opener()

@@ -30,6 +30,7 @@ mod preset_files;
 mod progress;
 mod schema;
 mod session;
+mod share_gate;
 mod sizes;
 mod slideshow;
 mod state;

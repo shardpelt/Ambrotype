@@ -220,6 +220,7 @@ pub fn share_plan(dir: &Path, index_url: &str) -> Result<crate::plugins::SharePl
         target,
         files,
         has_source: true,
+        fingerprint: String::new(),
     })
 }
 

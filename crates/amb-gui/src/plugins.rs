@@ -294,6 +294,9 @@ pub struct SharePlan {
     pub upload_url: String,
     pub title: String,
     pub body: String,
+    /// What the page sends back to share: see share_gate.rs. Set by the editor command.
+    #[serde(default)]
+    pub fingerprint: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -394,6 +397,7 @@ pub fn share_plan(dir: &Path, id: &str, index_url: &str) -> Result<SharePlan, St
         target: target.clone(),
         files,
         has_source,
+        fingerprint: String::new(),
     })
 }
 

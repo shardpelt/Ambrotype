@@ -48,7 +48,7 @@ async function shareInterface() {
       : t("through GitHub's upload page in your browser (drag the files from the folder that opens, then “Propose changes”)");
     const list = plan.files.slice(0, 12).map((f) => `  ${f.path}`).join("\n") + (plan.files.length > 12 ? `\n  ${t("… {n} more", { n: plan.files.length - 12 })}` : "");
     if (!await askYes(t("Send {n} files to {target} in {repo}, {how}?\n\n{list}\n\nThe hub's reviewers read it before anyone can install it.", { n: plan.files.length, target: plan.target, repo: plan.repo, how, list }))) return;
-    const url = await invoke("share_interface", { path, browser: !plan.gh_user });
+    const url = await invoke("share_interface", { path, browser: !plan.gh_user, fingerprint: plan.fingerprint });
     toast(plan.gh_user ? t("Pull request: {url}", { url }) : t("GitHub's upload page is open in your browser"));
   } catch (e) {
     showError(e);

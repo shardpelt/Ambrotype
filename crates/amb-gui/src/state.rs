@@ -28,6 +28,8 @@ pub(crate) struct AppState {
     /// The agent control port (agent_control.rs), off unless the setting is on.
     pub(crate) agent: crate::agent_control::AgentControl,
     /// Set once the person chose "Quit anyway" after a failed save, so the second quit request skips the save.
+    /// The sharing plan the person was last shown (share_gate.rs).
+    pub(crate) share_gate: crate::share_gate::ShareGate,
     /// The PDF the print dialog last saved: the only file `print_open` opens.
     pub(crate) last_pdf: Mutex<Option<PathBuf>>,
     pub(crate) quit_anyway: std::sync::atomic::AtomicBool,

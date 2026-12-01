@@ -2,6 +2,7 @@
 
 What landed, newest first. The newest 15 entries are in WHATS-NEXT.md's Recently done; they move here as newer ones arrive.
 
+- 2026-11-30: **Glow in masks** (`glow-styles`, part): a Glow slider per mask (Effects, `amb:LocalGlow`, Bloom at the slider, the global Size and Range); our own tag name. Left: reading Lightroom 16 presets' Glow.
 - 2026-11-29: **Glow styles** (`glow-styles`, part): Effects → Glow gains Diffusion, Motion and Streak, and Range, Warmth, Direction and Softness (`amb:Diffusion`, `amb:GlowMotion`, `amb:GlowStreak`, `amb:GlowRange`, `amb:GlowWarmth`, `amb:GlowDirection`, `amb:GlowSoftness`); our own model, global. Left: Glow in masks, reading Lightroom 16 presets' Glow.
 - 2026-11-29: **Catalogue queries** (`catalog-queries`): the catalogue (version 4) has an FTS5 text table, so `Catalog::find` (search, `amb catalog find`) narrows with SQL before `Query::matches` decides; smart collections over folders `index` read whole are answered from it (`smart::from_catalog`) without walking the disk.
 - 2026-11-29: **Print layouts to PDF** (`print-layouts`): File → Print… (Ctrl+P) and `amb print` put photos with their edits on pages in a paper size (11 sizes, `crates/amb-export/data/papers.json`) and a layout (1, 2, 4, 6, 9 or 12 to a page, `print-layouts.json`), margin, gap, fit or fill, captions, as one PDF from our own writer (`pdf.rs`, no dependency); `amb contact --out SHEET.pdf` puts the contact sheet's pages in one PDF. Left: a flat 16-bit master.

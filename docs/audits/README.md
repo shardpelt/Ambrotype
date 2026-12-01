@@ -62,7 +62,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 ## Autonomous run (started 2026-11-30)
 
-Paused 2026-12-01 at the owner's request; **resumed 2026-12-01** at the owner's word, on branch `ccr-e1e6fbb9-82125b` (merged from `main`; the scheduled task stays off); F16-1 and F18 on `claude/dazzling-johnson-5k8srg`, merged into `main` 2026-12-01. Now on `claude/magical-cerf-iqwr3g`: cards F19–F23, the Must rows the later scans found (E, A21, A22, U3–U5), before the Should rows.
+Paused 2026-12-01 at the owner's request; **resumed 2026-12-01** at the owner's word, on branch `ccr-e1e6fbb9-82125b` (merged from `main`; the scheduled task stays off); F16-1 and F18 on `claude/dazzling-johnson-5k8srg`, merged into `main` 2026-12-01. Cards F19–F23 (the Must rows the later scans found: E, A21, A22, U3–U5) done 2026-12-01 on `claude/magical-cerf-iqwr3g`. Next: a card for the remaining Should rows of [to-fix.md](to-fix.md), grouped like the cards above (not written yet).
 
 The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
 

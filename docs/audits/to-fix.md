@@ -34,9 +34,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | B11 | Nice | open | `save_config` writes the file while holding locks; `config_path` could be a `OnceLock` | `crates/amb-gui/src/config.rs:179` | R1 |
 | B12 | Nice | open | Fixed file names in `/tmp`, one a script that is then run | `crates/amb-gui/src/commands/connect.rs:167` | R1 |
 | B13 | Nice | open | Three near-copy hub install commands | `crates/amb-gui/src/commands/hub.rs:100` | R1 |
-| S1-1 | Must | open | A preset or catalogue can make a sidecar that no program can read | `crates/amb-protocol/src/state/plan.rs:207-211` | R2 |
+| S1-1 | Must | fixed c1875b3 | A preset or catalogue can make a sidecar that no program can read | `crates/amb-protocol/src/state/plan.rs:207-211` | R2 |
 | S1-2 | Must | fixed (F3b) | One agent call can make a photo that hangs the editor every time it opens | `crates/amb-protocol/src/masks/fields.rs:515-529` | R2 |
-| S1-3 | Must | open | Deleting 100 photos or more fails on Windows, and may "succeed" with files left | `crates/amb-library/src/files.rs:376-394` | R2 |
+| S1-3 | Must | fixed 6e554c8 | Deleting 100 photos or more fails on Windows, and may "succeed" with files left | `crates/amb-library/src/files.rs:376-394` | R2 |
 | S1-4 | Should | open | Reading a catalogue of 100k photos holds several GB in memory | `crates/amb-library/src/lrcat.rs:173-205` | R2 |
 | S1-5 | Should | open | Flat and near-flat photos are all "similar", and chains join unrelated photos | `crates/amb-library/src/duplicates.rs:278-288` | R2 |
 | S1-6 | Should | open | Bursts are broken when two cameras shoot together | `crates/amb-library/src/duplicates.rs:196-207` | R2 |
@@ -50,7 +50,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S1-14 | Should | open | One unreadable photo cancels the whole contact sheet | `crates/amb-library/src/contact.rs:83-91` | R2 |
 | S1-15 | Should | partly fixed (F1): the write; the name clash and delete path stay open | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
 | S1-16 | Should | open | The published command schema rejects commands the program accepts | `crates/amb-protocol/src/schema.rs:123-128` | R2 |
-| S1-17 | Should | open | Text from a command can hold characters XML 1.0 forbids | `crates/amb-protocol/src/convert.rs:159-166` | R2 |
+| S1-17 | Should | fixed c1875b3 | Text from a command can hold characters XML 1.0 forbids | `crates/amb-protocol/src/convert.rs:159-166` | R2 |
 | S1-18 | Should | open | Zero f-number counts as "wide open" in Insights | `crates/amb-library/src/insights/advice.rs:338-352` | R2 |
 | S1-19 | Should | open | The GPX reader accepts positions that are not on Earth | `crates/amb-library/src/gpx.rs:38-44` | R2 |
 | S1-20 | Should | open | The lens database installer has no size limit on unpacking, and keeps stale files | `crates/amb-library/src/lensdb.rs:137-141` | R2 |
@@ -112,7 +112,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S4-20 | Nice | open | Moving an object by a huge distance can overflow | `crates/amb-ops/src/object/remove.rs:346` | R5 |
 | S5-1 | Must | fixed 2fdcd4e | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
 | S5-2 | Must | fixed 3c47a7f | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
-| S5-3 | Must | open | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
+| S5-3 | Must | fixed 6003b0f | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
 | S5-4 | Should | open | The smaller copy can leave a file over its limit, and loosens a small limit | `small.rs:186,192,204-213` | R6 |
 | S5-5 | Should | open | Nothing tests that "strip location" removes GPS in every format | `exif.rs:378` | R6 |
 | S5-6 | Should | open | Metadata that does not fit is dropped without a word, or fails the whole export | `embed/mod.rs:156-162,181,346` | R6 |

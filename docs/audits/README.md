@@ -62,7 +62,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 ## Autonomous run (started 2026-11-30)
 
-**Paused 2026-12-01 at the owner's request**, after the tasks then running (the full checks and merge into `main`, scans U4, U5, X1). The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next card: F11.
+Paused 2026-12-01 at the owner's request; **resumed 2026-12-01** at the owner's word, on branch `ccr-e1e6fbb9-82125b` (merged from `main`; the scheduled task stays off). Next card: F12.
 
 The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
 
@@ -85,7 +85,7 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 | F8 | **Done 2026-12-01 (2fdcd4e, 89d2d7c, eee27ea).** Convert and export write safely | S4-1, S4-2, S4-3, S4-5, S5-1 |
 | F9 | **Done 2026-12-01 (a6184e1, 1281c19, cb24df6).** Locks and the UI thread | B2, B3, S3-4 |
 | F10 | **Done 2026-12-01 (902525d, b277938, 2309cf7, 0843809).** Bulk jobs carry on; threads survive one bad item; reload keeps snapshots | S2-1, A11, S3-5, S2-2 |
-| F11 | Smaller must-fix: XML-safe names, EXIF text, trash in chunks | S1-1, S1-17, S5-3, S1-3 |
+| F11 | **Done 2026-12-01 (c1875b3, 6e554c8, 6003b0f).** Smaller must-fix: XML-safe names, EXIF text, trash in chunks | S1-1, S1-17, S5-3, S1-3 |
 | F12 | AI-free lets models that only look run (the owner's purpose decides) | GAPS row |
 | F16 | **Done 2026-12-01 (dae3646).** AI tools are marked (an "AI" tag and one shared tint, the theme variable `--ai`, both from `data-ai`; the tint is the owner's idea of 2026-12-01, the tag keeps it readable without colour) and the first AI step on a clean photo asks once, so nobody marks a photo as AI unknowingly ([design/ai-free.md](../design/ai-free.md)) | owner's request 2026-12-01 |
 | F15 | **Done 2026-12-01 (65905b8).** Dialogs: Escape is always Cancel (a dialog's `returnValue` is reset each time it opens), Enter submits only where it should, and import's Move mode asks first | U3-1, U3-2, U3-3 |

@@ -173,3 +173,37 @@ fn edit_describe_preview_and_export_over_stdio() {
     let _ = s.child.wait();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn list_photos_returns_a_page_and_the_total() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-list-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for i in 0..500 {
+        std::fs::write(dir.join(format!("p{i:03}.nef")), b"x").unwrap();
+    }
+    let mut s = Server::start();
+    let folder = dir.display().to_string();
+    let mut page = |args: Value| -> Value {
+        let mut a = json!({ "folder": folder });
+        a.as_object_mut()
+            .unwrap()
+            .extend(args.as_object().unwrap().clone());
+        serde_json::from_str(&text(&s.tool("list_photos", a))).unwrap()
+    };
+    let first = page(json!({ "limit": 50 }));
+    assert_eq!(first["photos"].as_array().unwrap().len(), 50);
+    assert_eq!(first["total"], 500);
+    let last = page(json!({ "limit": 50, "offset": 480 }));
+    assert_eq!(last["photos"].as_array().unwrap().len(), 20);
+    assert!(
+        last["photos"][0]["photo"]
+            .as_str()
+            .unwrap()
+            .ends_with("p480.nef")
+    );
+    // No limit: the default page, not the folder.
+    assert_eq!(page(json!({}))["photos"].as_array().unwrap().len(), 200);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}

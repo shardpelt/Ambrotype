@@ -63,7 +63,7 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 ## Autonomous run (started 2026-11-30)
 
-**Paused 2026-12-01 at the owner's request.** The scan is complete: every source file read in full by an audit. The branch was merged into `main` (2f7dd29) after the whole workspace's checks and all 42 UI scripts passed. The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next: card F17 (the holes Z1 found in F3b, F13a and F13b: rows Z1-1, Z1-2, Z1-3), then F14.
+**Paused 2026-12-01 at the owner's request.** The scan is complete: every source file read in full by an audit. The branch was merged into `main` (2f7dd29) after the whole workspace's checks and all 42 UI scripts passed. The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next: card F17 (the holes Z1 found in F3b, F13a and F13b: rows Z1-1, Z1-2, Z1-3) with rows L4 and L5 (CI on macOS and Windows), then F14. `main`'s CI after the merge: Ubuntu passes (UI tests included); macOS and Windows fail on L4 and L5, tests that never ran there before because clippy failed first.
 
 The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
 

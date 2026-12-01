@@ -432,6 +432,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-15 | Nice | open | The 129-point LUT arithmetic in `limits.rs` is wrong, and the cap refuses real cubes | `crates/amb-presets/src/limits.rs:31-33` | R25 |
 | Z1-16 | Nice | open | `theme-css.js` has a dead guard and no precondition | `crates/amb-gui/tests/ui/theme-css.js:20-21` | R25 |
 | Z1-17 | Nice | open | `read_opcodes` has its own `catch_unwind` and drops the panic silently | `crates/amb-engine/src/raw/mod.rs:236-240` | R25 |
+| L4 | Must | open | CI fails on macOS and Windows: the amb-cli tests set only `XDG_CONFIG_HOME`, but the app reads `HOME` (macOS) and `APPDATA` (Windows), so `ai_free.rs` writes `ai-free.json` into the runner's real config folder (its "the setting is saved" check fails), and `ai_label.rs` then runs with AI-free mode on. Fix: one test helper sets `HOME`, `APPDATA` and `XDG_CONFIG_HOME` to the test's own folder, used by every test that starts `amb` | `crates/amb-cli/tests/ai_free.rs:13` | L |
+| L5 | Should | open | `amb do "Name=value"` splits at spaces, so a value with a space fails ("expected Name=v…"): a flat-field path under macOS's "Application Support" breaks `flatfield.rs` on macOS CI, and any path with a space breaks for people | `crates/amb-protocol/src/compact.rs:218` | L |
 
 ## Codestyle rules proposed
 

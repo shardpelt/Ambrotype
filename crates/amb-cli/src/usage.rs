@@ -371,12 +371,14 @@ USAGE:
                                             AI Denoise: each raw without its noise, as a new DNG beside
                                             it (<name>-Denoised.dng) with the photo's edit; --amount
                                             mixes in the photo as it was (default 70) to keep texture;
-                                            needs the denoise model (amb models install rawnind)
+                                            refuses to write over an existing file; needs the denoise
+                                            model (amb models install rawnind)
     amb merge hdr <RAW>... [--out OUT.dng] [--no-align] [--deghost low|medium|high] [--json]
                                             Merge bracketed raws of one scene into a floating-point DNG
                                             (default: <first>-HDR.dng next to them) that opens and edits
                                             like a raw, here and in Lightroom; Auto Tone it with
-                                            amb plugin run plugins/auto-tone OUT.dng
+                                            amb plugin run plugins/auto-tone OUT.dng. All three merges
+                                            refuse to write over an existing file
     amb merge pano <RAW>... [--out OUT.dng] [--projection auto|spherical|cylindrical|perspective]
                    [--no-crop] [--no-lens] [--lens-db PATH] [--lcp-dir DIR] [--json]
                                             Stitch overlapping raws (camera turned about the lens) into

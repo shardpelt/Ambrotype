@@ -33,7 +33,7 @@ Ctrl is ⌘ on a Mac. "Right-click" means on the photo, or on a thumbnail in the
 - **Film grain, halation, bloom, highlights that fade like a print** → **Effects**: Grain (with Film response), Glow, Highlight roll-off.
 - **A glow like Lightroom's: mist, smear, streaks** → **Effects** → Glow: Halation, Bloom, **Diffusion** (a soft mist over the picture), **Motion** (highlights smeared along a direction), **Streak** (thin lines from the brightest lights); Size, **Range** (which tones glow), **Warmth** (halation orange to deep red), **Direction** and **Softness** (for Motion and Streak). `amb do photo.dng "amb:GlowMotion=40 amb:GlowDirection=30"`. **Masks** have a Glow slider (Effects) too: Bloom inside the mask (`amb:LocalGlow`, 0 to 100), shaped by the global Size and Range.
 - **Sharper, less noise** → **Detail**: Sharpening, Noise Reduction.
-- **Take the noise out of a high-ISO raw, as Lightroom's Denoise does** → library → More → **AI Denoise…** (or search "denoise"): an AI model on your computer, a new `name-Denoised.dng` beside the raw with its edit; **Amount** keeps some of the photo as it was. The model is a one-time download the dialog offers (or Settings → AI models). `amb denoise RAW [--amount 70]`.
+- **Take the noise out of a high-ISO raw, as Lightroom's Denoise does** → library → More → **AI Denoise…** (or search "denoise"): an AI model on your computer, a new `name-Denoised.dng` beside the raw with its edit; **Amount** keeps some of the photo as it was. The model is a one-time download the dialog offers (or Settings → AI models). `amb denoise RAW [--amount 70]` (refuses to write over an existing file).
 - **Crooked horizon** → **Crop and Straighten** (R), then **Level the horizon** (L), or drag outside the frame to turn it by hand.
 - **Crop** → **Crop and Straighten** (R), then drag corner to corner like a screenshot; X swaps portrait and landscape, Enter applies.
 - **Converging lines on buildings** → **Transform** → Upright; or draw guides along the lines (**Guided**) and the sliders straighten them.
@@ -149,8 +149,8 @@ Ctrl is ⌘ on a Mac. "Right-click" means on the photo, or on a thumbnail in the
 - **A video of my edit for Reels or Shorts** → **Export Edit Replay** (File menu). `amb replay PHOTO --out edit.mp4`.
 - **Collage** → the **Collage** tab, or **Collage Maker** (C): layouts, drag photos in, export pages; **Arrange freely** frames snap to each other and the canvas (hold Alt to drag without snapping). `amb collage`.
 - **One collage layout over every photo shown, as pages** → Collage → Batch → **Every photo shown in the library**, then **Export pages…** (or search "Collage of every photo shown"). `amb collage <layout> <photos>... --out page.jpg` makes pages too.
-- **Merge brackets into HDR, or photos into a panorama** → the library's Merge to HDR… / Merge to Panorama…. `amb merge hdr`, `amb merge pano`.
-- **One photo sharp from front to back (focus stacking)** → the library's More → Focus stack… (or Library → Focus Stack…): raws of one scene focused at different distances become one DNG. `amb merge focus`.
+- **Merge brackets into HDR, or photos into a panorama** → the library's Merge to HDR… / Merge to Panorama…. `amb merge hdr`, `amb merge pano` (refuse to write over an existing file).
+- **One photo sharp from front to back (focus stacking)** → the library's More → Focus stack… (or Library → Focus Stack…): raws of one scene focused at different distances become one DNG. `amb merge focus` (refuses to write over an existing file).
 - **Keep my export choices** → **Export** → Save as preset….
 
 ## Make it yours

@@ -160,6 +160,12 @@ impl Plugin {
             return Ok(());
         }
         let rows = strip_rows(width, margin);
+        // A strip with its overlap must fit the instance's memory: say so
+        // before the first strip, not as a memory fault in the plugin.
+        let strip_bytes = ((rows + 2 * margin).min(height) * width * 3 * 4) as u64;
+        if strip_bytes > crate::MEMORY as u64 {
+            return Err("This plugin's margin is too big for a photo this wide.".into());
+        }
         let mut left = budget;
         let mut y0 = 0;
         while y0 < height {
@@ -405,5 +411,74 @@ mod tests {
             .apply_pixels_with(&Map::new(), 1, &mut rgb, (8, 8), region, 50_000)
             .unwrap_err();
         assert_eq!(err, "The plugin Endless took too long and was stopped.");
+    }
+
+    /// A pixel effect that spends a fixed amount of fuel per call, then
+    /// leaves the pixels alone. Its memory (26 MB) fits one normal strip.
+    fn burner() -> Plugin {
+        let wasm = wat::parse_str(
+            r#"(module
+                (memory (export "memory") 400)
+                (func (export "amb_alloc") (param i32) (result i32) i32.const 1024)
+                (func (export "amb_effect") (param i32 i32 i32 i32) (result i64)
+                  (local $i i32)
+                  (loop $l
+                    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                    (br_if $l (i32.lt_u (local.get $i) (i32.const 100000))))
+                  i64.const 0))"#,
+        )
+        .unwrap();
+        let manifest = r#"{ "format": "ambrotype-plugin/1", "id": "burner", "name": "Burner",
+            "version": "1.0.0", "kind": "effect", "effect": "pixels", "params": [] }"#;
+        Plugin::from_parts(manifest, &wasm).unwrap()
+    }
+
+    #[test]
+    fn the_budget_is_spent_down_across_strips() {
+        let (w, h) = (2048usize, 2000usize);
+        assert_eq!(h.div_ceil(strip_rows(w, 0)), 3, "the photo needs 3 strips");
+        let plugin = burner();
+        // What one call costs.
+        let per = call(&plugin, &serde_json::json!({}), &mut [0.0; 24], crate::FUEL).unwrap();
+        assert!(per > 0);
+        let region = Region {
+            x: 0,
+            y: 0,
+            full_width: w,
+            full_height: h,
+        };
+        let run = |budget| {
+            let mut rgb = vec![0.5; w * h * 3];
+            plugin.apply_pixels_with(&Map::new(), 1, &mut rgb, (w, h), region, budget)
+        };
+        // Each strip fits on its own; all three do not.
+        assert_eq!(
+            run(per * 5 / 2).unwrap_err(),
+            "The plugin Burner took too long and was stopped."
+        );
+        run(per * 3 + per / 2).unwrap();
+    }
+
+    #[test]
+    fn a_margin_too_big_for_a_wide_photo_is_said_first() {
+        // One strip is 700 rows × 8192 × 12 bytes = 69 MB, past the 64 MB cap.
+        let (w, h) = (8192, 700);
+        let manifest = r#"{ "format": "ambrotype-plugin/1", "id": "wide", "name": "Wide",
+            "version": "1.0.0", "kind": "effect", "effect": "pixels", "margin": 256, "params": [] }"#;
+        let plugin = Plugin::from_parts(manifest, &burner().wasm).unwrap();
+        let region = Region {
+            x: 0,
+            y: 0,
+            full_width: w,
+            full_height: h,
+        };
+        let mut rgb = vec![0.5; w * h * 3];
+        let err = plugin
+            .apply_pixels(&Map::new(), 1, &mut rgb, w, h, region)
+            .unwrap_err();
+        assert_eq!(
+            err,
+            "This plugin's margin is too big for a photo this wide."
+        );
     }
 }

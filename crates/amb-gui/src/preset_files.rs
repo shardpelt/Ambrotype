@@ -729,4 +729,16 @@ mod tests {
         std::fs::write(&txt, "x").unwrap();
         assert!(submittable_preset(&txt, &folders).is_err(), "extension");
     }
+
+    #[test]
+    fn a_real_preset_can_be_submitted() {
+        let base = tmp("submit-ok");
+        let own = base.join("own");
+        std::fs::create_dir_all(&own).unwrap();
+        let text = include_str!("../data/hub/presets/airy.xmp");
+        let file = own.join("airy.xmp");
+        std::fs::write(&file, text).unwrap();
+        assert_eq!(submittable_preset(&file, &[own]).unwrap(), text);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

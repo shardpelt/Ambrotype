@@ -263,14 +263,16 @@ pub fn render(
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<amb_export::ExportReport, String> {
     template.validate()?;
-    let mut canvas = Canvas::new(template);
+    let mut canvas = Canvas::new(template).map_err(|e| e.to_string())?;
     let total = cells.iter().filter(|c| c.path.is_some()).count();
     let mut done = 0;
     for (i, cell) in cells.iter().enumerate().take(template.cells.len()) {
         let Some(path) = &cell.path else { continue };
         let mut s = crate::session::Session::open(Path::new(path))?;
         let photo = s.render_upright(lens);
-        canvas.place(i, &photo, &cell.placement);
+        canvas
+            .place(i, &photo, &cell.placement)
+            .map_err(|e| e.to_string())?;
         done += 1;
         progress(done, total);
     }

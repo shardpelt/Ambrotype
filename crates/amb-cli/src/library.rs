@@ -97,10 +97,12 @@ pub(crate) fn collage(
     let ext = out.extension().unwrap_or_default().to_string_lossy();
     let mut written = Vec::new();
     for (i, page) in pages.iter().enumerate() {
-        let mut canvas = Canvas::new(&template);
+        let mut canvas = Canvas::new(&template).map_err(|e| e.to_string())?;
         for (cell, photo) in page.iter().enumerate() {
             if let Some(p) = photo {
-                canvas.place(cell, &develop(photos[*p])?, &Placement::default());
+                canvas
+                    .place(cell, &develop(photos[*p])?, &Placement::default())
+                    .map_err(|e| e.to_string())?;
             }
         }
         let path = if pages.len() == 1 {

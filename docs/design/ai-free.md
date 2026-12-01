@@ -92,7 +92,7 @@ The owner's idea (2026-11-30), not built ([GAPS](../GAPS.md)):
 
 - **Detect** whether a photo is AI already: first from its file's marks (a C2PA manifest, an IPTC/XMP `DigitalSourceType`), which needs no model; later from its pixels, which needs a detector model. A detector only looks, so the purpose allows it.
 - **Label** the photo with the result, in its sidecar, so the editor, `amb` and agents all see it.
-- **A photo labelled AI is warned about, not refused** (the owner, 2026-12-01). A detector can be wrong, so the label is never a verdict. The editor says: "This photo may have been made or changed by AI before it came here. We can't promise it wasn't; with AI-free mode on, we promise Ambrotype won't touch it with AI." The switch works as for any photo.
+- **A photo labelled AI is never refused; it shows a badge** (the owner, 2026-12-01), so the person knows. A detector can be wrong, so the label is never a verdict. The badge's text says: "This photo may have been made or changed by AI before it came here. We can't promise it wasn't; with AI-free mode on, we promise Ambrotype won't touch it with AI." The switch works as for any photo.
 - **The promise is about what we do:** a clean photo edited with AI-free mode on stays clean. Every AI step checks the switch, as today.
 
 - **The export keeps the source's AI mark** (the owner, 2026-12-01: it is honest). A photo whose file says it is AI (`DigitalSourceType`, a C2PA manifest) is exported with that `DigitalSourceType` in its XMP. A C2PA manifest itself can't travel: it is signed over the original bytes, so the export carries the `DigitalSourceType` its assertion names. We still never write a mark of our own.

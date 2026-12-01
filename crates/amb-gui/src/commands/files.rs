@@ -86,7 +86,7 @@ fn close_if_touched<'a>(
     files: impl Iterator<Item = &'a PathBuf>,
 ) -> Res<Option<PathBuf>> {
     let files: std::collections::HashSet<&PathBuf> = files.collect();
-    let mut guard = slot.lock()?;
+    let mut guard = locked(&slot);
     let touched = guard.as_ref().is_some_and(|s| {
         files.contains(&s.path) || files.contains(&amb_engine::source_path(&s.path))
     });

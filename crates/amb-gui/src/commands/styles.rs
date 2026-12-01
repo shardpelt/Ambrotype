@@ -87,7 +87,7 @@ pub(crate) async fn style_apply(
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let style = find(&name)?;
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let result = solve_open(s, &style, lens);
@@ -126,13 +126,13 @@ pub(crate) async fn styles_apply_batch(
             state: None,
         };
         let open = {
-            let guard = slot.lock()?;
+            let guard = locked(&slot);
             guard
                 .as_ref()
                 .and_then(|s| photos.iter().find(|p| Path::new(p) == s.path).cloned())
         };
         if let Some(open) = &open {
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             if let Some(s) = guard.as_mut().filter(|s| s.path == Path::new(open)) {
                 let lens = lens.get().unwrap_or_else(|| empty_lens());
                 let result = solve_open(s, &style, lens);

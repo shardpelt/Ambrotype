@@ -156,7 +156,7 @@ pub(crate) fn menu_check(
     state: tauri::State<'_, AppState>,
     checked: HashMap<String, bool>,
 ) -> Res<()> {
-    let items = state.menu_items.lock()?;
+    let items = locked(&state.menu_items);
     for (id, on) in checked {
         if let Some(Handle::Check(item)) = items.get(&id) {
             item.set_checked(on)?;
@@ -172,7 +172,7 @@ pub(crate) fn menu_enable(
     state: tauri::State<'_, AppState>,
     enabled: HashMap<String, bool>,
 ) -> Res<()> {
-    let items = state.menu_items.lock()?;
+    let items = locked(&state.menu_items);
     for (id, on) in enabled {
         if let Some(item) = items.get(&id) {
             item.set_enabled(on)?;

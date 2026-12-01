@@ -427,7 +427,7 @@ const WRITE_LIMIT: usize = 28;
 const READ_OK_LIMIT: usize = 17;
 const LOOP_TRY_LIMIT: usize = 34;
 const JOIN_LIMIT: usize = 13;
-const LOCK_LIMIT: usize = 102;
+const LOCK_LIMIT: usize = 4;
 const SYNC_SESSION_LIMIT: usize = 25;
 const PROGRESS_LIMIT: usize = 13;
 

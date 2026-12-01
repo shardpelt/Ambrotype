@@ -29,7 +29,7 @@ pub(crate) async fn darkroom_aid(
     state: tauri::State<'_, AppState>,
 ) -> Res<AidSheet> {
     let (photo, mut settings) = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         let s = guard.as_ref().ok_or("open a photo first")?;
         (s.path.clone(), s.state.settings().clone())
     };
@@ -78,7 +78,7 @@ pub(crate) struct PickRound {
 /// The settings Pick Better goes through for the open photo, in order.
 #[tauri::command]
 pub(crate) fn darkroom_pick_rounds(state: tauri::State<'_, AppState>) -> Res<Vec<PickRound>> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     let s = guard.as_ref().ok_or("open a photo first")?;
     Ok(amb_ops::darkroom::pick_settings(s.state.settings())
         .into_iter()
@@ -101,7 +101,7 @@ pub(crate) async fn darkroom_place(
     state: tauri::State<'_, AppState>,
 ) -> Res<amb_ops::darkroom::Placed> {
     let (photo, settings) = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         let s = guard.as_ref().ok_or("open a photo first")?;
         (s.path.clone(), s.state.settings().clone())
     };
@@ -144,7 +144,7 @@ pub(crate) async fn negative_split_preview(
         other => return Err(format!("unknown layout {other:?} (half, strip)").into()),
     };
     let photo = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         guard.as_ref().ok_or("open a photo first")?.path.clone()
     };
     tauri::async_runtime::spawn_blocking(move || {
@@ -168,7 +168,7 @@ pub(crate) async fn negative_split_copies(
     state: tauri::State<'_, AppState>,
 ) -> Res<Vec<String>> {
     let (photo, settings, keywords) = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         let s = guard.as_ref().ok_or("open a photo first")?;
         (
             s.path.clone(),

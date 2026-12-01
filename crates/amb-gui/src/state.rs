@@ -2,6 +2,7 @@
 //! The app's state, shared by the commands.
 
 use crate::*;
+use std::sync::MutexGuard;
 
 #[derive(Default)]
 pub(crate) struct AppState {
@@ -36,7 +37,17 @@ pub(crate) struct AppState {
     pub(crate) menu_items: Mutex<std::collections::HashMap<String, crate::commands::menu::Handle>>,
 }
 
+/// Takes a lock even when a panic elsewhere poisoned it: the data is still there, and one failed command must not stop every later one.
+pub(crate) fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 impl AppState {
+    /// The open photo, if any (see [`locked`]).
+    pub(crate) fn session(&self) -> MutexGuard<'_, Option<Session>> {
+        locked(&self.session)
+    }
+
     pub(crate) fn set_last_pdf(&self, path: PathBuf) {
         *self.last_pdf.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
     }
@@ -49,7 +60,7 @@ impl AppState {
 
     /// Something read from the saved settings.
     pub(crate) fn prefs<T>(&self, read: impl FnOnce(&Config) -> T) -> Res<T> {
-        let prefs = self.prefs.lock()?;
+        let prefs = locked(&self.prefs);
         Ok(read(&prefs))
     }
 
@@ -59,7 +70,7 @@ impl AppState {
     /// would wait for this same lock forever.
     pub(crate) fn change_prefs<T>(&self, change: impl FnOnce(&mut Config) -> T) -> Res<T> {
         let out = {
-            let mut prefs = self.prefs.lock()?;
+            let mut prefs = locked(&self.prefs);
             change(&mut prefs)
         };
         save_config(self)?;
@@ -93,7 +104,7 @@ pub(crate) fn empty_lens() -> &'static LensSources {
 /// Collages read each photo's edits from its sidecar: write the open photo's
 /// unsaved edits there first.
 pub(crate) fn save_open_edits(slot: &Mutex<Option<Session>>) -> Res<()> {
-    let mut guard = slot.lock()?;
+    let mut guard = locked(slot);
     if let Some(s) = guard.as_mut().filter(|s| s.has_unsaved_edits()) {
         s.save_sidecar()?;
     }
@@ -130,5 +141,37 @@ mod refuse_tests {
         for p in ["/a/x.jpg", "/a/x.tif", "/a/x.amc"] {
             assert!(refuse_source_photo(Path::new(p)).is_ok(), "{p}");
         }
+    }
+}
+
+#[cfg(test)]
+mod lock_tests {
+    use super::*;
+
+    fn poisoned<T: Send + 'static>(v: T) -> Arc<Mutex<T>> {
+        let m = Arc::new(Mutex::new(v));
+        let m2 = m.clone();
+        let _ = std::thread::spawn(move || {
+            let _g = m2.lock().unwrap_or_else(|e| e.into_inner());
+            panic!("poison it");
+        })
+        .join();
+        assert!(m.is_poisoned());
+        m
+    }
+
+    #[test]
+    fn locked_survives_a_poisoned_lock() {
+        let m = poisoned(7);
+        assert_eq!(*locked(&m), 7);
+    }
+
+    #[test]
+    fn the_session_lock_survives_a_poisoned_lock() {
+        let state = AppState {
+            session: poisoned(None),
+            ..AppState::default()
+        };
+        assert!(state.session().is_none());
     }
 }

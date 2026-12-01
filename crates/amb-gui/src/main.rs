@@ -60,7 +60,7 @@ use commands::hub::*;
 use commands::plugins::*;
 use commands::presets::*;
 use config::{BUILTIN_MASK_EFFECTS, Config, EditIn, ImportChoice, MaskEffect, save_config};
-use state::{AppState, empty_lens, save_open_edits};
+use state::{AppState, empty_lens, locked, save_open_edits};
 
 /// Recipes the user saved, per plugin id.
 type PluginRecipes = std::collections::BTreeMap<String, Vec<amb_plugin::Recipe>>;

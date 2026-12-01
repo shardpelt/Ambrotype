@@ -165,7 +165,7 @@ pub(crate) async fn negative_sync(
         };
         for (path, frame) in paths.iter().zip(&plan) {
             let cmds = amb_ops::negative::commands(&frame.settings);
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             let result = match guard.as_mut().filter(|s| s.path == Path::new(path)) {
                 Some(s) => s
                     .execute(&cmds, Some("sync negative roll"))
@@ -217,7 +217,7 @@ pub(crate) async fn paste_settings(
             state: None,
         };
         for target in targets.iter().filter(|t| **t != source) {
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             let result = match guard.as_mut().filter(|s| s.path == Path::new(target)) {
                 Some(s) => s
                     .execute(&cmds, Some("paste settings"))

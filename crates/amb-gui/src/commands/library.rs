@@ -92,7 +92,7 @@ pub(crate) fn watch_folders(
 ) -> Res<()> {
     use notify::{EventKind, RecursiveMode, Watcher};
     use std::sync::atomic::{AtomicBool, Ordering};
-    let mut slot = state.folder_watch.lock()?;
+    let mut slot = locked(&state.folder_watch);
     *slot = None;
     if dirs.is_empty() {
         return Ok(());
@@ -214,7 +214,7 @@ pub(crate) fn change_one(
     path: &str,
     change: &library::InfoChange,
 ) -> Res<amb_protocol::sidecar::PhotoInfo> {
-    let mut guard = slot.lock()?;
+    let mut guard = locked(&slot);
     match guard.as_mut().filter(|s| s.path == Path::new(path)) {
         Some(s) => {
             let new = change.apply(&change.base(s.info.clone(), Path::new(path))?);
@@ -255,11 +255,7 @@ pub(crate) async fn create_virtual_copy(
 #[tauri::command]
 pub(crate) fn delete_virtual_copy(path: String, state: tauri::State<'_, AppState>) -> Res<()> {
     let copy = PathBuf::from(&path);
-    let open = state
-        .session
-        .lock()?
-        .as_ref()
-        .is_some_and(|s| s.path == copy);
+    let open = state.session().as_ref().is_some_and(|s| s.path == copy);
     if open {
         return Err("this copy is open in the editor; open another photo first".into());
     }

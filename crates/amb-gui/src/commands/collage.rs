@@ -158,7 +158,7 @@ pub(crate) async fn edited_thumbnail(
         let edge = edge.unwrap_or(1024).clamp(64, 2048) as usize;
         let none = Default::default();
         {
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             if let Some(s) = guard.as_mut().filter(|s| s.path == Path::new(&path)) {
                 return Ok(Response::new(
                     s.preview(edge, &none, false, false, lens).jpeg,

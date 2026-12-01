@@ -79,7 +79,7 @@ pub(crate) async fn hub_install_preset(
 }
 
 pub(crate) fn library_cache(state: &AppState) -> Option<PathBuf> {
-    let path = state.config_path.lock().ok()?;
+    let path = locked(&state.config_path);
     Some(
         path.as_ref()?
             .parent()?

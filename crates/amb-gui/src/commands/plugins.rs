@@ -4,7 +4,7 @@
 use crate::*;
 
 pub(crate) fn plugins_dir(state: &AppState) -> Option<PathBuf> {
-    let path = state.config_path.lock().ok()?;
+    let path = locked(&state.config_path);
     Some(path.as_ref()?.parent()?.join("plugins"))
 }
 
@@ -98,7 +98,7 @@ pub(crate) async fn run_plugin(
             .map(|d| d.as_nanos() as u64)
             .unwrap_or(1);
         let (ctx, at) = {
-            let guard = slot.lock()?;
+            let guard = locked(&slot);
             let s = guard.as_ref().ok_or("open a photo first")?;
             (
                 s.plugin_context(&plugin.manifest.permissions, seed),
@@ -106,7 +106,7 @@ pub(crate) async fn run_plugin(
             )
         };
         let out = plugin.run(&ctx, &params)?;
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         s.ensure_open(&at)?;
         let outcomes = if out.commands.is_empty() {
@@ -197,7 +197,7 @@ pub(crate) async fn run_plugin_many(
             let seed = seed.wrapping_add(i as u64);
             let result = (|| -> Res<bool> {
                 let open = {
-                    let guard = slot.lock()?;
+                    let guard = locked(&slot);
                     guard
                         .as_ref()
                         .filter(|s| s.path == photo)
@@ -215,7 +215,7 @@ pub(crate) async fn run_plugin_many(
                     return Ok(false);
                 }
                 if open.is_some() {
-                    let mut guard = slot.lock()?;
+                    let mut guard = locked(&slot);
                     if let Some(s) = guard.as_mut().filter(|s| s.path == photo) {
                         s.execute(&run.commands, Some(&label))?;
                         out.state = Some(s.state_info());

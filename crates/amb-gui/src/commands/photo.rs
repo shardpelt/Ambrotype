@@ -13,7 +13,7 @@ pub(crate) struct Opened {
 
 #[tauri::command]
 pub(crate) fn take_initial_path(state: tauri::State<'_, AppState>) -> Option<String> {
-    state.initial_path.lock().ok()?.take()
+    locked(&state.initial_path).take()
 }
 
 #[tauri::command]
@@ -77,7 +77,7 @@ pub(crate) async fn open_photo(
     state: tauri::State<'_, AppState>,
 ) -> Res<Opened> {
     let slot = state.session.clone();
-    let proof = *state.proof.lock()?;
+    let proof = *locked(&state.proof);
     let opened = tauri::async_runtime::spawn_blocking(move || {
         // The photo that's open already (another interface's page asking
         // again) keeps its edits and history.
@@ -112,7 +112,7 @@ pub(crate) async fn open_photo(
     })
     .await??;
     let (opened, sidecar) = opened;
-    *state.sidecar_watch.lock()? = watch_sidecar(app, &sidecar);
+    *locked(&state.sidecar_watch) = watch_sidecar(app, &sidecar);
     Ok(opened)
 }
 
@@ -164,7 +164,7 @@ pub(crate) struct Reloaded {
 /// changed it since we read or wrote it. `None` when it is as we left it.
 #[tauri::command]
 pub(crate) fn reload_sidecar(state: tauri::State<'_, AppState>) -> Res<Option<Reloaded>> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     let Some(s) = guard.as_mut() else {
         return Ok(None);
     };
@@ -188,7 +188,7 @@ pub(crate) fn execute(
     ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     let s = guard.as_mut().ok_or("no photo open")?;
     s.ensure_open(&path)?;
     let outcomes = s.execute_asking(&commands, group.as_deref(), ai_ok.unwrap_or(false))?;
@@ -209,7 +209,7 @@ pub(crate) fn execute(
 
 #[tauri::command]
 pub(crate) fn save_sidecar(state: tauri::State<'_, AppState>) -> Res<String> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     guard
         .as_mut()
         .ok_or("no photo open")?
@@ -226,8 +226,7 @@ pub(crate) struct InfoState {
 
 pub(crate) fn info_state(state: &AppState) -> Res<InfoState> {
     let info = state
-        .session
-        .lock()?
+        .session()
         .as_ref()
         .map(|s| s.info.clone())
         .unwrap_or_default();
@@ -249,7 +248,7 @@ pub(crate) fn set_photo_info(
     state: tauri::State<'_, AppState>,
 ) -> Res<InfoState> {
     let saved = {
-        let mut guard = state.session.lock()?;
+        let mut guard = state.session();
         let s = guard.as_mut().ok_or("no photo is open")?;
         s.ensure_open(&path)?;
         // Only Rotate and Flip turn a photo: a rating or keyword written
@@ -278,7 +277,7 @@ pub(crate) fn trial_overrides(
     commands: Vec<Command>,
     state: tauri::State<'_, AppState>,
 ) -> Res<serde_json::Map<String, serde_json::Value>> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     let s = guard.as_ref().ok_or("no photo open")?;
     let mut trial = s.state.clone();
     trial.execute_all(&commands)?;
@@ -367,7 +366,7 @@ pub(crate) async fn copy_image(
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let none = Default::default();
         let jpeg = {
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             match guard.as_mut().filter(|s| s.path == Path::new(&path)) {
                 Some(s) => {
                     // In sRGB, not the monitor's colours the preview is in.
@@ -411,7 +410,7 @@ pub(crate) fn camera_profiles(state: tauri::State<'_, AppState>) -> Res<Option<V
     let Some(lens) = state.lens.get() else {
         return Ok(None);
     };
-    let guard = state.session.lock()?;
+    let guard = state.session();
     Ok(Some(
         guard
             .as_ref()

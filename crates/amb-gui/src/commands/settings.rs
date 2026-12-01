@@ -56,7 +56,7 @@ pub(crate) fn feedback_body(
     let mut body = format!("**Kind:** {kind}\n\n{}\n", text.trim());
     if include_context {
         body.push_str("\n**Context** (added by Ambrotype; no photo is attached)\n");
-        match state.session.lock().ok().as_ref().and_then(|g| g.as_ref()) {
+        match state.session().as_ref() {
             Some(s) => body.push_str(&s.feedback_context(true)),
             None => body.push_str(&format!(
                 "- Ambrotype {} on {} ({}), no photo open\n",
@@ -235,7 +235,7 @@ pub(crate) fn open_settings_folder(
 
 /// Where installed custom interfaces live: `interfaces/<name>/` in the settings folder.
 pub(crate) fn interfaces_dir(state: &AppState) -> Res<PathBuf> {
-    let path = state.config_path.lock()?;
+    let path = locked(&state.config_path);
     path.as_ref()
         .and_then(|p| p.parent())
         .map(|d| d.join("interfaces"))

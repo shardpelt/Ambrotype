@@ -7,14 +7,14 @@ use commands::photo::Executed;
 /// The committed crop, upright on the uncropped photo (the crop tool's start).
 #[tauri::command]
 pub(crate) fn crop_state(state: tauri::State<'_, AppState>) -> Res<CropState> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     Ok(guard.as_ref().ok_or("no photo open")?.crop_state())
 }
 
 /// The mask tool's map from the shown photo to mask coordinates.
 #[tauri::command]
 pub(crate) fn mask_frame(state: tauri::State<'_, AppState>) -> Res<session::MaskFrame> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     Ok(guard.as_ref().ok_or("no photo open")?.mask_frame())
 }
 
@@ -60,7 +60,7 @@ pub(crate) fn crop_commands(
     rect: CropRect,
     state: tauri::State<'_, AppState>,
 ) -> Res<Vec<Command>> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     Ok(guard.as_ref().ok_or("no photo open")?.crop_commands(&rect))
 }
 
@@ -68,7 +68,7 @@ pub(crate) fn crop_commands(
 /// picked Temperature/Tint (one undoable step).
 #[tauri::command]
 pub(crate) fn pick_white(u: f64, v: f64, state: tauri::State<'_, AppState>) -> Res<Executed> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     let s = guard.as_mut().ok_or("no photo open")?;
     let [(temp_name, t), (tint_name, tint)] = s
         .pick_white(u, v)
@@ -105,7 +105,7 @@ pub(crate) fn pick_white(u: f64, v: f64, state: tauri::State<'_, AppState>) -> R
 /// turns the conversion on) as one undoable step.
 #[tauri::command]
 pub(crate) fn pick_film_base(u: f64, v: f64, state: tauri::State<'_, AppState>) -> Res<Executed> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     let s = guard.as_mut().ok_or("no photo open")?;
     let (base, warning) = s
         .pick_film_base(u, v)
@@ -134,7 +134,7 @@ pub(crate) fn pick_film_base(u: f64, v: f64, state: tauri::State<'_, AppState>) 
 /// draw while it is active.
 #[tauri::command]
 pub(crate) fn meter_area_shown(state: tauri::State<'_, AppState>) -> Res<[f64; 4]> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     Ok(guard.as_ref().ok_or("no photo open")?.meter_box_shown())
 }
 
@@ -143,7 +143,7 @@ pub(crate) fn meter_area_shown(state: tauri::State<'_, AppState>) -> Res<[f64; 4
 /// conversion on, as one undoable step.
 #[tauri::command]
 pub(crate) fn meter_area(shown: [f64; 4], state: tauri::State<'_, AppState>) -> Res<Executed> {
-    let mut guard = state.session.lock()?;
+    let mut guard = state.session();
     let s = guard.as_mut().ok_or("no photo open")?;
     let stored = s
         .meter_box_stored(shown)
@@ -177,7 +177,7 @@ pub(crate) fn negative_readout(
     at: Option<[f64; 2]>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Option<amb_engine::pipeline::Readout>> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     Ok(guard.as_ref().ok_or("no photo open")?.negative_readout(at))
 }
 
@@ -195,7 +195,7 @@ pub(crate) fn guided_upright(
     guides: Vec<[f64; 4]>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Guided> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     let s = guard.as_ref().ok_or("no photo open")?;
     let (commands, worst_degrees) = s.guided_upright(&guides)?;
     Ok(Guided {
@@ -207,7 +207,7 @@ pub(crate) fn guided_upright(
 /// The guides Guided Upright kept for the open photo.
 #[tauri::command]
 pub(crate) fn upright_guides(state: tauri::State<'_, AppState>) -> Res<Vec<[f64; 4]>> {
-    let guard = state.session.lock()?;
+    let guard = state.session();
     Ok(guard
         .as_ref()
         .map(Session::upright_guides)
@@ -220,7 +220,7 @@ pub(crate) fn upright_guides(state: tauri::State<'_, AppState>) -> Res<Vec<[f64;
 pub(crate) async fn negative_freeze(state: tauri::State<'_, AppState>) -> Res<Vec<Command>> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let guard = slot.lock()?;
+        let guard = locked(&slot);
         let s = guard.as_ref().ok_or("no photo open")?;
         let frozen = amb_ops::negative::frozen(&[s.negative_analysis()]);
         Ok(amb_ops::negative::commands(&frozen))
@@ -235,7 +235,7 @@ pub(crate) async fn level_angle(state: tauri::State<'_, AppState>) -> Res<Option
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         Ok(s.level_angle(lens))
@@ -249,7 +249,7 @@ pub(crate) async fn guide_lines(state: tauri::State<'_, AppState>) -> Res<Vec<[f
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         Ok(s.guide_lines(lens))
@@ -262,7 +262,7 @@ pub(crate) async fn guide_lines(state: tauri::State<'_, AppState>) -> Res<Vec<[f
 pub(crate) async fn negative_frame(state: tauri::State<'_, AppState>) -> Res<Option<Vec<Command>>> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let guard = slot.lock()?;
+        let guard = locked(&slot);
         Ok(guard.as_ref().ok_or("no photo open")?.negative_frame())
     })
     .await?

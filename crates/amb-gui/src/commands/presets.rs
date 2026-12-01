@@ -57,7 +57,7 @@ pub(crate) async fn auto_settings(
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let result = s.auto(tone, white, lens);
@@ -87,7 +87,7 @@ pub(crate) async fn match_look(
         let paths: Vec<&Path> = references.iter().map(Path::new).collect();
         // The references are measured before the photo is locked.
         let target = amb_library::look::target_look(&paths)?;
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let opts = amb_engine::matching::MatchOptions {
@@ -295,7 +295,7 @@ pub(crate) async fn presets(state: tauri::State<'_, AppState>) -> Res<Vec<Preset
 /// The folders presets are read from: the ones added, and the app's own
 /// ("Save as preset…") when it exists.
 fn preset_folders(state: &AppState) -> Res<Vec<PathBuf>> {
-    let mut dirs = state.preset_dirs.lock()?.clone();
+    let mut dirs = locked(&state.preset_dirs).clone();
     if let Some(own) = own_presets_dir(state).filter(|d| d.is_dir() && !dirs.contains(d)) {
         dirs.push(own);
     }
@@ -303,7 +303,7 @@ fn preset_folders(state: &AppState) -> Res<Vec<PathBuf>> {
 }
 
 pub(crate) fn own_presets_dir(state: &AppState) -> Option<PathBuf> {
-    let path = state.config_path.lock().ok()?;
+    let path = locked(&state.config_path);
     Some(path.as_ref()?.parent()?.join("presets"))
 }
 
@@ -317,7 +317,7 @@ pub(crate) async fn save_preset(
 ) -> Res<Vec<PresetEntry>> {
     let dir = own_presets_dir(state.inner()).ok_or("the settings folder isn't available")?;
     let settings = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         guard
             .as_ref()
             .ok_or("open a photo first")?
@@ -392,7 +392,7 @@ pub(crate) async fn save_preset_to(
     state: tauri::State<'_, AppState>,
 ) -> Res<Option<Vec<PresetEntry>>> {
     let settings = {
-        let guard = state.session.lock()?;
+        let guard = state.session();
         guard
             .as_ref()
             .ok_or("open a photo first")?
@@ -425,7 +425,7 @@ pub(crate) async fn save_preset_to(
     // so taking it while holding preset_dirs could deadlock.
     let own = own_presets_dir(state.inner());
     {
-        let mut dirs = state.preset_dirs.lock()?;
+        let mut dirs = locked(&state.preset_dirs);
         if !dirs.iter().chain(own.iter()).any(|d| folder.starts_with(d)) {
             dirs.push(folder);
         }
@@ -481,7 +481,7 @@ pub(crate) async fn add_preset_folder(
         .and_then(|p| p.into_path().ok())
     {
         {
-            let mut dirs = state.preset_dirs.lock()?;
+            let mut dirs = locked(&state.preset_dirs);
             if !dirs.contains(&dir) {
                 dirs.push(dir);
             }
@@ -518,7 +518,7 @@ pub(crate) fn delete_size_preset(
 
 /// Where the user keeps `.cube` files for the LUT menu.
 pub(crate) fn luts_dir(state: &AppState) -> Option<PathBuf> {
-    let path = state.config_path.lock().ok()?;
+    let path = locked(&state.config_path);
     Some(path.as_ref()?.parent()?.join("luts"))
 }
 
@@ -606,7 +606,7 @@ pub(crate) async fn apply_to_photos(
             odd: 0,
         };
         for path in &paths {
-            let mut guard = slot.lock()?;
+            let mut guard = locked(&slot);
             let result = match guard.as_mut().filter(|s| s.path == Path::new(path)) {
                 Some(s) => s
                     .execute(&commands, Some(&label))
@@ -643,7 +643,7 @@ pub(crate) async fn preset_thumbnails(
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("open a photo first")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         Ok(paths
@@ -689,7 +689,7 @@ pub(crate) async fn surprise(
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = slot.lock()?;
+        let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("open a photo first")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         (0..count.min(12) as u64)

@@ -30,10 +30,10 @@ fn amb_path() -> Option<PathBuf> {
 }
 
 fn work_folder(state: &AppState) -> PathBuf {
-    let photo = state.session.lock().ok().and_then(|s| {
-        s.as_ref()
-            .and_then(|s| s.path.parent().map(Path::to_path_buf))
-    });
+    let photo = state
+        .session()
+        .as_ref()
+        .and_then(|s| s.path.parent().map(Path::to_path_buf));
     photo
         .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
         .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from))

@@ -707,15 +707,30 @@ pub(crate) async fn surprise(
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        // Under the lock: the looks and what each preview needs; the renders run without it.
+        // The plugin runs without the lock: only its contexts are made under it.
+        let (path, contexts) = {
+            let mut guard = locked(&slot);
+            let s = guard.as_mut().ok_or("open a photo first")?;
+            let contexts: Vec<_> = (0..count.min(12) as u64)
+                .map(|i| {
+                    let seed = seed.wrapping_add(i);
+                    (seed, s.plugin_context(&plugin.manifest.permissions, seed))
+                })
+                .collect();
+            (s.path.display().to_string(), contexts)
+        };
+        let looks = contexts
+            .into_iter()
+            .map(|(seed, ctx)| Ok((seed, plugin.run(&ctx, &params)?.commands)))
+            .collect::<Res<Vec<_>>>()?;
+        // Locked again for the trial edits and what each preview needs; the renders run without it.
         let jobs = {
             let mut guard = locked(&slot);
             let s = guard.as_mut().ok_or("open a photo first")?;
-            (0..count.min(12) as u64)
-                .map(|i| {
-                    let seed = seed.wrapping_add(i);
-                    let ctx = s.plugin_context(&plugin.manifest.permissions, seed);
-                    let commands = plugin.run(&ctx, &params)?.commands;
+            s.ensure_open(&path)?;
+            looks
+                .into_iter()
+                .map(|(seed, commands)| {
                     // The look on a copy of the edit, shown as overrides.
                     let mut trial = s.state.clone();
                     trial.execute_all(&commands)?;

@@ -7,8 +7,21 @@ use std::collections::BTreeMap;
 /// The first word of each command that reads `dry_run`; `usage.rs` shows
 /// `--dry-run` on exactly these (a test checks).
 pub(crate) const DRY_RUN_COMMANDS: &[&str] = &[
-    "render", "do", "edit", "negative", "import", "tag", "place", "cleanup", "move", "rename",
-    "sort", "trash", "keywords", "plugin",
+    "render",
+    "do",
+    "edit",
+    "negative",
+    "import",
+    "tag",
+    "place",
+    "cleanup",
+    "move",
+    "rename",
+    "sort",
+    "trash",
+    "keywords",
+    "plugin",
+    "slideshow",
 ];
 
 /// An error when `--dry-run` was given to a command that would ignore it.

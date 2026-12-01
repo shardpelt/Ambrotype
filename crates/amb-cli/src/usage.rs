@@ -334,7 +334,7 @@ USAGE:
                                             (-2, -3, ...); the catalogue and collections follow
     amb trash <PHOTO|DIR>... [--dry-run] [--json]    Photos with all their files to the system's trash
     amb slideshow <PHOTO|DIR>... [--seconds 1-600] [--shuffle] [--window] [--subfolders]
-                  [--effect none|fade|slide|zoom|black|random]
+                  [--effect none|fade|slide|zoom|black|random] [--dry-run]
                                             Opens the editor straight into a slideshow of the photos, each
                                             with its edit: 4 s each, a fade, full screen unless --window;
                                             random picks a change each time; --subfolders takes in every

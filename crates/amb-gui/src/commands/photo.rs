@@ -496,11 +496,12 @@ mod tests {
             ..Default::default()
         };
         assert!(set_info_on(&state, info.clone(), Some(&other)).is_err());
-        let s = state.session();
-        let s = s.as_ref().unwrap();
-        assert!(!s.state_info().can_undo, "nothing applied");
-        assert_ne!(s.info.rating, Some(5));
-        drop(s);
+        {
+            let guard = state.session();
+            let s = guard.as_ref().unwrap();
+            assert!(!s.state_info().can_undo, "nothing applied");
+            assert_ne!(s.info.rating, Some(5));
+        }
         // Named right, or not named (a custom interface), they apply.
         assert!(execute_on(&state, &edit, None, Some(&open), None).is_ok());
         assert!(execute_on(&state, &edit, None, None, None).is_ok());

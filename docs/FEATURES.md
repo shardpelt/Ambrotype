@@ -156,6 +156,7 @@ Ctrl is ⌘ on a Mac. "Right-click" means on the photo, or on a thumbnail in the
 ## Make it yours
 
 - **A different layout or colours** → **Appearance** (Ctrl+L): built-in layouts and themes; **Edit Layout**, or **New Layout from Scratch**.
+- **A theme made the editor unusable** → **Ctrl+Alt+L** (Window → Bring Back the Built-in Look) puts the built-in layout and theme back.
 - **Wider or narrower side columns** → drag a column's inner edge (double-click for the layout's width); it's kept per layout.
 - **Keep a layout and theme together** → **Appearance** → **Save this setup…**; the one before your last change is kept by itself.
 - **Words on every button, only the everyday tools** → the Beginner layout in **Appearance**.

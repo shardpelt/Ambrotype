@@ -354,7 +354,7 @@ await t.step("View (V): the photos full screen, ← → and the screen's sides s
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "0", ctrlKey: true, bubbles: true }));
   t.expect(vz.z.s === 1, "Ctrl 0 fits");
   el.dispatchEvent(new MouseEvent("click", { clientX: innerWidth * 0.9, clientY: innerHeight / 2, bubbles: true }));
-  await t.until("on by the right side", () => slides.at === 1);
+  await t.until("on by the right side", () => slides.at === 1 && slides.shown === slides.list[1]); // a rating goes to the photo drawn, not the one loading
   // Rating, flag and keywords while viewing; the info panel shows the shot.
   const shown = slides.list[1];
   key("3");

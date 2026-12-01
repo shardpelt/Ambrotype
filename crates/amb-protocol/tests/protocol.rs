@@ -677,6 +677,38 @@ fn non_finite_numbers_never_enter_the_state() {
 }
 
 #[test]
+fn apply_preset_skips_names_a_sidecar_cannot_hold() {
+    let dir = temp_dir("preset-xml-names");
+    let preset = dir.join("odd.lrtemplate");
+    std::fs::write(
+        &preset,
+        r#"s = { title = "Odd", type = "Develop", value = { settings = {
+            Exposure2012 = 0.5, ["a b<c"] = 1, ["Weird.Name-1"] = 2,
+        }, }, }"#,
+    )
+    .unwrap();
+    let mut s = DevelopState::new();
+    let o = s
+        .execute(&Command::ApplyPreset {
+            path: preset.to_string_lossy().into_owned(),
+            amount: 100.0,
+            include_groups: None,
+            exclude_groups: None,
+        })
+        .unwrap();
+    assert_eq!(num(&s, "Exposure2012"), Some(0.5));
+    assert!(s.get("a b<c").is_none());
+    assert!(o.notes.iter().any(|n| n.contains("a b<c")), "{o:?}");
+    // An unknown name that XML can hold is still kept for Lightroom.
+    assert_eq!(num(&s, "Weird.Name-1"), Some(2.0));
+    // The sidecar written reads back.
+    let sidecar = dir.join("odd.xmp");
+    s.save(&sidecar).unwrap();
+    let back = DevelopState::load(&sidecar).unwrap();
+    assert_eq!(num(&back, "Exposure2012"), Some(0.5));
+}
+
+#[test]
 fn apply_preset_validates_values_and_reports_clamping() {
     let dir = temp_dir("preset-validate");
     let preset = dir.join("wild.xmp");

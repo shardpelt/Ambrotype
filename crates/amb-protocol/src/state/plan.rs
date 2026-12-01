@@ -192,6 +192,7 @@ fn plan_preset(
     }
     let mut filtered = BTreeMap::new();
     let mut unknown = Vec::new();
+    let mut unwritable = Vec::new();
     let mut rejected = Vec::new();
     for (name, value) in &preset.settings {
         let group = group_of(name);
@@ -213,6 +214,8 @@ fn plan_preset(
         }
         let value = convert::normalise(name, value.clone());
         match Registry::builtin().lookup(name) {
+            // A sidecar can't hold it (`xmp_writer::is_xml_name`).
+            None if !amb_presets::xmp_writer::is_xml_name(name) => unwritable.push(name.clone()),
             None => {
                 unknown.push(name.clone());
                 filtered.insert(name.clone(), value);
@@ -231,6 +234,13 @@ fn plan_preset(
             "copied {} setting(s) unknown to the registry without validation: {}",
             unknown.len(),
             unknown.join(", ")
+        ));
+    }
+    if !unwritable.is_empty() {
+        notes.push(format!(
+            "skipped {} setting(s) whose names a sidecar can't hold: {:?}",
+            unwritable.len(),
+            unwritable
         ));
     }
     // Masks join the photo's own, as in Lightroom.

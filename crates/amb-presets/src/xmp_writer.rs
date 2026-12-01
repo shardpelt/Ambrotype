@@ -12,6 +12,9 @@ use std::fmt::Write as _;
 use crate::value::Value;
 use crate::xmp::{AMB_NS, AMB_PREFIX, CRS_NS, RDF_NS};
 
+/// Text as XML holds it. Characters XML 1.0 forbids (control characters
+/// other than tab, newline and return; U+FFFE, U+FFFF) are left out: one of
+/// them makes Lightroom and exiftool refuse the whole file.
 fn escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -20,10 +23,34 @@ fn escape(s: &str) -> String {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
+            '\t' | '\n' | '\r' => out.push(c),
+            c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => {}
             c => out.push(c),
         }
     }
     out
+}
+
+/// Whether `name` can be an XML element or attribute name as we write it:
+/// a letter or `_`, then letters, digits, `_`, `.` or `-` (ASCII only).
+pub fn is_xml_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+}
+
+/// Whether a settings key can be written: the name part of `{uri}local`,
+/// `amb:Name` or a Camera Raw name is an XML name. A preset, catalogue or
+/// plugin can carry any string as a key; one that isn't would make the
+/// whole sidecar unreadable, so it is left out.
+fn writable_key(key: &str) -> bool {
+    let local = match key.strip_prefix('{').and_then(|rest| rest.split_once('}')) {
+        Some((_, local)) => local,
+        None => key.strip_prefix(AMB_PREFIX).unwrap_or(key),
+    };
+    is_xml_name(local)
 }
 
 /// Format a number the way Camera Raw writes it: no trailing zeros, and an
@@ -112,8 +139,10 @@ impl Writer {
 
     fn description(&self, out: &mut String, map: &BTreeMap<String, Value>, indent: usize) {
         let pad = " ".repeat(indent);
-        let (simple, complex): (Vec<_>, Vec<_>) =
-            map.iter().partition(|(k, v)| self.scalar(k, v).is_some());
+        let (simple, complex): (Vec<_>, Vec<_>) = map
+            .iter()
+            .filter(|(k, _)| writable_key(k))
+            .partition(|(k, v)| self.scalar(k, v).is_some());
         let _ = write!(out, "{pad}<rdf:Description");
         for (k, v) in &simple {
             let text = self.scalar(k, v).unwrap_or_default();
@@ -252,6 +281,25 @@ mod tests {
             .as_struct()
             .unwrap();
         assert_eq!(mask["ZeroX"].as_f64(), Some(0.5));
+    }
+
+    #[test]
+    fn keys_and_text_xml_cannot_hold_are_left_out() {
+        let mut look = BTreeMap::new();
+        look.insert("bad key".to_string(), Value::Number(1.0));
+        let mut settings = BTreeMap::new();
+        settings.insert("a b<c".to_string(), Value::Number(1.0));
+        settings.insert("{http://example.com/ns/}1x".to_string(), Value::Number(1.0));
+        settings.insert("amb:x y".to_string(), Value::Bool(true));
+        settings.insert("Look".to_string(), Value::Struct(look));
+        settings.insert("Exposure2012".to_string(), Value::Number(0.5));
+        settings.insert("Name".to_string(), Value::Text("A\u{1}B\u{fffe}\tC".into()));
+        let packet = write_packet(&settings, never_signed);
+        assert!(!packet.contains("a b") && !packet.contains("1x") && !packet.contains("x y"));
+        let back = parse_crs(&packet).unwrap();
+        assert_eq!(back["Exposure2012"].as_f64(), Some(0.5));
+        assert_eq!(back["Name"].as_str(), Some("AB\tC"));
+        assert!(back["Look"].as_struct().is_none_or(|m| m.is_empty()));
     }
 
     #[test]

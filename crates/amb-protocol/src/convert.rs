@@ -156,14 +156,36 @@ pub fn value_from_command(
                     ),
                 })
         }
-        "text" | "enum" => match json {
-            serde_json::Value::String(s) => Ok(Value::Text(s.clone())),
-            serde_json::Value::Number(n) => Ok(Value::Text(n.to_string())),
-            serde_json::Value::Array(_) => {
-                lang_alt(json).ok_or_else(|| wrong_kind(info, "a string", json))
+        "text" | "enum" => {
+            let long = match json {
+                serde_json::Value::String(s) => s.len(),
+                serde_json::Value::Array(items) => items
+                    .iter()
+                    .flat_map(|i| i.as_array())
+                    .flatten()
+                    .filter_map(|t| t.as_str())
+                    .map(str::len)
+                    .sum(),
+                _ => 0,
+            };
+            if long > amb_presets::limits::MAX_TEXT_BYTES {
+                return Err(Error::InvalidValue {
+                    name: info.name.clone(),
+                    reason: format!(
+                        "{long} bytes of text; at most {} fit",
+                        amb_presets::limits::MAX_TEXT_BYTES
+                    ),
+                });
             }
-            _ => Err(wrong_kind(info, "a string", json)),
-        },
+            match json {
+                serde_json::Value::String(s) => Ok(Value::Text(s.clone())),
+                serde_json::Value::Number(n) => Ok(Value::Text(n.to_string())),
+                serde_json::Value::Array(_) => {
+                    lang_alt(json).ok_or_else(|| wrong_kind(info, "a string", json))
+                }
+                _ => Err(wrong_kind(info, "a string", json)),
+            }
+        }
         "curve" => curve_from_json(info, json, clamps),
         "seq" => match json {
             serde_json::Value::Array(_) => generic(json),
@@ -370,6 +392,19 @@ mod tests {
         assert_eq!((clamps[0].requested, clamps[0].applied), (9.0, 5.0));
         let err = value_from_command(&info("Exposure2012"), &json!(true), &mut clamps);
         assert!(matches!(err, Err(Error::WrongKind { .. })));
+    }
+
+    #[test]
+    fn text_past_its_cap_is_refused() {
+        let mut c = Vec::new();
+        let max = amb_presets::limits::MAX_TEXT_BYTES;
+        let fits = "x".repeat(max);
+        assert!(value_from_command(&info("Name"), &json!(fits), &mut c).is_ok());
+        let long = "x".repeat(max + 1);
+        let err = value_from_command(&info("Name"), &json!(long), &mut c);
+        assert!(matches!(err, Err(Error::InvalidValue { .. })), "{err:?}");
+        let alt = json!([["x-default", long]]);
+        assert!(value_from_command(&info("Name"), &alt, &mut c).is_err());
     }
 
     #[test]

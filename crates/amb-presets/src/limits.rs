@@ -46,3 +46,8 @@ pub const MAX_PROFILE_BYTES: u64 = 32 << 20;
 /// Most entries (lenses, cameras, calibrations) one lens profile file may
 /// hold. The whole lensfun database is a few thousand.
 pub const MAX_PROFILE_ENTRIES: usize = 10_000;
+
+/// Longest text one setting may hold (a title, caption or name), in bytes.
+/// Lightroom's own fields stay far below; a megabyte string in every
+/// sidecar write would only slow the app down.
+pub const MAX_TEXT_BYTES: usize = 64 << 10;

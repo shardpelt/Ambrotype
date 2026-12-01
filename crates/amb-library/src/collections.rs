@@ -309,6 +309,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn relink_reports_a_collection_it_cannot_write() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp("relink-fail");
+        add(&dir, "Rome", &[PathBuf::from("/p/a.nef")]).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        // Root writes anywhere; the case can't be made there.
+        if std::fs::write(dir.join("probe"), "").is_ok() {
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let moves = [(PathBuf::from("/p/a.nef"), PathBuf::from("/q/a.nef"))];
+        let r = relink(&dir, &moves);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!((r.changed, r.errors.len()), (0, 1));
+        assert!(r.errors[0].contains("rome.json"), "{:?}", r.errors);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn temp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("amb-coll-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);

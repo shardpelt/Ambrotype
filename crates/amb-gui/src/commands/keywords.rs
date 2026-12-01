@@ -56,15 +56,20 @@ pub(crate) async fn keywords_rename(
     tauri::async_runtime::spawn_blocking(move || {
         let mut n = KeywordsDone::default();
         for f in from {
-            let one = edit_everywhere(
+            // A failed keyword is reported and the rest still go through.
+            match edit_everywhere(
                 &slot,
                 Edit::Rename {
-                    from: f,
+                    from: f.clone(),
                     to: to.clone(),
                 },
-            )?;
-            n.changed += one.changed;
-            n.errors.extend(one.errors);
+            ) {
+                Ok(one) => {
+                    n.changed += one.changed;
+                    n.errors.extend(one.errors);
+                }
+                Err(e) => n.errors.push(format!("{f}: {}", e.text())),
+            }
         }
         Ok(n)
     })

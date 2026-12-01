@@ -30,10 +30,20 @@ pub(crate) fn indexing() -> bool {
     INDEXING.load(Ordering::Relaxed)
 }
 
-/// Takes the one index slot; false when a run already has it. A run that
-/// took it must end with [`run_index`], which gives it back.
-pub(crate) fn try_claim() -> bool {
-    !INDEXING.swap(true, Ordering::SeqCst)
+/// The one index slot, held by a run; dropping it (also when the run panics)
+/// gives the slot back, so a bad file can't leave Index stuck.
+pub(crate) struct IndexClaim(());
+
+impl Drop for IndexClaim {
+    fn drop(&mut self) {
+        INDEXING.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Takes the one index slot; `None` when a run already has it. Pass the
+/// claim to [`run_index`].
+pub(crate) fn try_claim() -> Option<IndexClaim> {
+    (!INDEXING.swap(true, Ordering::SeqCst)).then_some(IndexClaim(()))
 }
 
 #[derive(Clone, Serialize)]
@@ -58,44 +68,68 @@ struct IndexFinished {
     background: bool,
 }
 
+/// Run `f`, logging a panic (a crafted file can trip a decoder) instead of
+/// letting it end the thread. False when it panicked.
+fn survives(what: &str, f: impl FnOnce()) -> bool {
+    let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_ok();
+    if !ok {
+        eprintln!("{what}: stopped by an unexpected error; going on");
+    }
+    ok
+}
+
 /// Index each of `roots` in turn (after [`try_claim`]): progress as
 /// `index-progress`, each folder's result as `index-done`, and
-/// `index-finished` at the end, which also frees the slot.
-pub(crate) fn run_index(app: &tauri::AppHandle, roots: Vec<PathBuf>, background: bool) {
+/// `index-finished` at the end, which also frees the slot. A folder that
+/// panics is skipped.
+pub(crate) fn run_index(
+    app: &tauri::AppHandle,
+    roots: Vec<PathBuf>,
+    background: bool,
+    claim: IndexClaim,
+) {
     use tauri::Emitter;
     for root in roots {
-        let last = std::sync::Mutex::new(std::time::Instant::now());
-        let progress = |done, total| {
-            let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
-            if done == total || last.elapsed().as_millis() > PROGRESS_EVERY_MS {
-                *last = std::time::Instant::now();
-                let _ = app.emit(
-                    "index-progress",
-                    IndexProgress {
-                        folder: root.clone(),
-                        done,
-                        total,
-                        background,
-                    },
-                );
-            }
-        };
-        match folder::catalog().index(&root, &progress) {
-            Ok(result) => {
-                let _ = app.emit(
-                    "index-done",
-                    IndexDone {
-                        folder: root.clone(),
-                        result,
-                        background,
-                    },
-                );
-            }
-            Err(e) => eprintln!("indexing {}: {e}", root.display()),
-        }
+        survives(&format!("indexing {}", root.display()), || {
+            index_root(app, &root, background)
+        });
     }
-    INDEXING.store(false, Ordering::SeqCst);
+    drop(claim);
     let _ = app.emit("index-finished", IndexFinished { background });
+}
+
+/// One folder of a run: progress and result go to the page.
+fn index_root(app: &tauri::AppHandle, root: &Path, background: bool) {
+    use tauri::Emitter;
+    let last = std::sync::Mutex::new(std::time::Instant::now());
+    let progress = |done, total| {
+        let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+        if done == total || last.elapsed().as_millis() > PROGRESS_EVERY_MS {
+            *last = std::time::Instant::now();
+            let _ = app.emit(
+                "index-progress",
+                IndexProgress {
+                    folder: root.to_path_buf(),
+                    done,
+                    total,
+                    background,
+                },
+            );
+        }
+    };
+    match folder::catalog().index(root, &progress) {
+        Ok(result) => {
+            let _ = app.emit(
+                "index-done",
+                IndexDone {
+                    folder: root.to_path_buf(),
+                    result,
+                    background,
+                },
+            );
+        }
+        Err(e) => eprintln!("indexing {}: {e}", root.display()),
+    }
 }
 
 /// The roots that can be reached now; an unplugged drive is left for later.
@@ -147,9 +181,11 @@ fn prefetch(cache: &Path, wanted: impl Fn() -> bool) {
         if !wanted() || !has_room(used, folder::THUMB_CACHE_BYTES) {
             return;
         }
-        if let Ok(jpeg) = folder::thumbnail(&path, folder::THUMB_EDGE, Some(cache)) {
-            used += jpeg.len() as u64;
-        }
+        survives(&format!("thumbnail of {}", path.display()), || {
+            if let Ok(jpeg) = folder::thumbnail(&path, folder::THUMB_EDGE, Some(cache)) {
+                used += jpeg.len() as u64;
+            }
+        });
         std::thread::sleep(Duration::from_millis(PREFETCH_PAUSE_MS));
     }
 }
@@ -164,8 +200,8 @@ fn run_once(app: &tauri::AppHandle) {
         if let Ok(file) = commands::catalog::roots_file(app) {
             let roots = reachable(amb_library::roots::load(&file), |p| p.is_dir());
             // A manual Index may be running: this pass leaves indexing to it.
-            if !roots.is_empty() && try_claim() {
-                run_index(app, roots, true);
+            if let Some(claim) = try_claim().filter(|_| !roots.is_empty()) {
+                run_index(app, roots, true, claim);
             }
         }
     }
@@ -200,6 +236,20 @@ pub(crate) fn start(app: tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panic_under_the_claim_frees_the_slot() {
+        // Other tests don't touch INDEXING, so this is the only user.
+        let claim = try_claim().expect("free at start");
+        assert!(try_claim().is_none(), "one run at a time");
+        let ok = survives("test", move || {
+            let _held = claim;
+            panic!("a decoder trips");
+        });
+        assert!(!ok);
+        assert!(!indexing());
+        drop(try_claim().expect("free again"));
+    }
 
     #[test]
     fn unplugged_roots_are_left_out() {

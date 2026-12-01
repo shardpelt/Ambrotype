@@ -189,7 +189,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/tests/dust_bench.rs` | 222 | E6 | read 2026-11-30 (E6) |
 | `crates/amb-engine/tests/synthetic_roundtrip.rs` | 140 | E6 | read 2026-11-30 (E6) |
 | `crates/amb-export/src/border.rs` | 763 | S5 | read 2026-11-30 (S5) |
-| `crates/amb-export/src/collage.rs` | 707 | X1 | partly 2026-11-30 (S5: tests not read) |
+| `crates/amb-export/src/collage.rs` | 707 | X1 | read 2026-12-01 (X1) |
 | `crates/amb-export/src/compare.rs` | 119 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/contact.rs` | 406 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/dng.rs` | 408 | S5 | read 2026-11-30 (S5) |
@@ -200,7 +200,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-export/src/embed/tests.rs` | 172 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/exif.rs` | 577 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/fonts.rs` | 73 | S5 | read 2026-11-30 (S5) |
-| `crates/amb-export/src/geometry.rs` | 733 | X1 | partly 2026-11-30 (S5: tests not read) |
+| `crates/amb-export/src/geometry.rs` | 733 | X1 | read 2026-12-01 (X1) |
 | `crates/amb-export/src/lib.rs` | 1085 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/master.rs` | 269 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/paper.rs` | 144 | S5 | read 2026-11-30 (S5) |
@@ -208,7 +208,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-export/src/small.rs` | 72 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/tiff_file.rs` | 153 | S5 | read 2026-11-30 (S5) |
 | `crates/amb-export/src/video.rs` | 435 | S5 | read 2026-11-30 (S5) |
-| `crates/amb-export/src/watermark.rs` | 625 | X1 | partly 2026-11-30 (S5: tests not read) |
+| `crates/amb-export/src/watermark.rs` | 625 | X1 | read 2026-12-01 (X1) |
 | `crates/amb-gpu/src/denoise.rs` | 230 | E6 | read 2026-11-30 (E6) |
 | `crates/amb-gpu/src/develop.rs` | 1392 | E6 | read 2026-11-30 (E7) |
 | `crates/amb-gpu/src/device.rs` | 338 | E6 | read 2026-11-30 (E7) |
@@ -241,7 +241,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gpu/src/shaders/warp.wgsl` | 111 | E6 | read 2026-11-30 (E6) |
 | `crates/amb-gpu/src/tables.rs` | 313 | E7 | read 2026-11-30 (E7) |
 | `crates/amb-gpu/src/warp.rs` | 213 | E7 | read 2026-11-30 (E7) |
-| `crates/amb-gui/build.rs` | 29 | X1 | — |
+| `crates/amb-gui/build.rs` | 29 | X1 | read 2026-12-01 (X1) |
 | `crates/amb-gui/src/agent_control.rs` | 362 | B | read 2026-11-30 (B) |
 | `crates/amb-gui/src/assistant.rs` | 636 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/background.rs` | 243 | S3 | read 2026-11-30 (S3) |
@@ -465,21 +465,21 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gui/ui/looks/looks-dialog.js` | 310 | U4 | read 2026-12-01 (U4) |
 | `crates/amb-gui/ui/style.css` | 1763 | U4 | read 2026-12-01 (U4) |
 | `crates/amb-gui/ui/tools/crop.js` | 539 | U4 | read 2026-12-01 (U4) |
-| `crates/amb-gui/ui/tools/croptool.js` | 413 | U5 | — |
-| `crates/amb-gui/ui/tools/guided.js` | 224 | U5 | — |
-| `crates/amb-gui/ui/tools/mask-draw.js` | 206 | U5 | — |
-| `crates/amb-gui/ui/tools/mask-panel.js` | 373 | U5 | — |
-| `crates/amb-gui/ui/tools/mask-polygon.js` | 89 | U5 | — |
-| `crates/amb-gui/ui/tools/masks.js` | 564 | U5 | — |
-| `crates/amb-gui/ui/tools/select.js` | 400 | U5 | — |
-| `crates/amb-gui/ui/tools/spots-dust.js` | 45 | U5 | — |
-| `crates/amb-gui/ui/tools/spots.js` | 656 | U5 | — |
-| `crates/amb-gui/ui/tools/toolblocks.js` | 84 | U5 | — |
-| `crates/amb-gui/ui/tools/trip.js` | 99 | U5 | — |
-| `crates/amb-gui/ui/viewer.html` | 22 | U5 | — |
-| `crates/amb-gui/ui/viewer/viewer.js` | 104 | U5 | — |
-| `crates/amb-gui/ui/widgets-demo.html` | 110 | U5 | — |
-| `crates/amb-gui/ui/widgets.css` | 74 | U5 | — |
+| `crates/amb-gui/ui/tools/croptool.js` | 413 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/guided.js` | 224 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/mask-draw.js` | 206 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/mask-panel.js` | 373 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/mask-polygon.js` | 89 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/masks.js` | 564 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/select.js` | 400 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/spots-dust.js` | 45 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/spots.js` | 656 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/toolblocks.js` | 84 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/tools/trip.js` | 99 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/viewer.html` | 22 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/viewer/viewer.js` | 104 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/widgets-demo.html` | 110 | U5 | read 2026-12-01 (U5) |
+| `crates/amb-gui/ui/widgets.css` | 74 | U5 | read 2026-12-01 (U5) |
 | `crates/amb-lens/src/geometry.rs` | 299 | E7 | read 2026-11-30 (E7) |
 | `crates/amb-lens/src/interp.rs` | 154 | E7 | read 2026-11-30 (E7) |
 | `crates/amb-lens/src/lcp.rs` | 706 | E7 | read 2026-11-30 (E7) |
@@ -572,7 +572,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-plugin/src/native.rs` | 39 | S8 | read 2026-11-30 (S8) |
 | `crates/amb-plugin/src/photo.rs` | 77 | S8 | read 2026-11-30 (S8) |
 | `crates/amb-plugin/src/tests.rs` | 436 | S8 | read 2026-11-30 (S8) |
-| `crates/amb-plugin/tests/builtin.rs` | 34 | X1 | — (S8 did not read it) |
+| `crates/amb-plugin/tests/builtin.rs` | 34 | X1 | read 2026-12-01 (X1) |
 | `crates/amb-presets/src/ai_free.rs` | 221 | S7 | read 2026-12-01 (A22) |
 | `crates/amb-presets/src/amount.rs` | 135 | S7 | read 2026-11-30 (S7) |
 | `crates/amb-presets/src/files.rs` | 97 | S7 | read 2026-12-01 (A22) |
@@ -617,9 +617,9 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-testkit/src/dng.rs` | 331 | E7 | read 2026-11-30 (E7) |
 | `crates/amb-testkit/src/lib.rs` | 540 | E7 | read 2026-11-30 (E7) |
 | `crates/amb-testkit/src/patterns.rs` | 343 | E7 | read 2026-11-30 (E7) |
-| `examples/interfaces/minimal/app.js` | 105 | U5 | — |
-| `examples/interfaces/minimal/index.html` | 24 | U5 | — |
-| `examples/interfaces/minimal/style.css` | 17 | U5 | — |
+| `examples/interfaces/minimal/app.js` | 105 | U5 | read 2026-12-01 (U5) |
+| `examples/interfaces/minimal/index.html` | 24 | U5 | read 2026-12-01 (U5) |
+| `examples/interfaces/minimal/style.css` | 17 | U5 | read 2026-12-01 (U5) |
 | `plugins/auto-tone/src/lib.rs` | 161 | S8 | read 2026-11-30 (S8) |
 | `plugins/duotone/src/lib.rs` | 71 | S8 | read 2026-11-30 (S8) |
 | `plugins/film-recipe/src/lib.rs` | 513 | S8 | read 2026-11-30 (S8) |
@@ -646,3 +646,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `tools/lightroom-kit/ambrotype-kit.lrplugin/RunSession.lua` | 225 | S8 | read 2026-11-30 (S8) |
 | `tools/lightroom-kit/test-plugin.lua` | 380 | S8 | read 2026-11-30 (S8) |
 | `tools/sync-hub.py` | 66 | S8 | read 2026-11-30 (S8) |
+| `crates/amb-cli/tests/common/mod.rs` | 136 | new | — (added after the scan began, by a fix or by main) |
+| `crates/amb-engine/src/decode.rs` | 65 | new | — (added after the scan began, by a fix or by main) |
+| `crates/amb-gui/tests/ui/theme-css.js` | 26 | new | — (added after the scan began, by a fix or by main) |
+| `crates/amb-presets/src/limits.rs` | 48 | new | — (added after the scan began, by a fix or by main) |

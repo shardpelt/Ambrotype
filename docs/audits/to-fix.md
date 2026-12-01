@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md), **R21** = [2026-12-01-U3.md](2026-12-01-U3.md), **R22** = [2026-12-01-U4.md](2026-12-01-U4.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md), **R21** = [2026-12-01-U3.md](2026-12-01-U3.md), **R22** = [2026-12-01-U4.md](2026-12-01-U4.md), **R23** = [2026-12-01-U5.md](2026-12-01-U5.md), **R24** = [2026-12-01-X1.md](2026-12-01-X1.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -387,6 +387,34 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U4-16 | Nice | open | Drags with no pointer capture or cancel handling | `ui/library/viewer-zoom.js:254-304` | R22 |
 | U4-17 | Nice | open | Lightroom move: the Write button keeps an old plan for 400 ms after a field changes | `ui/library/lrcat.js:181-189` | R22 |
 | U4-18 | Nice | open | Place search shows an old answer | `ui/library/place-picker.js:296-316` | R22 |
+| U5-1 | Must | open | Select object and Guided Upright stay open on the next photo, with the last photo's data | `ui/develop/photo.js:46-48` | R23 |
+| U5-2 | Should | open | A brush stroke or spot that leaves the photo, or is long, is refused whole, with a message nobody can act on | `crates/amb-protocol/src/masks/mod.rs:48` | R23 |
+| U5-3 | Should | open | Escape does not cancel a drag in progress; releasing the button then adds the mask or part | `ui/tools/masks.js:168-176` | R23 |
+| U5-4 | Should | open | A drag can be left stuck: three tools have no cancel and none checks the buttons | `ui/tools/spots.js:395-482` | R23 |
+| U5-5 | Should | open | Two quick brush strokes can make two masks | `ui/tools/masks.js:358-396` | R23 |
+| U5-6 | Should | open | AI-free mode: the buttons are off, but the keys and the saved spot kind still reach AI tools | `ui/tools/select.js:272-290` | R23 |
+| U5-7 | Should | open | Renaming a mask: Escape can still save, and Enter can save twice | `ui/tools/mask-panel.js:78-95` | R23 |
+| U5-8 | Should | open | Double-click "reset" in the mask panel does nothing for most sliders | `ui/tools/mask-panel.js:31-36` | R23 |
+| U5-9 | Should | open | "Add brush part" can paint into an old part | `ui/tools/masks.js:375` | R23 |
+| U5-10 | Should | open | A click is dropped without a word while the tool is busy | `ui/tools/spots.js:338-340` | R23 |
+| U5-11 | Should | open | The widgets demo page is broken, and the style it carries is a copy | `ui/widgets-demo.html:56-58` | R23 |
+| U5-12 | Should | open | The example interface teaches an edit loop that goes out of order and hides refusals | `examples/interfaces/minimal/app.js:28-29` | R23 |
+| U5-13 | Nice | open | The second window keeps an old photo under an error, and an old error under "no photo" | `ui/viewer/viewer.js:52-76` | R23 |
+| U5-14 | Nice | open | Strokes keep every pointer sample | `ui/tools/masks.js:282` | R23 |
+| U5-15 | Nice | open | Visualise Spots computes on the main thread on every slider tick, and keeps the picture | `ui/tools/spots.js:154-185` | R23 |
+| U5-16 | Nice | open | Guided Upright: a failed read of the saved guides is hidden, then overwritten; a failed Apply loses the guides | `ui/tools/guided.js:112-118` | R23 |
+| U5-17 | Nice | open | "Trip me" and "Back to normal" depend on a plugin list that may not be loaded | `ui/tools/trip.js:12` | R23 |
+| U5-18 | Nice | open | Reset and Level wait for Rust before they take their place in the undo queue | `ui/tools/croptool.js:259` | R23 |
+| X1-1 | Should | open | The built-in plugin test compares the wrong id | `crates/amb-plugin/tests/builtin.rs:26-32` | R24 |
+| X1-2 | Should | open | The same test skips a plugin folder that has no readable `plugin.json`, though its header says it fails | `crates/amb-plugin/tests/builtin.rs:3-5` | R24 |
+| X1-3 | Should | open | The collage "background" test cannot tell a painted background from an empty canvas | `crates/amb-export/src/collage.rs:631-650` | R24 |
+| X1-4 | Should | open | Orientations 2, 4, 5 and 7 (the mirrored ones) are never checked against what EXIF says | `crates/amb-export/src/geometry.rs:430-455` | R24 |
+| X1-5 | Should | open | Turn and rotate tests use inputs that look the same turned either way | `crates/amb-export/src/collage.rs:667-707` | R24 |
+| X1-6 | Should | open | A build can succeed with no starter presets, and the fault is only found by one test, if at all | `crates/amb-gui/build.rs:7-13` | R24 |
+| X1-7 | Nice | open | Tests that only say "is an error" do not say which rule fired | `crates/amb-export/src/collage.rs:592-612` | R24 |
+| X1-8 | Nice | open | `resize_preserves_flat_fields_and_averages` ignores the green channel, and `resize_targets` skips the other modes | `crates/amb-export/src/geometry.rs:700-715` | R24 |
+| X1-9 | Nice | open | The default watermark shadow is never checked for how it looks | `crates/amb-export/src/watermark.rs:480-610` | R24 |
+| X1-10 | Nice | open | The logo test sends the colour through identity functions | `crates/amb-export/src/watermark.rs:526-553` | R24 |
 
 ## Codestyle rules proposed
 

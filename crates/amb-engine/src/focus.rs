@@ -84,35 +84,50 @@ pub struct Stacked {
     pub sharpest_share: Vec<f64>,
 }
 
-/// Fuse frames of one scene focused at different distances. They must be
-/// the same size (one camera, unrotated).
-pub fn stack(frames: &[CameraImage], opts: &FocusOptions) -> Result<Stacked, crate::Error> {
-    let unsupported = |m: &str| crate::Error::Unsupported(m.into());
-    let first = frames
-        .first()
-        .ok_or_else(|| unsupported("focus stacking needs photos"))?;
-    if frames.len() < 2 {
-        return Err(unsupported("focus stacking needs at least two photos"));
-    }
-    let (w, h) = (first.width, first.height);
-    if frames.iter().any(|f| (f.width, f.height) != (w, h)) {
-        return Err(unsupported(
-            "the photos differ in size; focus stacking needs frames from one camera",
+/// Loads frame `i` of the stack. Called more than once per frame (to find
+/// features, then to fuse), so it must give the same picture each time.
+pub type FrameLoader<'a> = &'a (dyn Fn(usize) -> Result<CameraImage, crate::Error> + Sync);
+
+/// Most frames a stack takes: a sweep this long is a mistake, and the
+/// transforms, features and shares are kept per frame.
+const MAX_FRAMES: usize = 200;
+
+/// Fuse `count` frames of one scene focused at different distances, frame
+/// `i` being `load(i)`. They must be the same size (one camera, unrotated).
+/// Memory is the reference, one more frame and the fusion's pyramid, not
+/// the whole stack; with alignment each frame is decoded twice.
+pub fn stack(
+    count: usize,
+    load: FrameLoader,
+    opts: &FocusOptions,
+) -> Result<Stacked, crate::Error> {
+    if count < 2 {
+        return Err(crate::Error::Unsupported(
+            "focus stacking needs at least two photos".into(),
         ));
     }
-    if frames.iter().any(|f| f.rendered) {
-        return Err(unsupported(
-            "focus stacking needs raw photos (JPEGs and other rendered images can't be stacked yet)",
-        ));
+    if count > MAX_FRAMES {
+        return Err(crate::Error::Unsupported(format!(
+            "{count} photos are more than a focus stack takes ({MAX_FRAMES}); stack fewer at a time"
+        )));
     }
-    let reference = frames.len() / 2;
-    let transforms = if opts.align {
-        align(frames, reference)?
-    } else {
-        vec![[1.0, 0.0, 0.0, 0.0]; frames.len()]
+    let reference = count / 2;
+    let base = load(reference)?;
+    let (w, h) = (base.width, base.height);
+    check_frame(&base, w, h)?;
+    // Loads a frame, checked against the reference as it comes.
+    let load_checked = |i: usize| -> Result<CameraImage, crate::Error> {
+        let f = load(i)?;
+        check_frame(&f, w, h)?;
+        Ok(f)
     };
-    let (rgb, winners) = fuse(frames, &transforms, reference, w, h);
-    let mut counts = vec![0usize; frames.len()];
+    let transforms = if opts.align {
+        align(count, &base, reference, &load_checked)?
+    } else {
+        vec![[1.0, 0.0, 0.0, 0.0]; count]
+    };
+    let (rgb, winners) = fuse(count, &base, &transforms, reference, &load_checked)?;
+    let mut counts = vec![0usize; count];
     for &i in &winners {
         counts[usize::from(i)] += 1;
     }
@@ -121,11 +136,27 @@ pub fn stack(frames: &[CameraImage], opts: &FocusOptions) -> Result<Stacked, cra
         .map(|&c| c as f64 / (w * h).max(1) as f64)
         .collect();
     Ok(Stacked {
-        image: frames[reference].with_pixels(rgb, w, h),
+        image: base.with_pixels(rgb, w, h),
         reference,
         transforms,
         sharpest_share,
     })
+}
+
+/// A frame must be a raw of the reference's size.
+fn check_frame(f: &CameraImage, w: usize, h: usize) -> Result<(), crate::Error> {
+    if (f.width, f.height) != (w, h) {
+        return Err(crate::Error::Unsupported(
+            "the photos differ in size; focus stacking needs frames from one camera".into(),
+        ));
+    }
+    if f.rendered {
+        return Err(crate::Error::Unsupported(
+            "focus stacking needs raw photos (JPEGs and other rendered images can't be stacked yet)"
+                .into(),
+        ));
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------- alignment
@@ -198,29 +229,41 @@ impl Similarity {
     }
 }
 
-/// Each frame's transform to the reference (the reference's is the identity).
-fn align(frames: &[CameraImage], reference: usize) -> Result<Vec<[f64; 4]>, crate::Error> {
-    let found: Vec<Vec<Feature>> = frames
-        .par_iter()
-        .map(|f| {
-            let (g, w, h, s) = features::grey(f, FEATURE_SIDE);
-            let soft = gaussian_blur(&g, w, h, ALIGN_BLUR_PX);
-            let rgb = soft.iter().flat_map(|v| [v * v; 3]).collect();
-            let s = s as f64;
-            let mut found = detect(&f.with_pixels(rgb, w, h), FEATURE_SIDE, FEATURES);
-            // Back to full-resolution pixels (cell centres aligned).
-            for p in &mut found {
-                p.x = (p.x + 0.5) * s - 0.5;
-                p.y = (p.y + 0.5) * s - 0.5;
-            }
-            found
-        })
-        .collect();
-    let r = &frames[reference];
+/// Features of one frame, in its full-resolution pixels.
+fn frame_features(f: &CameraImage) -> Vec<Feature> {
+    let (g, w, h, s) = features::grey(f, FEATURE_SIDE);
+    let soft = gaussian_blur(&g, w, h, ALIGN_BLUR_PX);
+    let rgb = soft.iter().flat_map(|v| [v * v; 3]).collect();
+    let s = s as f64;
+    let mut found = detect(&f.with_pixels(rgb, w, h), FEATURE_SIDE, FEATURES);
+    // Back to full-resolution pixels (cell centres aligned).
+    for p in &mut found {
+        p.x = (p.x + 0.5) * s - 0.5;
+        p.y = (p.y + 0.5) * s - 0.5;
+    }
+    found
+}
+
+/// Each frame's transform to the reference `r` (the reference's is the
+/// identity). Frames are loaded one at a time and only their features kept.
+fn align(
+    count: usize,
+    r: &CameraImage,
+    reference: usize,
+    load: &dyn Fn(usize) -> Result<CameraImage, crate::Error>,
+) -> Result<Vec<[f64; 4]>, crate::Error> {
+    let mut found: Vec<Vec<Feature>> = Vec::with_capacity(count);
+    for i in 0..count {
+        found.push(if i == reference {
+            frame_features(r)
+        } else {
+            frame_features(&load(i)?)
+        });
+    }
     let scale = r.width.max(r.height).div_ceil(FEATURE_SIDE).max(1) as f64;
     let centre = ((r.width as f64 - 1.0) / 2.0, (r.height as f64 - 1.0) / 2.0);
     let from_centre = |f: &Feature| (f.x - centre.0, f.y - centre.1);
-    (0..frames.len())
+    (0..count)
         .into_par_iter()
         .map(|i| {
             if i == reference {
@@ -512,27 +555,36 @@ impl Fusion {
     }
 }
 
-/// Fuse the frames, each warped by its transform; returns the image and the
-/// frame each pixel's finest detail came from.
+/// Fuse the frames, each warped by its transform and loaded one at a time
+/// (the reference is `base`); returns the image and the frame each pixel's
+/// finest detail came from.
 fn fuse(
-    frames: &[CameraImage],
+    count: usize,
+    base: &CameraImage,
     transforms: &[[f64; 4]],
     reference: usize,
-    w: usize,
-    h: usize,
-) -> (Vec<f32>, Vec<u16>) {
+    load: &dyn Fn(usize) -> Result<CameraImage, crate::Error>,
+) -> Result<(Vec<f32>, Vec<u16>), crate::Error> {
+    let (w, h) = (base.width, base.height);
     let mut fusion = Fusion::new(w, h, reference as u16);
-    for (i, (f, t)) in frames.iter().zip(transforms).enumerate() {
-        let (planes, mask) = warp(f, t);
+    for (i, t) in transforms.iter().enumerate().take(count) {
+        let (planes, mask) = if i == reference {
+            warp(base, t)
+        } else {
+            warp(&load(i)?, t)
+        };
         fusion.add(i as u16, planes, mask);
     }
-    fusion.finish()
+    Ok(fusion.finish())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::raw::PhotoMetadata;
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     const W: usize = 360;
     const H: usize = 270;
@@ -593,6 +645,11 @@ mod tests {
         }
     }
 
+    /// `stack` over frames already in memory.
+    fn stack_of(frames: &[CameraImage], opts: &FocusOptions) -> Result<Stacked, crate::Error> {
+        stack(frames.len(), &|i| Ok(frames[i].clone()), opts)
+    }
+
     /// Mean absolute difference of green between neighbours over a box.
     fn contrast(img: &CameraImage, xs: std::ops::Range<usize>, ys: std::ops::Range<usize>) -> f64 {
         let g = |x: usize, y: usize| f64::from(img.rgb[(y * img.width + x) * 3 + 1]);
@@ -612,7 +669,7 @@ mod tests {
         let near = frame(1.02, (4.3, -2.6), |x| x >= W / 2);
         let far = frame(1.0, (0.0, 0.0), |x| x < W / 2);
         let frames = [near, far];
-        let s = stack(&frames, &FocusOptions::default()).unwrap();
+        let s = stack_of(&frames, &FocusOptions::default()).unwrap();
         assert_eq!(s.reference, 1, "the middle frame");
         assert_eq!(s.transforms[1], [1.0, 0.0, 0.0, 0.0]);
         let [scale, angle, dx, dy] = s.transforms[0];
@@ -653,7 +710,7 @@ mod tests {
             frame(1.0, (0.0, 0.0), |x| x >= W / 2),
             frame(1.0, (0.0, 0.0), |x| x < W / 2),
         ];
-        let s = stack(&frames, &FocusOptions { align: false }).unwrap();
+        let s = stack_of(&frames, &FocusOptions { align: false }).unwrap();
         assert_eq!(s.transforms, vec![[1.0, 0.0, 0.0, 0.0]; 2]);
         let mid = (H / 2 * W + W / 4) * 3 + 1;
         assert!((s.image.rgb[mid] - frames[0].rgb[mid]).abs() < 0.05);
@@ -663,7 +720,7 @@ mod tests {
     fn says_which_photo_doesnt_overlap() {
         let a = frame(1.0, (0.0, 0.0), |_| false);
         let flat = a.with_pixels(vec![0.3; W * H * 3], W, H);
-        let e = stack(
+        let e = stack_of(
             &[flat, a.with_pixels(a.rgb.clone(), W, H)],
             &FocusOptions::default(),
         )
@@ -678,13 +735,75 @@ mod tests {
         let a = frame(1.0, (0.0, 0.0), |_| false);
         let b = a.with_pixels(vec![0.0; 10 * 20 * 3], 10, 20);
         assert!(
-            stack(
+            stack_of(
                 &[a.with_pixels(a.rgb.clone(), W, H)],
                 &FocusOptions::default()
             )
             .is_err()
         );
-        assert!(stack(&[a, b], &FocusOptions::default()).is_err());
+        assert!(stack_of(&[a, b], &FocusOptions::default()).is_err());
+    }
+
+    /// Bytes of a frame's pixels as the counting loader below allocates
+    /// them: a length no other buffer in the stack has.
+    const TRACKED_BYTES: usize = (W * H * 3 + 7) * 4;
+    static LIVE: AtomicUsize = AtomicUsize::new(0);
+    static PEAK: AtomicUsize = AtomicUsize::new(0);
+    thread_local!(static TRACK: Cell<bool> = const { Cell::new(false) });
+
+    /// Counts the live pixel buffers of the size above, on the test's thread.
+    struct Counting;
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+            if l.size() == TRACKED_BYTES && TRACK.try_with(Cell::get).unwrap_or(false) {
+                let now = LIVE.fetch_add(1, Ordering::SeqCst) + 1;
+                PEAK.fetch_max(now, Ordering::SeqCst);
+            }
+            unsafe { System.alloc(l) }
+        }
+        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+            if l.size() == TRACKED_BYTES && TRACK.try_with(Cell::get).unwrap_or(false) {
+                LIVE.fetch_sub(1, Ordering::SeqCst);
+            }
+            unsafe { System.dealloc(p, l) }
+        }
+    }
+    #[global_allocator]
+    static COUNTING: Counting = Counting;
+
+    #[test]
+    fn holds_the_reference_and_one_frame_at_a_time() {
+        let (near, far) = (
+            frame(1.02, (4.3, -2.6), |x| x >= W / 2),
+            frame(1.0, (0.0, 0.0), |x| x < W / 2),
+        );
+        let load = |i: usize| {
+            let src = if i % 2 == 0 { &near } else { &far };
+            let mut rgb = Vec::with_capacity(W * H * 3 + 7);
+            rgb.extend_from_slice(&src.rgb);
+            Ok(src.with_pixels(rgb, W, H))
+        };
+        TRACK.with(|t| t.set(true));
+        let s = stack(5, &load, &FocusOptions::default());
+        TRACK.with(|t| t.set(false));
+        let s = s.unwrap();
+        assert_eq!(s.reference, 2);
+        assert_eq!(s.transforms.len(), 5);
+        // The reference, and the frame being worked on; five at once would be 5.
+        assert_eq!(PEAK.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn refuses_more_frames_than_the_cap() {
+        let e = stack(
+            MAX_FRAMES + 1,
+            &|_| unreachable!("refused first"),
+            &FocusOptions::default(),
+        );
+        assert!(
+            e.err()
+                .is_some_and(|e| e.to_string().contains("stack fewer"))
+        );
     }
 
     #[test]

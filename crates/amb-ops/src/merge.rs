@@ -193,15 +193,12 @@ pub fn focus(
     // By name, so the reference is the middle of the focus sweep.
     let mut order: Vec<usize> = (0..photos.len()).collect();
     order.sort_by(|&a, &b| photos[a].cmp(&photos[b]));
-    let frames = order
-        .par_iter()
-        .map(|&i| {
-            let source = amb_engine::source_path(&photos[i]);
-            amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let made = amb_engine::focus::stack(&frames, opts).map_err(|e| e.to_string())?;
-    drop(frames);
+    let load = |i: usize| {
+        let source = amb_engine::source_path(&photos[order[i]]);
+        amb_engine::raw::load(&source)
+            .map_err(|e| amb_engine::Error::Decode(format!("{}: {e}", source.display())))
+    };
+    let made = amb_engine::focus::stack(photos.len(), &load, opts).map_err(|e| e.to_string())?;
     amb_export::dng::write_linear(&output, &made.image, None).map_err(|e| e.to_string())?;
     // Back to the caller's order.
     let mut scales = vec![1.0; photos.len()];

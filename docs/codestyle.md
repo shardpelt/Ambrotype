@@ -54,7 +54,7 @@ Most bugs in a new feature are a list someone forgot. These are all of them. Whe
 
 - **Errors:** return the crate's `Error`. No `unwrap()`. `expect("why this can't fail")` only for something the code itself guarantees, never for what a file, a user, a client or the network sent. **(test: the count of bare `unwrap()` outside tests may only fall)**
 - **Messages** are for the person at the screen: what happened and what to do, in plain words ("AI Denoise works on raws, not on JPEG, TIFF or other rendered images").
-- **Locks:** a lock that a panic elsewhere may have poisoned is taken with `unwrap_or_else(|e| e.into_inner())`. Editor state goes through `AppState`'s methods (`prefs`, `change_prefs`); never hold two of its locks at once. **(test: the count of `.lock()?` and `.lock().ok()` may only fall)**
+- **Locks:** a lock that a panic elsewhere may have poisoned is taken with `unwrap_or_else(|e| e.into_inner())`; in the editor that is `locked(&mutex)` and `AppState::session()` (`state.rs`). Editor state goes through `AppState`'s methods (`prefs`, `change_prefs`); never hold two of its locks at once. **(test: the count of `.lock()?` and `.lock().ok()` may only fall)**
 - **Many arguments** become an `Options` struct with `Default`. `#[allow(...)]` needs a reason in a comment. **(test: the count of `#[allow]` may only fall)**
 - **Long work** takes `progress: &dyn Fn(usize, usize)` (done, total) and returns a `Report` that derives `Serialize`, so `--json` and the editor show the same thing.
 - **Visibility:** `pub(crate)` unless another crate uses it.

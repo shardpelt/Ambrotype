@@ -177,7 +177,8 @@ pub(crate) fn sane(d: &Distortion, f: &Frame) -> bool {
     let scale = d.centre_scale();
     if !k.iter().all(|v| v.is_finite() && v.abs() < MAX_COEFFICIENT)
         || !corner.is_finite()
-        || !(scale >= MIN_CENTRE_SCALE)
+        || !scale.is_finite()
+        || scale < MIN_CENTRE_SCALE
     {
         return false;
     }

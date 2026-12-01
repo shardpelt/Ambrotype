@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use crate::interp::{self, DEFAULT_DISTANCE_M, VigPoint};
-use crate::model::{Correction, Distortion, Frame, Source, Tca, Vignetting};
+use crate::model::{Correction, Distortion, Frame, Source, Tca, Vignetting, sane};
 use crate::names;
 use crate::xml::Element;
 use crate::{Error, ShotInfo};
@@ -267,7 +267,8 @@ impl LcpFile {
                     m.tangential[0],
                     m.tangential[1],
                 ];
-                Some((Distortion::Acm { k }, e.frame(m, None, e.focal_length?)))
+                let sample = (Distortion::Acm { k }, e.frame(m, None, e.focal_length?));
+                sane(&sample.0, &sample.1).then_some(sample)
             });
             interp::interpolate(&samples, f, |a, b, t| {
                 Some((a.0.lerp(&b.0, t)?, a.1.lerp(&b.1, t)?))

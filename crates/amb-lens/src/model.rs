@@ -123,6 +123,74 @@ pub enum Distortion {
 /// The most knots a [`Distortion::Knots`] holds.
 pub const MAX_KNOTS: usize = 16;
 
+/// An ACM focal length, as a fraction of the longest side, that [`sane`]
+/// accepts: 0.05 is a very wide fisheye, 20 a long tele. Ours.
+const MIN_FOCAL: f64 = 0.05;
+const MAX_FOCAL: f64 = 20.0;
+/// The largest distortion coefficient [`sane`] accepts. Real lenses stay
+/// under 5; the rest is room for tangential terms and odd models. Ours.
+const MAX_COEFFICIENT: f64 = 50.0;
+/// The smallest centre scale [`sane`] accepts: below it the picture is
+/// blown up tenfold or turned over at the centre. Ours.
+const MIN_CENTRE_SCALE: f64 = 0.1;
+/// Steps along the radius at which [`sane`] checks the map rises.
+const RADIUS_STEPS: usize = 64;
+/// ACM profiles don't say the picture's shape; LCP readers assume 3:2.
+const ACM_ASPECT: f64 = 1.5;
+
+/// Whether a distortion sample can be used: its focal lengths and
+/// coefficients are plausible, the centre isn't flipped, and the radius map
+/// rises all the way to the frame's corner (no blank, mirrored or folded
+/// picture). Both profile readers drop a sample that fails.
+pub(crate) fn sane(d: &Distortion, f: &Frame) -> bool {
+    let corner = match *f {
+        Frame::HuginShortSide { cal_aspect, .. } => {
+            let a = if cal_aspect > 0.0 {
+                cal_aspect
+            } else {
+                ACM_ASPECT
+            };
+            a.hypot(1.0)
+        }
+        Frame::HalfDiagonal { .. } | Frame::Dng { .. } => 1.0,
+        Frame::Acm { cx, cy, fx, fy, .. } => {
+            let focal_ok = [fx, fy].iter().all(|v| (MIN_FOCAL..=MAX_FOCAL).contains(v));
+            // The picture is 1 (longest side) by 1 / ACM_ASPECT, from the origin.
+            let (dx, dy) = (
+                cx.abs().max((1.0 - cx).abs()),
+                cy.abs().max((1.0 / ACM_ASPECT - cy).abs()),
+            );
+            if !focal_ok || !cx.is_finite() || !cy.is_finite() {
+                return false;
+            }
+            (dx / fx).hypot(dy / fy)
+        }
+    };
+    let k: Vec<f64> = match *d {
+        Distortion::Poly3 { k1 } => vec![k1],
+        Distortion::Poly5 { k1, k2 } => vec![k1, k2],
+        Distortion::PtLens { a, b, c } => vec![a, b, c],
+        Distortion::Acm { k } => k.to_vec(),
+        Distortion::Dng { k } => k.to_vec(),
+        Distortion::Knots { n, scale } => scale[..n.clamp(2, MAX_KNOTS)].to_vec(),
+    };
+    let scale = d.centre_scale();
+    if !k.iter().all(|v| v.is_finite() && v.abs() < MAX_COEFFICIENT)
+        || !corner.is_finite()
+        || !(scale >= MIN_CENTRE_SCALE)
+    {
+        return false;
+    }
+    let mut last = 0.0;
+    (1..=RADIUS_STEPS).all(|i| {
+        let r = corner * i as f64 / RADIUS_STEPS as f64;
+        let rd = d.apply(r, 0.0).0 / scale;
+        let rises = rd.is_finite() && rd > last;
+        last = rd;
+        rises
+    })
+}
+
 /// Lateral chromatic aberration: where red and blue sit relative to green,
 /// applied to the green channel's (already distorted) position.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -557,6 +625,78 @@ impl std::fmt::Display for Vignetting {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const HUGIN: Frame = Frame::HuginShortSide {
+        cal_crop: 1.0,
+        cal_aspect: 1.5,
+    };
+
+    #[test]
+    fn sane_keeps_a_real_looking_sample() {
+        assert!(sane(&Distortion::Poly3 { k1: 0.02 }, &HUGIN));
+        assert!(sane(
+            &Distortion::Poly5 {
+                k1: -0.05,
+                k2: 0.01
+            },
+            &HUGIN
+        ));
+        assert!(sane(
+            &Distortion::PtLens {
+                a: 0.02,
+                b: -0.03,
+                c: 0.01
+            },
+            &HUGIN
+        ));
+        let acm = Frame::Acm {
+            cx: 0.5,
+            cy: 0.334,
+            fx: 0.6,
+            fy: 0.6,
+            cal_crop: 1.0,
+        };
+        assert!(sane(
+            &Distortion::Acm {
+                k: [-0.1, 0.02, 0.0, 0.001, -0.002]
+            },
+            &acm
+        ));
+    }
+
+    #[test]
+    fn sane_refuses_a_blank_mirrored_or_folded_sample() {
+        let acm = |fx| Frame::Acm {
+            cx: 0.5,
+            cy: 0.334,
+            fx,
+            fy: 0.6,
+            cal_crop: 1.0,
+        };
+        let k = Distortion::Acm {
+            k: [-0.1, 0.02, 0.0, 0.0, 0.0],
+        };
+        assert!(!sane(&k, &acm(0.0)), "blank: focal length 0");
+        assert!(!sane(&k, &acm(f64::NAN)));
+        assert!(!sane(&k, &acm(100.0)), "focal length past 20");
+        assert!(
+            !sane(
+                &Distortion::PtLens {
+                    a: 0.6,
+                    b: 0.6,
+                    c: 0.2
+                },
+                &HUGIN
+            ),
+            "mirror"
+        );
+        assert!(
+            !sane(&Distortion::Poly5 { k1: -3.0, k2: 0.0 }, &HUGIN),
+            "fold"
+        );
+        assert!(!sane(&Distortion::Poly3 { k1: 1e300 }, &HUGIN), "huge");
+        assert!(!sane(&Distortion::Poly3 { k1: f64::NAN }, &HUGIN));
+    }
 
     #[test]
     fn dng_tca_finds_red_and_blue_through_the_green_warp() {

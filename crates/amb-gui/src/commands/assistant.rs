@@ -60,6 +60,9 @@ pub(crate) struct AssistantAnswer {
     #[serde(flatten)]
     pub(crate) outcome: assistant::Outcome,
     pub(crate) state: session::StateInfo,
+    /// Edits held because they add the photo's first AI part: the page asks
+    /// the person, then runs them.
+    pub(crate) held: Vec<amb_protocol::Command>,
 }
 
 /// One request to the assistant about the open photo; its edits are applied
@@ -105,6 +108,7 @@ pub(crate) async fn assistant_ask(
             })
             .map_err(String::from)
         };
+        let mut held: Vec<amb_protocol::Command> = Vec::new();
         let outcome = assistant::converse(
             |messages| assistant::call(&provider, key.as_deref(), &system, messages),
             history,
@@ -132,9 +136,23 @@ pub(crate) async fn assistant_ask(
                         return Err(e);
                     }
                 };
+                let mut is_held = false;
                 let done = with_photo(&mut |s| {
                     let all = s.white_balance_from_as_shot(commands.clone());
-                    let mut results = s.execute(&all, Some("Assistant"))?;
+                    // After a held edit, later ones wait behind it.
+                    let results = if held.is_empty() {
+                        s.execute_asking(&all, Some("Assistant"), false)
+                    } else {
+                        Err(session::AI_ASK.to_string())
+                    };
+                    let mut results = match results {
+                        Err(e) if e == session::AI_ASK => {
+                            held.extend(all);
+                            is_held = true;
+                            return Ok(String::new());
+                        }
+                        r => r?,
+                    };
                     // The as-shot start was ours: its notes would only confuse.
                     for o in results.iter_mut().take(all.len() - commands.len()) {
                         o.notes.clear();
@@ -148,8 +166,12 @@ pub(crate) async fn assistant_ask(
                     };
                     Ok(report.to_brief())
                 });
+                if is_held && done.is_ok() {
+                    logged(&Ok("held: adds the photo's first AI part".into()));
+                    return Ok(assistant::Applied::Held);
+                }
                 logged(&done);
-                done.map_err(Into::into)
+                done.map(assistant::Applied::Done).map_err(Into::into)
             },
         )?;
         let guard = locked(&slot);
@@ -157,6 +179,7 @@ pub(crate) async fn assistant_ask(
         Ok(AssistantAnswer {
             outcome,
             state: s.state_info(),
+            held,
         })
     })
     .await

@@ -335,6 +335,15 @@ pub fn shown_text(text: &str) -> String {
     out.join("\n").trim().to_string()
 }
 
+/// What [`converse`]'s `apply` did with one `amb:` line.
+pub enum Applied {
+    /// Applied; what changed, for the model and the chat.
+    Done(String),
+    /// Not applied: it would add the photo's first AI part, so the page
+    /// asks the person after the reply.
+    Held,
+}
+
 /// A line of the conversation as the panel shows it.
 #[derive(Debug, Clone, Serialize)]
 pub struct Shown {
@@ -383,7 +392,7 @@ pub fn converse(
     request: &str,
     mut context: impl FnMut() -> Result<String, String>,
     mut picture: Option<&mut dyn FnMut() -> Result<String, String>>,
-    mut apply: impl FnMut(&str) -> Result<String, String>,
+    mut apply: impl FnMut(&str) -> Result<Applied, String>,
 ) -> Result<Outcome, String> {
     let skip = history.len().saturating_sub(MAX_HISTORY);
     let mut history: Vec<Message> = history.into_iter().skip(skip).collect();
@@ -433,7 +442,14 @@ pub fn converse(
                 }
                 Action::Check => again = true,
                 Action::Edit(items) => match apply(&items) {
-                    Ok(changed) => {
+                    Ok(Applied::Held) => {
+                        out.shown.push(Shown {
+                            role: "app".into(),
+                            text: "Held: this adds the photo's first AI part. You'll be asked before it is made.".into(),
+                        });
+                        answer.push(format!("`{items}` held: it adds the photo's first AI part. The person is asked after your reply, and it is made only if they say yes. Don't say it is done."));
+                    }
+                    Ok(Applied::Done(changed)) => {
                         out.edits += 1;
                         edited = true;
                         out.shown.push(Shown {
@@ -637,7 +653,7 @@ mod tests {
             }),
             |items| {
                 applied.push(items.to_string());
-                Ok("Exposure2012 0→+0.5".into())
+                Ok(Applied::Done("Exposure2012 0→+0.5".into()))
             },
         )
         .unwrap();
@@ -683,11 +699,34 @@ mod tests {
             "less colour",
             || Ok(String::new()),
             None,
-            |_| Ok("Saturation 0→-20".into()),
+            |_| Ok(Applied::Done("Saturation 0→-20".into())),
         )
         .unwrap();
         assert_eq!((calls, out.edits), (1, 1));
         // The result is kept for the next request.
         assert_eq!(out.history.last().unwrap().role, "user");
+    }
+
+    #[test]
+    fn a_held_edit_is_not_counted_and_the_model_is_told() {
+        let out = converse(
+            |_| {
+                Ok(Reply {
+                    text: "amb: dn=40".into(),
+                    ..Default::default()
+                })
+            },
+            Vec::new(),
+            "denoise",
+            || Ok(String::new()),
+            None,
+            |_| Ok(Applied::Held),
+        )
+        .unwrap();
+        assert_eq!(out.edits, 0);
+        assert!(out.shown.iter().any(|s| s.text.starts_with("Held:")));
+        let last = out.history.last().unwrap();
+        assert_eq!(last.role, "user");
+        assert!(last.content.starts_with("[app]") && last.content.contains("held"));
     }
 }

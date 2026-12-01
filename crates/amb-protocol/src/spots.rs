@@ -145,6 +145,12 @@ pub fn add(
                 "a brushed spot needs two or more [x, y] points",
             ));
         }
+        if !crate::masks::near_frame(points.iter().flatten().copied()) {
+            return Err(invalid(
+                "points",
+                "Stroke points are fractions of the frame, from 0 to 1.",
+            ));
+        }
         // The same stroke format as a brush mask; the spot's own Feather
         // gives the brush's softness.
         let dabs = if s.separate {

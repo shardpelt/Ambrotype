@@ -13,6 +13,14 @@ impl DevelopState {
     ) -> Result<(), Error> {
         match cmd {
             Command::SetParam { name, value } => {
+                // These lists skip the caps and ranges of their own commands.
+                if matches!(name.as_str(), "MaskGroupBasedCorrections" | "RetouchAreas") {
+                    return Err(Error::InvalidValue {
+                        name: name.clone(),
+                        reason: "Masks and spots change through their own commands (add_mask, add_spot, …)."
+                            .into(),
+                    });
+                }
                 let info = known(name)?;
                 let v = convert::value_from_command(&info, value, clamped)?;
                 next.insert(name.clone(), v);

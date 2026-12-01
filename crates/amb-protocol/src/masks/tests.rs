@@ -420,3 +420,88 @@ fn polygon_and_auto_mask_round_trip_through_the_sidecar() {
         .unwrap_err();
     assert!(err.to_string().contains("at least 3"), "{err}");
 }
+
+fn stroke_of(points: &[[f64; 2]]) -> Stroke<'_> {
+    Stroke {
+        points,
+        dabs: None,
+        size: 0.05,
+        feather: 50.0,
+        flow: 100.0,
+        density: 100.0,
+        erase: false,
+        auto: false,
+    }
+}
+
+#[test]
+fn a_stroke_far_outside_the_frame_is_refused_at_once() {
+    let mut s = BTreeMap::new();
+    let far = [[0.0, 0.0], [1e9, 1e9]];
+    let started = std::time::Instant::now();
+    let e = paint(&mut s, None, None, None, &stroke_of(&far), &mut Vec::new()).unwrap_err();
+    assert!(e.to_string().contains("fractions of the frame"), "{e}");
+    // A point inside the margin but a huge gap in dabs hits the dab cap.
+    assert!(dabs_along(&[[0.0, 0.0], [1.4, 1.4]], 1e-9).is_err());
+    assert!(started.elapsed().as_secs() < 5);
+}
+
+#[test]
+fn polygon_points_and_colour_samples_have_caps() {
+    let mut s = BTreeMap::new();
+    let pts: Vec<_> = (0..=MAX_POLYGON_POINTS)
+        .map(|_| json!([0.5, 0.5]))
+        .collect();
+    let e = add(
+        &mut s,
+        "polygon",
+        None,
+        None,
+        Some(&obj(json!({ "points": pts }))),
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(e.to_string().contains("at most 2000"), "{e}");
+    let samples: Vec<_> = (0..=MAX_COLOR_SAMPLES).map(|_| json!([0.5, 0.5])).collect();
+    let e = add(
+        &mut s,
+        "color",
+        None,
+        None,
+        Some(&obj(json!({ "ColorSamples": samples }))),
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(e.to_string().contains("at most 32"), "{e}");
+}
+
+#[test]
+fn masks_and_parts_have_caps() {
+    let mut s = BTreeMap::new();
+    for _ in 0..MAX_CORRECTIONS {
+        add(&mut s, "linear", None, None, None, &mut Vec::new()).unwrap();
+    }
+    assert!(add(&mut s, "linear", None, None, None, &mut Vec::new()).is_err());
+    assert!(duplicate(&mut s, 0).is_err());
+    let mut s = BTreeMap::new();
+    add(&mut s, "linear", None, None, None, &mut Vec::new()).unwrap();
+    for _ in 1..MAX_MASK_PARTS {
+        add(&mut s, "radial", Some(0), None, None, &mut Vec::new()).unwrap();
+    }
+    assert!(add(&mut s, "radial", Some(0), None, None, &mut Vec::new()).is_err());
+}
+
+#[test]
+fn set_param_cannot_write_the_mask_or_spot_lists() {
+    use crate::{Command, DevelopState};
+    let mut st = DevelopState::new();
+    for name in ["MaskGroupBasedCorrections", "RetouchAreas"] {
+        let e = st
+            .execute(&Command::SetParam {
+                name: name.into(),
+                value: json!([]),
+            })
+            .unwrap_err();
+        assert!(e.to_string().contains("their own commands"), "{e}");
+    }
+}

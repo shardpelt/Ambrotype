@@ -107,7 +107,7 @@ fn scan(
         crate::negative::film_type(&settings),
         &amb_engine::negative::DEFAULT_STRENGTHS,
         layout,
-    );
+    )?;
     let round = |v: f64| (v * CROP_DECIMALS).round() / CROP_DECIMALS;
     let crops = found
         .iter()

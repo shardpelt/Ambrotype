@@ -25,6 +25,9 @@ const GAP_SHARE: f64 = 0.85;
 const HALF_SEARCH: f64 = 0.30;
 /// A frame that is more border than this is an unexposed end, not a photo.
 const UNEXPOSED: f64 = 0.9;
+/// Most frames a strip may hold (a roll has 36 to 40). A count past it comes
+/// from a typo or a crafted request, and would cut the scan to slivers.
+const MAX_STRIP_FRAMES: usize = 100;
 
 /// The frames of a scan as (left, top, right, bottom) fractions of it, in
 /// order along its long side; empty when the scan is too small to tell.
@@ -38,9 +41,9 @@ pub fn find(
     kind: NegativeType,
     k: &NegativeStrengths,
     layout: Layout,
-) -> Vec<(f64, f64, f64, f64)> {
+) -> Result<Vec<(f64, f64, f64, f64)>, String> {
     let Some(border) = Border::of(rgb, w, h, kind, k) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let horizontal = border.bw >= border.bh;
     let (len, cross) = if horizontal {
@@ -80,12 +83,12 @@ pub fn find(
         _ => len,
     };
     if end <= start {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let (cs, ce) = (start as f64, end as f64);
     let spans = match layout {
         Layout::Half => half(&runs, len, cs, ce),
-        Layout::Strip { count } => place(&runs, count, cs, ce),
+        Layout::Strip { count } => place(&runs, count, cs, ce)?,
     };
     let to_region = |(a, b): (f64, f64)| -> Region {
         let a = (a.round() as usize).min(len - 1);
@@ -96,12 +99,12 @@ pub fn find(
             (0, a, cross, b)
         }
     };
-    spans
+    Ok(spans
         .into_iter()
         .map(to_region)
         .filter(|r| !matches!(layout, Layout::Strip { .. }) || border.share(*r) < UNEXPOSED)
         .map(|r| border.fractions(r, border.trim(r)))
-        .collect()
+        .collect())
 }
 
 /// The runs (start, end exclusive) of at least [`GAP_SHARE`].
@@ -155,7 +158,12 @@ fn half(gaps: &[(usize, usize)], len: usize, cs: f64, ce: f64) -> Vec<(f64, f64)
 
 /// The spans of a strip's frames between `cs` and `ce`, on an even pitch
 /// fitted (least squares) to the `gaps` found.
-fn place(gaps: &[(usize, usize)], count: Option<usize>, cs: f64, ce: f64) -> Vec<(f64, f64)> {
+fn place(
+    gaps: &[(usize, usize)],
+    count: Option<usize>,
+    cs: f64,
+    ce: f64,
+) -> Result<Vec<(f64, f64)>, String> {
     let gw = median(gaps.iter().map(|&(s, e)| (e - s) as f64).collect());
     let length = ce - cs;
     let n = count.unwrap_or_else(|| {
@@ -169,9 +177,14 @@ fn place(gaps: &[(usize, usize)], count: Option<usize>, cs: f64, ce: f64) -> Vec
             }
         }
     });
+    if n > MAX_STRIP_FRAMES {
+        return Err(format!(
+            "A strip can have at most {MAX_STRIP_FRAMES} frames (asked for {n})."
+        ));
+    }
     let n = n.max(1);
     if n == 1 {
-        return vec![(cs, ce)];
+        return Ok(vec![(cs, ce)]);
     }
     // Gap k (1..n) sits at a + pitch * k; each found gap goes to the
     // nearest k, and the line is fitted through them.
@@ -214,7 +227,7 @@ fn place(gaps: &[(usize, usize)], count: Option<usize>, cs: f64, ce: f64) -> Vec
             }
         }
     }
-    (0..n)
+    Ok((0..n)
         .map(|j| {
             let start = if j == 0 {
                 cs
@@ -228,7 +241,7 @@ fn place(gaps: &[(usize, usize)], count: Option<usize>, cs: f64, ce: f64) -> Vec
             };
             (start, stop)
         })
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]
@@ -270,7 +283,7 @@ mod tests {
         let spans = [(0.02, 0.22), (0.265, 0.465), (0.51, 0.71), (0.755, 0.955)];
         let rgb = scan(1000, 250, &spans, &[]);
         let layout = Layout::Strip { count: None };
-        let f = find(&rgb, 1000, 250, NegativeType::Color, &K, layout);
+        let f = find(&rgb, 1000, 250, NegativeType::Color, &K, layout).unwrap();
         assert_eq!(f.len(), 4, "{f:?}");
         for (got, want) in f.iter().zip(spans) {
             near(got.0, want.0);
@@ -286,7 +299,7 @@ mod tests {
         // The photo bleeds across the gap between frames 2 and 3.
         let rgb = scan(1000, 250, &spans, &[(0.465, 0.51)]);
         let layout = Layout::Strip { count: Some(4) };
-        let f = find(&rgb, 1000, 250, NegativeType::Color, &K, layout);
+        let f = find(&rgb, 1000, 250, NegativeType::Color, &K, layout).unwrap();
         assert_eq!(f.len(), 4, "{f:?}");
         for (got, want) in f.iter().zip(spans) {
             near(got.0, want.0);
@@ -295,10 +308,18 @@ mod tests {
     }
 
     #[test]
+    fn a_strip_count_past_the_limit_is_an_error() {
+        let rgb = scan(1000, 250, &[(0.02, 0.22)], &[]);
+        let layout = Layout::Strip { count: Some(101) };
+        let e = find(&rgb, 1000, 250, NegativeType::Color, &K, layout).unwrap_err();
+        assert!(e.contains("100"), "{e}");
+    }
+
+    #[test]
     fn a_half_frame_gap_off_the_middle_is_found() {
         let spans = [(0.03, 0.52), (0.58, 0.97)];
         let rgb = scan(800, 400, &spans, &[]);
-        let f = find(&rgb, 800, 400, NegativeType::Color, &K, Layout::Half);
+        let f = find(&rgb, 800, 400, NegativeType::Color, &K, Layout::Half).unwrap();
         assert_eq!(f.len(), 2, "{f:?}");
         near(f[0].2, 0.52);
         near(f[1].0, 0.58);
@@ -309,7 +330,7 @@ mod tests {
     #[test]
     fn a_half_frame_without_a_clear_gap_splits_in_the_middle() {
         let rgb = scan(800, 400, &[(0.03, 0.97)], &[]);
-        let f = find(&rgb, 800, 400, NegativeType::Color, &K, Layout::Half);
+        let f = find(&rgb, 800, 400, NegativeType::Color, &K, Layout::Half).unwrap();
         assert_eq!(f.len(), 2);
         near(f[0].2, 0.5);
         near(f[1].0, 0.5);

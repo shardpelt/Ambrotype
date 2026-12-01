@@ -26,6 +26,7 @@ use sky::{sky_colour, sky_map};
 use std::collections::BTreeMap;
 
 use amb_presets::Value;
+use amb_presets::limits::{MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_MASK_PARTS, MAX_POLYGON_POINTS};
 use amb_presets::masks::{
     self, Combination, LEGACY_TAGS, MASK_ENABLE_TAG, MASK_TAG, MaskKind, Mode, flag, num,
 };
@@ -373,6 +374,12 @@ impl Masks {
                 continue;
             };
             for (i, item) in items.iter().enumerate() {
+                // Caps (here and below): a crafted sidecar must not hang or
+                // exhaust the render. What is past one is left out; real
+                // edits are far below them.
+                if out.corrections.len() >= MAX_CORRECTIONS {
+                    break;
+                }
                 let Value::Struct(c) = item else { continue };
                 if flag(c, "CorrectionActive") == Some(false) {
                     continue;
@@ -446,7 +453,7 @@ fn read_correction(tag: &str, c: &BTreeMap<String, Value>, notes: &mut Vec<Strin
     let name = masks::text(c, "CorrectionName").unwrap_or_else(|| "Mask".into());
     let components = masks::components(c);
     let mut parts = Vec::new();
-    for range in masks::parts(components) {
+    for range in masks::parts(components).into_iter().take(MAX_MASK_PARTS) {
         let entries: Vec<&BTreeMap<String, Value>> = components[range]
             .iter()
             .filter_map(|v| match v {
@@ -559,7 +566,8 @@ fn read_shape(kind: &MaskKind, entries: &[&BTreeMap<String, Value>]) -> Shape {
             )
         }
         MaskKind::Polygon => {
-            let points = masks::polygon_points(e);
+            let mut points = masks::polygon_points(e);
+            points.truncate(MAX_POLYGON_POINTS);
             if points.len() < 3 {
                 return Shape::Unsupported;
             }
@@ -581,7 +589,8 @@ fn read_shape(kind: &MaskKind, entries: &[&BTreeMap<String, Value>]) -> Shape {
         }
         MaskKind::Color => {
             let r = masks::range_mask(e);
-            let samples = r.map(masks::color_samples).unwrap_or_default();
+            let mut samples = r.map(masks::color_samples).unwrap_or_default();
+            samples.truncate(MAX_COLOR_SAMPLES);
             if samples.is_empty() {
                 Shape::Unsupported
             } else {

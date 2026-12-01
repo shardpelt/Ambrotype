@@ -9,7 +9,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
 | A1 | Must | fixed (F1) | A sidecar that can't be read (bad UTF-8, a permission error) counts as absent, and `write_info` writes a fresh one over it: the photo's edit is lost | `crates/amb-presets/src/linked.rs:44`, `crates/amb-library/src/info.rs:21` | R1 |
-| A2 | Must | open | A brush stroke with huge coordinates fills `dabs_along`'s inner loop before the `MAX_DABS` check; one agent call hangs the editor or `amb mcp` | `crates/amb-protocol/src/masks/mod.rs:202` | R1 |
+| A2 | Must | fixed (F3b) | A brush stroke with huge coordinates fills `dabs_along`'s inner loop before the `MAX_DABS` check; one agent call hangs the editor or `amb mcp` | `crates/amb-protocol/src/masks/mod.rs:202` | R1 |
 | B1 | Must | fixed (F2) | `settings.json` is written with `let _ = std::fs::write`; a cut-off file reads as defaults, and the next save keeps them | `crates/amb-gui/src/config.rs:195` | R1 |
 | B2 | Must | open | 89 `.lock()?` in the editor, against codestyle §4: after one panic no photo command works until restart | `crates/amb-gui/src/commands/preview.rs:40` and others | R1 |
 | B3 | Must | open | Sync editor commands wait on the UI thread for the session lock that export and Match look hold: the window freezes (not run) | `crates/amb-gui/src/commands/photo.rs:184` | R1 |
@@ -35,7 +35,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | B12 | Nice | open | Fixed file names in `/tmp`, one a script that is then run | `crates/amb-gui/src/commands/connect.rs:167` | R1 |
 | B13 | Nice | open | Three near-copy hub install commands | `crates/amb-gui/src/commands/hub.rs:100` | R1 |
 | S1-1 | Must | open | A preset or catalogue can make a sidecar that no program can read | `crates/amb-protocol/src/state/plan.rs:207-211` | R2 |
-| S1-2 | Must | open | One agent call can make a photo that hangs the editor every time it opens | `crates/amb-protocol/src/masks/fields.rs:515-529` | R2 |
+| S1-2 | Must | fixed (F3b) | One agent call can make a photo that hangs the editor every time it opens | `crates/amb-protocol/src/masks/fields.rs:515-529` | R2 |
 | S1-3 | Must | open | Deleting 100 photos or more fails on Windows, and may "succeed" with files left | `crates/amb-library/src/files.rs:376-394` | R2 |
 | S1-4 | Should | open | Reading a catalogue of 100k photos holds several GB in memory | `crates/amb-library/src/lrcat.rs:173-205` | R2 |
 | S1-5 | Should | open | Flat and near-flat photos are all "similar", and chains join unrelated photos | `crates/amb-library/src/duplicates.rs:278-288` | R2 |
@@ -144,8 +144,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S6-18 | Should | open | `amb plugin build` runs the plugin's own code, outside the sandbox | `crates/amb-cli/src/plugin.rs:155-180` | R7 |
 | S6-19 | Nice | open | Near-copies to merge | `crates/amb-cli/src/mcp.rs:485-558` | R7 |
 | S6-20 | Nice | open | Two small ones. | `crates/amb-cli/src/share.rs:27-42` | R7 |
-| S7-1 | Must | open | A deeply nested XMP file crashes the editor every time it is read | `crates/amb-presets/src/xmp.rs:160-242` | R8 |
-| S7-2 | Must | open | A long search query hangs the program | `crates/amb-ai/src/search.rs:348-414` | R8 |
+| S7-1 | Must | fixed (F3b) | A deeply nested XMP file crashes the editor every time it is read | `crates/amb-presets/src/xmp.rs:160-242` | R8 |
+| S7-2 | Must | fixed (F3b) | A long search query hangs the program | `crates/amb-ai/src/search.rs:348-414` | R8 |
 | S7-3 | Should | open | The user's own model can be added for a task whose code assumes a shape, and then panics | `crates/amb-ai/src/store.rs:289-350` | R8 |
 | S7-4 | Should | open | A custom model's description file on disk is trusted | `crates/amb-ai/src/store.rs:38-54` | R8 |
 | S7-5 | Should | open | The user's own ONNX file has no size cap and no panic guard when it loads | `crates/amb-ai/src/store.rs:289-359` | R8 |
@@ -205,10 +205,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-14 | Nice | open | Calibration constants are not checked, and two can divide by zero or loop for ever | `crates/amb-engine/src/lens/ca.rs:116-117` | R11 |
 | E2-15 | Nice | open | A zero-width window underflows the warp grid | `crates/amb-engine/src/lens/warp.rs:149-150` | R11 |
 | E2-16 | Nice | open | `apply_vignette_in` panics if the tile reaches past the frame | `crates/amb-engine/src/effects.rs:494` | R11 |
-| E3-1 | Must | open | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
-| E3-2 | Must | open | A strip's frame count has no limit | `negative/frames.rs:161-172` | R12 |
+| E3-1 | Must | fixed (F3b) | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
+| E3-2 | Must | fixed (F3b) | A strip's frame count has no limit | `negative/frames.rs:161-172` | R12 |
 | E3-3 | Should | open | Empty masks still cost a full-frame pass each, and the effect code is written five times | `mask/apply.rs:121-136` | R12 |
-| E3-4 | Should | open | A LUT file can carry NaN or infinity, and it ends up in the picture | `lut.rs:41-51` | R12 |
+| E3-4 | Should | fixed (F3b) | A LUT file can carry NaN or infinity, and it ends up in the picture | `lut.rs:41-51` | R12 |
 | E3-5 | Should | open | Colour masks lose their colour when the crop removes the sample point | `mask/geometry.rs:288-309` | R12 |
 | E3-6 | Should | open | Subject and Sky maps can swap places after a model error | `mask/geometry.rs:190-250` | R12 |
 | E3-7 | Should | open | Colour cast removal is quadratic in the number of colours and written twice | `negative/cast.rs:107-121` | R12 |
@@ -300,7 +300,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A21-19 | Should | open | A very long setting name hangs the error message | `crates/amb-protocol/src/catalog.rs:185-221,252-265` | R17 |
 | A21-20 | Should | open | AI-free mode reads "off" when there is no settings folder | `crates/amb-library/src/ai_free.rs:13-20` | R17 |
 | A22-1 | Must | open | `amb edit` and the MCP `edit` tool never save a snapshot-only change | `crates/amb-protocol/src/edit.rs:55-56` | R18 |
-| A22-2 | Must | open | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
+| A22-2 | Must | fixed (F3b) | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
 | A22-3 | Must | open | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
 | A22-4 | Should | open | An AI Remove spot that has a source point is not counted as AI | `crates/amb-presets/src/ai_free.rs:159-160` | R18 |
 | A22-5 | Should | open | A3, worse than written: the editor saves foreign metadata from a stale copy, and nobody checks the file before the write | `crates/amb-gui/src/session/mod.rs:469-476` | R18 |

@@ -515,6 +515,12 @@ pub(super) fn set_component_values(
             "points" | "Points" => {
                 geometry(&[MaskKind::Polygon])?;
                 let pts = points_arg(&name, v)?;
+                if pts.len() > MAX_POLYGON_POINTS {
+                    return Err(invalid(
+                        &name,
+                        format!("a polygon may have at most {MAX_POLYGON_POINTS} points"),
+                    ));
+                }
                 if pts.len() < 3 {
                     return Err(invalid(&name, "a polygon needs at least 3 [x, y] points"));
                 }
@@ -535,6 +541,12 @@ pub(super) fn set_component_values(
             "ColorSamples" => {
                 geometry(&[MaskKind::Color])?;
                 let pts = points_arg(&name, v)?;
+                if pts.len() > MAX_COLOR_SAMPLES {
+                    return Err(invalid(
+                        &name,
+                        format!("a colour mask may have at most {MAX_COLOR_SAMPLES} samples"),
+                    ));
+                }
                 let seq = pts
                     .into_iter()
                     .map(|(x, y)| Value::Text(format!("{x:.6} {y:.6}")))

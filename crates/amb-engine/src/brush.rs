@@ -27,6 +27,7 @@
 use std::collections::BTreeMap;
 
 use amb_presets::Value;
+use amb_presets::limits::MAX_DABS;
 use amb_presets::masks::{self, DabToken, num};
 use rayon::prelude::*;
 
@@ -112,7 +113,8 @@ pub fn stroke(entry: &BTreeMap<String, Value>, density: f64, erase: bool) -> Str
                 }
                 Some(DabToken::Dab(x, y)) => {
                     let deposit = (density * flow_deposit(flow)) as f32;
-                    if radius > 0.0 && radius.is_finite() && deposit > 0.0 {
+                    if radius > 0.0 && radius.is_finite() && deposit > 0.0 && dabs.len() < MAX_DABS
+                    {
                         dabs.push(Dab {
                             x,
                             y,

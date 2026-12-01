@@ -40,8 +40,34 @@ pub const ADD_KINDS: &[&str] = &[
     "people",
 ];
 
-/// Most dabs one stroke may hold.
-pub(crate) const MAX_DABS: usize = 20_000;
+pub(crate) use amb_presets::limits::{
+    MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_DABS, MAX_MASK_PARTS, MAX_POLYGON_POINTS,
+};
+
+/// How far outside the frame (in frame fractions) a stroke point may lie.
+const STROKE_MARGIN: f64 = 0.5;
+
+/// A new mask fits under [`MAX_CORRECTIONS`].
+fn room_for_mask(list: &[Value]) -> Result<(), Error> {
+    if list.len() >= MAX_CORRECTIONS {
+        return Err(invalid(
+            "mask",
+            format!("an edit may have at most {MAX_CORRECTIONS} masks"),
+        ));
+    }
+    Ok(())
+}
+
+/// A new part fits under [`MAX_MASK_PARTS`].
+fn room_for_part(c: &Fields, mask: usize) -> Result<(), Error> {
+    if masks::parts(masks::components(c)).len() >= MAX_MASK_PARTS {
+        return Err(invalid(
+            format!("mask {mask}"),
+            format!("a mask may have at most {MAX_MASK_PARTS} parts"),
+        ));
+    }
+    Ok(())
+}
 
 // ---------------------------------------------------------------- commands
 
@@ -70,6 +96,10 @@ pub fn add(
     }
     let mut list = corrections(next);
     let index = mask.unwrap_or(list.len());
+    match mask {
+        None => room_for_mask(&list)?,
+        Some(m) => room_for_part(correction_mut(&mut list, m)?, m)?,
+    }
     let mut e = new_component(
         &kind,
         Combination {
@@ -210,6 +240,10 @@ pub(crate) fn dabs_along(points: &[[f64; 2]], size: f64) -> Result<Vec<(f64, f64
             for i in 1..n {
                 let t = i as f64 / n as f64;
                 dabs.push((px + (x - px) * t, py + (y - py) * t));
+                // Checked here, so a long gap can't fill memory first.
+                if dabs.len() > MAX_DABS {
+                    return Err(too_many_dabs());
+                }
             }
             if gap == 0.0 {
                 continue;
@@ -217,13 +251,24 @@ pub(crate) fn dabs_along(points: &[[f64; 2]], size: f64) -> Result<Vec<(f64, f64
         }
         dabs.push((x, y));
         if dabs.len() > MAX_DABS {
-            return Err(invalid(
-                "points",
-                format!("a stroke may have at most {MAX_DABS} dabs; split it"),
-            ));
+            return Err(too_many_dabs());
         }
     }
     Ok(dabs)
+}
+
+fn too_many_dabs() -> Error {
+    invalid(
+        "points",
+        format!("a stroke may have at most {MAX_DABS} dabs; split it"),
+    )
+}
+
+/// Points and dabs are fractions of the frame, near it.
+pub(crate) fn near_frame(values: impl IntoIterator<Item = f64>) -> bool {
+    values
+        .into_iter()
+        .all(|v| (-STROKE_MARGIN..=1.0 + STROKE_MARGIN).contains(&v))
 }
 
 /// A stroke's points and dabs are there and finite.
@@ -244,10 +289,33 @@ fn check_stroke(stroke: &Stroke) -> Result<(), Error> {
     {
         return Err(invalid("points", "points must be finite numbers"));
     }
+    // Dabs are [x, y, radius]: only x and y are positions.
+    if !near_frame(stroke.points.iter().flatten().copied())
+        || !near_frame(stroke.dabs.into_iter().flatten().flat_map(|d| [d[0], d[1]]))
+    {
+        return Err(invalid(
+            "points",
+            "Stroke points are fractions of the frame, from 0 to 1.",
+        ));
+    }
     if stroke.dabs.is_some_and(|d| d.len() > MAX_DABS) {
         return Err(invalid("dabs", format!("at most {MAX_DABS} dabs")));
     }
     Ok(())
+}
+
+/// A brush part: an aggregate carrying the combination, `stroke` inside.
+fn new_aggregate(mode: Option<Mode>, stroke: Fields) -> Fields {
+    let mut agg: Fields = BTreeMap::new();
+    agg.insert("What".into(), Value::Text("Mask/Aggregate".into()));
+    agg.insert("MaskActive".into(), boolean(true));
+    agg.insert("MaskName".into(), Value::Text("Brush".into()));
+    agg.insert("MaskSyncID".into(), Value::Text(masks::new_sync_id()));
+    let inverted = false;
+    let mode = mode.unwrap_or(Mode::Add);
+    set_combination(&mut agg, Combination { mode, inverted });
+    agg.insert("Masks".into(), Value::Seq(vec![Value::Struct(stroke)]));
+    agg
 }
 
 /// `paint_mask`: add a stroke to a brush part (made when `part` is absent,
@@ -327,10 +395,12 @@ pub fn paint(
     let mut list = corrections(next);
     let index = mask.unwrap_or(list.len());
     if mask.is_none() {
+        room_for_mask(&list)?;
         list.push(Value::Struct(new_correction(index)));
     }
     let c = correction_mut(&mut list, index)?;
     let Some(p) = part else {
+        room_for_part(c, index)?;
         if stroke.erase {
             return Err(invalid(
                 "erase",
@@ -339,21 +409,8 @@ pub fn paint(
         }
         // A new brush: one aggregate carrying the combination, its strokes
         // inside (Lightroom's current layout).
-        let mut agg: Fields = BTreeMap::new();
-        agg.insert("What".into(), Value::Text("Mask/Aggregate".into()));
-        agg.insert("MaskActive".into(), boolean(true));
-        agg.insert("MaskName".into(), Value::Text("Brush".into()));
-        agg.insert("MaskSyncID".into(), Value::Text(masks::new_sync_id()));
-        set_combination(
-            &mut agg,
-            Combination {
-                mode: mode.unwrap_or(Mode::Add),
-                inverted: false,
-            },
-        );
         let e = paint_entry(0, false, masks::new_sync_id(), density);
-        agg.insert("Masks".into(), Value::Seq(vec![Value::Struct(e)]));
-        components_mut(c).push(Value::Struct(agg));
+        components_mut(c).push(Value::Struct(new_aggregate(mode, e)));
         store(next, list);
         return Ok(());
     };
@@ -433,6 +490,7 @@ pub fn remove(
 /// sync IDs of its own so Lightroom treats it as a separate mask.
 pub fn duplicate(next: &mut BTreeMap<String, Value>, mask: usize) -> Result<(), Error> {
     let mut list = corrections(next);
+    room_for_mask(&list)?;
     let mut copy = correction_mut(&mut list, mask)?.clone();
     copy.insert("CorrectionSyncID".into(), Value::Text(masks::new_sync_id()));
     let name = masks::text(&copy, "CorrectionName").unwrap_or_else(|| format!("Mask {}", mask + 1));

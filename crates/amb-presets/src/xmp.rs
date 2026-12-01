@@ -24,6 +24,9 @@ pub const AMB_NS: &str = "http://ns.ambrotype.org/develop/1.0/";
 pub const AMB_PREFIX: &str = "amb:";
 pub const RDF_NS: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
+/// Deepest element nesting read. Real XMP nests about ten levels; the readers
+/// below recurse, so a crafted file would overflow the stack without it.
+const MAX_XMP_DEPTH: usize = 64;
 
 #[derive(Debug, Default)]
 struct Node {
@@ -116,6 +119,11 @@ fn parse_tree(input: &str) -> Result<Node, Error> {
         let ns = resolved_ns(ns);
         match event {
             Event::Start(e) => {
+                if stack.len() > MAX_XMP_DEPTH {
+                    return Err(Error::Xml(format!(
+                        "elements are nested more than {MAX_XMP_DEPTH} deep"
+                    )));
+                }
                 let node = start_node(&reader, ns, &e)?;
                 stack.push(node);
             }
@@ -328,6 +336,14 @@ fn orientation_code(v: &str) -> Option<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xmp_nested_too_deep_is_an_error_not_a_crash() {
+        let deep = 200;
+        let text = format!("{}{}", "<a>".repeat(deep), "</a>".repeat(deep));
+        let e = parse_crs(&text).unwrap_err();
+        assert!(e.to_string().contains("nested"), "{e}");
+    }
 
     #[test]
     fn the_orientation_lightroom_keeps_is_read() {

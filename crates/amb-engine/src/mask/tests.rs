@@ -653,3 +653,16 @@ fn local_glow_brightens_around_a_highlight_inside_the_mask_only() {
     assert_eq!(img.get(10, 190), before.get(10, 190));
     assert!(reach(&m, &Calibration::default(), &global, 1.0) < 190 - 22);
 }
+
+#[test]
+fn a_crafted_sidecar_is_cut_to_the_caps() {
+    let list: Vec<Value> = (0..300)
+        .map(|_| correction(vec![linear("0.55", "0.45")]))
+        .collect();
+    let (m, _) = Masks::from_settings(&settings(list));
+    assert_eq!(m.corrections.len(), MAX_CORRECTIONS);
+
+    let parts: Vec<Value> = (0..100).map(|_| linear("0.55", "0.45")).collect();
+    let (m, _) = Masks::from_settings(&settings(vec![correction(parts)]));
+    assert_eq!(m.corrections[0].parts.len(), MAX_MASK_PARTS);
+}

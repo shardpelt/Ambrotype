@@ -106,6 +106,10 @@ impl Embedder {
     }
 }
 
+/// Longest query read, in characters. Merging symbols is quadratic in a
+/// word's length, and the model reads about 77 tokens anyway.
+const MAX_QUERY_CHARS: usize = 1_000;
+
 /// What a picture is compared with when asking how like some words it is:
 /// what most of a photo is, when it isn't the thing.
 const ELSE: [&str; 13] = [
@@ -346,6 +350,8 @@ impl Bpe {
 
     /// The ids for `text`, `length` of them (cut, then padded).
     fn ids(&self, text: &str, lowercase: bool, length: usize) -> Vec<i64> {
+        // `take` on chars cuts on a character boundary.
+        let text: String = text.chars().take(MAX_QUERY_CHARS).collect();
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
         let text = if lowercase || self.kind == Kind::Clip {
             text.to_lowercase()
@@ -473,6 +479,26 @@ mod tests {
             vocab,
             merges: m,
         }
+    }
+
+    #[test]
+    fn a_huge_query_is_cut_before_it_is_read() {
+        let t = bpe(
+            Kind::Clip,
+            &[
+                "<|endoftext|>",
+                "<|startoftext|>",
+                "d",
+                "d</w>",
+                "dd",
+                "dd</w>",
+            ],
+            &[("d", "d"), ("d", "d</w>")],
+        );
+        let started = std::time::Instant::now();
+        let ids = t.ids(&"d".repeat(1_000_000), true, 8);
+        assert_eq!(ids.len(), 8);
+        assert!(started.elapsed().as_secs() < 5);
     }
 
     #[test]

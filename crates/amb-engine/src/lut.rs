@@ -38,6 +38,10 @@ impl std::fmt::Debug for CubeLut {
     }
 }
 
+/// What [`floats`] says for a value that is NaN or infinite; the line is added
+/// by the caller.
+const NOT_A_NUMBER: &str = "This LUT has a value that isn't a number";
+
 fn floats<const N: usize>(rest: &str, what: &str) -> Result<[f32; N], String> {
     let v: Vec<f32> = rest
         .split_whitespace()
@@ -46,6 +50,9 @@ fn floats<const N: usize>(rest: &str, what: &str) -> Result<[f32; N], String> {
                 .map_err(|_| format!("{what}: {t:?} isn't a number"))
         })
         .collect::<Result<_, _>>()?;
+    if v.iter().any(|x| !x.is_finite()) {
+        return Err(NOT_A_NUMBER.into());
+    }
     v.try_into()
         .map_err(|_| format!("{what}: expected {N} numbers"))
 }
@@ -78,7 +85,13 @@ impl CubeLut {
             if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            let at = |e: String| format!("line {}: {e}", i + 1);
+            let at = |e: String| {
+                if e == NOT_A_NUMBER {
+                    format!("{e} (line {}).", i + 1)
+                } else {
+                    format!("line {}: {e}", i + 1)
+                }
+            };
             let (key, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
             match key {
                 "TITLE" => title = Some(rest.trim().trim_matches('"').to_string()),
@@ -266,6 +279,13 @@ mod tests {
             }
         }
         s
+    }
+
+    #[test]
+    fn a_value_that_is_not_a_number_is_an_error() {
+        let bad = cube(2, |c| c).replacen("0 0 0\n", "0 0 NaN\n", 1);
+        let e = CubeLut::parse(&bad).unwrap_err();
+        assert!(e.contains("isn't a number (line 4)"), "{e}");
     }
 
     #[test]

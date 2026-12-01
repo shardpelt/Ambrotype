@@ -90,11 +90,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S3-18 | Nice | open | Start-up failures only reach stderr | `crates/amb-gui/src/folder.rs:113-115` | R4 |
 | S3-19 | Nice | open | One unreachable folder fails the whole multi-folder grid | `crates/amb-gui/src/library.rs:47-63` | R4 |
 | S3-20 | Nice | open | Three copies of parts that exist | see the report | R4 |
-| S4-1 | Must | open | Convert gives two photos the same output name | `crates/amb-ops/src/convert.rs:133-143` | R5 |
-| S4-2 | Must | open | Convert can put the wrong photo's picture into a file | `crates/amb-ops/src/convert.rs:290-297` | R5 |
-| S4-3 | Must | open | A cut-off JPEG counts as done, for ever | `crates/amb-ops/src/convert.rs:135-141` | R5 |
+| S4-1 | Must | fixed eee27ea | Convert gives two photos the same output name | `crates/amb-ops/src/convert.rs:133-143` | R5 |
+| S4-2 | Must | fixed eee27ea | Convert can put the wrong photo's picture into a file | `crates/amb-ops/src/convert.rs:290-297` | R5 |
+| S4-3 | Must | fixed 2fdcd4e | A cut-off JPEG counts as done, for ever | `crates/amb-ops/src/convert.rs:135-141` | R5 |
 | S4-4 | Must | open | A merge loads every frame at full size at the same time | `crates/amb-ops/src/merge.rs:90-96` | R5 |
-| S4-5 | Must | open | A merge or denoise can overwrite a file it should not, and leaves a half file when it fails | `crates/amb-ops/src/merge.rs:83-89` | R5 |
+| S4-5 | Must | fixed 89d2d7c | A merge or denoise can overwrite a file it should not, and leaves a half file when it fails | `crates/amb-ops/src/merge.rs:83-89` | R5 |
 | S4-6 | Should | open | Splitting a strip can stop half done and then refuse to run again, and can erase a sidecar it could not read | `crates/amb-ops/src/frames.rs:180-195` | R5 |
 | S4-7 | Should | open | Batch export silently exports without the edit when a sidecar can't be read | `crates/amb-ops/src/render.rs:58-77` | R5 |
 | S4-8 | Should | open | One panic in a worker thread kills the whole batch and loses its report | `crates/amb-ops/src/convert.rs:127-148` | R5 |
@@ -110,7 +110,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S4-18 | Nice | open | Slow first phase shows no progress | `crates/amb-ops/src/cleanup.rs:184` | R5 |
 | S4-19 | Nice | open | A guard that the other crates have is missing here: file headers | `crates/amb-ops/src/object/tests.rs:1` | R5 |
 | S4-20 | Nice | open | Moving an object by a huge distance can overflow | `crates/amb-ops/src/object/remove.rs:346` | R5 |
-| S5-1 | Must | open | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
+| S5-1 | Must | fixed 2fdcd4e | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
 | S5-2 | Must | fixed 3c47a7f | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
 | S5-3 | Must | open | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
 | S5-4 | Should | open | The smaller copy can leave a file over its limit, and loosens a small limit | `small.rs:186,192,204-213` | R6 |

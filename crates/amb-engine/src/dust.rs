@@ -315,6 +315,7 @@ pub fn find_along(
     if stroke.is_empty() {
         return Vec::new();
     }
+    let radius = radius.min(w.max(h) as f64).max(0.0); // also NaN to 0 or the side
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for p in stroke {
         x0 = x0.min(p.0 - radius);
@@ -612,19 +613,40 @@ fn percentile(v: &mut [f32], q: f64) -> f32 {
     *v.select_nth_unstable_by(i, f32::total_cmp).1
 }
 
+/// Most pieces one scratch line is cut into; inside the picture it needs ~50.
+const MAX_LINE_PIECES: usize = 1024;
+
+/// The part of `a`–`b` inside `0..w` × `0..h` (Liang-Barsky), or `None`.
+fn clip_segment(a: (f64, f64), b: (f64, f64), w: f64, h: f64) -> Option<((f64, f64), (f64, f64))> {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let (mut t0, mut t1) = (0.0f64, 1.0f64);
+    for (p, q) in [(-dx, a.0), (dx, w - a.0), (-dy, a.1), (dy, h - a.1)] {
+        let p = p + 0.0; // -0.0 to 0.0; then q / 0 is +inf (inside) or -inf (a miss)
+        let r = q / p;
+        t0 = t0.max(if p < 0.0 { r } else { f64::MIN });
+        t1 = t1.min(if p < 0.0 { f64::MAX } else { r });
+    }
+    let at = |t: f64| (a.0 + dx * t, a.1 + dy * t);
+    ((a.0 + a.1 + dx + dy).is_finite() && t0 <= t1).then(|| (at(t0), at(t1)))
+}
+
 /// A straight scratch along a line drawn from `a` to `b` (pixels), as
 /// pieces of at most 160 pixels (at 4,000 on the long side), each moved
 /// onto the scratch on its own, so a scratch that drifts a little is
 /// followed, and each healed from its own side. **Ours.** Where two pieces
 /// meet, their ends are joined halfway.
 pub fn line(rgb: &[f32], w: usize, h: usize, a: (f64, f64), b: (f64, f64)) -> Vec<Defect> {
+    // Cut to the picture first: the ends come from outside, maybe 1e6 px away.
+    let Some((a, b)) = clip_segment(a, b, w as f64, h as f64) else {
+        return Vec::new();
+    };
     let f: Vec<f32> = rgb
         .chunks_exact(3)
         .map(|p| ((p[0] + 2.0 * p[1] + p[2]) / 4.0).max(1e-4).ln())
         .collect();
     let scale = scale_for(w, h);
     let length = (b.0 - a.0).hypot(b.1 - a.1);
-    let pieces = ((length / (160.0 * scale)).ceil() as usize).max(1);
+    let pieces = ((length / (160.0 * scale)).ceil() as usize).clamp(1, MAX_LINE_PIECES);
     let mut out: Vec<Defect> = (0..pieces)
         .map(|i| {
             let t0 = i as f64 / pieces as f64;
@@ -967,5 +989,24 @@ mod tests {
         let found = find_along(&rgb, w, h, true, &GUIDED_DUST, &stroke, 20.0);
         assert!(near(&found, 300.0, 300.0, 2.0), "{found:?}");
         assert!(!near(&found, 500.0, 450.0, 8.0), "{found:?}");
+    }
+
+    #[test]
+    fn a_line_far_outside_the_picture_is_clipped_and_capped() {
+        let (w, h) = (200, 100);
+        let rgb = sky(w, h);
+        let start = std::time::Instant::now();
+        let d = line(&rgb, w, h, (-1e6, 0.0), (1e6, 1.0));
+        assert!(start.elapsed().as_secs_f64() < 1.0, "{:?}", start.elapsed());
+        assert!(!d.is_empty() && d.len() <= MAX_LINE_PIECES, "{}", d.len());
+        // Every piece lies inside the picture.
+        assert!(d.iter().all(|p| (0.0..=w as f64).contains(&p.centre.0)));
+        assert!(line(&rgb, w, h, (-1e6, -5.0), (1e6, -4.0)).is_empty());
+        assert!(line(&rgb, w, h, (f64::NAN, 0.0), (10.0, 1.0)).is_empty());
+        assert!(line(&rgb, w, h, (0.0, f64::INFINITY), (10.0, 1.0)).is_empty());
+        // A brush wider than the picture is cut to it, whatever its size.
+        let stroke = [(100.0, 50.0)];
+        find_along(&rgb, w, h, true, &GUIDED_DUST, &stroke, 1e300);
+        find_along(&rgb, w, h, true, &GUIDED_DUST, &stroke, f64::NAN);
     }
 }

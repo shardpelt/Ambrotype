@@ -52,6 +52,7 @@ struct Mount {
 }
 
 /// Mounts text lines (`/proc/self/mounts`) hold a space as `\040`.
+#[cfg(any(target_os = "linux", test))]
 fn unescape_mount(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -78,6 +79,7 @@ fn unescape_mount(text: &str) -> String {
 /// The mount `path` is on, from the text of `/proc/self/mounts`: the one with
 /// the longest mount point that is a prefix of `path`. `None` for the root
 /// filesystem and for anything that isn't a real device (tmpfs, proc, ...).
+#[cfg(any(target_os = "linux", test))]
 fn mount_of(path: &Path, mounts: &str) -> Option<Mount> {
     let best = mounts
         .lines()

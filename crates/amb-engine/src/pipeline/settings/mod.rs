@@ -202,8 +202,15 @@ impl Default for DevelopSettings {
     }
 }
 
+/// The one place a number from a sidecar or preset enters the engine: finite
+/// (`as_f64`) and inside the registry's range for its tag.
 pub(super) fn num(settings: &BTreeMap<String, Value>, key: &str) -> Option<f64> {
-    settings.get(key).and_then(Value::as_f64)
+    let v = settings.get(key).and_then(Value::as_f64)?;
+    let (min, max) = amb_presets::registry::Registry::builtin().range(key);
+    Some(v.clamp(
+        min.unwrap_or(f64::NEG_INFINITY),
+        max.unwrap_or(f64::INFINITY),
+    ))
 }
 
 pub(super) fn wheel(settings: &BTreeMap<String, Value>, region: &str) -> Wheel {

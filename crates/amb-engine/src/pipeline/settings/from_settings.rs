@@ -33,10 +33,10 @@ impl DevelopSettings {
             .get("WhiteBalance")
             .and_then(Value::as_str)
             .unwrap_or("As Shot");
-        let temperature = settings.get("Temperature").and_then(Value::as_f64);
+        let temperature = num(settings, "Temperature");
         if wb_mode != "As Shot" {
             if let Some(temperature) = temperature {
-                let tint = settings.get("Tint").and_then(Value::as_f64);
+                let tint = num(settings, "Tint");
                 s.white_balance = WhiteBalance::Custom { temperature, tint };
             }
         }

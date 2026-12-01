@@ -153,7 +153,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-7 | Should | open | AI Remove and Select Object keep results from the model you switched away from | `crates/amb-ai/src/remove.rs:336-345` | R8 |
 | S7-8 | Should | open | A model counts as installed by its file size only, and two programs share one temp name | `crates/amb-ai/src/store.rs:27-36` | R8 |
 | S7-9 | Should | open | The XMP writer still writes files other readers reject or change, beyond S1-1 and S1-17 | `crates/amb-presets/src/xmp_writer.rs:15-27` | R8 |
-| S7-10 | Should | open | A setting written as `nan` or `inf` reaches the render | `crates/amb-presets/src/value.rs:34` | R8 |
+| S7-10 | Should | fixed (F3a) | A setting written as `nan` or `inf` reaches the render | `crates/amb-presets/src/value.rs:34` | R8 |
 | S7-11 | Should | open | Install and unpack have no tests for the paths that matter | `crates/amb-ai/src/tests.rs` | R8 |
 | S7-12 | Nice | open | The zip reader allocates and inflates by the header's size | `crates/amb-ai/src/archive.rs:140-142` | R8 |
 | S7-13 | Nice | open | Small JSON files in the models folder are written in place and read leniently | `crates/amb-ai/src/store.rs:76-80` | R8 |
@@ -177,10 +177,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S8-14 | Nice | open | `docs/ai/plugins.md` says Film recipe uses `photo-info`; it does not | `plugins/film-recipe/plugin.json` | R9 |
 | S8-15 | Nice | open | A `wasm` name like `C:x.wasm` passes the manifest check | `crates/amb-plugin/src/manifest.rs:344-352` | R9 |
 | E1-1 | Must | open | A broken ICC profile or colour matrix crashes the loader | `crates/amb-color/src/matrix.rs:147` | R10 |
-| E1-2 | Must | open | A crop with huge edges asks for an unbounded picture | `crates/amb-engine/src/crop.rs:455-493` | R10 |
+| E1-2 | Must | fixed (F3a) | A crop with huge edges asks for an unbounded picture | `crates/amb-engine/src/crop.rs:455-493` | R10 |
 | E1-3 | Must | open | A linear DNG can hang the loader through a gain map's plane count | `crates/amb-engine/src/dng_opcodes.rs:216-222` | R10 |
-| E1-4 | Should | open | A white balance of 0 K, a negative value or a tiny one gives a NaN or absurd white point | `crates/amb-color/src/temperature.rs:537-553` | R10 |
-| E1-5 | Should | open | One NaN or infinite curve point turns the whole tone curve into NaN | `crates/amb-engine/src/curve.rs:280-317` | R10 |
+| E1-4 | Should | fixed (F3a) | A white balance of 0 K, a negative value or a tiny one gives a NaN or absurd white point | `crates/amb-color/src/temperature.rs:537-553` | R10 |
+| E1-5 | Should | fixed (F3a) | One NaN or infinite curve point turns the whole tone curve into NaN | `crates/amb-engine/src/curve.rs:280-317` | R10 |
 | E1-6 | Should | open | DNG opcode numbers are never checked for sense | `crates/amb-engine/src/dng_opcodes.rs:62-83` | R10 |
 | E1-7 | Should | open | A brush stroke from a file has no dab cap and a slow inner loop | `crates/amb-engine/src/brush.rs:97-132` | R10 |
 | E1-8 | Should | open | The same plane helpers are written three times | `crates/amb-engine/src/dehaze/filters.rs:10-36` | R10 |
@@ -191,9 +191,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E1-13 | Nice | open | Luminance noise reduction keeps about 7 full-size planes alive at once | `crates/amb-engine/src/detail/luminance_nr.rs:335-376` | R10 |
 | E2-1 | Must | open | A focus stack holds every photo in memory at once | `crates/amb-engine/src/focus.rs:89-114` | R11 |
 | E2-2 | Must | open | A scratch line with coordinates outside the photo hangs, and holds the photo's lock | `crates/amb-engine/src/dust.rs:620-649` | R11 |
-| E2-3 | Must | open | A crop in a sidecar can ask for a picture of any size | `crates/amb-engine/src/lens/camera.rs:231` | R11 |
+| E2-3 | Must | fixed (F3a) | A crop in a sidecar can ask for a picture of any size | `crates/amb-engine/src/lens/camera.rs:231` | R11 |
 | E2-4 | Must | open | A flat-field profile with sizes that overflow passes the check, then panics when used | `crates/amb-engine/src/flat_field.rs:157-165` | R11 |
-| E2-5 | Must | open | Lens and Defringe numbers from a sidecar are not clamped, so one number can hang a render or fill it with infinity | `crates/amb-engine/src/lens/defringe.rs:7-17` | R11 |
+| E2-5 | Must | fixed (F3a) | Lens and Defringe numbers from a sidecar are not clamped, so one number can hang a render or fill it with infinity | `crates/amb-engine/src/lens/defringe.rs:7-17` | R11 |
 | E2-6 | Should | open | Highlight rebuild gives up quietly when a ring pixel has a channel at or below zero | `crates/amb-engine/src/highlights.rs:94-96` | R11 |
 | E2-7 | Should | open | Two copies made at the same moment get the same file name | `crates/amb-engine/src/lib.rs:154-157` | R11 |
 | E2-8 | Should | open | Finding the virtual copies of a folder reads the folder again for each copy | `crates/amb-engine/src/lib.rs:100-128` | R11 |

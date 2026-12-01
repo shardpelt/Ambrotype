@@ -35,6 +35,8 @@ impl Value {
             Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
             _ => None,
         }
+        // "nan" and "inf" parse as numbers; none of them is a usable setting.
+        .filter(|n| n.is_finite())
     }
 
     /// Boolean interpretation. XMP uses `"True"`/`"False"`; some writers use `"1"`/`"0"`.
@@ -104,7 +106,8 @@ pub fn curve_points(value: &Value) -> Option<Vec<(f64, f64)>> {
         .iter()
         .map(|item| {
             let (x, y) = item.as_str()?.split_once(',')?;
-            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+            let (x, y): (f64, f64) = (x.trim().parse().ok()?, y.trim().parse().ok()?);
+            (x.is_finite() && y.is_finite()).then_some((x, y))
         })
         .collect()
 }
@@ -118,6 +121,18 @@ mod tests {
         assert_eq!(Value::Text("+0.35".into()).as_f64(), Some(0.35));
         assert_eq!(Value::Text("-12".into()).as_f64(), Some(-12.0));
         assert_eq!(Value::Text("abc".into()).as_f64(), None);
+        for bad in ["nan", "NaN", "inf", "-inf", "+infinity"] {
+            assert_eq!(Value::Text(bad.into()).as_f64(), None, "{bad}");
+        }
+        assert_eq!(Value::Number(f64::INFINITY).as_f64(), None);
+        assert_eq!(Value::Number(f64::NAN).as_f64(), None);
+    }
+
+    #[test]
+    fn curve_points_reject_non_finite() {
+        let seq = |v: &[&str]| Value::Seq(v.iter().map(|t| Value::Text((*t).into())).collect());
+        assert!(curve_points(&seq(&["0, 0", "nan, 255"])).is_none());
+        assert!(curve_points(&seq(&["0, 0", "255, 255"])).is_some());
     }
 
     #[test]

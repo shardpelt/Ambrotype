@@ -1405,3 +1405,47 @@ fn region_with_a_flat_field_matches() {
     let (max, _) = region_error(&img, &s, WINDOW);
     assert!(max < 1e-4, "{max}");
 }
+
+// Numbers from a sidecar are finite and inside their range when the engine uses them.
+fn rendered_from(pairs: &[(&str, &str)]) -> ProPhotoImage {
+    let (s, _) = DevelopSettings::from_settings(&map(pairs));
+    render(&busy(64, 48), &s)
+}
+
+#[test]
+fn a_crop_from_a_sidecar_stays_inside_the_photo() {
+    let out = rendered_from(&[("CropRight", "1e6"), ("CropLeft", "-5")]);
+    assert!(
+        out.width <= 64 && out.height <= 48,
+        "{}x{}",
+        out.width,
+        out.height
+    );
+}
+
+#[test]
+fn odd_white_balance_and_curve_numbers_render_finite() {
+    for pairs in [
+        vec![("WhiteBalance", "Custom"), ("Temperature", "0")],
+        vec![("WhiteBalance", "Custom"), ("Temperature", "nan")],
+        vec![
+            ("DefringePurpleAmount", "1e9"),
+            ("DefringeGreenAmount", "1e9"),
+        ],
+    ] {
+        let out = rendered_from(&pairs);
+        assert!(out.rgb.iter().all(|v| v.is_finite()), "{pairs:?}");
+    }
+    let mut m = map(&[]);
+    m.insert(
+        "ToneCurvePV2012".into(),
+        Value::Seq(
+            ["0, 0", "nan, 100", "255, 255"]
+                .map(|p| Value::Text(p.into()))
+                .to_vec(),
+        ),
+    );
+    let (s, _) = DevelopSettings::from_settings(&m);
+    let out = render(&busy(64, 48), &s);
+    assert!(out.rgb.iter().all(|v| v.is_finite()));
+}

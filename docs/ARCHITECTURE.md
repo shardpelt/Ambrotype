@@ -203,6 +203,7 @@ JPEG/PNG/TIFF/WebP ──raster.rs──▶ CameraImage too: the image's RGB mad
          the edits go to `photo.jpg.xmp`
 preset/sidecar ──amb-presets──▶ settings map (crs:/amb: tags) ──▶ DevelopSettings
                                        │ (lens profile resolved via amb-lens)
+                                       │ (`from_settings` reads every number through `num`: finite, clamped to the registry's range)
                                        ▼
 amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
   0  Lens Corrections (vignetting, CA, distortion), Upright + Transform, crop: one resampling pass

@@ -90,6 +90,11 @@ impl Registry {
         })
     }
 
+    /// The `(min, max)` a tag's number may take, where the registry gives them.
+    pub fn range(&self, name: &str) -> (Option<f64>, Option<f64>) {
+        self.tags.get(name).map_or((None, None), |t| (t.min, t.max))
+    }
+
     /// Look up a tag by exact name, falling back to prefix rules (e.g. `Table_<digest>`).
     pub fn lookup(&self, name: &str) -> Option<TagInfo> {
         if let Some(info) = self.tags.get(name) {

@@ -102,7 +102,8 @@ function renderTimeline(box) {
   }
   if (!years.has(browse.year)) browse.year = lib.date?.slice(0, 4) ?? yearList[yearList.length - 1];
   // The years, as bars as tall as their share.
-  const most = Math.max(...years.values());
+  let most = 0;
+  for (const n of years.values()) if (n > most) most = n;
   const strip = el("div", { class: "tl-years" });
   for (const y of yearList) {
     const b = el("button", { type: "button", class: "tl-year", title: t("{n} photos in {year}", { n: years.get(y), year: y }) });
@@ -334,9 +335,15 @@ function fitMap(placed, box) {
   }
   const w = Math.max(200, box.clientWidth - 40), h = Math.max(200, box.clientHeight - 160);
   for (let z = 16; z >= 1; z--) {
-    const pts = placed.map((p) => project(...placeOf(p), z));
-    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    // One loop, not Math.min(...xs): a spread of 100k+ values throws.
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const p of placed) {
+      const [x, y] = project(...placeOf(p), z);
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
     if (x1 - x0 <= w * 0.8 && y1 - y0 <= h * 0.8) {
       Object.assign(m, { z, x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
       return;

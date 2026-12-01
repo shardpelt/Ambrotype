@@ -105,8 +105,15 @@ Then:
 **Combined tree**
 - Merge, run the checks once on the result, then push. Several agents' work that passed alone can fail together.
 
+**Adversarial review** (a fix's own tests passing is not enough: a cold reader found holes in three of three)
+- Every fix of a bug, a safety rule or a file format gets a reviewer that did not build it: a fresh agent, a different model where one is offered, with the finding and the diff, never the builder's reasoning.
+- It writes what "fixed" must mean before it opens the diff, then tries to break it: runs the case, checks the other callers, looks for problems the change added, checks the test fails on the old code.
+- At most two build and review rounds. What is left becomes rows for the owner, not a third round.
+- The project's own steps: `docs/audits/README.md`, "How a fix is reviewed".
+
 ## 7. Land and hand off
 
+- When the user corrects you ("no, not like that"), write the lesson into the file that owns that behaviour (a doc, the code style, this skill) before going on, so it outlives the chat.
 - State lives in the repo (the project's next-steps or tasks doc), not the chat. If work stops unfinished, write there: what is done, what failed, the exact next step.
 - Report to the user: what changed, where to find it, what was not verified, what needs them. Short.
 - New task: tell the user to start a new chat. Long chats re-read everything each turn; after an hour idle the cache is gone and the first message pays for all of it.

@@ -6,8 +6,9 @@ Read-only reviews of the code for bugs, security holes, data loss, what breaks a
 |---|---|
 | this file | how an audit runs, the brief a slice gets, and the plan |
 | [coverage.md](coverage.md) | every source file, its slice, and whether an audit has read it |
-| [to-fix.md](to-fix.md) | every open finding, one row each, for whoever fixes it |
+| [to-fix.md](to-fix.md) | every finding, one row each: Open, To review, Done |
 | `<date>-<slice>.md` | one slice's report, as it came back (dated, never edited after) |
+| `<date>-review-<n>.md` | one review round's report ("How a fix is reviewed") |
 
 ## How an audit runs
 
@@ -38,6 +39,37 @@ then "Not read" (files of the slice not read in full, and why).
 Final message: the report's path and its must-fix titles, in at most 10 lines.
 ```
 
+## How a fix is reviewed
+
+A fixer's own tests passing is not enough: in this run, scanner Z1 read three fixes cold and found holes in all three (F3b, F13a, F13b). So every fixed row goes to **To review** in [to-fix.md](to-fix.md), and a different chat reviews it. The owner starts one with: **"Review the fixes waiting in docs/audits/to-fix.md."**
+
+The reviewer:
+
+1. Didn't write the fix, and works from the docs and the code only: not the fixer's chat or reasoning. Where it can, it uses a different model than the fixer.
+2. Writes its criteria down first, before it opens the diff: for each row, what the finding's case is and what "fixed" must mean. So the bar can't bend to fit the work.
+3. Then tries to break the fix:
+   - **Does it solve the finding?** Run the report's case, or write a test for it. Look for the same bug in the other callers and sibling paths.
+   - **Did it add a problem?** Read the code around the change: new panics, a cap that is too small for real photos, behaviour that changed for other callers, a guard count that rose.
+   - **Is the test real?** It fails on the old code (check out the parent commit and run it).
+4. Changes no code except a failing test it adds to prove a hole; it commits nothing but its report and to-fix.md.
+5. Writes `docs/audits/<date>-review-<n>.md`: per row, passed or failed, with the case. Then moves each row as [to-fix.md](to-fix.md) says: passed to Done, failed back to Open (round noted), new problems as new Open rows. A row reopened twice goes to the owner.
+6. Groups rows by card, at most about 10 rows or 2k changed lines per chat, so it reads each in full.
+
+## Auditing recent changes
+
+Once the whole code has been read (the plan below), audits look only at what changed. The owner starts one with: **"Audit the changes since <date or commit>, following docs/audits/README.md."** The lead then:
+
+1. Lists the changed source files: `git diff --stat <since>..main -- crates plugins tools`.
+2. Cuts them into slices of about 8k lines (whole files, not only the diff, since a bug often sits next to the change) and adds them to the plan as `C<date>-<n>`.
+3. Runs the slices with the brief above, and files the results as in "How an audit runs".
+4. Also checks the Done rows whose files changed: does each fix still hold?
+
+A scheduled task may start it monthly.
+
+## Security pass
+
+Before a merge into `main`, run the `security-review` skill on the branch, and file what it finds here as rows (group Must or Should). Twice a year, or after a big change at a trust boundary (plugins, the hub, MCP, agent control, paths and files from outside), audit those boundaries as their own slice.
+
 ## The plan
 
 Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](coverage.md).
@@ -63,12 +95,12 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 ## Autonomous run (started 2026-11-30)
 
-**Paused 2026-12-01 at the owner's request.** The scan is complete: every source file read in full by an audit. The branch was merged into `main` (2f7dd29) after the whole workspace's checks and all 42 UI scripts passed. The scheduled task "Resume audit and fix run" is switched off; switch it back on (or say so) to go on. Next: card F17 (the holes Z1 found in F3b, F13a and F13b: rows Z1-1, Z1-2, Z1-3) with rows L4 and L5 (CI on macOS and Windows), then F14. `main`'s CI after the merge: Ubuntu passes (UI tests included); macOS and Windows fail on L4 and L5, tests that never ran there before because clippy failed first.
+**Paused 2026-12-01 at the owner's request.** The scan is complete: every source file read in full by an audit. The branch was merged into `main` (2f7dd29) after the whole workspace's checks and all 42 UI scripts passed. The scheduled task that resumed it was deleted with the pause. **To go on, in a new chat:** "Continue the audit and fix run from docs/audits/README.md". Next, in order: (1) card F17 (the holes Z1 found in F3b, F13a and F13b: rows Z1-1, Z1-2, Z1-3) with rows L4 and L5 (CI on macOS and Windows); (2) a review chat for the rows in To review ([to-fix.md](to-fix.md); F17's included), as "How a fix is reviewed" says; (3) F14, then the cards below in order, each reviewed before the next merge into `main`. `main`'s CI after the merge: Ubuntu passes (UI tests included); macOS and Windows fail on L4 and L5, tests that never ran there before because clippy failed first.
 
-The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A scheduled task, "Resume audit and fix run", wakes the session every hour; it does nothing while work runs. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete the scheduled task when this plan is done.
+The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A run in one chat can use a scheduled task that wakes it every hour after a usage limit; a new chat that goes on alone sets up its own. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete that scheduled task when the run pauses or ends.
 
 **How it runs.** At most three agents at once: one fixer and up to two scanners.
-- **The fixer** works in the main checkout, one card at a time, with `CARGO_TARGET_DIR=$HOME/amb-target-main` under the shared `flock` (AGENTS.md). Each fix comes with a test that fails on the old code, lowers the guard counts it removes (`crates/amb-cli/tests/code_health.rs`), sets its to-fix rows to `fixed <commit>`, and runs the checks of the crates it touched.
+- **The fixer** works in the main checkout, one card at a time, with `CARGO_TARGET_DIR=$HOME/amb-target-main` under the shared `flock` (AGENTS.md). Each fix comes with a test that fails on the old code, lowers the guard counts it removes (`crates/amb-cli/tests/code_health.rs`), sets its to-fix rows to `fixed <commit>` and moves them to To review, and runs the checks of the crates it touched. A UI fix attaches a before and after screenshot (Xvfb, [recipes.md](../recipes.md)) to its report.
 - **The lead** reads the report, checks the risky part of the diff, runs the whole workspace's checks every few cards, and pushes.
 - **Scanners** are read-only and write only their report. They take slices away from the fixer's files.
 
@@ -96,4 +128,4 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 
 After F12: the remaining Should rows, grouped the same way, a card at a time.
 
-**Scan order:** E1–E7, A21–A22 done; then U1–U5 and X1.
+**Scan order:** every slice done (2026-12-01); later audits look at changes only ("Auditing recent changes").

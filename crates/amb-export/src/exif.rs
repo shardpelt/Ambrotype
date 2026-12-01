@@ -53,9 +53,12 @@ pub(crate) struct Dirs {
     pub gps: Vec<Entry>,
 }
 
+/// A text field. Its bytes are UTF-8, as Lightroom and the DNG writer
+/// (`dng.rs`) write them: keeping only ASCII turned "Müller" into "Mller"
+/// and a name in Cyrillic into nothing, and with "Copyright only" this is
+/// the one copy of the credit in the file.
 fn ascii(tag: u16, s: &str) -> Entry {
-    let s = s.replace('©', "(c)");
-    let mut data: Vec<u8> = s.bytes().filter(|b| b.is_ascii() && *b != 0).collect();
+    let mut data: Vec<u8> = s.bytes().filter(|&b| b != 0).collect();
     data.push(0);
     Entry {
         tag,
@@ -523,8 +526,8 @@ mod tests {
         assert!(ifd0.windows(2).all(|w| w[0].0 < w[1].0), "tags sorted");
         assert_eq!(find(&ifd0, 0x010F).unwrap(), b"Nikon\0");
         assert_eq!(find(&ifd0, 0x0112).unwrap(), 1u16.to_le_bytes());
-        // EXIF text is ASCII: © becomes (c).
-        assert_eq!(find(&ifd0, 0x8298).unwrap(), b"(c) Someone\0");
+        // Text is written as UTF-8, © included.
+        assert_eq!(find(&ifd0, 0x8298).unwrap(), "© Someone\0".as_bytes());
         let exif_at = u32::from_le_bytes(find(&ifd0, 0x8769).unwrap().try_into().unwrap());
         let exif = read_ifd(&t, exif_at as usize);
         let et = find(&exif, 0x829A).unwrap();
@@ -561,6 +564,24 @@ mod tests {
             assert_eq!(find(&exif, 0xA002).unwrap(), 1200u32.to_le_bytes());
             assert_eq!(find(&exif, 0xA003).unwrap(), 800u32.to_le_bytes());
             assert_eq!(find(&exif, 0x9101).unwrap(), [1, 2, 3, 0]);
+        }
+    }
+
+    #[test]
+    fn names_outside_ascii_keep_every_letter() {
+        for name in ["José Müller", "Анна Петрова", "王小明"] {
+            let tags = Tags {
+                creator: Some(name.into()),
+                copyright: Some(format!("© {name}")),
+                ..Default::default()
+            };
+            let t = build_with_tags(&meta(), MetadataPolicy::CopyrightOnly, &tags).unwrap();
+            let ifd0 = read_ifd(&t, 8);
+            assert_eq!(find(&ifd0, 0x013B).unwrap(), format!("{name}\0").as_bytes());
+            assert_eq!(
+                find(&ifd0, 0x8298).unwrap(),
+                format!("© {name}\0").as_bytes()
+            );
         }
     }
 

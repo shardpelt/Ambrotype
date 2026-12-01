@@ -45,7 +45,10 @@ pub fn denoise(
     amb_presets::ai_free::check()?;
     let start = std::time::Instant::now();
     let output = match output {
-        Some(o) => o.to_path_buf(),
+        Some(o) => {
+            crate::output::check_named_output(&[photo], o)?;
+            o.to_path_buf()
+        }
         None => default_output(photo).ok_or("no name for the denoised photo")?,
     };
     let img = amb_engine::raw_denoise::load(photo, amount / 100.0, progress)
@@ -87,6 +90,23 @@ mod tests {
             default_output(&photo).unwrap(),
             dir.join("DSC_0001-Denoised-2.dng")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn refuses_its_own_photo_as_the_output() {
+        let dir = std::env::temp_dir().join(format!("amb-denoise-own-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("a.dng");
+        std::fs::write(&photo, b"original").unwrap();
+        let dotted = dir.join(".").join("a.dng");
+        for out in [&photo, &dotted, &dir.join("existing.dng")] {
+            std::fs::write(dir.join("existing.dng"), b"keep").unwrap();
+            let e = denoise(&photo, Some(out), 70.0, &|_, _| {}).unwrap_err();
+            assert!(e.contains("a.dng") || e.contains("existing"), "{e}");
+        }
+        assert_eq!(std::fs::read(&photo).unwrap(), b"original");
+        assert_eq!(std::fs::read(dir.join("existing.dng")).unwrap(), b"keep");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

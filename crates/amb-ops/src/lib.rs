@@ -14,6 +14,7 @@ pub mod frames;
 pub mod merge;
 pub mod negative;
 pub mod object;
+pub mod output;
 pub mod print;
 pub mod render;
 pub mod replay;

@@ -80,13 +80,14 @@ pub fn hdr(
     if photos.len() < 2 {
         return Err("select at least two photos of the same scene at different exposures".into());
     }
+    let sources: Vec<&Path> = photos.iter().map(PathBuf::as_path).collect();
     let output = match output {
-        Some(p) => p.to_path_buf(),
+        Some(p) => {
+            crate::output::check_named_output(&sources, p)?;
+            p.to_path_buf()
+        }
         None => default_output(photos).ok_or("no name for the merged photo")?,
     };
-    if photos.contains(&output) {
-        return Err("the merged photo would replace one of its sources".into());
-    }
     let frames = photos
         .par_iter()
         .map(|p| {
@@ -140,13 +141,14 @@ pub fn focus(
             "select at least two photos of the same scene focused at different distances".into(),
         );
     }
+    let sources: Vec<&Path> = photos.iter().map(PathBuf::as_path).collect();
     let output = match output {
-        Some(p) => p.to_path_buf(),
+        Some(p) => {
+            crate::output::check_named_output(&sources, p)?;
+            p.to_path_buf()
+        }
         None => focus_output(photos).ok_or("no name for the focus stack")?,
     };
-    if photos.contains(&output) {
-        return Err("the focus stack would replace one of its sources".into());
-    }
     // By name, so the reference is the middle of the focus sweep.
     let mut order: Vec<usize> = (0..photos.len()).collect();
     order.sort_by(|&a, &b| photos[a].cmp(&photos[b]));
@@ -226,13 +228,14 @@ pub fn pano(
     if photos.len() < 2 {
         return Err("select at least two overlapping photos".into());
     }
+    let sources: Vec<&Path> = photos.iter().map(PathBuf::as_path).collect();
     let output = match output {
-        Some(p) => p.to_path_buf(),
+        Some(p) => {
+            crate::output::check_named_output(&sources, p)?;
+            p.to_path_buf()
+        }
         None => pano_output(photos).ok_or("no name for the panorama")?,
     };
-    if photos.contains(&output) {
-        return Err("the panorama would replace one of its sources".into());
-    }
     let (frames, lens_profiles): (Vec<_>, Vec<_>) = photos
         .par_iter()
         .map(|p| {
@@ -471,5 +474,34 @@ mod tests {
             .is_err()
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_merge_never_writes_over_a_source_or_a_file_already_there() {
+        let dir = std::env::temp_dir().join(format!("amb-merge-own-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, b, old) = (dir.join("a.dng"), dir.join("b.dng"), dir.join("old.dng"));
+        for p in [&a, &b] {
+            std::fs::write(p, b"original").unwrap();
+        }
+        std::fs::write(&old, b"keep").unwrap();
+        let photos = vec![a.clone(), b.clone()];
+        let dotted = dir.join(".").join("a.dng");
+        for out in [&a, &dotted, &old] {
+            assert!(hdr(&photos, &HdrOptions::default(), Some(out)).is_err());
+            assert!(focus(&photos, &FocusOptions::default(), Some(out)).is_err());
+            assert!(
+                pano(
+                    &photos,
+                    &PanoOptions::default(),
+                    Some(out),
+                    Lenses::default()
+                )
+                .is_err()
+            );
+        }
+        assert_eq!(std::fs::read(&a).unwrap(), b"original");
+        assert_eq!(std::fs::read(&old).unwrap(), b"keep");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -220,7 +220,7 @@ pub(crate) fn catalog(
         }
         ["index"] => {
             let file = roots_file(options)?;
-            let folders = amb_library::roots::load(&file);
+            let folders = amb_library::roots::load(&file)?;
             if folders.is_empty() {
                 return Err("no library folders yet: amb catalog add <DIR>".into());
             }

@@ -29,13 +29,21 @@ pub fn default_path() -> Option<PathBuf> {
     )
 }
 
-/// The library folders in `file`; none when it doesn't exist yet.
-pub fn load(file: &Path) -> Vec<PathBuf> {
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|t| serde_json::from_str::<File>(&t).ok())
-        .map(|f| f.folders)
-        .unwrap_or_default()
+/// The library folders in `file`; none when it doesn't exist yet. A file
+/// that can't be read or parsed is an error, so `add` never writes over it.
+pub fn load(file: &Path) -> Result<Vec<PathBuf>, String> {
+    let bad = |e: String| {
+        format!(
+            "The library folders list ({}) can't be read: {e}. Fix or remove the file, then try again.",
+            file.display()
+        )
+    };
+    match amb_presets::files::read_existing(file).map_err(|e| bad(e.to_string()))? {
+        None => Ok(Vec::new()),
+        Some(t) => serde_json::from_str::<File>(&t)
+            .map(|f| f.folders)
+            .map_err(|e| bad(e.to_string())),
+    }
 }
 
 fn save(file: &Path, folders: &[PathBuf]) -> Result<(), String> {
@@ -58,7 +66,7 @@ pub fn add(file: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> {
         return Err(format!("{} is not a folder", folder.display()));
     }
     let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
-    let mut folders = load(file);
+    let mut folders = load(file)?;
     if folders.iter().any(|f| folder.starts_with(f)) {
         return Ok(folders);
     }
@@ -71,7 +79,7 @@ pub fn add(file: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// Stop indexing `folder`; its photos stay in the catalogue until forgotten.
 pub fn remove(file: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> {
-    let mut folders = load(file);
+    let mut folders = load(file)?;
     folders.retain(|f| f != folder);
     save(file, &folders)?;
     Ok(folders)
@@ -95,7 +103,7 @@ mod tests {
             b.canonicalize().unwrap(),
         );
         let file = dir.join("library-folders.json");
-        assert!(load(&file).is_empty());
+        assert!(load(&file).unwrap().is_empty());
         assert_eq!(add(&file, &sub).unwrap(), vec![sub.clone()]);
         // The parent replaces the folder inside it; adding that again changes nothing.
         assert_eq!(add(&file, &a).unwrap(), vec![a.clone()]);
@@ -103,7 +111,21 @@ mod tests {
         assert_eq!(add(&file, &b).unwrap(), [a.clone(), b.clone()]);
         assert!(add(&file, &dir.join("nowhere")).is_err());
         assert_eq!(remove(&file, &a).unwrap(), vec![b.clone()]);
-        assert_eq!(load(&file), [b]);
+        assert_eq!(load(&file).unwrap(), [b]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_list_is_an_error_and_stays_as_it_is() {
+        let dir = std::env::temp_dir().join(format!("amb-roots-bad-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("a")).unwrap();
+        let file = dir.join("library-folders.json");
+        std::fs::write(&file, b"{ not json").unwrap();
+        assert!(load(&file).is_err());
+        assert!(add(&file, &dir.join("a")).is_err());
+        assert!(remove(&file, &dir.join("a")).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

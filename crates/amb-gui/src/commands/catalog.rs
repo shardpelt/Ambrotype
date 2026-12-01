@@ -31,7 +31,7 @@ pub(crate) struct CollectionView {
 pub(crate) async fn collection_photos(app: tauri::AppHandle, name: String) -> Res<CollectionView> {
     let dir = collections_dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let (_, c) = amb_library::collections::find(&dir, &name)
+        let (_, c) = amb_library::collections::find(&dir, &name)?
             .ok_or_else(|| format!("no collection {name:?}"))?;
         let (photos, missing) = library::list_paths(&c.photos);
         Ok(CollectionView {
@@ -403,14 +403,14 @@ pub(crate) struct LibraryFolders {
 #[tauri::command]
 pub(crate) async fn library_folders(app: tauri::AppHandle) -> Res<LibraryFolders> {
     let file = roots_file(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let roots = amb_library::roots::load(&file);
+    Ok(tauri::async_runtime::spawn_blocking(move || {
+        let roots = amb_library::roots::load(&file)?;
         let folders = folder::catalog()
             .folders()
             .into_iter()
             .filter(|f| roots.iter().any(|r| f.folder.starts_with(r)))
             .collect();
-        LibraryFolders {
+        Ok::<_, String>(LibraryFolders {
             roots: roots
                 .into_iter()
                 .map(|path| LibraryRoot {
@@ -420,17 +420,17 @@ pub(crate) async fn library_folders(app: tauri::AppHandle) -> Res<LibraryFolders
                 .collect(),
             folders,
             indexing: background::indexing(),
-        }
+        })
     })
     .await
-    .map_err(Into::into)
+    .map_err(crate::error::CmdError::from)??)
 }
 
 /// Add a library folder (a whole drive is fine) and start indexing it.
 #[tauri::command]
 pub(crate) fn add_library_folder(app: tauri::AppHandle, path: String) -> Res<()> {
     amb_library::roots::add(&roots_file(&app)?, Path::new(&path))?;
-    index_library(app);
+    index_library(app)?;
     Ok(())
 }
 
@@ -449,17 +449,14 @@ pub(crate) fn remove_library_folder(app: tauri::AppHandle, path: String, forget:
 /// `index-progress`, each folder's result as `index-done`, and
 /// `index-finished` at the end. False when a run is already going.
 #[tauri::command]
-pub(crate) fn index_library(app: tauri::AppHandle) -> bool {
-    let Ok(file) = roots_file(&app) else {
-        return false;
-    };
+pub(crate) fn index_library(app: tauri::AppHandle) -> Res<bool> {
+    let file = roots_file(&app)?;
+    let roots = amb_library::roots::load(&file)?;
     let Some(claim) = background::try_claim() else {
-        return false;
+        return Ok(false);
     };
-    std::thread::spawn(move || {
-        background::run_index(&app, amb_library::roots::load(&file), false, claim)
-    });
-    true
+    std::thread::spawn(move || background::run_index(&app, roots, false, claim));
+    Ok(true)
 }
 
 /// The two background settings: keep the library indexed, make thumbnails ahead.

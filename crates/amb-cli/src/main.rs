@@ -7,6 +7,7 @@ use std::process::ExitCode;
 
 mod ai_free;
 mod ai_label;
+mod child;
 mod cleanup;
 mod contact;
 mod convert;

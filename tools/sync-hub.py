@@ -18,9 +18,24 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 
 APP = pathlib.Path(__file__).resolve().parent.parent
 DEST = APP / "crates" / "amb-gui" / "data" / "hub"
+
+
+def check_path(hub, item):
+    """An item's path stays in the hub's looks/ or presets/, and in DEST."""
+    path = item["path"]
+    want = "presets/" if item["kind"] == "preset" else "looks/"
+    ok = (
+        isinstance(path, str)
+        and path.startswith(want)
+        and (hub / path).resolve().is_relative_to(hub.resolve())
+        and (DEST / path).resolve().is_relative_to(DEST.resolve())
+    )
+    if not ok:
+        sys.exit(f"{item['id']}: path {path!r} is outside the hub's looks/ or presets/")
 
 
 def main():
@@ -42,17 +57,26 @@ def main():
         item = by_id[w]
         if item["kind"] not in ("layout", "theme", "preset"):
             sys.exit(f"{w}: only layouts, themes and presets can be built in")
+        check_path(hub, item)
+        items.append(item)
+    for item in items:
         raw = (hub / item["path"]).read_bytes()
         if hashlib.sha256(raw).hexdigest() != item["sha256"]:
             sys.exit(f"{item['path']}: doesn't match the hub's index (run its tools/build_index.py)")
-        items.append(item)
-    # Start clean, so items dropped from the bundle go.
-    for sub in ("looks", "presets"):
-        shutil.rmtree(DEST / sub, ignore_errors=True)
-    for item in items:
-        out = DEST / item["path"]
-        out.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(hub / item["path"], out)
+    # Copy beside DEST first, then swap, so a failure half-way keeps the old copies.
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix=".hub-sync-", dir=DEST.parent))
+    try:
+        for item in items:
+            out = tmp / item["path"]
+            out.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(hub / item["path"], out)
+        # Replacing the folders drops items no longer in the bundle.
+        for sub in ("looks", "presets"):
+            shutil.rmtree(DEST / sub, ignore_errors=True)
+            if (tmp / sub).is_dir():
+                shutil.move(str(tmp / sub), str(DEST / sub))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
     text = json.dumps({"format": index["format"], "items": items}, indent=2, ensure_ascii=False)
     (DEST / "index.json").write_text(text + "\n")
     commit = subprocess.run(

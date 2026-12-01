@@ -97,7 +97,7 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 | F20 | **Done 2026-12-01 (013ec75, 892201b, 7bd99df, 57129db, 4f7278d).** Untrusted numbers in the engine: a scratch line is clipped to the photo and its pieces capped; a flat field's sizes can't overflow and its gains are bounded; a lens profile sample that blanks, mirrors or folds the photo is dropped; a GPU preview error falls back to the CPU instead of freezing the photo | E2-2, E2-4, E7-3, E6-1 |
 | F21 | Merges within memory: HDR and panorama refuse early when their frames would not fit a named byte cap; a focus stack loads one frame at a time | S4-4, E2-1 |
 | F22 | **Done 2026-12-01 (11c2b7c, 3a51e64, 9390616, dbfe6b8, 6c197b1, f4d0385).** The editor's UI at real load: the viewer's rating, reject and turn land on the photo on screen; a photo is found by path in one step, not a scan (big selections); the Map's bounds without spreading 100k values; a key that brings back the built-in look; Select object and Guided Upright close on the next photo | U4-1, U4-2, U3-4, U4-3, U5-1 |
-| F23 | The MCP server and the hub script: a slow tool call is stopped at a limit, and a call the client gave up on writes nothing; `sync-hub.py` writes only inside its folder | S6-3, S8-1 |
+| F23 | **Done 2026-12-01 (5494bbd, 47ff818).** The MCP server and the hub script: a slow tool call is stopped at a limit, and a call the client gave up on writes nothing; `sync-hub.py` writes only inside its folder | S6-3, S8-1 |
 
 After F19–F23: the remaining Should rows, grouped the same way, a card at a time.
 

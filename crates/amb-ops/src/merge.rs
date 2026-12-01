@@ -195,8 +195,16 @@ pub fn focus(
     order.sort_by(|&a, &b| photos[a].cmp(&photos[b]));
     let load = |i: usize| {
         let source = amb_engine::source_path(&photos[order[i]]);
-        amb_engine::raw::load(&source)
-            .map_err(|e| amb_engine::Error::Decode(format!("{}: {e}", source.display())))
+        // The path goes inside the engine's message, so it isn't said twice.
+        amb_engine::raw::load(&source).map_err(|e| {
+            use amb_engine::Error::{Decode, Output, Unsupported};
+            let at = |m: String| format!("{}: {m}", source.display());
+            match e {
+                Decode(m) => Decode(at(m)),
+                Unsupported(m) => Unsupported(at(m)),
+                Output(m) => Output(at(m)),
+            }
+        })
     };
     let made = amb_engine::focus::stack(photos.len(), &load, opts).map_err(|e| e.to_string())?;
     amb_export::dng::write_linear(&output, &made.image, None).map_err(|e| e.to_string())?;

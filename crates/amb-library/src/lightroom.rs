@@ -4,7 +4,7 @@
 //! its photos with their Lightroom edits, ratings, labels, flags and
 //! keywords, read from the catalogue (`lrcat`) through
 //! [`amb_presets::linked`]: where a photo has no sidecar, or one older than
-//! the catalogue's last change, the catalogue's copy is what is read.
+//! that photo's last change in the catalogue, the catalogue's copy is what is read.
 //!
 //! It stays in sync both ways, the last change winning: editing a photo
 //! here writes its sidecar as usual (starting from the catalogue's edit,
@@ -111,9 +111,11 @@ pub struct Opened {
     /// The catalogue file's modified time (nanoseconds) when read.
     #[serde(skip)]
     modified: i64,
-    /// Each photo's sidecar text, by its sidecar's path.
+    /// Each photo's sidecar text and the time (nanoseconds) the catalogue's
+    /// copy is from, by its sidecar's path: the photo's own `touchTime`, or
+    /// the catalogue file's when it has none.
     #[serde(skip)]
-    sidecars: HashMap<PathBuf, String>,
+    sidecars: HashMap<PathBuf, (String, i64)>,
 }
 
 /// Read `catalogue` for showing in place.
@@ -138,7 +140,7 @@ pub fn open(catalogue: &Path) -> Result<Opened, String> {
         if let Some(dir) = p.photo.parent() {
             *folders.entry(dir.to_path_buf()).or_default() += 1;
         }
-        sidecars.insert(p.sidecar, p.text);
+        sidecars.insert(p.sidecar, (p.text, p.touched.unwrap_or(modified)));
     }
     let name = catalogue
         .file_stem()
@@ -283,10 +285,10 @@ impl Catalogues {
     pub fn lookup(&self, sidecar: &Path) -> Option<amb_presets::linked::Linked> {
         for (_, opened) in self.all() {
             let Ok(o) = opened else { continue };
-            if let Some(xmp) = o.sidecars.get(sidecar) {
+            if let Some((xmp, modified)) = o.sidecars.get(sidecar) {
                 return Some(amb_presets::linked::Linked {
                     xmp: xmp.clone(),
-                    modified: o.modified,
+                    modified: *modified,
                 });
             }
         }
@@ -399,6 +401,49 @@ mod tests {
         assert!(list.add(&catalog).is_err());
         assert!(list.remove(&catalog).is_err());
         assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_catalogues_copy_is_as_old_as_its_photo_not_its_file() {
+        let dir = std::env::temp_dir().join(format!("amb-lightroom-touch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let photos = dir.join("photos");
+        std::fs::create_dir_all(photos.join("2024")).unwrap();
+        for f in ["IMG_0001.NEF", "beach.jpg", "old.NEF"] {
+            std::fs::write(photos.join("2024").join(f), b"x").unwrap();
+        }
+        let catalog = crate::lrcat::tests::catalogue(&dir, &photos);
+        let nef = photos.join("2024/IMG_0001.NEF");
+        let sidecar = amb_engine::sidecar_path(&nef);
+        std::fs::write(&sidecar, b"ours").unwrap();
+        let ours = amb_presets::linked::file_stamp(&sidecar).unwrap().1;
+        let now = std::time::SystemTime::now();
+        let unix = now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        // Lightroom launched later and touched the file, but not this photo.
+        let touch = |secs_from_now: f64| {
+            let db = rusqlite::Connection::open(&catalog).unwrap();
+            db.execute(
+                "UPDATE Adobe_images SET touchTime = ?1",
+                [unix + secs_from_now - 978_307_200.0],
+            )
+            .unwrap();
+            drop(db);
+            let file = std::fs::File::options().write(true).open(&catalog).unwrap();
+            file.set_modified(now + Duration::from_secs(7200)).unwrap();
+        };
+        let linked_time = |catalog: &Path| {
+            let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+            list.add(catalog).unwrap();
+            list.lookup(&sidecar).expect("the photo is in the catalogue").modified
+        };
+        // The photo's last change is older than our sidecar: ours wins
+        // (the sidecar's time is not before the catalogue copy's).
+        touch(-3600.0);
+        assert!(ours >= linked_time(&catalog));
+        // Lightroom changed the photo after our sidecar: its copy wins.
+        touch(3600.0);
+        assert!(ours < linked_time(&catalog));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

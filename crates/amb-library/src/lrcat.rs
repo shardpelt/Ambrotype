@@ -26,6 +26,17 @@ use amb_protocol::sidecar::{self, Flag, PhotoInfo, StackRef};
 use rusqlite::{Connection, OpenFlags, types::Value as Sql};
 use serde::Serialize;
 
+/// Lightroom counts seconds from 2001-01-01 (Cocoa's epoch); this many
+/// seconds after 1970-01-01.
+const COCOA_EPOCH_UNIX_SECS: f64 = 978_307_200.0;
+
+/// A `touchTime` (seconds since 2001-01-01) as unix nanoseconds; `None` when
+/// it isn't a sane time.
+fn touch_nanos(t: f64) -> Option<i64> {
+    let ns = (t + COCOA_EPOCH_UNIX_SECS) * 1e9;
+    (ns.is_finite() && ns >= 0.0).then_some(ns as i64)
+}
+
 /// A photo as the catalogue keeps it.
 #[derive(Debug, Clone, Default)]
 pub struct Photo {
@@ -40,6 +51,9 @@ pub struct Photo {
     pub xmp: Option<String>,
     /// The develop settings, as a Lua table (`s = { Exposure2012 = 0.5, … }`).
     pub develop: Option<String>,
+    /// When Lightroom last changed the photo (`touchTime`, seconds since
+    /// 2001-01-01); none when the catalogue has no such column.
+    pub touched: Option<f64>,
 }
 
 /// A collection, with its photos by catalogue id.
@@ -117,7 +131,7 @@ pub fn read(catalog: &Path) -> Result<Contents, String> {
     };
     let sql = format!(
         "SELECT i.id_local, r.absolutePath, fo.pathFromRoot, f.baseName, f.extension,
-                {}, {}, {}, {}
+                {}, {}, {}, {}, {}
          FROM Adobe_images i
          JOIN AgLibraryFile f ON f.id_local = i.rootFile
          JOIN AgLibraryFolder fo ON fo.id_local = f.folder
@@ -127,6 +141,7 @@ pub fn read(catalog: &Path) -> Result<Contents, String> {
         opt("colorLabels"),
         opt("pick"),
         opt("masterImage"),
+        opt("touchTime"),
     );
     for row in query(&db, &sql).map_err(not_lr)? {
         let ext = text(&row[4]).unwrap_or_default();
@@ -161,6 +176,7 @@ pub fn read(catalog: &Path) -> Result<Contents, String> {
                 },
                 ..PhotoInfo::default()
             },
+            touched: number(&row[9]),
             ..Photo::default()
         });
     }
@@ -378,6 +394,10 @@ pub struct PlannedPhoto {
     /// A part that couldn't be read (the photo is still migrated).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+    /// When Lightroom last changed the photo, in unix nanoseconds; none
+    /// when the catalogue doesn't say.
+    #[serde(skip)]
+    pub(crate) touched: Option<i64>,
     #[serde(skip)]
     pub(crate) text: String,
 }
@@ -465,6 +485,7 @@ pub(crate) fn plan_contents(contents: Contents, options: &Options) -> Plan {
             sidecar,
             action,
             problem,
+            touched: p.touched.and_then(touch_nanos),
             text,
         });
     }

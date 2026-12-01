@@ -51,6 +51,8 @@ async function openPath(path) {
     ui.info = r.info;
     framePhotoChanged();
     aidsPhotoChanged();
+    exitSelect(); // their data is the last photo's
+    exitGuided();
     refreshProfiles();
     refreshLuts();
     flatRefresh();

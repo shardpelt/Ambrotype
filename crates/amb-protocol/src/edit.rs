@@ -57,9 +57,12 @@ fn apply(req: &EditRequest, commands: &[crate::Command]) -> Result<EditReport, E
     if !req.ai_ok && state.adds_first_ai_part(commands) {
         return Err(Error::AiAsk);
     }
+    let snapshots_before = state.snapshots().to_vec();
     let results = state.execute_all(commands)?;
     let dest = req.out.unwrap_or(req.sidecar);
-    let changed = results.iter().any(|o| !o.diff.is_empty());
+    // A snapshot is not an edit (no diff), but it is a change to save.
+    let changed =
+        results.iter().any(|o| !o.diff.is_empty()) || state.snapshots() != snapshots_before;
     let needs_write = changed || created || req.out.is_some_and(|o| o != req.sidecar);
     let written = if req.dry_run || !needs_write {
         None

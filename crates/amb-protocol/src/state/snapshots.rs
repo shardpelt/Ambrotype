@@ -9,6 +9,12 @@ impl DevelopState {
         &self.snapshots
     }
 
+    /// Take another writer's snapshots as they are (not an edit: no history
+    /// step), for a session that read their sidecar again.
+    pub fn adopt_snapshots(&mut self, snapshots: Vec<Snapshot>) {
+        self.snapshots = snapshots;
+    }
+
     pub(super) fn snapshot(&self, name: &str) -> Result<&Snapshot, Error> {
         self.snapshots
             .iter()

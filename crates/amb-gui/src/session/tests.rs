@@ -554,3 +554,59 @@ fn a_change_names_the_open_photo() {
     assert!(same_photo(open, "/photos/a.dng"));
     assert!(!same_photo(open, "/photos/b.dng"));
 }
+
+/// Another writer (a second session on the same photo) runs `cmds` and saves.
+fn other_writer(path: &Path, cmds: &[Command]) {
+    let mut o = Session::open(path).unwrap();
+    o.execute(cmds, None).unwrap();
+    o.save_sidecar().unwrap();
+}
+
+fn snapshot_b() -> Command {
+    Command::SaveSnapshot { name: "B".into() }
+}
+
+fn exposure(v: f64) -> Command {
+    Command::SetParam {
+        name: "Exposure2012".into(),
+        value: serde_json::json!(v),
+    }
+}
+
+#[test]
+fn another_writers_snapshot_survives_a_reload_and_a_save() {
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    other_writer(&path, &[snapshot_b()]);
+    s.reload_sidecar().unwrap();
+    assert_eq!(s.state.snapshots().len(), 1);
+    s.execute(&[exposure(0.5)], None).unwrap();
+    s.save_sidecar().unwrap();
+    let again = Session::open(&path).unwrap();
+    assert_eq!(again.state.snapshots().len(), 1, "B kept by our Save");
+}
+
+#[test]
+fn a_reload_of_only_their_snapshot_leaves_nothing_unsaved() {
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    other_writer(&path, &[snapshot_b()]);
+    s.reload_sidecar().unwrap();
+    assert!(!s.has_unsaved_edits());
+}
+
+#[test]
+fn a_rating_save_adopts_a_develop_change_made_on_disk() {
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    other_writer(&path, &[exposure(0.7)]);
+    let info = amb_protocol::sidecar::PhotoInfo {
+        rating: Some(2),
+        ..Default::default()
+    };
+    s.set_info(&info).unwrap();
+    assert!(s.state.settings().contains_key("Exposure2012"), "adopted");
+    let on_disk = std::fs::read_to_string(&s.sidecar).unwrap();
+    assert!(on_disk.contains("Exposure2012"), "not written over");
+    assert_eq!(Session::open(&path).unwrap().info.rating, Some(2));
+}

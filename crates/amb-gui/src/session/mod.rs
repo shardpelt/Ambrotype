@@ -518,8 +518,8 @@ impl Session {
 
     /// Read the sidecar again if something else changed it since we read or
     /// wrote it (another app, or an AI agent over MCP): its develop settings
-    /// become one undo step, its rating and keywords are taken as they are.
-    /// `None` when the file is as we left it.
+    /// become one undo step, its rating, keywords and snapshots are taken as
+    /// they are (so the next Save keeps their snapshots). `None` when the file is as we left it.
     pub fn reload_sidecar(&mut self) -> Result<Option<usize>, String> {
         let Ok(text) = std::fs::read_to_string(&self.sidecar) else {
             return Ok(None);
@@ -531,9 +531,11 @@ impl Session {
         let changes = self
             .state
             .adopt(theirs.settings().clone(), "Changed outside Ambrotype");
+        self.state.adopt_snapshots(theirs.snapshots().to_vec());
         self.info = amb_protocol::sidecar::read_info(&text);
         self.base_xmp = Some(text);
         self.saved = self.state.settings().clone();
+        self.saved_snapshots = self.state.snapshots().to_vec();
         // Turned by another writer (`amb tag --rotate`): shown turned too.
         self.follow_orientation();
         Ok(Some(changes.len()))
@@ -552,13 +554,35 @@ impl Session {
         info: &amb_protocol::sidecar::PhotoInfo,
     ) -> Result<amb_protocol::sidecar::PhotoInfo, String> {
         use amb_protocol::sidecar;
-        let on_disk = std::fs::read_to_string(&self.sidecar).ok();
+        let mut on_disk = std::fs::read_to_string(&self.sidecar).ok();
+        // Another writer's develop change is adopted first, not written over
+        // by this save of the rating.
+        if self.develop_changed_on_disk(on_disk.as_deref()) {
+            self.reload_sidecar()?;
+            on_disk = std::fs::read_to_string(&self.sidecar).ok();
+        }
         let text = sidecar::with_info(on_disk.as_deref(), info).map_err(|e| e.to_string())?;
         sidecar::write_atomic(&self.sidecar, &text).map_err(|e| e.to_string())?;
         self.info = sidecar::read_info(&text);
         self.base_xmp = Some(text);
         self.follow_orientation();
         Ok(self.info.clone())
+    }
+
+    /// Whether `disk` (the sidecar's text) holds develop settings or snapshots
+    /// other than those this session last read or wrote.
+    fn develop_changed_on_disk(&self, disk: Option<&str>) -> bool {
+        let Some(disk) = disk else {
+            return false;
+        };
+        if self.base_xmp.as_deref() == Some(disk) {
+            return false;
+        }
+        // No sidecar when we opened the photo: what we last saw is `saved`.
+        match DevelopState::from_xmp_str(disk) {
+            Ok(d) => d.settings() != &self.saved || d.snapshots() != self.saved_snapshots,
+            Err(_) => false,
+        }
     }
 
     /// The sidecar's turn (`info.orientation`), on what is shown and

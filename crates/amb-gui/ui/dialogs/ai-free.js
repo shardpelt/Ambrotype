@@ -8,6 +8,8 @@
 // this only shows it. Which controls use a model is data: a `data-ai`
 // attribute on the element, set from the registry's lists (`ai_free_info`,
 // read first in `init`, before the controls that use it are built).
+// `data-ai="looks"` marks a model that only looks (Smart search): it keeps
+// its AI tag and stays on.
 "use strict";
 
 const aiFree = { on: false, mask: [], spot: [], left: [], label: null, observer: null };
@@ -63,7 +65,7 @@ function aiFreeLock(node, lock) {
 // The one place that turns the marked controls off and on, and shows the mode.
 function aiFreeApply() {
   $("ai-free-switch").checked = aiFree.on;
-  for (const node of document.querySelectorAll("[data-ai]")) aiFreeLock(node, aiFree.on);
+  for (const node of document.querySelectorAll('[data-ai]:not([data-ai="looks"])')) aiFreeLock(node, aiFree.on);
 }
 
 // The badge's state, its words and the reasons for them, from the last `ai_label`.
@@ -75,7 +77,7 @@ function aiFreeVerdict() {
   if (aiFree.on) {
     state = "free";
     text = t("AI-free");
-    lines.push(t("AI-free mode is on: no AI model touches your photos. Click to change it in Settings."));
+    lines.push(t("AI-free mode is on: no AI model makes or changes your photos. Click to change it in Settings."));
     if (aiFree.left.length) lines.push(t("AI-free mode leaves out: {parts}.", { parts: parts(aiFree.left) }));
   } else if (aiFree.label?.verdict === "ai_in_edit") {
     state = "edit";

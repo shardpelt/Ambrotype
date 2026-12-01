@@ -73,6 +73,20 @@ pub const TASKS: [(&str, &str); 7] = [
     ),
 ];
 
+/// The tasks whose models only look at photos (to find or pick them), so
+/// AI-free mode lets them install and run (`amb_presets::ai_free::Use`).
+/// Every other task's model makes or changes pixels.
+const LOOKING_TASKS: [&str; 2] = ["search", "faces"];
+
+/// What `task`'s model does with a photo, for AI-free mode.
+pub fn model_use(task: &str) -> amb_presets::ai_free::Use {
+    if LOOKING_TASKS.contains(&task) {
+        amb_presets::ai_free::Use::Looks
+    } else {
+        amb_presets::ai_free::Use::Changes
+    }
+}
+
 /// Models up to this size install by themselves the first time a mask needs
 /// them; bigger ones are installed on request.
 const AUTO_INSTALL_BYTES: u64 = 20 << 20;

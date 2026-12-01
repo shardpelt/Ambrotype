@@ -12,7 +12,7 @@ fn show(on: bool, json: bool) -> Result<(), String> {
     println!(
         "AI-free mode is {}.",
         if on {
-            "on: no AI model runs on your photos"
+            "on: no AI model changes your photos (search and the eye finder, which only look, still run)"
         } else {
             "off"
         }

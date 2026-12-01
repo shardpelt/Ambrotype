@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! AI-free mode: one process-wide switch. When it is on, no learned model
-//! runs on the user's photos, by any path (editor, `amb`, MCP server,
-//! plugins, preview, export, batch operations, search).
+//! makes or changes the user's photos, by any path (editor, `amb`, MCP
+//! server, plugins, preview, export, batch operations). A model that only
+//! looks (Smart search, the eye finder) still runs: see [`Use`].
 //!
 //! It lives in the bottom crate so every crate that loads or runs a model can
 //! ask it. The saved setting is `amb_library::ai_free`; each program reads it
@@ -24,7 +25,7 @@ use crate::value::Value;
 static ON: AtomicBool = AtomicBool::new(false);
 
 /// What a refused call says.
-pub const MESSAGE: &str = "AI-free mode is on: no AI model runs on your photos. Turn it off in Settings, or with `amb ai-free off`.";
+pub const MESSAGE: &str = "AI-free mode is on: no AI model changes your photos. Turn it off in Settings, or with `amb ai-free off`.";
 
 /// The engine hook setters, each gated at call time (the hook stays
 /// installed so the editor can switch at run time). A source guard in
@@ -34,10 +35,27 @@ pub const MESSAGE: &str = "AI-free mode is on: no AI model runs on your photos. 
 pub const GATED_HOOKS: &[&str] = &[
     "subject::set_finder",
     "subject::set_selector",
-    "subject::set_face_finder",
     "retouch::set_inpainter",
     "raw_denoise::set_raw_denoiser",
 ];
+
+/// The engine hooks for models that only look ([`Use::Looks`]), so the mode
+/// lets them run. The same source guard checks every setter is in one of
+/// the two lists.
+pub const LOOKING_HOOKS: &[&str] = &["subject::set_face_finder"];
+
+/// What a model does with a photo. The purpose decides
+/// (`docs/design/ai-free.md`): the mode stops a model that could make or
+/// change pixels, and lets one that only looks run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Use {
+    /// Makes or changes pixels: AI masks, Remove, Denoise, Select Object.
+    Changes,
+    /// Only looks, to find or pick photos (Smart search, Find similar, the
+    /// eye finder in Best in each burst): it changes no pixel and puts no
+    /// mark in a file.
+    Looks,
+}
 
 /// Turn the mode on or off for this process.
 pub fn set(on: bool) {
@@ -50,12 +68,20 @@ pub fn on() -> bool {
 }
 
 /// `Err(MESSAGE)` when the mode is on: the first line of anything that loads,
-/// fetches or runs a model.
+/// fetches or runs a model that could change pixels.
 pub fn check() -> Result<(), String> {
     if on() {
         Err(MESSAGE.to_string())
     } else {
         Ok(())
+    }
+}
+
+/// [`check`] for a model used this way: a model that only looks passes.
+pub fn check_use(model: Use) -> Result<(), String> {
+    match model {
+        Use::Looks => Ok(()),
+        Use::Changes => check(),
     }
 }
 
@@ -200,6 +226,9 @@ mod tests {
         set(true);
         assert_eq!(check(), Err(MESSAGE.to_string()));
         assert!(on());
+        // A model that only looks still runs; one that changes pixels doesn't.
+        assert!(check_use(Use::Looks).is_ok());
+        assert!(check_use(Use::Changes).is_err());
     }
 
     #[test]

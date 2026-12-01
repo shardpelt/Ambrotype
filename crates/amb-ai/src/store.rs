@@ -148,11 +148,13 @@ fn sha256_file(path: &Path) -> Result<String, String> {
 /// Download model `id` (if it isn't there already) and check it.
 /// `progress` hears the bytes so far and the total.
 pub fn install(dir: &Path, id: &str, progress: &dyn Fn(u64, u64)) -> Result<ModelSpec, String> {
-    amb_presets::ai_free::check()?;
+    let spec = find_spec(dir, id)?;
+    // A model that only looks (search, faces) may install in AI-free mode.
+    let model_use = crate::model_use(&spec.task);
+    amb_presets::ai_free::check_use(model_use)?;
     // One download at a time (the start-up fetch and a first mask, say).
     static BUSY: Mutex<()> = Mutex::new(());
     let _one = BUSY.lock().unwrap_or_else(|p| p.into_inner());
-    let spec = find_spec(dir, id)?;
     if is_installed(dir, &spec) {
         return Ok(spec);
     }
@@ -162,7 +164,7 @@ pub fn install(dir: &Path, id: &str, progress: &dyn Fn(u64, u64)) -> Result<Mode
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     if let Some(a) = &spec.archive {
         let zip = dir.join(format!("{id}.zip"));
-        download(&zip, a.bytes, &a.sha256, &a.urls, &|done| {
+        download(&zip, a.bytes, &a.sha256, &a.urls, model_use, &|done| {
             progress(done, a.bytes)
         })
         .map_err(|e| format!("couldn't download {} ({e})", spec.name))?;
@@ -205,7 +207,7 @@ pub fn install(dir: &Path, id: &str, progress: &dyn Fn(u64, u64)) -> Result<Mode
     for (path, bytes, sha256, urls) in parts {
         let ok = std::fs::metadata(&path).is_ok_and(|m| m.len() == bytes);
         if !ok {
-            download(&path, bytes, &sha256, &urls, &|done| {
+            download(&path, bytes, &sha256, &urls, model_use, &|done| {
                 progress(before + done, total)
             })
             .map_err(|e| format!("couldn't download {} ({e})", spec.name))?;
@@ -222,9 +224,10 @@ pub(super) fn download(
     bytes: u64,
     sha256: &str,
     urls: &[String],
+    model_use: amb_presets::ai_free::Use,
     progress: &dyn Fn(u64),
 ) -> Result<(), String> {
-    amb_presets::ai_free::check()?;
+    amb_presets::ai_free::check_use(model_use)?;
     let part = path.with_extension("part");
     let mut problems = Vec::new();
     for url in urls {

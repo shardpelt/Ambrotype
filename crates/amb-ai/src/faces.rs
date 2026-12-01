@@ -10,6 +10,7 @@
 //! and left eye, the nose and the corners of the mouth. Overlapping boxes
 //! are thinned to the surest.
 
+use amb_presets::ai_free::Use;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -29,7 +30,7 @@ pub fn finder(dir: PathBuf) -> Arc<FaceFinder> {
     let loaded: Mutex<Option<(String, Runnable)>> = Mutex::new(None);
     Arc::new(
         move |rgb: &[f32], w: usize, h: usize| -> Result<Vec<Face>, String> {
-            amb_presets::ai_free::check()?;
+            amb_presets::ai_free::check_use(Use::Looks)?;
             if rgb.len() != w * h * 3 || w == 0 || h == 0 {
                 return Err("wrong input".into());
             }
@@ -49,7 +50,7 @@ pub fn finder(dir: PathBuf) -> Arc<FaceFinder> {
                 let model = tract_onnx::onnx()
                     .model_for_path(&path)
                     .and_then(|m| m.with_input_fact(0, f32::fact([1, 3, SIZE, SIZE]).into()))
-                    .and_then(crate::net::build)
+                    .and_then(crate::net::build_looking)
                     .map_err(|e| format!("{} didn't load ({}): {e}", spec.name, path.display()))?;
                 *guard = Some((spec.id.clone(), model));
             }

@@ -149,3 +149,25 @@ fn a_model_matches_the_cpu() {
     eprintln!("largest difference {err} (both runs {:?})", t.elapsed());
     assert!(err < 1e-2, "{err}");
 }
+
+#[test]
+fn a_model_that_only_looks_runs_in_ai_free_mode() {
+    let _g = amb_presets::ai_free::test_lock();
+    let model = || {
+        let mut m = InferenceModel::default();
+        let x = m.add_source("x", f32::fact([1, 2]).into()).unwrap();
+        m.select_output_outlets(&[x]).unwrap();
+        m
+    };
+    let looking = build_looking(model()).unwrap();
+    let changing = build(model()).unwrap();
+    let input = || tvec!(Tensor::from(tract_ndarray::arr2(&[[1f32, 2.0]])).into());
+    amb_presets::ai_free::set(true);
+    assert!(build(model()).is_err(), "a model that changes pixels loads");
+    assert!(build_looking(model()).is_ok());
+    assert!(looking.run(input()).is_ok());
+    assert!(
+        changing.run(input()).is_err(),
+        "a model that changes pixels runs"
+    );
+}

@@ -129,8 +129,9 @@ pub fn set_face_finder(f: Arc<FaceFinder>) {
 }
 
 /// The faces in the picture, from the registered finder.
+/// It only looks (to pick a frame), so AI-free mode lets it run.
 pub fn faces(rgb: &[f32], w: usize, h: usize) -> Result<Vec<Face>, String> {
-    amb_presets::ai_free::check()?;
+    amb_presets::ai_free::check_use(amb_presets::ai_free::Use::Looks)?;
     let f = FACES.read().unwrap_or_else(|e| e.into_inner()).clone();
     match f {
         Some(f) => f(rgb, w, h),

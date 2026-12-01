@@ -14,7 +14,7 @@ Code: `crates/amb-presets/src/ai_free.rs` (the switch, `check()`, `left_out()`),
 
 ## What the code does today
 
-While the mode is on, no AI model loads, downloads or runs on a photo. That holds for the editor, `amb`, the MCP server, the preview, export, batch operations and search. This is stricter than the purpose: the models below that only look are blocked too, until their gates are split ([GAPS](../GAPS.md)). It also holds for a photo edited earlier: an edit that already holds an AI part still opens, but that part is left out of the picture and of every export.
+While the mode is on, no AI model that makes or changes pixels loads, downloads or runs. That holds for the editor, `amb`, the MCP server, the preview, export and batch operations. The models that only look (Smart search, Find similar, the eye finder in Best in each burst) still install and run: they change no pixel and mark no file (card F12, 2026-12-01). It also holds for a photo edited earlier: an edit that already holds an AI part still opens, but that part is left out of the picture and of every export.
 
 The mode never changes an edit. The settings stay in the sidecar as they were; only the render leaves the AI parts out. Turn the mode off and they are back.
 
@@ -48,13 +48,13 @@ An assistant can still not add an AI part while the mode is on: those commands a
 
 Every way a model could run goes through `amb_presets::ai_free::check()` or the registry's flags:
 
-- **Engine hooks** (`GATED_HOOKS` in `amb_presets::ai_free`): the subject finder and selector, the face finder, the inpainter and the raw denoiser stay installed, and each acts as if absent while the mode is on. The editor can switch at run time.
-- **`amb-ai`**: every model load, every download and every run calls `check()` first (`model.rs`, `net/`, `store.rs`, `search.rs`, `objects.rs`, `remove.rs`, `denoise.rs`, `faces.rs`).
+- **Engine hooks** (`GATED_HOOKS` in `amb_presets::ai_free`): the subject finder and selector, the inpainter and the raw denoiser stay installed, and each acts as if absent while the mode is on. The editor can switch at run time. The face finder only looks, so it is in `LOOKING_HOOKS` and runs.
+- **`amb-ai`**: every model load, every download and every run calls `check()` first (`model.rs`, `net/`, `store.rs`, `objects.rs`, `remove.rs`, `denoise.rs`). The tasks that only look (`LOOKING_TASKS` in `lib.rs`: search and faces) call `check_use(Use::Looks)` instead, which passes (`search.rs`, `faces.rs`, their downloads in `store.rs`, and `net::build_looking`). Describe it and Select by words use the search model to make a mask, so they keep their own `check()` (`amb-ops`'s `object/words.rs`).
 - **`amb-ops`**: Select Object and its words, and AI Denoise, check first.
 - **The protocol**: every command that would add an AI setting, an AI mask part or an AI spot is refused with `ai_free::MESSAGE`. That includes presets, snapshots, undo, redo, duplicate and a plugin's grouped commands (`refuse_ai` in `crates/amb-protocol/src/state/mod.rs`). The registry says what is AI (`"ai": true` in `crates/amb-presets/data/tags.json`, and the lists `ai_mask_kinds`, `ai_mask_subtypes`, `ai_spot_kinds`).
 - **Render**: AI Remove spots and model mask parts render as nothing (an unsupported part does not fill the frame when inverted).
 - **Export**: every export reports what the photo left out as `warnings`: batch (`amb_ops::export_batch`), the editor's single export, Convert raws and `amb render` (its own edit only, not a `--preset`).
-- **The editor**: the switch, a badge, AI controls turned off (marked `data-ai`, driven from the registry's lists), and a note naming what the open edit leaves out.
+- **The editor**: the switch, a badge, AI controls turned off (marked `data-ai`, driven from the registry's lists; `data-ai="looks"`, Smart search, keeps its AI tag and stays on), and a note naming what the open edit leaves out.
 - **`amb ai-free [on|off]`**: shows or sets the saved switch.
 
 ## The label check
@@ -73,8 +73,8 @@ The setting is saved in `ai-free.json` in the editor's config folder (`amb_libra
 
 Every new feature must respect the promise. A guard test fails for the first two; the rest are by review.
 
-1. **Every new model load, download or run calls `amb_presets::ai_free::check()` first** (in `amb-ai`, or `amb-ops` for an operation that renders). `every_model_path_passes_ai_free_mode` counts the load sites per file against the `check()` calls; a new site means a conscious edit of its table. This is the code's rule today. It is stricter than the purpose for a model that only looks; when such a model's gate is lifted, its table entry says why.
-2. **Every new engine hook** (`pub fn set_…` in `amb-engine`) is gated at call time and listed in `GATED_HOOKS`. The test compares the two lists.
+1. **Every new model load, download or run calls `amb_presets::ai_free::check()` first** (in `amb-ai`, or `amb-ops` for an operation that renders), or `check_use(Use::Looks)` for a model that only looks, whose task is then in `LOOKING_TASKS`. `every_model_path_passes_ai_free_mode` counts the load sites per file against those calls; a new site means a conscious edit of its table. A model whose output can reach the pixels (a mask, a fill) is never `Looks`, even if it was made to search.
+2. **Every new engine hook** (`pub fn set_…` in `amb-engine`) is gated at call time and listed in `GATED_HOOKS`, or in `LOOKING_HOOKS` if it only looks. The test compares the setters with the two lists.
 3. **Every new setting, mask kind or spot kind that needs a model is flagged in `tags.json`** (`"ai": true`, or its kind in the `ai_*` lists), so the protocol refuses it and `left_out()` names it. Without the flag the switch has a hole.
 4. **A new control that ends in a model gets `data-ai`** (or is built from the registry's lists), so it turns off in the editor. The core still refuses it if the control is missed.
 5. **A new AI feature gets a step in `crates/amb-ops/tests/ai_free.rs`**: counting hooks must see zero calls with the mode on and some with it off.

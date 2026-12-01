@@ -134,8 +134,9 @@ fn counts_may_only_fall() {
 /// by any path. Two source checks keep that true when code is added:
 ///
 /// 1. Every engine hook setter (`pub fn set_…` in `amb-engine`) is listed in
-///    `GATED_HOOKS`, and the engine files that call the hooks keep their
-///    gates (a count of `ai_free::` uses).
+///    `GATED_HOOKS` or, for a model that only looks, `LOOKING_HOOKS`, and
+///    the engine files that call the hooks keep their gates (a count of
+///    `ai_free::` uses).
 /// 2. Model loading is only in `amb-ai`, and in each of its files the places
 ///    that load a model (`model_for_path(`) or fetch one (`ureq::`) are no
 ///    more than that file's `ai_free::check` calls. A new load site without a
@@ -190,11 +191,12 @@ fn every_model_path_passes_ai_free_mode() {
     setters.remove("set_resolver");
     let listed: BTreeSet<String> = amb_presets::ai_free::GATED_HOOKS
         .iter()
+        .chain(amb_presets::ai_free::LOOKING_HOOKS)
         .map(|h| h.rsplit("::").next().unwrap_or(h).to_string())
         .collect();
     assert_eq!(
         setters, listed,
-        "engine hook setters and amb_presets::ai_free::GATED_HOOKS differ: gate the new hook at call time and list it"
+        "engine hook setters and amb_presets::ai_free::GATED_HOOKS (with LOOKING_HOOKS) differ: gate the new hook at call time and list it"
     );
     for (file, at_least) in [
         ("subject.rs", 4),

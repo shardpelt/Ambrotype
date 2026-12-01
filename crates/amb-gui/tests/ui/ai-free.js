@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // AI-free mode: the switch shows a badge and turns the AI controls off (Subject
-// mask, AI Remove, Select, Smart search), and turning it off gives them back.
+// mask, AI Remove, Select), and turning it off gives them back. Smart search
+// only looks, so it stays on.
 // It leaves the mode off, as every script after it expects.
 // Run: ambrotype --ui-test crates/amb-gui/tests/ui/ai-free.js photo.dng
 
@@ -38,6 +39,7 @@ await t.step("turning it on shows the badge and turns an AI mask button off", as
   const sky = [...$("mask-new").querySelectorAll("button")].find((b) => b.textContent === "Sky");
   t.expect(!sky.disabled, "Sky is not AI and stays");
   t.expect($("mask-words").disabled && $("btn-select").disabled, "Describe it and Select are off");
+  t.expect(!$("lib-smart").disabled && $("lib-smart").matches("[data-ai]"), "Smart search only looks: it stays on, with its AI tag");
   t.expect(await invoke("ai_free_get"), "the editor says it is on");
 });
 

@@ -204,10 +204,11 @@ USAGE:
                                             actions, run one (undo in the editor takes back its edits),
                                             or show what it has open. Needs Settings → AI models → Let AI
                                             agents drive the editor (off by default).
-    amb ai-free [on|off] [--json]           AI-free mode: with it on, no AI model runs on your photos by
-                                            any route (masks, Remove, Denoise, search, bursts, the
-                                            editor, `amb`, the MCP server); edits that hold AI parts
-                                            render and export without them. No argument shows it.
+    amb ai-free [on|off] [--json]           AI-free mode: with it on, no AI model changes your photos by
+                                            any route (masks, Remove, Denoise, the editor, `amb`, the
+                                            MCP server); search and the eye finder in bursts only look
+                                            and still run. Edits that hold AI parts render and export
+                                            without them. No argument shows it.
     amb ai-label <PHOTO>... [--json]        Will it carry AI marks? Names the AI parts in each photo's
                                             edit that an export would hold (or leave out, in AI-free mode).
                                             Exports copy nothing from the source file's own metadata.

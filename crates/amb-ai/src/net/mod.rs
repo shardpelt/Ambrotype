@@ -11,6 +11,7 @@
 //! is big enough to gain; when a run fails there, it runs on the CPU, now
 //! and from then on. `AMB_AI_GPU=off` keeps every model on the CPU.
 
+use amb_presets::ai_free::Use;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -55,11 +56,22 @@ pub struct Net {
     cpu: OnceLock<Result<Arc<TypedRunnableModel>, String>>,
     /// The simplified model, kept to make the CPU version from.
     typed: Mutex<Option<TypedModel>>,
+    /// What it does with a photo: AI-free mode lets one that only looks run.
+    model_use: Use,
 }
 
-/// Load a model with its inputs' sizes set.
+/// Load a model with its inputs' sizes set (one that may change pixels).
 pub fn build(model: InferenceModel) -> TractResult<Arc<Net>> {
-    amb_presets::ai_free::check().map_err(err)?;
+    build_for(model, Use::Changes)
+}
+
+/// [`build`] for a model that only looks at photos (search, faces).
+pub fn build_looking(model: InferenceModel) -> TractResult<Arc<Net>> {
+    build_for(model, Use::Looks)
+}
+
+fn build_for(model: InferenceModel, model_use: Use) -> TractResult<Arc<Net>> {
+    amb_presets::ai_free::check_use(model_use).map_err(err)?;
     let typed = model.into_typed()?.into_decluttered()?;
     let gpu = if gpu_off() {
         None
@@ -70,6 +82,7 @@ pub fn build(model: InferenceModel) -> TractResult<Arc<Net>> {
         gpu,
         cpu: OnceLock::new(),
         typed: Mutex::new(Some(typed)),
+        model_use,
     };
     if net.gpu.is_none() {
         net.cpu()?;
@@ -87,6 +100,7 @@ impl Net {
             gpu: Some(on),
             cpu: OnceLock::new(),
             typed: Mutex::new(Some(typed)),
+            model_use: Use::Changes,
         })
     }
 
@@ -107,7 +121,7 @@ impl Net {
     }
 
     pub fn run(&self, inputs: TVec<TValue>) -> TractResult<TVec<TValue>> {
-        amb_presets::ai_free::check().map_err(err)?;
+        amb_presets::ai_free::check_use(self.model_use).map_err(err)?;
         if let Some(g) = &self.gpu {
             let failed = *g.failed.lock().unwrap_or_else(|e| e.into_inner());
             if !failed {

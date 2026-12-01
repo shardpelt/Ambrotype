@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The promise of AI-free mode, tested end to end: with it on, no model hook
-//! is called by any path (render, masks, AI Remove, denoise, object
-//! selection, faces), and the command path refuses every AI command. With it
-//! off, the same edit calls the hooks, which proves this test can see them.
+//! The promise of AI-free mode, tested end to end: with it on, no hook of a
+//! model that changes pixels is called by any path (render, masks, AI
+//! Remove, denoise, object selection), and the command path refuses every AI
+//! command; the face finder, which only looks, still runs. With it off, the
+//! same edit calls the hooks, which proves this test can see them.
 //!
 //! The switch is process-wide and the hooks are too, so this file holds one
 //! test that runs both halves in turn.
@@ -21,7 +22,8 @@ fn called() -> usize {
     CALLS.swap(0, Ordering::SeqCst)
 }
 
-/// Every engine hook, counting its calls (`ai_free::GATED_HOOKS` lists them).
+/// Every engine hook, counting its calls (`ai_free::GATED_HOOKS` and
+/// `LOOKING_HOOKS` list them).
 fn install_counting_hooks() {
     let map = || subject::Map {
         width: 8,
@@ -151,16 +153,18 @@ fn no_model_runs_while_ai_free_mode_is_on() {
             && named.iter().any(|n| n.contains("Remove")),
         "{named:?}"
     );
-    assert!(subject::faces(&[0.0; 12], 2, 2).unwrap_err() == ai_free::MESSAGE);
     assert!(subject::select(&[0.0; 12], 2, 2, &[]).unwrap_err() == ai_free::MESSAGE);
     assert!(subject::find(subject::MapKind::People, &[0.0; 12], 2, 2).is_err());
     let again = dir.join("denoised-again.dng");
     let refused = amb_ops::denoise::denoise(&photo, Some(&again), 100.0, &|_, _| {}).unwrap_err();
     assert_eq!(refused, ai_free::MESSAGE);
     assert!(!again.exists());
+    assert_eq!(called(), 0, "a hook was called while AI-free mode is on");
+    // The face finder only looks (Best in each burst): it still runs.
+    assert!(subject::faces(&[0.0; 12], 2, 2).is_ok());
     let look = amb_ops::burst::look(&image::RgbImage::new(64, 64));
     assert_eq!(look.faces, 0);
-    assert_eq!(called(), 0, "a hook was called while AI-free mode is on");
+    assert!(called() >= 2, "the face finder should run in AI-free mode");
 
     // The command path refuses each AI command, and only those.
     for c in AI_COMMANDS {

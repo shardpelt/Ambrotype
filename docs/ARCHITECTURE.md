@@ -35,7 +35,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 - The tag registry (`data/tags.json`).
 - `files.rs` (`amb_presets::files`): where app-owned files are written atomically (synced temp file, rename) and read for rewriting (only "not found" means no file).
 - Preset Amount scaling.
-- AI-free mode (`ai_free.rs`): the process-wide switch, `check()`, `GATED_HOOKS`, and `left_out()` naming the AI parts an edit holds. The registry marks AI settings (`"ai": true`) and AI mask and spot kinds (`ai_mask_kinds`, `ai_mask_subtypes`, `ai_spot_kinds`) in `data/tags.json`. Design and rules: [design/ai-free.md](design/ai-free.md).
+- AI-free mode (`ai_free.rs`): the process-wide switch, `check()` and `check_use()` (a model that only looks, `Use::Looks`, passes), `GATED_HOOKS` and `LOOKING_HOOKS`, and `left_out()` naming the AI parts an edit holds. The registry marks AI settings (`"ai": true`) and AI mask and spot kinds (`ai_mask_kinds`, `ai_mask_subtypes`, `ai_spot_kinds`) in `data/tags.json`. Design and rules: [design/ai-free.md](design/ai-free.md).
 - The mask model (`masks.rs`): Lightroom's correction tags, slider units, parts.
 - Spots (`retouch.rs`).
 - `linked.rs`: where a sidecar's text comes from when a Lightroom catalogue is opened in place (the newer of the file and the catalogue's copy).
@@ -55,7 +55,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 
 ### `amb-ai`
 
-- Every model load, download and run calls `amb_presets::ai_free::check()` first, and the engine hooks act as absent while AI-free mode is on ([design/ai-free.md](design/ai-free.md)); `amb-library` saves the setting (`ai_free.rs`, a damaged file means on) and `amb-engine` names what an edit leaves out (`ai_free.rs`).
+- Every model load, download and run calls `amb_presets::ai_free::check()` first (`check_use` for the tasks that only look, `LOOKING_TASKS`: search and faces), and the engine hooks for models that change pixels act as absent while AI-free mode is on ([design/ai-free.md](design/ai-free.md)); `amb-library` saves the setting (`ai_free.rs`, a damaged file means on) and `amb-engine` names what an edit leaves out (`ai_free.rs`).
 - Faces and eyes (`faces.rs`): YuNet, its three grids decoded to boxes and eye points.
 - Smart search (`search.rs`):
   - CLIP and SigLIP 2 models, each of an image half, a text half and a tokenizer.

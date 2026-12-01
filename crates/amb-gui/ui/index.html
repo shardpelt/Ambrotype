@@ -406,7 +406,7 @@
       <span class="grow"></span>
       <button type="button" id="lib-smart-chip" class="small lib-date" title="Show every photo again" hidden></button>
       <input id="lib-search" type="search" placeholder="Name, keyword, camera or lens" spellcheck="false" aria-label="Search">
-      <button type="button" id="lib-smart" data-ai class="small" title="Smart search (or Enter in the search box): find photos by what is in them (dog on a beach, snowy mountains), with the search model from Settings → AI models. Right-click a photo for Find similar photos.">Smart</button>
+      <button type="button" id="lib-smart" data-ai="looks" class="small" title="Smart search (or Enter in the search box): find photos by what is in them (dog on a beach, snowy mountains), with the search model from Settings → AI models. Right-click a photo for Find similar photos.">Smart</button>
       <details id="lib-filter-menu" class="lib-menu"><summary id="lib-filter-summary" title="Filter the photos shown">Filter ▾</summary>
         <div class="lib-menu-pop lib-filter-pop">
           <label>Rating
@@ -1767,7 +1767,7 @@
       </section>
       <section id="settings-models" hidden>
         <label class="check"><input type="checkbox" id="ai-free-switch"> <strong>AI-free mode</strong></label>
-        <p class="hint">No AI model touches your photos: AI masks, Remove, Denoise and Enhance, Select Object and search by meaning are off. Your edits stay as they are; AI parts already in an edit are left out of the picture and exports.</p>
+        <p class="hint">No AI model makes or changes your photos: AI masks, Remove, Denoise and Enhance, and Select Object are off. Search by meaning and the eye finder in Best in each burst stay on: they only look. Your edits stay as they are; AI parts already in an edit are left out of the picture and exports.</p>
         <label class="check"><input type="checkbox" id="agent-control-switch"> <strong>Let AI agents drive the editor</strong></label>
         <p class="hint">Off by default. On, an AI agent on this computer (<code>amb editor</code>, or the editor_* tools of <code>amb mcp</code>) can list and run the editor's menu and key actions, one at a time; edits stay undoable with Undo. It reaches the editor over a port that only this computer can open, with a secret key kept in a file only you can read; the port closes when this is off or the editor quits. Deleting, quitting and starting other programs are left out. AI-free mode doesn't change this: it stops Ambrotype's own models.</p>
         <p class="hint">The Subject, Background and People masks come from AI models that run on this computer. Pick one for each: ●●●●● is the finest edge detail; bigger ones are finer but slower (times are for a 4-core laptop). Only models whose licence allows free use are listed, downloaded from their authors.</p>

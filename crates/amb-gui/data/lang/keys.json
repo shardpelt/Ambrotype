@@ -5697,6 +5697,7 @@
  ],
  "Ready": [
   "develop/photo.js",
+  "develop/presets.js",
   "develop/print-aids.js",
   "develop/quickzoom.js",
   "develop/speed-edit.js",

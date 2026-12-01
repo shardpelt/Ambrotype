@@ -12,6 +12,7 @@ A short running list, kept up to date as work lands. Newest decisions first. Eve
 5. **A Lightroom 16 preset with Glow** (2026-11-19): in the Lightroom trial, save a preset with Glow on (any style, Range and Warmth moved off their defaults), or one of Adobe's ten Glow presets, and send the `.xmp`. Its setting names let us read Lightroom 16's Glow (`glow-styles`).
 6. **The first language** (2026-11-25): which language comes first, and who checks the draft. Every text is ready to translate, but no language file exists yet (`first-language`).
 7. **The audit and fix run** (2026-11-30, running on its own, [audits/README.md](audits/README.md)): what it needs from you is listed here as it comes up. To stop it, delete the scheduled task "Resume audit and fix run".
+   - **A decision:** the first AI part in a clean photo asks once in the editor (F16, F17). How should the assistant, `amb` and an AI agent over MCP ask? One idea: they refuse with a message ("this adds the photo's first AI part; ask the person, then send again with `ai_ok`"), and `amb` takes an `--ai-ok` flag. Row F16-1 in [audits/to-fix.md](audits/to-fix.md).
    - **A test only you can do:** with Lightroom's trial, open a real catalogue in place, edit a photo in Ambrotype, then touch another photo in Lightroom: does Ambrotype keep its edit? (to-fix A21-2: the catalogue's file time is compared as a whole.)
 
 ## Up next

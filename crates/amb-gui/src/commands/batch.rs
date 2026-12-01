@@ -226,6 +226,7 @@ pub(crate) async fn paste_settings(
     source: String,
     targets: Vec<String>,
     groups: Vec<String>,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Pasted> {
     let slot = state.session.clone();
@@ -234,6 +235,13 @@ pub(crate) async fn paste_settings(
         save_open_edits(&slot)?;
         let source_xmp = session::sidecar_path(Path::new(&source));
         let cmds = library::paste_commands(&source_xmp, &groups);
+        let open = library::open_state(&slot);
+        let jobs: Vec<_> = targets
+            .iter()
+            .filter(|t| **t != source)
+            .map(|t| (Path::new(t), &cmds[..]))
+            .collect();
+        library::ask_first_ai(ai_ok, open.as_ref().map(|(p, s)| (p.as_path(), s)), &jobs)?;
         let mut out = Pasted {
             pasted: 0,
             errors: Vec::new(),
@@ -243,7 +251,7 @@ pub(crate) async fn paste_settings(
             let mut guard = locked(&slot);
             let result = match guard.as_mut().filter(|s| s.path == Path::new(target)) {
                 Some(s) => s
-                    .execute(&cmds, Some("paste settings"))
+                    .execute_asking(&cmds, Some("paste settings"), true)
                     .map(|_| out.state = Some(s.state_info())),
                 None => library::paste_to_file(Path::new(target), &cmds),
             };

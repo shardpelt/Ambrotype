@@ -83,6 +83,7 @@ pub(crate) struct PluginRun {
 pub(crate) async fn run_plugin(
     id: String,
     params: serde_json::Map<String, serde_json::Value>,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<PluginRun> {
     let plugin = plugins::find(plugins_dir(state.inner()).as_deref(), &id)?;
@@ -112,10 +113,10 @@ pub(crate) async fn run_plugin(
         let outcomes = if out.commands.is_empty() {
             Vec::new()
         } else {
-            // shortcut: plugins run no models, so no AI question; revisit if a plugin may set an AI setting.
-            s.execute(
+            s.execute_asking(
                 &out.commands,
                 Some(&format!("plugin {}", plugin.manifest.name)),
+                ai_ok.unwrap_or(false),
             )?
         };
         Ok(PluginRun {
@@ -157,6 +158,7 @@ pub(crate) async fn run_plugin_many(
     id: String,
     params: serde_json::Map<String, serde_json::Value>,
     paths: Vec<String>,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<PluginBatch> {
     use tauri::Emitter;
@@ -180,6 +182,9 @@ pub(crate) async fn run_plugin_many(
             state: None,
             message: None,
         };
+        // First run the plugin on every photo, then ask (if a result would give
+        // a photo its first AI part), then write: nothing is written before the yes.
+        let mut runs: Vec<(&String, String, Res<Vec<Command>>)> = Vec::new();
         for (i, path) in paths.iter().enumerate() {
             let photo = Path::new(path);
             let name = photo
@@ -195,7 +200,7 @@ pub(crate) async fn run_plugin_many(
             );
             // Random plugins give each photo its own result.
             let seed = seed.wrapping_add(i as u64);
-            let result = (|| -> Res<bool> {
+            let result = (|| -> Res<Vec<Command>> {
                 let open = {
                     let guard = locked(&slot);
                     guard
@@ -203,7 +208,7 @@ pub(crate) async fn run_plugin_many(
                         .filter(|s| s.path == photo)
                         .map(|s| s.plugin_context(perms, seed))
                 };
-                let ctx = match open.clone() {
+                let ctx = match open {
                     Some(ctx) => ctx,
                     None => plugins::context_for_file(photo, perms, seed)?,
                 };
@@ -211,20 +216,35 @@ pub(crate) async fn run_plugin_many(
                 if run.message.is_some() {
                     out.message = run.message.clone();
                 }
-                if run.commands.is_empty() {
+                Ok(run.commands)
+            })();
+            runs.push((path, name, result));
+        }
+        let open = library::open_state(&slot);
+        let jobs: Vec<_> = runs
+            .iter()
+            .filter_map(|(path, _, r)| match r {
+                Ok(c) if !c.is_empty() => Some((Path::new(path.as_str()), &c[..])),
+                _ => None,
+            })
+            .collect();
+        library::ask_first_ai(ai_ok, open.as_ref().map(|(p, s)| (p.as_path(), s)), &jobs)?;
+        for (path, name, result) in runs {
+            let photo = Path::new(path);
+            let result = result.and_then(|commands| {
+                if commands.is_empty() {
                     return Ok(false);
                 }
-                if open.is_some() {
-                    let mut guard = locked(&slot);
-                    if let Some(s) = guard.as_mut().filter(|s| s.path == photo) {
-                        s.execute(&run.commands, Some(&label))?;
-                        out.state = Some(s.state_info());
-                        return Ok(true);
-                    }
+                let mut guard = locked(&slot);
+                if let Some(s) = guard.as_mut().filter(|s| s.path == photo) {
+                    s.execute_asking(&commands, Some(&label), true)?;
+                    out.state = Some(s.state_info());
+                    return Ok(true);
                 }
-                library::paste_to_file(photo, &run.commands)?;
+                drop(guard);
+                library::paste_to_file(photo, &commands)?;
                 Ok(true)
-            })();
+            });
             match result {
                 Ok(true) => out.changed.push(path.clone()),
                 Ok(false) => {}

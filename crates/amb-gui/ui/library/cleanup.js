@@ -137,11 +137,6 @@ function cleanGoing() {
 async function cleanTrash() {
   const paths = cleanGoing();
   if (!paths.length) return;
-  const n = paths.length;
-  const ask = n === 1
-    ? t("Move {photos} to the trash, with its sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.", { photos: plural(n, "photo") })
-    : t("Move {photos} to the trash, with their sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.", { photos: plural(n, "photo") });
-  if (!(await askYes(ask))) return;
   if (await trashPhotos(paths)) $("clean-dialog").close();
 }
 

@@ -60,7 +60,13 @@ await t.step("Trash with a refused path still moves the rest and reloads the gri
   await reloadLibraryView();
   await t.until("the copy in the grid", () => libPhoto(copy));
   const dir = first.replace(/[\\/][^\\/]*$/, "");
-  t.expect(await trashPhotos([copy, `${dir}/not-a-photo.txt`]), "the call went through");
+  const real = window.askYes;
+  window.askYes = async () => true;
+  try {
+    t.expect(await trashPhotos([copy, `${dir}/not-a-photo.txt`]), "the call went through");
+  } finally {
+    window.askYes = real;
+  }
   await t.until("the copy gone from the grid", () => !libPhoto(copy));
   t.expect(libPhoto(first), "the test photo stays");
 });

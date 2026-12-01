@@ -4346,11 +4346,9 @@
   "library/cleanup.js"
  ],
  "Move {photos} to the trash, with its sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.": [
-  "library/cleanup.js",
   "library/organise.js"
  ],
  "Move {photos} to the trash, with their sidecars, JPEG twins and virtual copies?\n\nThe trash can give them back.": [
-  "library/cleanup.js",
   "library/organise.js"
  ],
  "Move “{name}” to the trash?": [
@@ -4385,7 +4383,6 @@
   "looks/editor-keys.js"
  ],
  "Moved {photos} ({files} files) to the trash": [
-  "library/cleanup.js",
   "library/organise.js"
  ],
  "Moved {photos} ({files} files) · Organise → Undo puts them back": [
@@ -8866,6 +8863,9 @@
  ],
  "{field}: three numbers, like 0.5,0.5,0.5": [
   "dialogs/models.js"
+ ],
+ "{files} not moved to the trash: {why}": [
+  "library/organise.js"
  ],
  "{files}: {list}": [
   "dialogs/hub.js"

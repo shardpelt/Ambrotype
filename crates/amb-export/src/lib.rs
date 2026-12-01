@@ -48,9 +48,7 @@ pub use master::MasterCurve;
 use small::export_small;
 pub use small::{SMALL_MIN_QUALITY, small_path};
 
-/// The most pixels one picture we make may have: 256 megapixels, about 3 GB
-/// as f32 RGB. Well above any camera today; past it an allocation aborts the process.
-pub const MAX_PIXELS: u64 = 256_000_000;
+pub use amb_engine::MAX_PIXELS;
 
 /// Refuse a `w × h` picture over [`MAX_PIXELS`], before any buffer is made.
 pub fn check_pixels(w: u64, h: u64) -> Result<(), Error> {
@@ -776,8 +774,8 @@ mod tests {
 
     #[test]
     fn pixels_are_capped_and_an_exact_resize_past_it_is_refused() {
-        assert!(check_pixels(16_000, 16_000).is_ok());
-        assert!(check_pixels(16_001, 16_000).is_err());
+        assert!(check_pixels(MAX_PIXELS / 1000, 1000).is_ok());
+        assert!(check_pixels(MAX_PIXELS / 1000 + 1, 1000).is_err());
         let mut s = ExportSettings::new(Format::Png);
         s.resize = Resize::Exact(60_000, 60_000);
         let err = export(

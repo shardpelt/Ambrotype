@@ -8,6 +8,12 @@
 //! docs/SCOPE.md §9 replaces this incrementally; this crate fixes the colour
 //! maths and gives the calibration harness something to compare against.
 
+/// The most pixels one picture we make may have: 512 megapixels, as
+/// Lightroom Classic allows (owner's choice, 2026-12-01). About 6 GB as f32
+/// RGB; past it an allocation can abort the process. Panoramas are scaled
+/// to fit and exports refuse more (`amb_export::check_pixels`).
+pub const MAX_PIXELS: u64 = 512_000_000;
+
 pub mod ai_free;
 pub mod brush;
 pub mod buffer;

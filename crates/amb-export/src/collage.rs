@@ -592,9 +592,10 @@ mod tests {
     }
 
     #[test]
-    fn a_template_past_the_pixel_cap_is_refused() {
+    fn a_template_past_its_side_cap_is_refused() {
+        // 20,000 × 20,000 is under MAX_PIXELS: the side cap is the one that bites.
         let mut t = two_up();
-        t.width = 20_000;
+        t.width = 20_001;
         t.height = 20_000;
         assert!(t.validate().is_err());
     }

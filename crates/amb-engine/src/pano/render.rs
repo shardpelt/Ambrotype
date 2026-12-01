@@ -88,7 +88,7 @@ pub struct Panorama {
 }
 
 /// Largest canvas rendered, in pixels; bigger panoramas are scaled down.
-const MAX_PIXELS: f64 = 300e6;
+const MAX_PIXELS: f64 = crate::MAX_PIXELS as f64;
 /// Rows per strip.
 const STRIP: usize = 512;
 

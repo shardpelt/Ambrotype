@@ -54,3 +54,13 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.wasmi_ir]
 opt-level = 3
+# The pipeline's own maths: unoptimised, every preview in a debug build (the
+# UI tests, a developer's editor) runs many times slower, and each UI script
+# took about 30 s (docs/audits/to-fix.md L3). Owner's choice 2026-12-01:
+# faster debug runs, slower compiles of these three crates.
+[profile.dev.package.amb-engine]
+opt-level = 3
+[profile.dev.package.amb-color]
+opt-level = 3
+[profile.dev.package.amb-lens]
+opt-level = 3

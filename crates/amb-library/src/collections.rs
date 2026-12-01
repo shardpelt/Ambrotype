@@ -148,12 +148,14 @@ pub fn find(dir: &Path, name: &str) -> Result<Option<(PathBuf, Collection)>, Str
         if !p.extension().is_some_and(|e| e == "json") {
             continue;
         }
-        let Some(text) = amb_presets::files::read_existing(&p).map_err(|e| bad(&p, e.to_string()))?
+        let Some(text) =
+            amb_presets::files::read_existing(&p).map_err(|e| bad(&p, e.to_string()))?
         else {
             continue;
         };
         // A JSON file of another format is not ours to judge.
-        let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| bad(&p, e.to_string()))?;
+        let v: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| bad(&p, e.to_string()))?;
         if v.get("format").and_then(|f| f.as_str()) != Some(FORMAT) {
             continue;
         }

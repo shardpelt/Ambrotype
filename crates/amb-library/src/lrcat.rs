@@ -959,7 +959,10 @@ pub(crate) mod tests {
             "<mine/>"
         );
 
-        let selects = crate::collections::find(&collections, "Selects").unwrap().unwrap().1;
+        let selects = crate::collections::find(&collections, "Selects")
+            .unwrap()
+            .unwrap()
+            .1;
         assert_eq!(selects.set.as_deref(), Some("Travel / Italy"));
         assert!(selects.photos[1].ends_with("IMG_0001.NEF"));
 
@@ -968,7 +971,10 @@ pub(crate) mod tests {
         assert_eq!(again.count("write"), 0);
         let report = apply(&again, &collections);
         assert_eq!(report.written, 0);
-        let selects = crate::collections::find(&collections, "Selects").unwrap().unwrap().1;
+        let selects = crate::collections::find(&collections, "Selects")
+            .unwrap()
+            .unwrap()
+            .1;
         assert_eq!(selects.photos.len(), 2);
         // The catalogue is untouched, and nothing was left next to it.
         assert_eq!(std::fs::read(&catalog).unwrap(), before);

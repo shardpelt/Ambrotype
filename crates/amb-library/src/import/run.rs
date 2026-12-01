@@ -143,8 +143,8 @@ pub(super) fn verify_copy(from: &Path, to: &Path) -> Result<(), String> {
         .and_then(|f| f.sync_all())
         .map_err(err)?;
     let never = AtomicBool::new(false);
-    let a = crate::safety::sha256_file(from, &never)
-        .map_err(|e| format!("{}: {e}", from.display()))?;
+    let a =
+        crate::safety::sha256_file(from, &never).map_err(|e| format!("{}: {e}", from.display()))?;
     let b = crate::safety::sha256_file(to, &never).map_err(err)?;
     if a != b {
         return Err(format!(
@@ -162,10 +162,9 @@ pub(super) fn copies_verified(p: &Planned, name: &str, report: &mut Report) -> b
     for (from, to) in &p.files {
         if let Err(e) = verify_copy(from, to) {
             ok = false;
-            report.errors.push(format!(
-                "{name}: {} left where it was: {e}",
-                from.display()
-            ));
+            report
+                .errors
+                .push(format!("{name}: {} left where it was: {e}", from.display()));
         }
     }
     ok
@@ -243,8 +242,8 @@ pub fn run(
             Ok(()) => {
                 report.imported += 1;
                 // Before keywords or a preset change the copied sidecar.
-                let verified = options.mode != ImportMode::Move
-                    || copies_verified(p, &name, &mut report);
+                let verified =
+                    options.mode != ImportMode::Move || copies_verified(p, &name, &mut report);
                 if let Some(dir) = main_dest.parent() {
                     if !report.folders.iter().any(|f| f == dir) {
                         report.folders.push(dir.to_path_buf());

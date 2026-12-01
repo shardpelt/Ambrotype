@@ -330,7 +330,10 @@ mod tests {
             .filter(|c| c.name.starts_with("Selects"))
             .collect();
         assert_eq!(selects.len(), 2);
-        assert_eq!(load(&dir.join("lightroom-catalogues.json")).unwrap().len(), 1);
+        assert_eq!(
+            load(&dir.join("lightroom-catalogues.json")).unwrap().len(),
+            1
+        );
 
         list.install();
         let nef = photos.join("2024/IMG_0001.NEF");
@@ -382,7 +385,11 @@ mod tests {
         assert_eq!(std::fs::read(&catalog).unwrap(), before);
         amb_presets::linked::set_source(None);
         list.remove(&catalog).unwrap();
-        assert!(load(&dir.join("lightroom-catalogues.json")).unwrap().is_empty());
+        assert!(
+            load(&dir.join("lightroom-catalogues.json"))
+                .unwrap()
+                .is_empty()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -419,7 +426,10 @@ mod tests {
         std::fs::write(&sidecar, b"ours").unwrap();
         let ours = amb_presets::linked::file_stamp(&sidecar).unwrap().1;
         let now = std::time::SystemTime::now();
-        let unix = now.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64();
+        let unix = now
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
         // Lightroom launched later and touched the file, but not this photo.
         let touch = |secs_from_now: f64| {
             let db = rusqlite::Connection::open(&catalog).unwrap();
@@ -435,7 +445,9 @@ mod tests {
         let linked_time = |catalog: &Path| {
             let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
             list.add(catalog).unwrap();
-            list.lookup(&sidecar).expect("the photo is in the catalogue").modified
+            list.lookup(&sidecar)
+                .expect("the photo is in the catalogue")
+                .modified
         };
         // The photo's last change is older than our sidecar: ours wins
         // (the sidecar's time is not before the catalogue copy's).

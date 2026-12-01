@@ -454,7 +454,10 @@ fn a_stopped_import_imports_nothing_more_and_carries_on_when_run_again() {
 fn a_copy_with_a_flipped_byte_is_not_proven_and_its_original_stays() {
     let (root, card, lib) = small_card("verify");
     let planned = plan(&card, &lib, &flat(|o| o.mode = ImportMode::Move)).unwrap();
-    let p = planned.iter().find(|p| p.files[0].0.ends_with("B.CR2")).unwrap();
+    let p = planned
+        .iter()
+        .find(|p| p.files[0].0.ends_with("B.CR2"))
+        .unwrap();
     let (from, to) = &p.files[0];
     let mut bytes = std::fs::read(from).unwrap();
     // The same size, so only the bytes tell.

@@ -20,6 +20,46 @@ pub use amb_engine::focus::FocusOptions;
 pub use amb_engine::merge::{Deghost, HdrOptions};
 pub use amb_engine::pano::{PanoOptions, Projection};
 
+/// Most memory a merge may take for its frames at once (bytes): half of a
+/// 16 GB desktop, so the merge itself and the system keep room.
+const MAX_MERGE_BYTES: u64 = 8 << 30;
+/// Memory per decoded pixel (bytes): three f32 channels.
+const FRAME_BYTES_PER_PIXEL: u64 = 12;
+
+/// Refuse early when `photos`, all decoded at once, would pass
+/// [`MAX_MERGE_BYTES`]; only the files' headers are read.
+fn check_frames_fit(photos: &[PathBuf]) -> Result<(), String> {
+    frames_fit(
+        photos
+            .iter()
+            .map(|p| amb_engine::raw::raw_size(&amb_engine::source_path(p))),
+        photos.len(),
+    )
+}
+
+/// The sum behind [`check_frames_fit`]: each photo's size, if known.
+fn frames_fit(
+    sizes: impl Iterator<Item = Option<(usize, usize)>>,
+    count: usize,
+) -> Result<(), String> {
+    // shortcut: a photo whose size can't be read counts nothing; it fails at
+    // load anyway, or is a small rendered image. Revisit if rendered images
+    // become big merge inputs.
+    let total = sizes.flatten().fold(0u64, |acc, (w, h)| {
+        let pixels = (w as u64).saturating_mul(h as u64);
+        acc.saturating_add(pixels.saturating_mul(FRAME_BYTES_PER_PIXEL))
+    });
+    if total <= MAX_MERGE_BYTES {
+        return Ok(());
+    }
+    let gb = |b: u64| b.div_ceil(1 << 30);
+    Err(format!(
+        "These {count} photos need about {} GB of memory at once to merge, more than the {} GB this allows. Merge fewer photos at a time.",
+        gb(total),
+        gb(MAX_MERGE_BYTES)
+    ))
+}
+
 /// What a merge made.
 #[derive(Debug, Clone, Serialize)]
 pub struct HdrReport {
@@ -88,6 +128,7 @@ pub fn hdr(
         }
         None => default_output(photos).ok_or("no name for the merged photo")?,
     };
+    check_frames_fit(photos)?;
     let frames = photos
         .par_iter()
         .map(|p| {
@@ -152,15 +193,12 @@ pub fn focus(
     // By name, so the reference is the middle of the focus sweep.
     let mut order: Vec<usize> = (0..photos.len()).collect();
     order.sort_by(|&a, &b| photos[a].cmp(&photos[b]));
-    let frames = order
-        .par_iter()
-        .map(|&i| {
-            let source = amb_engine::source_path(&photos[i]);
-            amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let made = amb_engine::focus::stack(&frames, opts).map_err(|e| e.to_string())?;
-    drop(frames);
+    let load = |i: usize| {
+        let source = amb_engine::source_path(&photos[order[i]]);
+        amb_engine::raw::load(&source)
+            .map_err(|e| amb_engine::Error::Decode(format!("{}: {e}", source.display())))
+    };
+    let made = amb_engine::focus::stack(photos.len(), &load, opts).map_err(|e| e.to_string())?;
     amb_export::dng::write_linear(&output, &made.image, None).map_err(|e| e.to_string())?;
     // Back to the caller's order.
     let mut scales = vec![1.0; photos.len()];
@@ -236,6 +274,7 @@ pub fn pano(
         }
         None => pano_output(photos).ok_or("no name for the panorama")?,
     };
+    check_frames_fit(photos)?;
     let (frames, lens_profiles): (Vec<_>, Vec<_>) = photos
         .par_iter()
         .map(|p| {
@@ -342,6 +381,22 @@ fn upright(frame: &mut CameraImage) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refuses_frames_past_the_memory_cap_and_says_the_sum() {
+        // 12 frames of 88 MP: 12 bytes a pixel is 11.8 GiB, over the 8 GiB cap.
+        let big = std::iter::repeat_n(Some((11_000, 8_000)), 12);
+        let e = frames_fit(big, 12).unwrap_err();
+        assert_eq!(
+            e,
+            "These 12 photos need about 12 GB of memory at once to merge, more than the 8 GB this allows. Merge fewer photos at a time."
+        );
+        // A few raws fit; a file whose size can't be read counts nothing.
+        let few = [Some((6_000, 4_000)), Some((6_000, 4_000)), None];
+        assert!(frames_fit(few.into_iter(), 3).is_ok());
+        // Sizes that overflow are refused, not wrapped.
+        assert!(frames_fit([Some((usize::MAX, usize::MAX))].into_iter(), 1).is_err());
+    }
 
     #[test]
     fn names_the_merge_after_the_first_photo_without_overwriting() {

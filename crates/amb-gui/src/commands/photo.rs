@@ -190,12 +190,29 @@ pub(crate) fn execute(
     ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
+    execute_on(
+        state.inner(),
+        &commands,
+        group.as_deref(),
+        path.as_deref(),
+        ai_ok,
+    )
+}
+
+/// [`execute`] without Tauri, so a test can call it.
+fn execute_on(
+    state: &AppState,
+    commands: &[Command],
+    group: Option<&str>,
+    path: Option<&str>,
+    ai_ok: Option<bool>,
+) -> Res<Executed> {
     let mut guard = state.session();
     let s = guard.as_mut().ok_or("no photo open")?;
-    if let Some(path) = &path {
+    if let Some(path) = path {
         s.ensure_open(path)?;
     }
-    let outcomes = s.execute_asking(&commands, group.as_deref(), ai_ok.unwrap_or(false))?;
+    let outcomes = s.execute_asking(commands, group, ai_ok.unwrap_or(false))?;
     let notes = outcomes
         .iter()
         .flat_map(|o| {
@@ -253,10 +270,19 @@ pub(crate) fn set_photo_info(
     path: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Res<InfoState> {
+    set_info_on(state.inner(), info, path.as_deref())
+}
+
+/// [`set_photo_info`] without Tauri, so a test can call it.
+fn set_info_on(
+    state: &AppState,
+    info: amb_protocol::sidecar::PhotoInfo,
+    path: Option<&str>,
+) -> Res<InfoState> {
     let saved = {
         let mut guard = state.session();
         let s = guard.as_mut().ok_or("no photo is open")?;
-        if let Some(path) = &path {
+        if let Some(path) = path {
             s.ensure_open(path)?;
         }
         // Only Rotate and Flip turn a photo: a rating or keyword written
@@ -275,7 +301,7 @@ pub(crate) fn set_photo_info(
         }
         recent.truncate(200);
     })?;
-    info_state(state.inner())
+    info_state(state)
 }
 
 /// The settings `commands` would change on the open photo, as preview
@@ -430,4 +456,55 @@ pub(crate) fn camera_profiles(state: tauri::State<'_, AppState>) -> Res<Option<V
             })
             .unwrap_or_default(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The editor's state with a synthetic photo open.
+    fn with_photo(name: &str) -> (AppState, String) {
+        let dir = std::env::temp_dir().join(format!("amb-gui-photo-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.dng");
+        amb_testkit::dng::write(
+            &path,
+            &amb_testkit::patterns::generate("ramp").unwrap(),
+            &Default::default(),
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(session::sidecar_path(&path));
+        let state = AppState::default();
+        *state.session() = Some(Session::open(&path).unwrap());
+        (state, path.display().to_string())
+    }
+
+    #[test]
+    fn edits_and_info_for_another_photo_are_refused() {
+        let (state, open) = with_photo("refused");
+        let other = open.replace("a.dng", "b.dng");
+        let edit = [Command::SetParam {
+            name: "Exposure2012".into(),
+            value: serde_json::json!(0.5),
+        }];
+        let refused = execute_on(&state, &edit, None, Some(&other), None)
+            .err()
+            .expect("refused");
+        assert_eq!(refused.text(), session::OTHER_PHOTO);
+        let info = amb_protocol::sidecar::PhotoInfo {
+            rating: Some(5),
+            ..Default::default()
+        };
+        assert!(set_info_on(&state, info.clone(), Some(&other)).is_err());
+        let s = state.session();
+        let s = s.as_ref().unwrap();
+        assert!(!s.state_info().can_undo, "nothing applied");
+        assert_ne!(s.info.rating, Some(5));
+        drop(s);
+        // Named right, or not named (a custom interface), they apply.
+        assert!(execute_on(&state, &edit, None, Some(&open), None).is_ok());
+        assert!(execute_on(&state, &edit, None, None, None).is_ok());
+        let saved = set_info_on(&state, info, Some(&open)).ok().expect("saved");
+        assert_eq!(saved.info.rating, Some(5));
+    }
 }

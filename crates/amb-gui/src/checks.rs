@@ -288,7 +288,11 @@ fn every_script_parses() {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        node.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        node.stdin
+            .take()
+            .unwrap()
+            .write_all(text.as_bytes())
+            .unwrap();
         let out = node.wait_with_output().unwrap();
         if !out.status.success() {
             let why = String::from_utf8_lossy(&out.stderr);

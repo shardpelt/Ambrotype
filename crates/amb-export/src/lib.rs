@@ -647,7 +647,7 @@ fn export_one(
     } else {
         bytes
     };
-    std::fs::write(path, &bytes).map_err(|source| Error::Io {
+    amb_presets::files::write_atomic(path, &bytes).map_err(|source| Error::Io {
         path: path.to_path_buf(),
         source,
     })?;
@@ -1030,6 +1030,35 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// A re-export replaces the file by a rename, so the old bytes stay whole
+    /// until the new file is complete (a hard link still sees them), and a
+    /// failed one leaves no temp file.
+    #[cfg(unix)]
+    #[test]
+    fn export_replaces_by_rename_and_leaves_no_temp() {
+        let dir = tmp("atomic");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (target, link) = (dir.join("a.png"), dir.join("old.png"));
+        std::fs::write(&target, b"old bytes").unwrap();
+        std::fs::hard_link(&target, &link).unwrap();
+        let s = ExportSettings::new(Format::Png);
+        export(&test_image(), &PhotoMetadata::default(), &s, &target).unwrap();
+        assert_eq!(std::fs::read(&link).unwrap(), b"old bytes");
+        assert_ne!(std::fs::read(&target).unwrap(), b"old bytes");
+        // A target that can't be replaced (a folder) fails and leaves the folder.
+        let blocked = dir.join("b.png");
+        std::fs::create_dir(&blocked).unwrap();
+        std::fs::write(blocked.join("keep"), b"x").unwrap();
+        assert!(export(&test_image(), &PhotoMetadata::default(), &s, &blocked).is_err());
+        assert!(blocked.join("keep").exists());
+        let names: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(names.iter().all(|n| !n.contains("amb-tmp")), "{names:?}");
     }
 
     #[test]

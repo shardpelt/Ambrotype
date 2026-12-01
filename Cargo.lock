@@ -147,6 +147,7 @@ version = "0.1.0"
 dependencies = [
  "amb-color",
  "amb-engine",
+ "amb-presets",
  "flate2",
  "fontdue",
  "half",

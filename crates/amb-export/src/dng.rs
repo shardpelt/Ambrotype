@@ -105,9 +105,7 @@ pub fn write_linear(path: &Path, img: &CameraImage, xmp: Option<&str>) -> Result
         source,
     };
     let bytes = encode_linear(img, xmp)?;
-    let mut f = std::io::BufWriter::new(std::fs::File::create(path).map_err(io)?);
-    f.write_all(&bytes).map_err(io)?;
-    f.flush().map_err(io)
+    amb_presets::files::write_atomic(path, &bytes).map_err(io)
 }
 
 /// One tile as stored: half floats, byte planes per row, differenced, then

@@ -172,7 +172,7 @@ pub(crate) fn export(
     } else {
         bytes
     };
-    std::fs::write(path, &bytes).map_err(|source| Error::Io {
+    amb_presets::files::write_atomic(path, &bytes).map_err(|source| Error::Io {
         path: path.to_path_buf(),
         source,
     })?;

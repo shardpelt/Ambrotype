@@ -82,9 +82,7 @@ pub(crate) fn set_menu(
 ) -> Res<bool> {
     if !shown(wanted) {
         app.remove_menu()?;
-        if let Ok(mut m) = state.menu_items.lock() {
-            m.clear();
-        }
+        locked(&state.menu_items).clear();
         return Ok(false);
     }
     let mut items = HashMap::new();
@@ -93,9 +91,7 @@ pub(crate) fn set_menu(
         menu.append(&build(&app, entry, &mut items)?)?;
     }
     app.set_menu(menu)?;
-    if let Ok(mut m) = state.menu_items.lock() {
-        *m = items;
-    }
+    *locked(&state.menu_items) = items;
     Ok(true)
 }
 
@@ -144,9 +140,7 @@ pub(crate) fn interface_menu(app: &AppHandle) -> Res<()> {
         menu.append(&build(app, entry, &mut items)?)?;
     }
     app.set_menu(menu)?;
-    if let Ok(mut m) = app.state::<AppState>().menu_items.lock() {
-        *m = items;
-    }
+    *locked(&app.state::<AppState>().menu_items) = items;
     Ok(())
 }
 

@@ -81,7 +81,7 @@ pub(crate) async fn open_photo(
     let opened = tauri::async_runtime::spawn_blocking(move || {
         // The photo that's open already (another interface's page asking
         // again) keeps its edits and history.
-        if let Some(s) = slot.lock().map_err(|e| e.to_string())?.as_ref() {
+        if let Some(s) = locked(&slot).as_ref() {
             if s.path == Path::new(&path) {
                 let opened = Opened {
                     info: s.info(),
@@ -95,7 +95,7 @@ pub(crate) async fn open_photo(
         s.on_screen = true;
         s.set_proof(proof);
         let sidecar = s.sidecar.clone();
-        let mut guard = slot.lock().map_err(|e| e.to_string())?;
+        let mut guard = locked(&slot);
         // Moving to another photo keeps the edits: save them first, like
         // Lightroom writing its sidecars as you go.
         let saved_previous = match guard.as_mut() {

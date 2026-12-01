@@ -15,6 +15,14 @@ const aiFree = { on: false, mask: [], spot: [], left: [], label: null, observer:
 const AI_FREE_OFF_TITLE = tKey("Off while AI-free mode is on");
 const AI_LABEL_CAVEAT = tKey("Platforms may also run their own checks; this shows what is in the file.");
 
+// What `execute` answers (session::AI_ASK) when an edit would put the first AI part into a photo.
+const AI_ASK_CODE = "ai-ask";
+
+// The one question before a photo gets its first AI part: true to go on.
+function aiFreeAsk() {
+  return askYes(t("This uses an AI model, and a shared photo with an AI edit may be labelled AI. Go on?"));
+}
+
 // Does this mask or spot kind (`subject`, `remove`, …) need a model? From the registry.
 function aiFreeUses(kind) {
   return aiFree.mask.includes(kind) || aiFree.spot.includes(kind);

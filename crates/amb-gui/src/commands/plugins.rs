@@ -112,6 +112,7 @@ pub(crate) async fn run_plugin(
         let outcomes = if out.commands.is_empty() {
             Vec::new()
         } else {
+            // shortcut: plugins run no models, so no AI question; revisit if a plugin may set an AI setting.
             s.execute(
                 &out.commands,
                 Some(&format!("plugin {}", plugin.manifest.name)),

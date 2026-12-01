@@ -177,7 +177,15 @@ async function runNow(commands, group, { quiet = false, path }) {
   if (!ui.info || ui.info.path !== path) return false;
   try {
     const list = commands?.then ? await commands : commands;
-    const r = await invoke("execute", { commands: list, group, path });
+    let r;
+    try {
+      r = await invoke("execute", { commands: list, group, path });
+    } catch (e) {
+      // The first AI part in a clean photo: ask once, then run it again as said.
+      if (String(e) !== AI_ASK_CODE) throw e;
+      if (!(await aiFreeAsk())) { ui.overrides = {}; syncControls(); return false; }
+      r = await invoke("execute", { commands: list, group, path, aiOk: true });
+    }
     setState(r.state);
     const said = !quiet && notesForPeople(r.notes);
     if (said) toast(said);

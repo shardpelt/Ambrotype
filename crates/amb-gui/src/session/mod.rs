@@ -241,6 +241,10 @@ pub struct Preview {
 pub use amb_engine::raw::downscale;
 
 /// Said when a change was made for a photo that is no longer open.
+/// The code the page reads (not shown to anyone) when an edit would put the
+/// first AI part into a photo and the person has not said yes yet.
+pub const AI_ASK: &str = "ai-ask";
+
 pub const OTHER_PHOTO: &str =
     "This change was for another photo, which is no longer open. Nothing changed.";
 
@@ -469,12 +473,29 @@ impl Session {
         }
     }
 
-    /// Run commands; with a `group` label they become one undo step.
+    /// Run commands; with a `group` label they become one undo step. For
+    /// callers whose edit the person already chose (a button that says what it
+    /// does); the page's own edits go through [`execute_asking`](Self::execute_asking).
     pub fn execute(
         &mut self,
         cmds: &[Command],
         group: Option<&str>,
     ) -> Result<Vec<Outcome>, String> {
+        self.execute_asking(cmds, group, true)
+    }
+
+    /// Like [`execute`](Self::execute), but without `ai_ok` an edit that would
+    /// put the first AI part into the photo is not done and the answer is
+    /// [`AI_ASK`]: the page asks the person once, then asks again with `ai_ok`.
+    pub fn execute_asking(
+        &mut self,
+        cmds: &[Command],
+        group: Option<&str>,
+        ai_ok: bool,
+    ) -> Result<Vec<Outcome>, String> {
+        if !ai_ok && self.state.adds_first_ai_part(cmds) {
+            return Err(AI_ASK.into());
+        }
         match group {
             Some(label) => self.state.execute_grouped(label, cmds),
             None => self.state.execute_all(cmds),

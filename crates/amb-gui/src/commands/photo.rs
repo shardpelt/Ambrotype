@@ -185,12 +185,13 @@ pub(crate) fn execute(
     commands: Vec<Command>,
     group: Option<String>,
     path: String,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
     let mut guard = state.session.lock()?;
     let s = guard.as_mut().ok_or("no photo open")?;
     s.ensure_open(&path)?;
-    let outcomes = s.execute(&commands, group.as_deref())?;
+    let outcomes = s.execute_asking(&commands, group.as_deref(), ai_ok.unwrap_or(false))?;
     let notes = outcomes
         .iter()
         .flat_map(|o| {

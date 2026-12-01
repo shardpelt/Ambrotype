@@ -7626,6 +7626,9 @@
  "This plugin isn't installed here, so the effect isn't shown. Install it to see it, or remove it.": [
   "develop/fx.js"
  ],
+ "This uses an AI model, and a shared photo with an AI edit may be labelled AI. Go on?": [
+  "dialogs/ai-free.js"
+ ],
  "Three times in a row and tips stop (Settings → General turns them on again)": [
   "index.html"
  ],

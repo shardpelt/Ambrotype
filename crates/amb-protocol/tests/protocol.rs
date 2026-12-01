@@ -1012,3 +1012,17 @@ fn an_unknown_film_stock_is_an_error_naming_the_list() {
     assert!(err.to_string().contains("amb negative stocks"), "{err}");
     assert!(st.settings().is_empty());
 }
+
+#[test]
+fn first_ai_part_is_found_before_it_is_added() {
+    let ai = set("EnhanceDenoiseLumaAmount", json!(40));
+    let mut st = DevelopState::new();
+    assert!(!st.adds_first_ai_part(&[set("Exposure2012", json!(0.5))]));
+    assert!(st.adds_first_ai_part(std::slice::from_ref(&ai)));
+    assert!(st.settings().is_empty(), "the check changes nothing");
+    // Already holding one: no second question.
+    st.execute(&ai).unwrap();
+    assert!(!st.adds_first_ai_part(&[set("EnhanceDenoiseLumaAmount", json!(60))]));
+    // A failing command is no.
+    assert!(!DevelopState::new().adds_first_ai_part(&[set("NoSuchSetting", json!(1)), ai]));
+}

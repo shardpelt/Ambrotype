@@ -91,6 +91,7 @@ pub(crate) fn validate(p: &SizePreset) -> Result<SizePreset, String> {
             p.width, p.height
         ));
     }
+    amb_export::check_pixels(p.width.into(), p.height.into()).map_err(|e| e.to_string())?;
     let group = p.group.trim();
     Ok(SizePreset {
         id: p.id.clone(),
@@ -195,7 +196,8 @@ mod tests {
         assert_eq!(upsert(&mut custom, &edit).unwrap(), "custom:1");
         assert_eq!(custom.len(), 2);
         assert_eq!(custom[0].width, 1700);
-        // Bad sizes and names are refused.
+        // Bad sizes and names are refused, and so are sizes past the pixel cap.
+        assert!(upsert(&mut custom, &preset("", "big", 60_000, 60_000)).is_err());
         assert!(upsert(&mut custom, &preset("", "x", 0, 10)).is_err());
         assert!(upsert(&mut custom, &preset("", " ", 10, 10)).is_err());
 

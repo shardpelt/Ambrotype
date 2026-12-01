@@ -23,7 +23,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A8 | Should | open | Opening one folder parses the whole catalogue (`Catalog::all()`) | `crates/amb-gui/src/library.rs:85` | R1 |
 | A9 | Should | open | Deleting a snapshot adds no undo step | `crates/amb-protocol/src/state/snapshots.rs:56` | R1 |
 | A10 | Should | open | Trash stops half-way on an error, and trashes a symlink's target instead of the link | `crates/amb-library/src/files.rs:242` | R1 |
-| A11 | Should | open | A keyword rename stops at the first bad sidecar with no list of what changed; `relink` ignores write errors | `crates/amb-library/src/keywords/mod.rs:217` | R1 |
+| A11 | Should | fixed b277938 | A keyword rename stops at the first bad sidecar with no list of what changed; `relink` ignores write errors | `crates/amb-library/src/keywords/mod.rs:217` | R1 |
 | A12 | Should | partly fixed (F1): unreadable sidecar and failed write tested; apply rollback and two writers open | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
 | B6 | Should | open | Hub update of an interface or plugin deletes the old copy before the new one is in place | `crates/amb-gui/src/hub/kinds.rs:471`, `crates/amb-gui/src/plugins.rs:254` | R1 |
 | B7 | Should | fixed (F2) | Thumbnail cache files are written in place; a cut-off one stays broken | `crates/amb-gui/src/folder.rs:321` | R1 |
@@ -54,8 +54,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S1-18 | Should | open | Zero f-number counts as "wide open" in Insights | `crates/amb-library/src/insights/advice.rs:338-352` | R2 |
 | S1-19 | Should | open | The GPX reader accepts positions that are not on Earth | `crates/amb-library/src/gpx.rs:38-44` | R2 |
 | S1-20 | Should | open | The lens database installer has no size limit on unpacking, and keeps stale files | `crates/amb-library/src/lensdb.rs:137-141` | R2 |
-| S2-1 | Must | open | A bulk job stops at the first bad photo, and the page is told nothing changed | `crates/amb-gui/src/commands/library.rs:192-196` | R3 |
-| S2-2 | Must | open | Another writer's snapshots are dropped at the next Save | `crates/amb-gui/src/session/mod.rs:483-500` | R3 |
+| S2-1 | Must | fixed 902525d | A bulk job stops at the first bad photo, and the page is told nothing changed | `crates/amb-gui/src/commands/library.rs:192-196` | R3 |
+| S2-2 | Must | fixed 0843809 | Another writer's snapshots are dropped at the next Save | `crates/amb-gui/src/session/mod.rs:483-500` | R3 |
 | S2-3 | Must | fixed 3c47a7f | A size preset or collage template can ask for a picture too big for memory, and the editor aborts | `crates/amb-gui/src/sizes.rs:13` | R3 |
 | S2-4 | Should | open | The open photo's lens profile goes stale after the lens database is downloaded | `crates/amb-gui/src/session/render.rs:19-31` | R3 |
 | S2-5 | Should | open | A tiny image or tiny crop panics in the 100% view and poisons the session lock | `crates/amb-gui/src/session/render.rs:237-240` | R3 |
@@ -74,7 +74,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S3-2 | Must | fixed (F2) | One bad field in `settings.json`, or an unplugged drive, wipes the user's settings | `crates/amb-gui/src/config.rs:7-12` | R4 |
 | S3-3 | Must | fixed (F2) | Quitting with a failed save loses the open photo's edits without a word | `crates/amb-gui/src/main.rs:245-250` | R4 |
 | S3-4 | Must | fixed cb24df6 | Long commands hold the session lock; the window freezes | `crates/amb-gui/src/commands/presets.rs:608-614` | R4 |
-| S3-5 | Must | open | The background worker has no panic guard; one odd raw stops it and the Index button for the rest of the session | `crates/amb-gui/src/background.rs:64-99` | R4 |
+| S3-5 | Must | fixed 2309cf7 | The background worker has no panic guard; one odd raw stops it and the Index button for the rest of the session | `crates/amb-gui/src/background.rs:64-99` | R4 |
 | S3-6 | Should | fixed 037f9a6 | `preset_submit` reads any file and puts it in a GitHub link | `crates/amb-gui/src/commands/presets.rs:441-461` | R4 |
 | S3-7 | Should | fixed 44ee628 | Sharing to the hub has no server-side gate | `crates/amb-gui/src/commands/settings.rs:346-369` | R4 |
 | S3-8 | Should | open | The background thumbnail fill re-checks the whole library every 30 minutes and retries bad files for ever | `crates/amb-gui/src/background.rs:137-155` | R4 |

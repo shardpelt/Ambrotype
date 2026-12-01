@@ -42,6 +42,20 @@ await t.step("Yes applies it, and a second AI step does not ask again", async ()
   t.expect(t.historyLength() > steps0, "history step added");
 });
 
+await t.step("aiAsking returns null when the person says No, and passes other errors on", async () => {
+  window.askYes = async () => false;
+  const calls = [];
+  try {
+    const r = await aiAsking(async (aiOk) => { calls.push(aiOk); throw "ai-ask"; });
+    t.expect(r === null && calls.length === 1 && calls[0] === false, `got ${r}, calls ${calls}`);
+    let other = null;
+    await aiAsking(async () => { throw "boom"; }).catch((e) => { other = e; });
+    t.expect(other === "boom", "other errors are thrown on");
+  } finally {
+    window.askYes = real;
+  }
+});
+
 await t.step("the photo is put back for the next script", async () => {
   t.expect(await run([{ cmd: "reset_param", name: "EnhanceDenoiseLumaAmount" }]), "reset");
   await t.until("clean", () => !t.setting("EnhanceDenoiseLumaAmount"));

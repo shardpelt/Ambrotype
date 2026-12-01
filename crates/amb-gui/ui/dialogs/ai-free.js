@@ -23,6 +23,18 @@ function aiFreeAsk() {
   return askYes(t("This uses an AI model, and a shared photo with an AI edit may be labelled AI. Go on?"));
 }
 
+// Run an editor command that may put the first AI part into the photo:
+// `call(aiOk)` first without, and when Rust answers "ai-ask", once the person
+// says yes, with. Resolves to null when they say no (nothing was done).
+async function aiAsking(call) {
+  try {
+    return await call(false);
+  } catch (e) {
+    if (String(e) !== AI_ASK_CODE) throw e;
+    return (await aiFreeAsk()) ? call(true) : null;
+  }
+}
+
 // Does this mask or spot kind (`subject`, `remove`, …) need a model? From the registry.
 function aiFreeUses(kind) {
   return aiFree.mask.includes(kind) || aiFree.spot.includes(kind);

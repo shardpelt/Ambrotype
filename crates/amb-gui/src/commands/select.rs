@@ -123,6 +123,7 @@ pub(crate) async fn remove_object(
     rect: Option<[f64; 4]>,
     point: Option<[f64; 2]>,
     part: Option<bool>,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
     use amb_ops::object::Target;
@@ -137,7 +138,8 @@ pub(crate) async fn remove_object(
         let mut guard = slot.lock()?;
         let s = guard.as_mut().ok_or("no photo open")?;
         let found = s.remove_object(target.clone())?;
-        s.execute(&[found.command], Some("remove object"))?;
+        // The model has run by now; a "yes" after the question runs it again (accepted).
+        s.execute_asking(&[found.command], Some("remove object"), ai_ok.unwrap_or(false))?;
         let what = match target {
             Target::Click(_) | Target::Part(_) | Target::Clicks(_) => {
                 format!("{:.0} % of the photo", found.share * 100.0)
@@ -262,6 +264,7 @@ pub(crate) async fn selection_shadow(on: bool, state: tauri::State<'_, AppState>
 pub(crate) async fn selection_apply(
     action: String,
     by: Option<[f64; 2]>,
+    ai_ok: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
     let slot = state.session.clone();
@@ -361,7 +364,8 @@ pub(crate) async fn selection_apply(
             ),
             other => return Err(format!("unknown action {other:?}")),
         };
-        s.execute(&cmds, Some(label))?;
+        // The model ran when the object was selected; no re-run here.
+        s.execute_asking(&cmds, Some(label), ai_ok.unwrap_or(false))?;
         Ok(Executed {
             state: s.state_info(),
             notes: vec![note],

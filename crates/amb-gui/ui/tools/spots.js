@@ -555,7 +555,8 @@ async function removeObject(target) {
   const done = showWorking(t("Finding the object to remove…"));
   try {
     const before = spotList().length;
-    const r = await invoke("remove_object", target);
+    const r = await aiAsking((aiOk) => invoke("remove_object", { ...target, aiOk }));
+    if (!r) return;
     setState(r.state);
     ui.preview.filling = true;
     done();

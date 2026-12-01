@@ -4,7 +4,7 @@
 //! its photos with their Lightroom edits, ratings, labels, flags and
 //! keywords, read from the catalogue (`lrcat`) through
 //! [`amb_presets::linked`]: where a photo has no sidecar, or one older than
-//! the catalogue's last change, the catalogue's copy is what is read.
+//! that photo's last change in the catalogue, the catalogue's copy is what is read.
 //!
 //! It stays in sync both ways, the last change winning: editing a photo
 //! here writes its sidecar as usual (starting from the catalogue's edit,
@@ -45,13 +45,22 @@ pub fn default_path() -> Option<PathBuf> {
     )
 }
 
-/// The catalogues opened in place, as listed in `file`.
-pub fn load(file: &Path) -> Vec<PathBuf> {
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|t| serde_json::from_str::<File>(&t).ok())
-        .map(|f| f.catalogues)
-        .unwrap_or_default()
+/// The catalogues opened in place, as listed in `file`; none when it doesn't
+/// exist. A file that can't be read or parsed is an error, so `add` and
+/// `remove` never write over it.
+pub fn load(file: &Path) -> Result<Vec<PathBuf>, String> {
+    let bad = |e: String| {
+        format!(
+            "The Lightroom catalogues list ({}) can't be read: {e}. Fix or remove the file, then try again.",
+            file.display()
+        )
+    };
+    match amb_presets::files::read_existing(file).map_err(|e| bad(e.to_string()))? {
+        None => Ok(Vec::new()),
+        Some(t) => serde_json::from_str::<File>(&t)
+            .map(|f| f.catalogues)
+            .map_err(|e| bad(e.to_string())),
+    }
 }
 
 fn save(file: &Path, catalogues: &[PathBuf]) -> Result<(), String> {
@@ -102,9 +111,11 @@ pub struct Opened {
     /// The catalogue file's modified time (nanoseconds) when read.
     #[serde(skip)]
     modified: i64,
-    /// Each photo's sidecar text, by its sidecar's path.
+    /// Each photo's sidecar text and the time (nanoseconds) the catalogue's
+    /// copy is from, by its sidecar's path: the photo's own `touchTime`, or
+    /// the catalogue file's when it has none.
     #[serde(skip)]
-    sidecars: HashMap<PathBuf, String>,
+    sidecars: HashMap<PathBuf, (String, i64)>,
 }
 
 /// Read `catalogue` for showing in place.
@@ -129,7 +140,7 @@ pub fn open(catalogue: &Path) -> Result<Opened, String> {
         if let Some(dir) = p.photo.parent() {
             *folders.entry(dir.to_path_buf()).or_default() += 1;
         }
-        sidecars.insert(p.sidecar, p.text);
+        sidecars.insert(p.sidecar, (p.text, p.touched.unwrap_or(modified)));
     }
     let name = catalogue
         .file_stem()
@@ -192,8 +203,8 @@ impl Catalogues {
     pub fn add(&self, catalogue: &Path) -> Result<Arc<Opened>, String> {
         let catalogue =
             crate::lrcat::full_path(catalogue).unwrap_or_else(|_| catalogue.to_path_buf());
+        let mut list = load(&self.file)?;
         let opened = Arc::new(open(&catalogue)?);
-        let mut list = load(&self.file);
         if !list.contains(&catalogue) {
             list.push(catalogue.clone());
             save(&self.file, &list)?;
@@ -212,7 +223,7 @@ impl Catalogues {
     /// Stop showing `catalogue`; its photos' sidecars stay as they are.
     pub fn remove(&self, catalogue: &Path) -> Result<(), String> {
         let full = crate::lrcat::full_path(catalogue).unwrap_or_else(|_| catalogue.to_path_buf());
-        let mut list = load(&self.file);
+        let mut list = load(&self.file)?;
         list.retain(|c| c != catalogue && *c != full);
         save(&self.file, &list)?;
         self.changed();
@@ -226,7 +237,7 @@ impl Catalogues {
     pub fn listed(&self) -> Vec<PathBuf> {
         let mut list = self.list.lock().unwrap_or_else(|e| e.into_inner());
         if list.0.is_none_or(|t| t.elapsed() >= LOOK) {
-            *list = (Some(Instant::now()), load(&self.file));
+            *list = (Some(Instant::now()), load(&self.file).unwrap_or_default());
         }
         list.1.clone()
     }
@@ -274,10 +285,10 @@ impl Catalogues {
     pub fn lookup(&self, sidecar: &Path) -> Option<amb_presets::linked::Linked> {
         for (_, opened) in self.all() {
             let Ok(o) = opened else { continue };
-            if let Some(xmp) = o.sidecars.get(sidecar) {
+            if let Some((xmp, modified)) = o.sidecars.get(sidecar) {
                 return Some(amb_presets::linked::Linked {
                     xmp: xmp.clone(),
-                    modified: o.modified,
+                    modified: *modified,
                 });
             }
         }
@@ -319,7 +330,10 @@ mod tests {
             .filter(|c| c.name.starts_with("Selects"))
             .collect();
         assert_eq!(selects.len(), 2);
-        assert_eq!(load(&dir.join("lightroom-catalogues.json")).len(), 1);
+        assert_eq!(
+            load(&dir.join("lightroom-catalogues.json")).unwrap().len(),
+            1
+        );
 
         list.install();
         let nef = photos.join("2024/IMG_0001.NEF");
@@ -371,7 +385,77 @@ mod tests {
         assert_eq!(std::fs::read(&catalog).unwrap(), before);
         amb_presets::linked::set_source(None);
         list.remove(&catalog).unwrap();
-        assert!(load(&dir.join("lightroom-catalogues.json")).is_empty());
+        assert!(
+            load(&dir.join("lightroom-catalogues.json"))
+                .unwrap()
+                .is_empty()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_list_is_an_error_and_stays_as_it_is() {
+        let dir = std::env::temp_dir().join(format!("amb-lightroom-bad-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let photos = dir.join("photos");
+        std::fs::create_dir_all(photos.join("2024")).unwrap();
+        let catalog = crate::lrcat::tests::catalogue(&dir, &photos);
+        let file = dir.join("lightroom-catalogues.json");
+        std::fs::write(&file, b"{ not json").unwrap();
+        assert!(load(&file).is_err());
+        let list = Catalogues::new(file.clone());
+        assert!(list.add(&catalog).is_err());
+        assert!(list.remove(&catalog).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_catalogues_copy_is_as_old_as_its_photo_not_its_file() {
+        let dir = std::env::temp_dir().join(format!("amb-lightroom-touch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let photos = dir.join("photos");
+        std::fs::create_dir_all(photos.join("2024")).unwrap();
+        for f in ["IMG_0001.NEF", "beach.jpg", "old.NEF"] {
+            std::fs::write(photos.join("2024").join(f), b"x").unwrap();
+        }
+        let catalog = crate::lrcat::tests::catalogue(&dir, &photos);
+        let nef = photos.join("2024/IMG_0001.NEF");
+        let sidecar = amb_engine::sidecar_path(&nef);
+        std::fs::write(&sidecar, b"ours").unwrap();
+        let ours = amb_presets::linked::file_stamp(&sidecar).unwrap().1;
+        let now = std::time::SystemTime::now();
+        let unix = now
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs_f64();
+        // Lightroom launched later and touched the file, but not this photo.
+        let touch = |secs_from_now: f64| {
+            let db = rusqlite::Connection::open(&catalog).unwrap();
+            db.execute(
+                "UPDATE Adobe_images SET touchTime = ?1",
+                [unix + secs_from_now - 978_307_200.0],
+            )
+            .unwrap();
+            drop(db);
+            let file = std::fs::File::options().write(true).open(&catalog).unwrap();
+            file.set_modified(now + Duration::from_secs(7200)).unwrap();
+        };
+        let linked_time = |catalog: &Path| {
+            let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+            list.add(catalog).unwrap();
+            list.lookup(&sidecar)
+                .expect("the photo is in the catalogue")
+                .modified
+        };
+        // The photo's last change is older than our sidecar: ours wins
+        // (the sidecar's time is not before the catalogue copy's).
+        touch(-3600.0);
+        assert!(ours >= linked_time(&catalog));
+        // Lightroom changed the photo after our sidecar: its copy wins.
+        touch(3600.0);
+        assert!(ours < linked_time(&catalog));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -279,11 +279,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | L1 | Must | fixed 6911f7f | CI's Windows jobs fail on `main`: clippy's dead-code error for `unescape_mount` and `mount_of`, which only Linux uses | `crates/amb-library/src/import/eject.rs:55` | L |
 | L2 | Should | fixed 882bbf8 (cause found by U1) | UI test `master.js` fails ("resize_mode is greyed"): after choosing a master greys the size fields, something re-enables `resize_mode` (`updateExportSize` sets it from the exact size). Fails every run on a debug build; seen before F1 and F2 changed no UI code | `crates/amb-gui/ui/dialogs/export.js:128` | L |
 | L3 | Should | open | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |
-| A21-1 | Must | open | A photo with a garbled capture date crashes every smart collection that has a date rule | `crates/amb-library/src/smart.rs:186-191` | R17 |
-| A21-2 | Must | open | After Lightroom touches its catalogue, Ambrotype's edits on linked photos are hidden and then overwritten | `crates/amb-library/src/lightroom.rs:274-281` | R17 |
-| A21-3 | Must | open | A damaged catalogue file is never repaired; the editor loses its saved data each session and `amb` stops working | `crates/amb-library/src/catalog/mod.rs:206-215,228-238` | R17 |
-| A21-4 | Must | open | A list file that can't be read counts as empty, and the next add writes over it | `crates/amb-library/src/roots.rs:33-39,56-78` | R17 |
-| A21-5 | Must | open | Import "Move" deletes the card's originals after a check that checks nothing | `crates/amb-library/src/import/run.rs:48-52,138-151` | R17 |
+| A21-1 | Must | fixed 1871f6f | A photo with a garbled capture date crashes every smart collection that has a date rule | `crates/amb-library/src/smart.rs:186-191` | R17 |
+| A21-2 | Must | fixed 64537a6 | After Lightroom touches its catalogue, Ambrotype's edits on linked photos are hidden and then overwritten | `crates/amb-library/src/lightroom.rs:274-281` | R17 |
+| A21-3 | Must | fixed 25c22e0 | A damaged catalogue file is never repaired; the editor loses its saved data each session and `amb` stops working | `crates/amb-library/src/catalog/mod.rs:206-215,228-238` | R17 |
+| A21-4 | Must | fixed faccfad | A list file that can't be read counts as empty, and the next add writes over it | `crates/amb-library/src/roots.rs:33-39,56-78` | R17 |
+| A21-5 | Must | fixed 866415d | Import "Move" deletes the card's originals after a check that checks nothing | `crates/amb-library/src/import/run.rs:48-52,138-151` | R17 |
 | A21-6 | Should | open | Protected or read-only originals can't be imported | `crates/amb-library/src/import/run.rs:48-63` | R17 |
 | A21-7 | Should | open | One unreadable folder on the card cancels the whole import plan | `crates/amb-library/src/import/source.rs:24-41` | R17 |
 | A21-8 | Should | open | An unreadable subfolder makes the index forget its photos and call the folder "whole" | `crates/amb-library/src/folder.rs:218-226` | R17 |
@@ -299,7 +299,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A21-18 | Should | open | A keyword path with 100,000 parts overflows the stack | `crates/amb-library/src/keywords/mod.rs:26-32,292-300,305-337` | R17 |
 | A21-19 | Should | open | A very long setting name hangs the error message | `crates/amb-protocol/src/catalog.rs:185-221,252-265` | R17 |
 | A21-20 | Should | open | AI-free mode reads "off" when there is no settings folder | `crates/amb-library/src/ai_free.rs:13-20` | R17 |
-| A22-1 | Must | open | `amb edit` and the MCP `edit` tool never save a snapshot-only change | `crates/amb-protocol/src/edit.rs:55-56` | R18 |
+| A22-1 | Must | fixed f8ca91c | `amb edit` and the MCP `edit` tool never save a snapshot-only change | `crates/amb-protocol/src/edit.rs:55-56` | R18 |
 | A22-2 | Must | fixed (F3b) | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
 | A22-3 | Must | fixed (F13b) | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
 | A22-4 | Should | open | An AI Remove spot that has a source point is not counted as AI | `crates/amb-presets/src/ai_free.rs:159-160` | R18 |

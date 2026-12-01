@@ -145,6 +145,9 @@ pub(crate) fn catalog(
         None => catalog::default_path().ok_or("no config folder: give --catalog FILE")?,
     };
     let cat = Catalog::open(&path)?;
+    if let Some(line) = cat.damaged_notice() {
+        eprintln!("{line}");
+    }
     match args {
         ["scan", dirs @ ..] if !dirs.is_empty() => {
             // Absolute, as the editor keeps them.
@@ -220,7 +223,7 @@ pub(crate) fn catalog(
         }
         ["index"] => {
             let file = roots_file(options)?;
-            let folders = amb_library::roots::load(&file);
+            let folders = amb_library::roots::load(&file)?;
             if folders.is_empty() {
                 return Err("no library folders yet: amb catalog add <DIR>".into());
             }

@@ -132,19 +132,39 @@ pub fn list(dir: &Path) -> Vec<Summary> {
     all(dir).into_iter().map(Summary::from).collect()
 }
 
-/// The collection called `name` (any case), if there is one.
-pub fn find(dir: &Path, name: &str) -> Option<(PathBuf, Collection)> {
+/// The collection called `name` (any case), if there is one. A collection
+/// file that can't be read or parsed is an error: skipping it would let
+/// `add` make a second file beside the broken one.
+pub fn find(dir: &Path, name: &str) -> Result<Option<(PathBuf, Collection)>, String> {
     let want = name.trim().to_lowercase();
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
-        .find_map(|p| {
-            let c: Collection = serde_json::from_str(&std::fs::read_to_string(&p).ok()?).ok()?;
-            (c.format == FORMAT && c.name.to_lowercase() == want).then_some((p, c))
-        })
+    let bad = |p: &Path, e: String| {
+        format!(
+            "The collection file {} can't be read: {e}. Fix or remove it, then try again.",
+            p.display()
+        )
+    };
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = entry.path();
+        if !p.extension().is_some_and(|e| e == "json") {
+            continue;
+        }
+        let Some(text) =
+            amb_presets::files::read_existing(&p).map_err(|e| bad(&p, e.to_string()))?
+        else {
+            continue;
+        };
+        // A JSON file of another format is not ours to judge.
+        let v: serde_json::Value =
+            serde_json::from_str(&text).map_err(|e| bad(&p, e.to_string()))?;
+        if v.get("format").and_then(|f| f.as_str()) != Some(FORMAT) {
+            continue;
+        }
+        let c: Collection = serde_json::from_value(v).map_err(|e| bad(&p, e.to_string()))?;
+        if c.name.to_lowercase() == want {
+            return Ok(Some((p, c)));
+        }
+    }
+    Ok(None)
 }
 
 fn write(path: &Path, c: &Collection) -> Result<(), String> {
@@ -181,7 +201,7 @@ fn new_file(dir: &Path, name: &str) -> PathBuf {
 pub fn add(dir: &Path, name: &str, photos: &[PathBuf]) -> Result<Collection, String> {
     let name = check_name(name)?;
     let (path, mut c) =
-        find(dir, name).unwrap_or_else(|| (new_file(dir, name), Collection::new(name)));
+        find(dir, name)?.unwrap_or_else(|| (new_file(dir, name), Collection::new(name)));
     for p in photos {
         if !c.photos.contains(p) {
             c.photos.push(p.clone());
@@ -193,7 +213,7 @@ pub fn add(dir: &Path, name: &str, photos: &[PathBuf]) -> Result<Collection, Str
 
 /// Take `photos` out of the collection `name`.
 pub fn remove(dir: &Path, name: &str, photos: &[PathBuf]) -> Result<Collection, String> {
-    let (path, mut c) = find(dir, name).ok_or_else(|| format!("no collection {name:?}"))?;
+    let (path, mut c) = find(dir, name)?.ok_or_else(|| format!("no collection {name:?}"))?;
     c.photos.retain(|p| !photos.contains(p));
     write(&path, &c)?;
     Ok(c)
@@ -202,10 +222,10 @@ pub fn remove(dir: &Path, name: &str, photos: &[PathBuf]) -> Result<Collection, 
 /// Rename a collection (its file keeps its name).
 pub fn rename(dir: &Path, from: &str, to: &str) -> Result<Collection, String> {
     let to = check_name(to)?;
-    if from.trim().to_lowercase() != to.to_lowercase() && find(dir, to).is_some() {
+    if from.trim().to_lowercase() != to.to_lowercase() && find(dir, to)?.is_some() {
         return Err(format!("there is already a collection {to:?}"));
     }
-    let (path, mut c) = find(dir, from).ok_or_else(|| format!("no collection {from:?}"))?;
+    let (path, mut c) = find(dir, from)?.ok_or_else(|| format!("no collection {from:?}"))?;
     c.name = to.to_string();
     write(&path, &c)?;
     Ok(c)
@@ -213,7 +233,7 @@ pub fn rename(dir: &Path, from: &str, to: &str) -> Result<Collection, String> {
 
 /// Put a collection in the set `set` (empty: in no set).
 pub fn move_to_set(dir: &Path, name: &str, set: &str) -> Result<Collection, String> {
-    let (path, mut c) = find(dir, name).ok_or_else(|| format!("no collection {name:?}"))?;
+    let (path, mut c) = find(dir, name)?.ok_or_else(|| format!("no collection {name:?}"))?;
     let set = set.trim();
     c.set = (!set.is_empty()).then(|| set.to_string());
     write(&path, &c)?;
@@ -261,7 +281,7 @@ pub struct Relinked {
 
 /// Delete a collection (not its photos).
 pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
-    let (path, _) = find(dir, name).ok_or_else(|| format!("no collection {name:?}"))?;
+    let (path, _) = find(dir, name)?.ok_or_else(|| format!("no collection {name:?}"))?;
     std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -290,7 +310,7 @@ mod tests {
         );
         assert_eq!(move_to_set(&dir, "Roma", "").unwrap().set, None);
         // Files without a set still read.
-        let text = std::fs::read_to_string(find(&dir, "Notes").unwrap().0).unwrap();
+        let text = std::fs::read_to_string(find(&dir, "Notes").unwrap().unwrap().0).unwrap();
         assert!(!text.contains("\"set\""));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -303,7 +323,7 @@ mod tests {
         let r = relink(&dir, &moves);
         assert_eq!((r.changed, r.errors.len()), (1, 0));
         assert_eq!(
-            find(&dir, "Rome").unwrap().1.photos,
+            find(&dir, "Rome").unwrap().unwrap().1.photos,
             [PathBuf::from("/q/a.nef")]
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -374,10 +394,23 @@ mod tests {
                 .contains("already")
         );
         rename(&dir, "Best of 2026", "Portfolio").unwrap();
-        assert_eq!(find(&dir, "portfolio").unwrap().1.photos, [b]);
+        assert_eq!(find(&dir, "portfolio").unwrap().unwrap().1.photos, [b]);
         delete(&dir, "Portfolio").unwrap();
-        assert!(find(&dir, "Portfolio").is_none());
+        assert!(find(&dir, "Portfolio").unwrap().is_none());
         assert!(add(&dir, "  ", &[]).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_broken_collection_file_stops_add_from_making_a_second() {
+        let dir = temp("broken");
+        add(&dir, "Portfolio", &[PathBuf::from("/p/a.nef")]).unwrap();
+        let file = dir.join("portfolio.json");
+        std::fs::write(&file, b"{ not json").unwrap();
+        assert!(find(&dir, "Portfolio").is_err());
+        assert!(add(&dir, "Portfolio", &[PathBuf::from("/p/b.nef")]).is_err());
+        assert!(!dir.join("portfolio-2.json").exists());
+        assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

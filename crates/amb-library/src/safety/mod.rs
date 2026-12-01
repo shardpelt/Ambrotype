@@ -24,7 +24,7 @@ pub use space::{SpaceReport, space};
 const CHUNK_BYTES: usize = 1 << 20;
 
 /// SHA-256 of a file as lower-case hex; `Ok(None)` when `stop` was set meanwhile.
-fn sha256_file(path: &Path, stop: &AtomicBool) -> std::io::Result<Option<String>> {
+pub(crate) fn sha256_file(path: &Path, stop: &AtomicBool) -> std::io::Result<Option<String>> {
     use sha2::{Digest, Sha256};
     let mut f = std::fs::File::open(path)?;
     let mut hasher = Sha256::new();

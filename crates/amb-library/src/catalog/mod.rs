@@ -187,6 +187,44 @@ pub struct Catalog {
     db: Mutex<Connection>,
     /// The full-text table exists (SQLite built without FTS5 goes without).
     fts: bool,
+    /// Where a damaged catalogue file was moved to when this one replaced it.
+    damaged: Option<PathBuf>,
+}
+
+/// Whether SQLite says the file is not a catalogue it can read at all.
+fn is_damaged(e: &rusqlite::Error) -> bool {
+    matches!(
+        e,
+        rusqlite::Error::SqliteFailure(f, _)
+            if matches!(
+                f.code,
+                rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
+            )
+    )
+}
+
+/// Move a damaged catalogue (and its `-wal` and `-shm` files) beside itself
+/// as `<name>.damaged-<unix seconds>`; the main file's new path.
+fn move_aside(path: &Path) -> Result<PathBuf, String> {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let with = |suffix: &str| {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(suffix);
+        PathBuf::from(name)
+    };
+    let tag = format!(".damaged-{secs}");
+    let moved = with(&tag);
+    std::fs::rename(path, &moved).map_err(|e| format!("{}: {e}", path.display()))?;
+    for extra in ["-wal", "-shm"] {
+        let from = with(extra);
+        if from.exists() {
+            std::fs::rename(&from, with(&format!("{extra}{tag}")))
+                .map_err(|e| format!("{}: {e}", from.display()))?;
+        }
+    }
+    Ok(moved)
 }
 
 /// Where the editor keeps its catalogue.
@@ -207,11 +245,42 @@ impl Catalog {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        let db = Connection::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let cat = Self::setup(db)?;
-        // Best effort: a failed backup never stops the catalogue opening.
-        crate::safety::backup::auto(&cat);
-        Ok(cat)
+        let fail = |e: rusqlite::Error| format!("{}: {e}", path.display());
+        let db = Connection::open(path).map_err(fail)?;
+        match Self::setup(db) {
+            Ok(cat) => {
+                // Best effort: a failed backup never stops the catalogue opening.
+                crate::safety::backup::auto(&cat);
+                Ok(cat)
+            }
+            // A file SQLite can't read would fail every open: put it aside
+            // and start again. No backup then, so the empty catalogue
+            // doesn't push good ones out.
+            Err(e) if is_damaged(&e) => {
+                let moved = move_aside(path)?;
+                let db = Connection::open(path).map_err(fail)?;
+                let mut cat = Self::setup(db).map_err(fail)?;
+                cat.damaged = Some(moved);
+                Ok(cat)
+            }
+            Err(e) => Err(fail(e)),
+        }
+    }
+
+    /// The moved damaged file, when this catalogue was started because the
+    /// old one couldn't be read.
+    pub fn damaged_copy(&self) -> Option<&Path> {
+        self.damaged.as_deref()
+    }
+
+    /// The line for the person when a damaged file was replaced.
+    pub fn damaged_notice(&self) -> Option<String> {
+        self.damaged.as_ref().map(|p| {
+            format!(
+                "The catalogue was damaged; it was moved to {} and a new one started. Photos and edits are safe in their sidecars.",
+                p.display()
+            )
+        })
     }
 
     /// Run `f` on the connection, for the sibling modules that keep their own tables.
@@ -225,23 +294,18 @@ impl Catalog {
         Self::setup(Connection::open_in_memory().expect("in-memory SQLite")).expect("schema")
     }
 
-    fn setup(db: Connection) -> Result<Catalog, String> {
-        let e = |e: rusqlite::Error| e.to_string();
+    fn setup(db: Connection) -> Result<Catalog, rusqlite::Error> {
         // Several app windows and the `amb` tool may share it.
-        db.busy_timeout(std::time::Duration::from_secs(5))
-            .map_err(e)?;
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
         let _ = db.pragma_update(None, "journal_mode", "WAL");
-        db.pragma_update(None, "synchronous", "NORMAL").map_err(e)?;
-        let version: i64 = db
-            .pragma_query_value(None, "user_version", |r| r.get(0))
-            .map_err(e)?;
+        db.pragma_update(None, "synchronous", "NORMAL")?;
+        let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
         if version != VERSION {
             // Only a cache: an older layout is simply started again.
             db.execute_batch(
                 "DROP TABLE IF EXISTS photos; DROP TABLE IF EXISTS prints;
                  DROP TABLE IF EXISTS photos_text; DROP TABLE IF EXISTS indexed;",
-            )
-            .map_err(e)?;
+            )?;
         }
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS photos (
@@ -284,13 +348,13 @@ impl Catalog {
             );
             CREATE INDEX IF NOT EXISTS photos_folder ON photos(folder);
             CREATE INDEX IF NOT EXISTS photos_captured ON photos(captured);",
-        )
-        .map_err(e)?;
+        )?;
         let fts = search::create_text_table(&db);
-        db.pragma_update(None, "user_version", VERSION).map_err(e)?;
+        db.pragma_update(None, "user_version", VERSION)?;
         Ok(Catalog {
             db: Mutex::new(db),
             fts,
+            damaged: None,
         })
     }
 

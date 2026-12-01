@@ -1098,3 +1098,21 @@ fn a_photos_first_ai_part_needs_ai_ok() {
     .unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_snapshot_alone_is_saved() {
+    let dir = temp_dir("snap-only");
+    let sidecar = dir.join("a.xmp");
+    std::fs::copy(fixture("sidecar.xmp"), &sidecar).unwrap();
+    let report = edit::run(&EditRequest {
+        sidecar: &sidecar,
+        commands: r#"{"cmd":"save_snapshot","name":"Before"}"#,
+        out: None,
+        dry_run: false,
+        ai_ok: true,
+    })
+    .unwrap();
+    assert!(report.written.is_some());
+    let back = DevelopState::load(&sidecar).unwrap();
+    assert!(back.snapshots().iter().any(|s| s.name == "Before"));
+}

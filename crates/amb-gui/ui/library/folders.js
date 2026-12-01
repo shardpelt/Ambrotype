@@ -23,10 +23,11 @@ async function loadFolderTree() {
     if (!tree.loaded) for (const x of r.roots) tree.open.add(x.path);
     tree.loaded = true;
     renderFolderTree();
-    if (back.length && !r.indexing && tree.autoIndex) invoke("index_library");
+    if (back.length && !r.indexing && tree.autoIndex) await invoke("index_library");
     loadLightroom();
   } catch (e) {
     console.warn("library folders:", e);
+    showError(e);
   }
 }
 

@@ -198,7 +198,11 @@ fn run_once(app: &tauri::AppHandle) {
         .unwrap_or((false, false));
     if index {
         if let Ok(file) = commands::catalog::roots_file(app) {
-            let roots = reachable(amb_library::roots::load(&file), |p| p.is_dir());
+            let listed = amb_library::roots::load(&file).unwrap_or_else(|e| {
+                eprintln!("{e}");
+                Vec::new()
+            });
+            let roots = reachable(listed, |p| p.is_dir());
             // A manual Index may be running: this pass leaves indexing to it.
             if let Some(claim) = try_claim().filter(|_| !roots.is_empty()) {
                 run_index(app, roots, true, claim);

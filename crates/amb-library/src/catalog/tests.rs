@@ -480,3 +480,27 @@ fn smart_collections_come_from_the_catalogue_only_for_indexed_folders() {
     assert!(smart::from_catalog(&cat, &s).is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_damaged_catalogue_file_is_moved_aside_and_a_new_one_started() {
+    let dir = temp_dir("damaged");
+    let file = dir.join("catalog.sqlite");
+    let junk: Vec<u8> = (0..4096u32).map(|i| (i * 7 % 251) as u8).collect();
+    std::fs::write(&file, &junk).unwrap();
+    let cat = Catalog::open(&file).unwrap();
+    let moved = cat
+        .damaged_copy()
+        .expect("the junk file was moved")
+        .to_path_buf();
+    assert!(
+        moved.to_string_lossy().contains(".damaged-"),
+        "{}",
+        moved.display()
+    );
+    assert_eq!(std::fs::read(&moved).unwrap(), junk);
+    assert_eq!(cat.stats().photos, 0);
+    drop(cat);
+    // The next open finds a sound file.
+    assert!(Catalog::open(&file).unwrap().damaged_copy().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}

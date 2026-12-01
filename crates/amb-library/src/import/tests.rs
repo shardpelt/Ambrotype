@@ -449,3 +449,27 @@ fn a_stopped_import_imports_nothing_more_and_carries_on_when_run_again() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_copy_with_a_flipped_byte_is_not_proven_and_its_original_stays() {
+    let (root, card, lib) = small_card("verify");
+    let planned = plan(&card, &lib, &flat(|o| o.mode = ImportMode::Move)).unwrap();
+    let p = planned
+        .iter()
+        .find(|p| p.files[0].0.ends_with("B.CR2"))
+        .unwrap();
+    let (from, to) = &p.files[0];
+    let mut bytes = std::fs::read(from).unwrap();
+    // The same size, so only the bytes tell.
+    bytes[0] ^= 1;
+    write(to, &bytes);
+    assert!(run::verify_copy(from, to).is_err());
+    let mut report = Report::default();
+    assert!(!run::copies_verified(p, "B.CR2", &mut report));
+    assert!(report.errors[0].contains("B.CR2"), "{:?}", report.errors);
+    assert!(from.exists());
+    // A true copy passes.
+    std::fs::copy(from, to).unwrap();
+    assert!(run::verify_copy(from, to).is_ok());
+    let _ = std::fs::remove_dir_all(&root);
+}

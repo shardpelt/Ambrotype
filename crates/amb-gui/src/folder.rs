@@ -113,6 +113,11 @@ pub fn catalog() -> &'static amb_library::catalog::Catalog {
                 Catalog::open(&p)
                     .map_err(|e| eprintln!("catalogue: {e}; keeping it in memory"))
                     .ok()
+                    .inspect(|c| {
+                        if let Some(line) = c.damaged_notice() {
+                            eprintln!("{line}");
+                        }
+                    })
             })
             .unwrap_or_else(Catalog::in_memory)
     })

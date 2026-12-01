@@ -511,7 +511,7 @@ pub(crate) fn collection(args: &[&str], options: &Options, json: bool) -> Result
             Ok(())
         }
         ["show", name] => {
-            let (_, c) = collections::find(&dir, name).ok_or(format!("no collection {name:?}"))?;
+            let (_, c) = collections::find(&dir, name)?.ok_or(format!("no collection {name:?}"))?;
             if json {
                 return print_json(&serde_json::to_value(&c.photos).map_err(|e| e.to_string())?);
             }

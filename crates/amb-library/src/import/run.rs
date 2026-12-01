@@ -133,9 +133,47 @@ fn back_up(from: &Path, dir: &Path) -> Result<(), String> {
     unreachable!("some name is free")
 }
 
+/// Prove `to` is a true copy of `from`: the copy is flushed to disk, then
+/// both files are hashed and the hashes must match. Run before a Move
+/// deletes an original; the size check in `copy_file` alone misses a copy
+/// whose bytes went wrong.
+pub(super) fn verify_copy(from: &Path, to: &Path) -> Result<(), String> {
+    let err = |e: std::io::Error| format!("{}: {e}", to.display());
+    std::fs::File::open(to)
+        .and_then(|f| f.sync_all())
+        .map_err(err)?;
+    let never = AtomicBool::new(false);
+    let a =
+        crate::safety::sha256_file(from, &never).map_err(|e| format!("{}: {e}", from.display()))?;
+    let b = crate::safety::sha256_file(to, &never).map_err(err)?;
+    if a != b {
+        return Err(format!(
+            "{}: the copy doesn't match the original",
+            to.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Verify each copy of a photo's files before a Move. False (with the
+/// reasons in the report) when any copy can't be proven.
+pub(super) fn copies_verified(p: &Planned, name: &str, report: &mut Report) -> bool {
+    let mut ok = true;
+    for (from, to) in &p.files {
+        if let Err(e) = verify_copy(from, to) {
+            ok = false;
+            report
+                .errors
+                .push(format!("{name}: {} left where it was: {e}", from.display()));
+        }
+    }
+    ok
+}
+
 /// Delete a moved photo's originals, each only if its copy is in place (it
-/// was size-checked when copied; a sidecar may have grown since, with
-/// keywords or a preset). A file that can't be deleted is reported, not fatal.
+/// was verified right after it was copied; a sidecar may have grown since,
+/// with keywords or a preset). A file that can't be deleted is reported,
+/// not fatal.
 fn remove_originals(p: &Planned, name: &str, report: &mut Report) {
     for (from, to) in &p.files {
         if !to.is_file() {
@@ -203,6 +241,9 @@ pub fn run(
         {
             Ok(()) => {
                 report.imported += 1;
+                // Before keywords or a preset change the copied sidecar.
+                let verified =
+                    options.mode != ImportMode::Move || copies_verified(p, &name, &mut report);
                 if let Some(dir) = main_dest.parent() {
                     if !report.folders.iter().any(|f| f == dir) {
                         report.folders.push(dir.to_path_buf());
@@ -234,7 +275,9 @@ pub fn run(
                     }
                 }
                 if options.mode == ImportMode::Move {
-                    if backed_up {
+                    if !verified {
+                        // Its errors are in the report already.
+                    } else if backed_up {
                         remove_originals(p, &name, &mut report);
                     } else {
                         report.errors.push(format!(

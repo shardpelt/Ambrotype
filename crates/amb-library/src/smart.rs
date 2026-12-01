@@ -183,7 +183,7 @@ impl Rule {
                 have.is_some_and(|h| if op == ">=" { h >= v } else { h <= v })
             }
             ("edited", _) => self.value.as_bool() == Some(f.edited),
-            ("captured", op) => match f.captured.map(|c| &c[..c.len().min(10)]) {
+            ("captured", op) => match f.captured.map(|c| c.get(..10).unwrap_or(c)) {
                 // Dates as text compare in order.
                 Some(day) if op == "after" => day >= text,
                 Some(day) => day < text,
@@ -380,6 +380,17 @@ mod tests {
             op: op.into(),
             value,
         }
+    }
+
+    #[test]
+    fn a_garbled_capture_date_does_not_panic() {
+        let f = Facts {
+            name: "x.nef",
+            captured: Some("2026-05-0\u{FFFD} 12:00:00"),
+            ..Default::default()
+        };
+        let _ = rule("captured", "after", json!("2026-05-01")).holds(&f);
+        let _ = rule("captured", "before", json!("2026-05-01")).holds(&f);
     }
 
     #[test]

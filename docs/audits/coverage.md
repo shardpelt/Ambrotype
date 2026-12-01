@@ -246,7 +246,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gui/src/assistant.rs` | 636 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/background.rs` | 243 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/borders.rs` | 153 | S2 | read 2026-11-30 (S2) |
-| `crates/amb-gui/src/checks.rs` | 468 | S3 | read 2026-11-30 (S3) |
+| `crates/amb-gui/src/checks.rs` | 468 | S3 | read 2026-11-30 (2026-12-01-U3) |
 | `crates/amb-gui/src/collages.rs` | 499 | S2 | read 2026-11-30 (S2) |
 | `crates/amb-gui/src/commands/appearance.rs` | 196 | S3 | read 2026-11-30 (S3) |
 | `crates/amb-gui/src/commands/assistant.rs` | 234 | B | read 2026-11-30 (B) |
@@ -409,36 +409,36 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-gui/ui/dialogs/ai-free.js` | 134 | U2 | read 2026-12-01 (U2) |
 | `crates/amb-gui/ui/dialogs/assistant.js` | 178 | U2 | read 2026-12-01 (U2) |
 | `crates/amb-gui/ui/dialogs/borders.js` | 328 | U2 | read 2026-12-01 (U2) |
-| `crates/amb-gui/ui/dialogs/connect.js` | 85 | U3 | — |
-| `crates/amb-gui/ui/dialogs/export.js` | 485 | U3 | — |
-| `crates/amb-gui/ui/dialogs/hub.js` | 344 | U3 | — |
-| `crates/amb-gui/ui/dialogs/interfaces.js` | 66 | U3 | — |
-| `crates/amb-gui/ui/dialogs/models.js` | 148 | U3 | — |
-| `crates/amb-gui/ui/dialogs/monitor.js` | 47 | U3 | — |
-| `crates/amb-gui/ui/dialogs/plugins.js` | 453 | U3 | — |
-| `crates/amb-gui/ui/dialogs/print.js` | 140 | U3 | — |
-| `crates/amb-gui/ui/dialogs/watermark-maker.js` | 249 | U3 | — |
-| `crates/amb-gui/ui/help/basics.js` | 161 | U3 | — |
-| `crates/amb-gui/ui/help/camsim.js` | 297 | U3 | — |
-| `crates/amb-gui/ui/help/figures.js` | 159 | U3 | — |
-| `crates/amb-gui/ui/help/help.js` | 138 | U3 | — |
-| `crates/amb-gui/ui/help/learn.js` | 131 | U3 | — |
-| `crates/amb-gui/ui/help/teach.js` | 366 | U3 | — |
-| `crates/amb-gui/ui/help/tips.js` | 162 | U3 | — |
-| `crates/amb-gui/ui/index.html` | 2261 | U3 | — |
-| `crates/amb-gui/ui/library/batch-export.js` | 162 | U3 | — |
-| `crates/amb-gui/ui/library/browse-zoom.js` | 49 | U3 | — |
-| `crates/amb-gui/ui/library/browse.js` | 566 | U3 | — |
-| `crates/amb-gui/ui/library/bursts.js` | 132 | U3 | — |
-| `crates/amb-gui/ui/library/cleanup.js` | 217 | U3 | — |
-| `crates/amb-gui/ui/library/collections.js` | 360 | U3 | — |
-| `crates/amb-gui/ui/library/cull.js` | 274 | U3 | — |
-| `crates/amb-gui/ui/library/denoise.js` | 88 | U3 | — |
-| `crates/amb-gui/ui/library/duplicates.js` | 150 | U3 | — |
-| `crates/amb-gui/ui/library/folders.js` | 269 | U3 | — |
-| `crates/amb-gui/ui/library/grid-zoom.js` | 147 | U3 | — |
-| `crates/amb-gui/ui/library/guess-places.js` | 81 | U3 | — |
-| `crates/amb-gui/ui/library/import.js` | 280 | U3 | — |
+| `crates/amb-gui/ui/dialogs/connect.js` | 85 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/dialogs/export.js` | 485 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/dialogs/hub.js` | 344 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/dialogs/interfaces.js` | 66 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/dialogs/models.js` | 148 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/dialogs/monitor.js` | 47 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/dialogs/plugins.js` | 453 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/dialogs/print.js` | 140 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/dialogs/watermark-maker.js` | 249 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/help/basics.js` | 161 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/help/camsim.js` | 297 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/help/figures.js` | 159 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/help/help.js` | 138 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/help/learn.js` | 131 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/help/teach.js` | 366 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/help/tips.js` | 162 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/index.html` | 2261 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/batch-export.js` | 162 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/browse-zoom.js` | 49 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/browse.js` | 566 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/bursts.js` | 132 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/cleanup.js` | 217 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/collections.js` | 360 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/cull.js` | 274 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/denoise.js` | 88 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/duplicates.js` | 150 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/folders.js` | 269 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/grid-zoom.js` | 147 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/guess-places.js` | 81 | U3 | read 2026-12-01 (U3) |
+| `crates/amb-gui/ui/library/import.js` | 280 | U3 | read 2026-12-01 (U3) |
 | `crates/amb-gui/ui/library/insights.js` | 387 | U4 | — |
 | `crates/amb-gui/ui/library/keyword-tree.js` | 193 | U4 | — |
 | `crates/amb-gui/ui/library/libmenus.js` | 64 | U4 | — |

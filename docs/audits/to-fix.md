@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md), **R21** = [2026-12-01-U3.md](2026-12-01-U3.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -352,6 +352,23 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-16 | Nice | open | Last click does not win when opening photos | `ui/develop/photo.js:38-80` | R20 |
 | U2-17 | Nice | open | The vectorscope, Frame and Border previews keep their own copies of Rust maths | `ui/dialogs/borders.js:101-140` | R20 |
 | U2-18 | Nice | open | AI-free: the badge's page-wide observer, and a UI that starts "off" when it cannot read the switch | `ui/dialogs/ai-free.js:132-133` | R20 |
+| U3-1 | Must | open | Escape counts as "OK" in any dialog that was confirmed once before | see the report | R21 |
+| U3-2 | Must | open | Enter in a field of "Guess places" writes the old guesses | see the report | R21 |
+| U3-3 | Must | open | Import "Move" deletes the card's originals with no question, and starts selected from last time | see the report | R21 |
+| U3-4 | Must | open | The Map view dies on a big library | see the report | R21 |
+| U3-5 | Should | open | Removing an AI model asks nothing, and the delete guard cannot see it | see the report | R21 |
+| U3-6 | Should | open | "Save" under an existing name replaces it without a word | see the report | R21 |
+| U3-7 | Should | open | A right-click on the Map moves the selected photos at once | see the report | R21 |
+| U3-8 | Should | open | Enter in some text boxes closes the dialog instead of doing what the box is for | see the report | R21 |
+| U3-9 | Should | open | Pinch or Ctrl+wheel zoom on the grid scans the whole library for every thumbnail | see the report | R21 |
+| U3-10 | Should | open | Duplicates and Guess places build every row at once | see the report | R21 |
+| U3-11 | Should | open | A late answer lands in a dialog that was closed and opened again | see the report | R21 |
+| U3-12 | Should | open | Escape closes Batch export in the middle of a run | see the report | R21 |
+| U3-13 | Should | open | "Stack all" and "Best, reject the rest" loop with no error handling and no progress | see the report | R21 |
+| U3-14 | Should | open | A failed single export shows only a 6-second toast, after its dialog has gone | see the report | R21 |
+| U3-15 | Should | open | Installing a model twice, and a failed start that never recovers | see the report | R21 |
+| U3-16 | Nice | open | Copied command text can be wrong for a path with `$` in it | `dialogs/connect.js:22` | R21 |
+| U3-17 | Nice | open | The folder tree is rebuilt every 30 seconds for ever | `library/folders.js:26-27,268` | R21 |
 
 ## Codestyle rules proposed
 

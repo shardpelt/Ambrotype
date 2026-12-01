@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use amb_color::matrix::{Mat3, apply3, invert3, xy_to_xyz};
+use amb_color::matrix::{Mat3, apply3, invert3_or_identity, xy_to_xyz};
 use rawler::imgop::develop::{Intermediate, ProcessingStep, RawDevelop};
 use rayon::prelude::*;
 
@@ -84,6 +84,17 @@ pub(crate) fn load_file(
 ) -> Result<CameraImage, Error> {
     if crate::raster::is_raster(path) {
         return crate::raster::load(path);
+    }
+    crate::decode::guarded("raw file", || load_raw(path, denoise))
+}
+
+fn load_raw(
+    path: &Path,
+    denoise: Option<&crate::raw_denoise::Denoise<'_>>,
+) -> Result<CameraImage, Error> {
+    // The size from the header first: decoding allocates the whole sensor.
+    if let Some((w, h)) = raw_size(path) {
+        crate::decode::check_size(w as u64, h as u64)?;
     }
     let raw = rawler::decode_file(path).map_err(|e| Error::Decode(e.to_string()))?;
     if raw.cpp == 1 && raw.cfa_is_four_color() {
@@ -297,12 +308,15 @@ fn mosaic(
     else {
         return Ok(None);
     };
-    let roi = raw.active_area.unwrap_or(mosaic.rect());
-    let cfa = config.cfa.shift(roi.p.x, roi.p.y);
-    let (w, h) = (roi.d.w, roi.d.h);
+    // An active area outside the sensor means the whole sensor.
+    let (x, y0, w, h) = raw
+        .active_area
+        .and_then(|a| clamp_rect((a.p.x, a.p.y, a.d.w, a.d.h), mosaic.width, mosaic.height))
+        .unwrap_or((0, 0, mosaic.width, mosaic.height));
+    let cfa = config.cfa.shift(x, y0);
     let mut samples = Vec::with_capacity(w * h);
     for y in 0..h {
-        let start = (roi.p.y + y) * mosaic.width + roi.p.x;
+        let start = (y0 + y) * mosaic.width + x;
         samples.extend_from_slice(&mosaic.data[start..start + w]);
     }
     Ok(Some((samples, w, h, cfa)))
@@ -311,23 +325,51 @@ fn mosaic(
 /// The default crop rawler would apply after the active area, on a
 /// developed `w × h` image.
 fn crop_default(raw: &rawler::RawImage, w: usize, h: usize, mut rgb: Vec<f32>) -> Developed {
-    if let Some(mut crop) = raw.crop_area.or(raw.active_area) {
-        if let Some(active) = &raw.active_area {
-            crop = crop.adapt(active);
+    let rel = |crop: rawler::imgop::Rect| match &raw.active_area {
+        // Relative to the active area; outside it is no crop.
+        Some(a) => Some((
+            crop.p.x.checked_sub(a.p.x)?,
+            crop.p.y.checked_sub(a.p.y)?,
+            crop.d.w,
+            crop.d.h,
+        )),
+        None => Some((crop.p.x, crop.p.y, crop.d.w, crop.d.h)),
+    };
+    let rect = raw
+        .crop_area
+        .or(raw.active_area)
+        .and_then(rel)
+        .and_then(|r| clamp_rect(r, w, h));
+    if let Some((x, y0, cw, ch)) = rect
+        && (cw, ch) != (w, h)
+    {
+        // In place: each cropped row moves to or before where it was.
+        let row = cw * 3;
+        for (i, y) in (y0..y0 + ch).enumerate() {
+            let start = (y * w + x) * 3;
+            rgb.copy_within(start..start + row, i * row);
         }
-        if (crop.d.w, crop.d.h) != (w, h) {
-            // In place: each cropped row moves to or before where it was.
-            let row = crop.d.w * 3;
-            for (i, y) in (crop.p.y..crop.p.y + crop.d.h).enumerate() {
-                let start = (y * w + crop.p.x) * 3;
-                rgb.copy_within(start..start + row, i * row);
-            }
-            rgb.truncate(crop.d.h * row);
-            rgb.shrink_to_fit();
-            return (crop.d.w, crop.d.h, rgb);
-        }
+        rgb.truncate(ch * row);
+        rgb.shrink_to_fit();
+        return (cw, ch, rgb);
     }
     (w, h, rgb)
+}
+
+/// A rectangle `(x, y, width, height)` cut to a `w × h` picture; `None`
+/// when nothing is left of it (a crop or active area a damaged file puts
+/// outside the picture), which callers take as "the whole picture".
+fn clamp_rect(
+    r: (usize, usize, usize, usize),
+    w: usize,
+    h: usize,
+) -> Option<(usize, usize, usize, usize)> {
+    let (x0, y0) = (r.0.min(w), r.1.min(h));
+    let (x1, y1) = (
+        r.0.saturating_add(r.2).min(w),
+        r.1.saturating_add(r.3).min(h),
+    );
+    (x1 > x0 && y1 > y0).then_some((x0, y0, x1 - x0, y1 - y0))
 }
 
 /// X-Trans sensors: our Markesteijn demosaic instead of rawler's bilinear
@@ -533,7 +575,7 @@ pub fn neutral_for_xy(xyz_to_cam: &Mat3, x: f64, y: f64) -> [f64; 3] {
 
 /// Chromaticity of a camera-space white (the inverse of [`neutral_for_xy`]).
 pub fn xy_for_neutral(xyz_to_cam: &Mat3, neutral: [f64; 3]) -> (f64, f64) {
-    let xyz = apply3(&invert3(xyz_to_cam), neutral);
+    let xyz = apply3(&invert3_or_identity(xyz_to_cam), neutral);
     let sum = xyz[0] + xyz[1] + xyz[2];
     (xyz[0] / sum, xyz[1] / sum)
 }
@@ -550,6 +592,31 @@ impl CfaExt for rawler::RawImage {
             }
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod crop_tests {
+    use super::clamp_rect;
+
+    #[test]
+    fn a_rectangle_outside_the_picture_is_cut_or_dropped() {
+        assert_eq!(
+            clamp_rect((10, 10, 80, 80), 100, 100),
+            Some((10, 10, 80, 80))
+        );
+        assert_eq!(
+            clamp_rect((90, 0, 50, 100), 100, 100),
+            Some((90, 0, 10, 100))
+        );
+        // Wholly outside, empty, or so large its end overflows.
+        assert_eq!(clamp_rect((200, 0, 50, 50), 100, 100), None);
+        assert_eq!(clamp_rect((0, 0, 0, 50), 100, 100), None);
+        assert_eq!(clamp_rect((usize::MAX, 0, usize::MAX, 5), 100, 100), None);
+        assert_eq!(
+            clamp_rect((0, 0, usize::MAX, 5), 100, 100),
+            Some((0, 0, 100, 5))
+        );
     }
 }
 

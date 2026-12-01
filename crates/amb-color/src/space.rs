@@ -9,7 +9,7 @@
 //! requires; the white point tag is the space's own white.
 
 use crate::matrix::{
-    D50_XYZ, Mat3, PROPHOTO_TO_XYZ_D50, apply3, bradford, invert3, mul3, xy_to_xyz,
+    D50_XYZ, Mat3, PROPHOTO_TO_XYZ_D50, apply3, bradford, invert3_or_identity, mul3, xy_to_xyz,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -162,7 +162,10 @@ impl OutputSpace {
 
     /// Linear working space (ProPhoto, D50) → this space's linear RGB.
     pub fn from_prophoto(self) -> Mat3 {
-        mul3(&invert3(&self.to_xyz_d50()), &PROPHOTO_TO_XYZ_D50)
+        mul3(
+            &invert3_or_identity(&self.to_xyz_d50()),
+            &PROPHOTO_TO_XYZ_D50,
+        )
     }
 
     /// Soft proof: `rgb` (linear ProPhoto, interleaved) as it comes out in
@@ -171,7 +174,7 @@ impl OutputSpace {
     /// out of the gamut (bright whites past 1 are clipping, not gamut).
     pub fn soft_proof(self, rgb: &mut [f32]) -> Vec<bool> {
         let to = self.from_prophoto();
-        let back = invert3(&to);
+        let back = invert3_or_identity(&to);
         rgb.chunks_mut(3)
             .map(|p| {
                 let d = crate::matrix::apply3(&to, [p[0].into(), p[1].into(), p[2].into()]);
@@ -227,7 +230,7 @@ pub fn rgb_to_xyz(prims: [(f64, f64); 3], white: (f64, f64)) -> Mat3 {
         [cols[0][1], cols[1][1], cols[2][1]],
         [cols[0][2], cols[1][2], cols[2][2]],
     ];
-    let s = apply3(&invert3(&m), xy_to_xyz(white.0, white.1));
+    let s = apply3(&invert3_or_identity(&m), xy_to_xyz(white.0, white.1));
     m.map(|row| [row[0] * s[0], row[1] * s[1], row[2] * s[2]])
 }
 

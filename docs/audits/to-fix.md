@@ -4,7 +4,7 @@ Every open finding from the audits, one row each. The report a row names has the
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
 
 | ID | Group | Status | Finding | Where | Report |
 |---|---|---|---|---|---|
@@ -176,12 +176,12 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S8-13 | Nice | open | The SDK casts a byte buffer to `f32` | `crates/amb-plugin-sdk/src/lib.rs:400-404` | R9 |
 | S8-14 | Nice | open | `docs/ai/plugins.md` says Film recipe uses `photo-info`; it does not | `plugins/film-recipe/plugin.json` | R9 |
 | S8-15 | Nice | open | A `wasm` name like `C:x.wasm` passes the manifest check | `crates/amb-plugin/src/manifest.rs:344-352` | R9 |
-| E1-1 | Must | open | A broken ICC profile or colour matrix crashes the loader | `crates/amb-color/src/matrix.rs:147` | R10 |
+| E1-1 | Must | fixed (F13a) | A broken ICC profile or colour matrix crashes the loader | `crates/amb-color/src/matrix.rs:147` | R10 |
 | E1-2 | Must | fixed (F3a) | A crop with huge edges asks for an unbounded picture | `crates/amb-engine/src/crop.rs:455-493` | R10 |
-| E1-3 | Must | open | A linear DNG can hang the loader through a gain map's plane count | `crates/amb-engine/src/dng_opcodes.rs:216-222` | R10 |
+| E1-3 | Must | fixed (F13a) | A linear DNG can hang the loader through a gain map's plane count | `crates/amb-engine/src/dng_opcodes.rs:216-222` | R10 |
 | E1-4 | Should | fixed (F3a) | A white balance of 0 K, a negative value or a tiny one gives a NaN or absurd white point | `crates/amb-color/src/temperature.rs:537-553` | R10 |
 | E1-5 | Should | fixed (F3a) | One NaN or infinite curve point turns the whole tone curve into NaN | `crates/amb-engine/src/curve.rs:280-317` | R10 |
-| E1-6 | Should | open | DNG opcode numbers are never checked for sense | `crates/amb-engine/src/dng_opcodes.rs:62-83` | R10 |
+| E1-6 | Should | fixed (F13a) | DNG opcode numbers are never checked for sense | `crates/amb-engine/src/dng_opcodes.rs:62-83` | R10 |
 | E1-7 | Should | open | A brush stroke from a file has no dab cap and a slow inner loop | `crates/amb-engine/src/brush.rs:97-132` | R10 |
 | E1-8 | Should | open | The same plane helpers are written three times | `crates/amb-engine/src/dehaze/filters.rs:10-36` | R10 |
 | E1-9 | Nice | open | A typo in a calibration file is silently ignored | `crates/amb-engine/src/calibration.rs:213-240` | R10 |
@@ -220,9 +220,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E3-13 | Nice | open | Block averaging drops the right and bottom remainder | `math.rs:280-290` | R12 |
 | E3-14 | Nice | open | Plane copies in the soften branch are single-threaded | `mask/apply.rs:435-441` | R12 |
 | E3-15 | Nice | open | Curve masks and the overlay copy their plane | `mask/apply.rs:128-134` | R12 |
-| E5-1 | Must | open | A raw with a crop or active area outside the picture panics our loader | `crates/amb-engine/src/raw/mod.rs:299-331` | R13 |
-| E5-2 | Must | open | A panic inside a decoder library is never caught | `raw/mod.rs:88` | R13 |
-| E5-3 | Must | open | A picture's size is checked nowhere before it is decoded | `raster.rs:31-50` | R13 |
+| E5-1 | Must | fixed (F13a) | A raw with a crop or active area outside the picture panics our loader | `crates/amb-engine/src/raw/mod.rs:299-331` | R13 |
+| E5-2 | Must | fixed (F13a) | A panic inside a decoder library is never caught | `raw/mod.rs:88` | R13 |
+| E5-3 | Must | fixed (F13a) | A picture's size is checked nowhere before it is decoded | `raster.rs:31-50` | R13 |
 | E5-4 | Must | open | A sidecar with many spots hangs the render; every spot copies the whole photo | `retouch/mod.rs:88-126` | R13 |
 | E5-5 | Should | open | A white level that is not above the black level gives a NaN or all-black picture | `raw/mod.rs:97-115` | R13 |
 | E5-6 | Should | open | A damaged camera profile can put NaN or infinity into every pixel | `profile.rs:330` | R13 |
@@ -279,6 +279,26 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | L1 | Must | fixed 6911f7f | CI's Windows jobs fail on `main`: clippy's dead-code error for `unescape_mount` and `mount_of`, which only Linux uses | `crates/amb-library/src/import/eject.rs:55` | L |
 | L2 | Should | open | UI test `master.js` fails ("resize_mode is greyed"): after choosing a master greys the size fields, something re-enables `resize_mode` (`updateExportSize` sets it from the exact size). Fails every run on a debug build; seen before F1 and F2 changed no UI code | `crates/amb-gui/ui/dialogs/export.js:128` | L |
 | L3 | Should | open | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |
+| A21-1 | Must | open | A photo with a garbled capture date crashes every smart collection that has a date rule | `crates/amb-library/src/smart.rs:186-191` | R17 |
+| A21-2 | Must | open | After Lightroom touches its catalogue, Ambrotype's edits on linked photos are hidden and then overwritten | `crates/amb-library/src/lightroom.rs:274-281` | R17 |
+| A21-3 | Must | open | A damaged catalogue file is never repaired; the editor loses its saved data each session and `amb` stops working | `crates/amb-library/src/catalog/mod.rs:206-215,228-238` | R17 |
+| A21-4 | Must | open | A list file that can't be read counts as empty, and the next add writes over it | `crates/amb-library/src/roots.rs:33-39,56-78` | R17 |
+| A21-5 | Must | open | Import "Move" deletes the card's originals after a check that checks nothing | `crates/amb-library/src/import/run.rs:48-52,138-151` | R17 |
+| A21-6 | Should | open | Protected or read-only originals can't be imported | `crates/amb-library/src/import/run.rs:48-63` | R17 |
+| A21-7 | Should | open | One unreadable folder on the card cancels the whole import plan | `crates/amb-library/src/import/source.rs:24-41` | R17 |
+| A21-8 | Should | open | An unreadable subfolder makes the index forget its photos and call the folder "whole" | `crates/amb-library/src/folder.rs:218-226` | R17 |
+| A21-9 | Should | open | A folder link that points up multiplies photos or hangs the index | `crates/amb-library/src/folder.rs:213` | R17 |
+| A21-10 | Should | open | Two imports at once damage each other | `crates/amb-library/src/import/run.rs:25-31,43-47,68-71` | R17 |
+| A21-11 | Should | open | Search and smart collections answer from rows that may be old, and the header says they can't be | `crates/amb-library/src/catalog/mod.rs:7-10,441-447,451-481` | R17 |
+| A21-12 | Should | open | A change to the saved record's shape silently blanks old rows | `crates/amb-library/src/catalog/mod.rs:35,369,476` | R17 |
+| A21-13 | Should | open | The catalogue lock is held while files are stat-ed | `crates/amb-library/src/catalog/prints.rs:29-53,57-76,82-110,113-131` | R17 |
+| A21-14 | Should | open | Reopening a Lightroom catalogue blocks every sidecar read, and keeps all their text in memory | `crates/amb-library/src/lightroom.rs:105-107,250-271,274-285` | R17 |
+| A21-15 | Should | open | The catalogue backup is weaker than it looks | `crates/amb-library/src/safety/backup.rs:249-288` | R17 |
+| A21-16 | Should | open | Verify and backup checks skip the raw's JPEG and the sidecars | `crates/amb-library/src/safety/mod.rs:62-92` | R17 |
+| A21-17 | Should | open | Two different style names can overwrite each other | `crates/amb-library/src/styles.rs:563-575` | R17 |
+| A21-18 | Should | open | A keyword path with 100,000 parts overflows the stack | `crates/amb-library/src/keywords/mod.rs:26-32,292-300,305-337` | R17 |
+| A21-19 | Should | open | A very long setting name hangs the error message | `crates/amb-protocol/src/catalog.rs:185-221,252-265` | R17 |
+| A21-20 | Should | open | AI-free mode reads "off" when there is no settings folder | `crates/amb-library/src/ai_free.rs:13-20` | R17 |
 
 ## Codestyle rules proposed
 

@@ -3,6 +3,7 @@
 
 use super::metadata::read_metadata;
 use crate::Error;
+use crate::decode::guarded;
 use std::path::Path;
 
 /// A small thumbnail from the preview the camera embedded in the raw (no raw
@@ -32,12 +33,19 @@ pub fn raw_size(path: &Path) -> Option<(usize, usize)> {
     if crate::raster::is_raster(path) {
         return None;
     }
-    let src = rawler::rawsource::RawSource::new(path).ok()?;
-    let decoder = rawler::get_decoder(&src).ok()?;
-    let img = decoder
-        .raw_image(&src, &rawler::decoders::RawDecodeParams::default(), true)
-        .ok()?;
-    Some((img.width, img.height))
+    guarded("raw file", || {
+        let src = rawler::rawsource::RawSource::new(path).ok();
+        let size = src.and_then(|src| {
+            let decoder = rawler::get_decoder(&src).ok()?;
+            let img = decoder
+                .raw_image(&src, &rawler::decoders::RawDecodeParams::default(), true)
+                .ok()?;
+            Some((img.width, img.height))
+        });
+        Ok(size)
+    })
+    .ok()
+    .flatten()
 }
 
 pub fn embedded_preview(path: &Path) -> Result<Option<image::RgbImage>, Error> {
@@ -48,6 +56,13 @@ pub fn embedded_preview(path: &Path) -> Result<Option<image::RgbImage>, Error> {
 /// `largest` also looks for a full-size JPEG rawler doesn't offer (slow to
 /// decode: not for thumbnails).
 fn embedded_jpeg(path: &Path, largest: bool) -> Result<Option<image::DynamicImage>, Error> {
+    guarded("raw file", || embedded_jpeg_unguarded(path, largest))
+}
+
+fn embedded_jpeg_unguarded(
+    path: &Path,
+    largest: bool,
+) -> Result<Option<image::DynamicImage>, Error> {
     let src = rawler::rawsource::RawSource::new(path).map_err(|e| Error::Decode(e.to_string()))?;
     let decoder = rawler::get_decoder(&src).map_err(|e| Error::Decode(e.to_string()))?;
     let params = rawler::decoders::RawDecodeParams::default();
@@ -59,7 +74,17 @@ fn embedded_jpeg(path: &Path, largest: bool) -> Result<Option<image::DynamicImag
     let larger = largest
         .then(|| crate::sony::largest_jpeg(path))
         .flatten()
-        .and_then(|b| image::load_from_memory_with_format(&b, image::ImageFormat::Jpeg).ok())
+        .and_then(|b| {
+            use image::ImageDecoder;
+            let mut d =
+                image::ImageReader::with_format(std::io::Cursor::new(b), image::ImageFormat::Jpeg)
+                    .into_decoder()
+                    .ok()?;
+            let (w, h) = d.dimensions();
+            crate::decode::check_size(u64::from(w), u64::from(h)).ok()?;
+            d.set_limits(crate::decode::image_limits()).ok()?;
+            image::DynamicImage::from_decoder(d).ok()
+        })
         .filter(|j| {
             found.as_ref().is_none_or(|f| {
                 u64::from(j.width()) * u64::from(j.height())

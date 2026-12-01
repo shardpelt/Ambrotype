@@ -201,6 +201,7 @@ raw file ──rawler──▶ CameraImage (camera RGB, white = 1, per-channel c
 JPEG/PNG/TIFF/WebP ──raster.rs──▶ CameraImage too: the image's RGB made linear by its ICC profile
          (sRGB if none), `rendered` set: relative white balance, no base tone curve, no default sharpening;
          the edits go to `photo.jpg.xmp`
+         (every decoder call runs under `guarded` in amb-engine/src/decode.rs, so a panic on a crafted file is an error; a picture past `MAX_DECODE_PIXELS` is refused from its header first)
 preset/sidecar ──amb-presets──▶ settings map (crs:/amb: tags) ──▶ DevelopSettings
                                        │ (lens profile resolved via amb-lens)
                                        │ (`from_settings` reads every number through `num`: finite, clamped to the registry's range)

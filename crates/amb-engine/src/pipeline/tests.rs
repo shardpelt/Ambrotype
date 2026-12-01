@@ -55,7 +55,7 @@ fn a_white_balance_shift_moves_as_shot_too() {
 #[test]
 fn relative_white_balance_on_rendered_images() {
     let mut img = camera(1, 1, |_, _| [0.5, 0.5, 0.5]);
-    img.xyz_to_cam = invert3(&amb_color::matrix::SRGB_TO_XYZ_D50);
+    img.xyz_to_cam = invert3_or_identity(&amb_color::matrix::SRGB_TO_XYZ_D50);
     img.rendered = true;
     let none = IncrementalWhiteBalance::default();
     assert_eq!(incremental_neutral(&img, none), [1.0; 3]);
@@ -464,7 +464,7 @@ fn camera(w: usize, h: usize, f: impl Fn(usize, usize) -> [f32; 3]) -> CameraIma
         width: w,
         height: h,
         rgb,
-        xyz_to_cam: invert3(&PROPHOTO_TO_XYZ_D50),
+        xyz_to_cam: invert3_or_identity(&PROPHOTO_TO_XYZ_D50),
         matrices: Vec::new(),
         highlights_rebuilt: false,
         as_shot_neutral: [1.0; 3],

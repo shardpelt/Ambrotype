@@ -2,7 +2,9 @@
 //! Synthetic calibration targets, generated in linear ProPhoto (the synthetic
 //! DNG's camera space). See docs/research/05 §18.2 for what each one measures.
 
-use crate::dng::{LinearImage, PROPHOTO_TO_XYZ_D50, SRGB_TO_XYZ_D50, apply3, invert3, mul3};
+use crate::dng::{
+    LinearImage, PROPHOTO_TO_XYZ_D50, SRGB_TO_XYZ_D50, apply3, invert3_or_identity, mul3,
+};
 
 pub const NAMES: &[&str] = &["ramp", "hue", "edges", "colorchecker", "negative", "dust"];
 
@@ -187,7 +189,7 @@ pub fn srgb_decode(c: f64) -> f64 {
 /// 8-bit sRGB → linear ProPhoto (D50).
 pub fn srgb8_to_prophoto(rgb: [u8; 3]) -> [f64; 3] {
     let linear = rgb.map(|c| srgb_decode(f64::from(c) / 255.0));
-    let m = mul3(&invert3(&PROPHOTO_TO_XYZ_D50), &SRGB_TO_XYZ_D50);
+    let m = mul3(&invert3_or_identity(&PROPHOTO_TO_XYZ_D50), &SRGB_TO_XYZ_D50);
     apply3(&m, linear)
 }
 

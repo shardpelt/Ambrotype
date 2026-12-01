@@ -8,7 +8,7 @@ use super::*;
 pub(crate) fn srgb_matrices() -> ([[f32; 3]; 3], [[f32; 3]; 3]) {
     use amb_color::matrix::xyz_d50_to_srgb;
     let to_srgb = mul3(&xyz_d50_to_srgb(), &PROPHOTO_TO_XYZ_D50);
-    let to_pro = invert3(&to_srgb);
+    let to_pro = invert3_or_identity(&to_srgb);
     let m = |m: &[[f64; 3]; 3]| m.map(|r| r.map(|v| v as f32));
     (m(&to_srgb), m(&to_pro))
 }
@@ -41,11 +41,14 @@ pub const NEGATIVE_REFERENCE_WB: (f64, f64) = (5500.0, 0.0);
 /// Camera RGB → linear ProPhoto matrix for a given white (camera-space neutral).
 /// The neutral maps to ProPhoto (1, 1, 1) (i.e. D50 white).
 pub fn camera_to_prophoto(xyz_to_cam: &Mat3, neutral: [f64; 3]) -> Mat3 {
-    let cam_to_xyz = invert3(xyz_to_cam);
+    let cam_to_xyz = invert3_or_identity(xyz_to_cam);
     let white = apply3(&cam_to_xyz, neutral);
     let white = [white[0] / white[1], 1.0, white[2] / white[1]];
     let adapt = bradford(white, D50_XYZ);
-    let m = mul3(&invert3(&PROPHOTO_TO_XYZ_D50), &mul3(&adapt, &cam_to_xyz));
+    let m = mul3(
+        &invert3_or_identity(&PROPHOTO_TO_XYZ_D50),
+        &mul3(&adapt, &cam_to_xyz),
+    );
     // Scale so the neutral lands exactly on 1.0 (removes the neutral's own magnitude).
     let n = apply3(&m, neutral);
     let k = 1.0 / n[1];

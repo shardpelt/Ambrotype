@@ -31,7 +31,9 @@
 
 use std::collections::BTreeMap;
 
-use amb_color::matrix::{D50_XYZ, Mat3, PROPHOTO_TO_XYZ_D50, apply3, bradford, invert3, mul3};
+use amb_color::matrix::{
+    D50_XYZ, Mat3, PROPHOTO_TO_XYZ_D50, apply3, bradford, invert3_or_identity, mul3,
+};
 use amb_color::temperature::{TempTint, temp_tint_to_xy, xy_to_temp_tint};
 use amb_presets::{Value, curve_points};
 use rayon::prelude::*;

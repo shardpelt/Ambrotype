@@ -15,6 +15,7 @@ pub mod calibration;
 pub mod color;
 pub mod crop;
 pub mod curve;
+mod decode;
 pub mod dehaze;
 pub mod detail;
 pub mod dng_opcodes;

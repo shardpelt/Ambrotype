@@ -9,7 +9,7 @@
 //! other the caller shows plain sRGB.
 
 use crate::icc::{Curve, RgbProfile};
-use crate::matrix::{Mat3, SRGB_TO_XYZ_D50, invert3, mul3};
+use crate::matrix::{Mat3, SRGB_TO_XYZ_D50, invert3_or_identity, mul3};
 
 /// Steps in the table from linear light back to the monitor's encoding.
 const STEPS: usize = 4096;
@@ -28,7 +28,7 @@ pub struct ToDisplay {
 impl ToDisplay {
     pub fn new(monitor: &RgbProfile) -> ToDisplay {
         let srgb = crate::icc::srgb();
-        let to_monitor: Mat3 = mul3(&invert3(&monitor.to_xyz_d50), &SRGB_TO_XYZ_D50);
+        let to_monitor: Mat3 = mul3(&invert3_or_identity(&monitor.to_xyz_d50), &SRGB_TO_XYZ_D50);
         ToDisplay {
             decode: std::array::from_fn(|i| srgb.curves[0].to_linear(i as f64 / 255.0) as f32),
             matrix: to_monitor.map(|row| row.map(|v| v as f32)),

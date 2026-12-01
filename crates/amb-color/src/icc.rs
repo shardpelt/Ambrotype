@@ -138,6 +138,8 @@ pub fn parse(b: &[u8]) -> Option<RgbProfile> {
         [r[1], g[1], bl[1]],
         [r[2], g[2], bl[2]],
     ];
+    // A singular or non-finite matrix can't be inverted: the profile is damaged.
+    crate::matrix::invert3(&to_xyz_d50)?;
     let curve = |sig: &[u8; 4]| -> Option<Curve> { parse_curve(tags.get(sig)?) };
     let curves = [curve(b"rTRC")?, curve(b"gTRC")?, curve(b"bTRC")?];
     Some(RgbProfile { to_xyz_d50, curves })
@@ -250,6 +252,20 @@ mod tests {
         let mut cmyk = OutputSpace::Srgb.icc_profile();
         cmyk[16..20].copy_from_slice(b"CMYK");
         assert_eq!(parse(&cmyk), None);
+    }
+
+    #[test]
+    fn rejects_a_profile_with_a_singular_matrix() {
+        let mut p = OutputSpace::Srgb.icc_profile();
+        assert!(parse(&p).is_some());
+        // Zero the red colorant's X, Y and Z.
+        let at = (0..u32_at(&p, 128).unwrap() as usize)
+            .map(|i| 132 + i * 12)
+            .find(|&at| &p[at..at + 4] == b"rXYZ")
+            .unwrap();
+        let offset = u32_at(&p, at + 4).unwrap() as usize;
+        p[offset + 8..offset + 20].fill(0);
+        assert_eq!(parse(&p), None);
     }
 
     #[test]

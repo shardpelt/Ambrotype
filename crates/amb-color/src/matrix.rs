@@ -17,14 +17,18 @@ pub const SRGB_TO_XYZ_D50: [[f64; 3]; 3] = [
     [0.013_932_2, 0.097_104_5, 0.714_173_3],
 ];
 
-pub fn invert3(m: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
+/// The inverse of `m`, or `None` when it is singular or holds a NaN or
+/// infinity (a broken profile or camera matrix must not panic the loader).
+pub fn invert3(m: &[[f64; 3]; 3]) -> Option<[[f64; 3]; 3]> {
     let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
         - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    assert!(det.abs() > 1e-12, "singular matrix");
+    if !det.is_finite() || det.abs() <= 1e-12 || m.iter().flatten().any(|v| !v.is_finite()) {
+        return None;
+    }
     let inv =
         |r1: usize, c1: usize, r2: usize, c2: usize| m[r1][c1] * m[r2][c2] - m[r1][c2] * m[r2][c1];
-    [
+    Some([
         [
             inv(1, 1, 2, 2) / det,
             -inv(0, 1, 2, 2) / det,
@@ -40,7 +44,14 @@ pub fn invert3(m: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
             -inv(0, 0, 2, 1) / det,
             inv(0, 0, 1, 1) / det,
         ],
-    ]
+    ])
+}
+
+/// [`invert3`], or the identity for a matrix that can't be inverted. For
+/// matrices checked when the file was opened and for constants, where `None`
+/// can't happen, so the code downstream never panics.
+pub fn invert3_or_identity(m: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    invert3(m).unwrap_or([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
 }
 
 pub fn mul3(a: &[[f64; 3]; 3], b: &[[f64; 3]; 3]) -> [[f64; 3]; 3] {
@@ -59,7 +70,7 @@ pub fn apply3(m: &[[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
 
 /// XYZ (D50) → linear sRGB (Bradford-adapted to D65).
 pub fn xyz_d50_to_srgb() -> Mat3 {
-    invert3(&SRGB_TO_XYZ_D50)
+    invert3_or_identity(&SRGB_TO_XYZ_D50)
 }
 
 /// Bradford cone-response matrix.
@@ -86,12 +97,23 @@ pub fn bradford(src: [f64; 3], dst: [f64; 3]) -> Mat3 {
         [0.0, d[1] / s[1], 0.0],
         [0.0, 0.0, d[2] / s[2]],
     ];
-    mul3(&invert3(&BRADFORD), &mul3(&scale, &BRADFORD))
+    mul3(&invert3_or_identity(&BRADFORD), &mul3(&scale, &BRADFORD))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_singular_or_non_finite_matrix_has_no_inverse() {
+        assert_eq!(invert3(&[[0.0; 3]; 3]), None);
+        assert_eq!(
+            invert3(&[[1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [0.0, 1.0, 0.0]]),
+            None
+        );
+        assert_eq!(invert3(&[[f64::NAN; 3]; 3]), None);
+        assert!(invert3(&SRGB_TO_XYZ_D50).is_some());
+    }
 
     #[test]
     fn bradford_maps_white_to_white() {

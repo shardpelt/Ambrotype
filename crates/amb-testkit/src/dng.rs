@@ -17,7 +17,9 @@
 
 use std::io::Write;
 
-pub use amb_color::matrix::{PROPHOTO_TO_XYZ_D50, SRGB_TO_XYZ_D50, apply3, invert3, mul3};
+pub use amb_color::matrix::{
+    PROPHOTO_TO_XYZ_D50, SRGB_TO_XYZ_D50, apply3, invert3_or_identity, mul3,
+};
 
 /// A linear-light image in camera space (= linear ProPhoto), values nominally 0..1.
 pub struct LinearImage {
@@ -162,7 +164,7 @@ pub fn encode(image: &LinearImage, opts: &DngOptions) -> Vec<u8> {
         .flat_map(|v| ((v.clamp(0.0, 1.0) * 65535.0).round() as u16).to_le_bytes())
         .collect();
 
-    let xyz_to_camera = invert3(&PROPHOTO_TO_XYZ_D50);
+    let xyz_to_camera = invert3_or_identity(&PROPHOTO_TO_XYZ_D50);
     let mut entries = vec![
         longs(254, &[0]),                                  // NewSubFileType: main image
         longs(256, &[w]),                                  // ImageWidth
@@ -282,7 +284,7 @@ mod tests {
 
     #[test]
     fn matrix_inverse_round_trips() {
-        let inv = invert3(&PROPHOTO_TO_XYZ_D50);
+        let inv = invert3_or_identity(&PROPHOTO_TO_XYZ_D50);
         let id = mul3(&PROPHOTO_TO_XYZ_D50, &inv);
         for (i, row) in id.iter().enumerate() {
             for (j, v) in row.iter().enumerate() {

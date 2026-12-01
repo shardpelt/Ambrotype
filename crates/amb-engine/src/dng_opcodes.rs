@@ -12,6 +12,17 @@
 
 use amb_lens::{Correction, Distortion, Frame, Source, Tca, Vignetting};
 
+/// Most gain maps read from one file. A Bayer sensor needs four (one per
+/// CFA position); the DNG specification gives no more reason for many.
+pub const MAX_GAIN_MAPS: usize = 64;
+
+/// The photo channels (red, green, blue) a map's planes can cover.
+const MAX_MAP_CHANNELS: u32 = 3;
+
+/// Where a normalised optical centre may sit (fractions of the image; a
+/// real one is near 0.5). Past it the opcode is damaged, not unusual.
+const CENTRE_RANGE: std::ops::RangeInclusive<f64> = -1.0..=2.0;
+
 /// One opcode we understand, or the id of one we skip.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Opcode {
@@ -89,6 +100,7 @@ pub fn parse(data: &[u8]) -> Vec<Opcode> {
     let mut r = Reader { data, at: 0 };
     let mut out = Vec::new();
     let Some(count) = r.u32() else { return out };
+    let mut gain_maps = 0;
     for _ in 0..count.min(1024) {
         let (Some(id), Some(_version), Some(_flags), Some(size)) =
             (r.u32(), r.u32(), r.u32(), r.u32())
@@ -98,7 +110,14 @@ pub fn parse(data: &[u8]) -> Vec<Opcode> {
         let Some(body) = r.bytes(size as usize) else {
             break;
         };
-        out.push(parse_one(id, body).unwrap_or(Opcode::Other { id }));
+        let op = parse_one(id, body).filter(|op| match op {
+            Opcode::GainMap(_) => {
+                gain_maps += 1;
+                gain_maps <= MAX_GAIN_MAPS
+            }
+            _ => true,
+        });
+        out.push(op.unwrap_or(Opcode::Other { id }));
     }
     out
 }
@@ -114,15 +133,21 @@ fn parse_one(id: u32, body: &[u8]) -> Option<Opcode> {
             let planes = (0..n)
                 .map(|_| Some([r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?]))
                 .collect::<Option<Vec<_>>>()?;
-            Opcode::WarpRectilinear {
-                planes,
-                centre: (r.f64()?, r.f64()?),
+            let centre = (r.f64()?, r.f64()?);
+            // A number that isn't finite would turn the picture to NaN.
+            if planes.iter().flatten().any(|v| !v.is_finite()) || !centre_ok(centre) {
+                return None;
             }
+            Opcode::WarpRectilinear { planes, centre }
         }
-        3 => Opcode::FixVignetteRadial {
-            k: [r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?],
-            centre: (r.f64()?, r.f64()?),
-        },
+        3 => {
+            let k = [r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?];
+            let centre = (r.f64()?, r.f64()?);
+            if k.iter().any(|v| !v.is_finite()) || !centre_ok(centre) {
+                return None;
+            }
+            Opcode::FixVignetteRadial { k, centre }
+        }
         9 => {
             let mut m = GainMap {
                 top: r.u32()?,
@@ -142,6 +167,12 @@ fn parse_one(id: u32, body: &[u8]) -> Option<Opcode> {
                 map_planes: r.u32()?,
                 gains: Vec::new(),
             };
+            // At most the three photo channels; a count from the file must
+            // not drive a loop. Grid numbers must be finite.
+            let grid = [m.spacing_v, m.spacing_h, m.origin_v, m.origin_h];
+            if !(1..=MAX_MAP_CHANNELS).contains(&m.planes) || grid.iter().any(|v| !v.is_finite()) {
+                return None;
+            }
             let n = (m.points_v as usize)
                 .checked_mul(m.points_h as usize)?
                 .checked_mul(m.map_planes.max(1) as usize)?;
@@ -149,10 +180,17 @@ fn parse_one(id: u32, body: &[u8]) -> Option<Opcode> {
                 return None;
             }
             m.gains = (0..n).map(|_| r.f32()).collect::<Option<_>>()?;
+            if m.gains.iter().any(|g| !g.is_finite()) {
+                return None;
+            }
             Opcode::GainMap(m)
         }
         _ => return None,
     })
+}
+
+fn centre_ok(c: (f64, f64)) -> bool {
+    CENTRE_RANGE.contains(&c.0) && CENTRE_RANGE.contains(&c.1)
 }
 
 struct Reader<'a> {
@@ -205,7 +243,7 @@ pub fn apply_gain_maps(
     }
     // For each map, the photo channels it covers and its map plane for each.
     let mut by_channel: [Vec<(&GainMap, usize)>; 3] = Default::default();
-    for m in maps {
+    for m in maps.iter().take(MAX_GAIN_MAPS) {
         match cfa_colour {
             Some(colour) if m.row_pitch > 1 || m.col_pitch > 1 => {
                 let c = colour(m.top as usize, m.left as usize).min(2);
@@ -214,8 +252,12 @@ pub fn apply_gain_maps(
             // Every pixel, or an RGB image's planes.
             _ => {
                 let first = if cfa_colour.is_some() { 0 } else { m.plane };
-                let planes = if cfa_colour.is_some() { 3 } else { m.planes };
-                for (i, c) in (first..first + planes.max(1)).enumerate() {
+                let planes = if cfa_colour.is_some() {
+                    MAX_MAP_CHANNELS
+                } else {
+                    m.planes.clamp(1, MAX_MAP_CHANNELS)
+                };
+                for (i, c) in (first..first.saturating_add(planes)).enumerate() {
                     if let Some(list) = by_channel.get_mut(c as usize) {
                         list.push((m, i));
                     }
@@ -393,6 +435,63 @@ mod tests {
         };
         assert!((cx - 0.5).abs() < 1e-9);
         assert!((unit - 0.5f64.hypot(0.5)).abs() < 1e-9, "{unit}");
+    }
+
+    #[test]
+    fn a_gain_map_with_a_crazy_plane_count_is_skipped_fast() {
+        let mut body = gain_map(0, 0, &[1.0; 4]);
+        body[20..24].copy_from_slice(&u32::MAX.to_be_bytes());
+        let start = std::time::Instant::now();
+        let ops = parse(&list(&[(9, body)]));
+        assert!(matches!(ops[0], Opcode::Other { id: 9 }));
+        // The same map built by hand: planes clamp, `plane + planes` can't overflow.
+        let m = GainMap {
+            top: 0,
+            left: 0,
+            bottom: 2,
+            right: 2,
+            plane: u32::MAX,
+            planes: u32::MAX,
+            row_pitch: 1,
+            col_pitch: 1,
+            points_v: 1,
+            points_h: 1,
+            spacing_v: 1.0,
+            spacing_h: 1.0,
+            origin_v: 0.0,
+            origin_h: 0.0,
+            map_planes: 1,
+            gains: vec![2.0],
+        };
+        let at = Placement {
+            stage: (2, 2),
+            origin: (0, 0),
+        };
+        let mut rgb = vec![1.0f32; 2 * 2 * 3];
+        apply_gain_maps(&mut rgb, 2, 2, &[&m], at, None);
+        assert!(start.elapsed().as_secs() < 2);
+    }
+
+    #[test]
+    fn too_many_gain_maps_and_non_finite_numbers_are_skipped() {
+        let many: Vec<_> = (0..MAX_GAIN_MAPS + 5)
+            .map(|_| (9, gain_map(0, 0, &[1.0; 4])))
+            .collect();
+        let maps = |ops: &[Opcode]| {
+            ops.iter()
+                .filter(|o| matches!(o, Opcode::GainMap(_)))
+                .count()
+        };
+        assert_eq!(maps(&parse(&list(&many))), MAX_GAIN_MAPS);
+        let nan = gain_map(0, 0, &[1.0, f32::NAN, 1.0, 1.0]);
+        assert!(matches!(parse(&list(&[(9, nan)]))[0], Opcode::Other { .. }));
+        let vignette = f64s(&[f64::NAN, 0.1, 0.0, 0.0, 0.0, 0.5, 0.5]);
+        assert!(matches!(
+            parse(&list(&[(3, vignette)]))[0],
+            Opcode::Other { .. }
+        ));
+        let far = f64s(&[0.3, 0.1, 0.0, 0.0, 0.0, 50.0, 0.5]);
+        assert!(matches!(parse(&list(&[(3, far)]))[0], Opcode::Other { .. }));
     }
 
     #[test]

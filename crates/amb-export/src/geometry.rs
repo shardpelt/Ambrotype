@@ -476,7 +476,9 @@ mod tests {
             width: w,
             height: h,
             rgb,
-            xyz_to_cam: amb_color::matrix::invert3(&amb_color::matrix::PROPHOTO_TO_XYZ_D50),
+            xyz_to_cam: amb_color::matrix::invert3_or_identity(
+                &amb_color::matrix::PROPHOTO_TO_XYZ_D50,
+            ),
             matrices: Vec::new(),
             highlights_rebuilt: false,
             as_shot_neutral: [1.0; 3],

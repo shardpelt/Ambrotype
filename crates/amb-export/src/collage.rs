@@ -354,7 +354,7 @@ pub fn background(t: &Template) -> [f32; 3] {
     };
     let srgb = OutputSpace::Srgb;
     let lin = rgb.map(|v| srgb.transfer().decode(v));
-    let to_pro = amb_color::matrix::invert3(&srgb.from_prophoto());
+    let to_pro = amb_color::matrix::invert3_or_identity(&srgb.from_prophoto());
     [0, 1, 2]
         .map(|i| (to_pro[i][0] * lin[0] + to_pro[i][1] * lin[1] + to_pro[i][2] * lin[2]) as f32)
 }

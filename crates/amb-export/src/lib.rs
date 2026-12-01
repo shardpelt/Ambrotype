@@ -283,7 +283,7 @@ fn frame_colour(
 fn srgb_to_output(rgb: [f64; 3], space: OutputSpace, linear_out: bool, float: bool) -> [f32; 3] {
     let srgb = OutputSpace::Srgb;
     let lin = rgb.map(|v| srgb.transfer().decode(v));
-    let to_pro = amb_color::matrix::invert3(&srgb.from_prophoto());
+    let to_pro = amb_color::matrix::invert3_or_identity(&srgb.from_prophoto());
     let out_m = amb_color::matrix::mul3(&space.from_prophoto(), &to_pro);
     [0, 1, 2].map(|i| {
         let v = out_m[i][0] * lin[0] + out_m[i][1] * lin[1] + out_m[i][2] * lin[2];

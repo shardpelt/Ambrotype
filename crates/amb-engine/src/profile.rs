@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use amb_color::matrix::{
-    D50_XYZ, Mat3, PROPHOTO_TO_XYZ_D50, apply3, bradford, invert3, mul3, xy_to_xyz,
+    D50_XYZ, Mat3, PROPHOTO_TO_XYZ_D50, apply3, bradford, invert3_or_identity, mul3, xy_to_xyz,
 };
 use amb_color::temperature::xy_to_temp_tint;
 
@@ -415,7 +415,7 @@ impl Dcp {
         for _ in 0..30 {
             let temp = xy_to_temp_tint(x, y).temperature;
             let (cm, _) = self.matrices(temp);
-            let xyz = apply3(&invert3(&cm), neutral);
+            let xyz = apply3(&invert3_or_identity(&cm), neutral);
             let sum = xyz[0] + xyz[1] + xyz[2];
             if !(sum.is_finite() && sum > 0.0) {
                 break;
@@ -445,13 +445,13 @@ impl Dcp {
                 ],
             ),
             None => {
-                let to_xyz = invert3(&cm);
+                let to_xyz = invert3_or_identity(&cm);
                 let w = apply3(&to_xyz, neutral);
                 let w = [w[0] / w[1], 1.0, w[2] / w[1]];
                 mul3(&bradford(w, D50_XYZ), &to_xyz)
             }
         };
-        let m = mul3(&invert3(&PROPHOTO_TO_XYZ_D50), &cam_to_xyz);
+        let m = mul3(&invert3_or_identity(&PROPHOTO_TO_XYZ_D50), &cam_to_xyz);
         let n = apply3(&m, neutral);
         let k = 1.0 / n[1];
         m.map(|row| row.map(|v| v * k))

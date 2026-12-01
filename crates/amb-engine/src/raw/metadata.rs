@@ -87,6 +87,10 @@ pub(super) fn color_matrix(raw: &rawler::RawImage) -> Result<Mat3, Error> {
             *cell = f64::from(flat[i * 3 + j]);
         }
     }
+    // Everything downstream inverts it; a singular one is a damaged file.
+    if amb_color::matrix::invert3(&m).is_none() {
+        return Err(Error::Decode("This colour profile is damaged.".into()));
+    }
     Ok(m)
 }
 
@@ -102,11 +106,14 @@ pub fn read_metadata(path: &Path) -> Result<(amb_lens::ShotInfo, PhotoMetadata),
     if crate::raster::is_raster(path) {
         return crate::raster::read_metadata(path);
     }
-    let src = rawler::rawsource::RawSource::new(path).map_err(|e| Error::Decode(e.to_string()))?;
-    let decoder = rawler::get_decoder(&src).map_err(|e| Error::Decode(e.to_string()))?;
-    let md = decoder
-        .raw_metadata(&src, &rawler::decoders::RawDecodeParams::default())
-        .map_err(|e| Error::Decode(e.to_string()))?;
+    let md = crate::decode::guarded("raw file", || {
+        let src =
+            rawler::rawsource::RawSource::new(path).map_err(|e| Error::Decode(e.to_string()))?;
+        let decoder = rawler::get_decoder(&src).map_err(|e| Error::Decode(e.to_string()))?;
+        decoder
+            .raw_metadata(&src, &rawler::decoders::RawDecodeParams::default())
+            .map_err(|e| Error::Decode(e.to_string()))
+    })?;
     let ratio = |r: Option<Rational>| {
         r.filter(|r| r.d != 0)
             .map(|r| f64::from(r.n) / f64::from(r.d))

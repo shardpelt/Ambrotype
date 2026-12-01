@@ -10,9 +10,10 @@
 use std::path::Path;
 
 use amb_color::icc::{self, Curve, RgbProfile};
-use amb_color::matrix::invert3;
+use amb_color::matrix::invert3_or_identity;
 
 use crate::Error;
+use crate::decode::{check_size, guarded, image_limits};
 use crate::raw::{CameraImage, Gps, PhotoMetadata, Ratio};
 
 /// File extensions opened as rendered images (lower case).
@@ -26,6 +27,10 @@ pub fn is_raster(path: &Path) -> bool {
 }
 
 pub fn load(path: &Path) -> Result<CameraImage, Error> {
+    guarded("picture", || load_unguarded(path))
+}
+
+fn load_unguarded(path: &Path) -> Result<CameraImage, Error> {
     use image::ImageDecoder;
     let decode = |e: image::ImageError| Error::Decode(e.to_string());
     let reader = image::ImageReader::open(path)
@@ -33,6 +38,9 @@ pub fn load(path: &Path) -> Result<CameraImage, Error> {
         .with_guessed_format()
         .map_err(|e| Error::Decode(e.to_string()))?;
     let mut decoder = reader.into_decoder().map_err(decode)?;
+    let (w, h) = decoder.dimensions();
+    check_size(u64::from(w), u64::from(h))?;
+    decoder.set_limits(image_limits()).map_err(decode)?;
     let profile = decoder
         .icc_profile()
         .ok()
@@ -60,7 +68,7 @@ pub fn load(path: &Path) -> Result<CameraImage, Error> {
         width,
         height,
         rgb,
-        xyz_to_cam: invert3(&profile.to_xyz_d50),
+        xyz_to_cam: invert3_or_identity(&profile.to_xyz_d50),
         matrices: Vec::new(),
         highlights_rebuilt: false,
         as_shot_neutral: [1.0; 3],
@@ -101,6 +109,10 @@ impl Lut {
 /// colours are shown as stored (no profile conversion) and it isn't turned
 /// upright.
 pub fn quick_image(path: &Path, max_edge: u32) -> Result<image::RgbImage, Error> {
+    guarded("picture", || quick_image_unguarded(path, max_edge))
+}
+
+fn quick_image_unguarded(path: &Path, max_edge: u32) -> Result<image::RgbImage, Error> {
     let decode = |e: String| Error::Decode(format!("{}: {e}", path.display()));
     let ext = path
         .extension()
@@ -111,6 +123,9 @@ pub fn quick_image(path: &Path, max_edge: u32) -> Result<image::RgbImage, Error>
         let file = std::fs::File::open(path).map_err(|e| decode(e.to_string()))?;
         let mut d = jpeg_decoder::Decoder::new(std::io::BufReader::new(file));
         d.read_info().map_err(|e| decode(e.to_string()))?;
+        if let Some(info) = d.info() {
+            check_size(u64::from(info.width), u64::from(info.height))?;
+        }
         let edge = max_edge.clamp(16, u32::from(u16::MAX)) as u16;
         let (w, h) = d.scale(edge, edge).map_err(|e| decode(e.to_string()))?;
         let pixels = d.decode().map_err(|e| decode(e.to_string()))?;
@@ -133,11 +148,17 @@ pub fn quick_image(path: &Path, max_edge: u32) -> Result<image::RgbImage, Error>
         };
         image::RgbImage::from_raw(w, h, rgb).ok_or_else(|| decode("bad size".into()))?
     } else {
-        image::ImageReader::open(path)
+        let mut decoder = image::ImageReader::open(path)
             .map_err(|e| decode(e.to_string()))?
             .with_guessed_format()
             .map_err(|e| decode(e.to_string()))?
-            .decode()
+            .into_decoder()
+            .map_err(|e| decode(e.to_string()))?;
+        let (w, h) = image::ImageDecoder::dimensions(&decoder);
+        check_size(u64::from(w), u64::from(h))?;
+        image::ImageDecoder::set_limits(&mut decoder, image_limits())
+            .map_err(|e| decode(e.to_string()))?;
+        image::DynamicImage::from_decoder(decoder)
             .map_err(|e| decode(e.to_string()))?
             .to_rgb8()
     };
@@ -155,13 +176,17 @@ pub fn quick_image(path: &Path, max_edge: u32) -> Result<image::RgbImage, Error>
 /// readable profile).
 pub fn profile(path: &Path) -> RgbProfile {
     use image::ImageDecoder;
-    image::ImageReader::open(path)
-        .ok()
-        .and_then(|r| r.with_guessed_format().ok())
-        .and_then(|r| r.into_decoder().ok())
-        .and_then(|mut d| d.icc_profile().ok().flatten())
-        .and_then(|b| icc::parse(&b))
-        .unwrap_or_else(icc::srgb)
+    guarded("picture", || {
+        Ok(image::ImageReader::open(path)
+            .ok()
+            .and_then(|r| r.with_guessed_format().ok())
+            .and_then(|r| r.into_decoder().ok())
+            .and_then(|mut d| d.icc_profile().ok().flatten())
+            .and_then(|b| icc::parse(&b)))
+    })
+    .ok()
+    .flatten()
+    .unwrap_or_else(icc::srgb)
 }
 
 /// Camera, lens and exposure facts from the image's EXIF. Missing fields
@@ -285,5 +310,68 @@ mod tests {
         assert!(is_raster(Path::new("scan.tiff")));
         assert!(!is_raster(Path::new("DSCF0001.RAF")));
         assert!(!is_raster(Path::new("photo.dng")));
+    }
+
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for &b in data {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(crc & 1));
+            }
+        }
+        !crc
+    }
+
+    /// A PNG that is only a header claiming `side × side` pixels.
+    fn png_header_only(side: u32) -> Vec<u8> {
+        let mut ihdr = b"IHDR".to_vec();
+        for v in [side, side] {
+            ihdr.extend_from_slice(&v.to_be_bytes());
+        }
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+        let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+        out.extend_from_slice(&13u32.to_be_bytes());
+        out.extend_from_slice(&ihdr);
+        out.extend_from_slice(&crc32(&ihdr).to_be_bytes());
+        // The decoder reads on to the first data chunk before it says the size.
+        let idat = b"IDAT\x78\x9c".to_vec();
+        out.extend_from_slice(&2u32.to_be_bytes());
+        out.extend_from_slice(&idat);
+        out.extend_from_slice(&crc32(&idat).to_be_bytes());
+        out
+    }
+
+    /// A progressive JPEG that is only a frame header, one table and a scan header.
+    fn jpeg_header_only(side: u16) -> Vec<u8> {
+        let mut b = vec![0xFF, 0xD8, 0xFF, 0xC2, 0, 11, 8];
+        b.extend_from_slice(&side.to_be_bytes());
+        b.extend_from_slice(&side.to_be_bytes());
+        b.extend_from_slice(&[1, 1, 0x11, 0]);
+        b.extend_from_slice(&[
+            0xFF, 0xC4, 0, 20, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ]);
+        b.extend_from_slice(&[0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0, 0]);
+        b
+    }
+
+    #[test]
+    fn a_header_claiming_a_huge_picture_is_refused_quickly() {
+        let dir = temp_dir();
+        let start = std::time::Instant::now();
+        for (name, bytes) in [
+            ("huge.png", png_header_only(100_000)),
+            ("huge.jpg", jpeg_header_only(u16::MAX)),
+        ] {
+            let path = dir.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            for err in [
+                load(&path).err().unwrap(),
+                quick_image(&path, 256).err().unwrap(),
+            ] {
+                assert!(err.to_string().contains("too large"), "{name}: {err}");
+            }
+        }
+        assert!(start.elapsed().as_secs() < 5);
     }
 }

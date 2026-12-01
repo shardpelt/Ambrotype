@@ -19,7 +19,7 @@ use std::sync::{Arc, RwLock};
 
 use crate::Error;
 use crate::raw::CameraImage;
-use amb_color::matrix::{Mat3, invert3, mul3};
+use amb_color::matrix::{Mat3, invert3_or_identity, mul3};
 
 /// What a denoiser gets.
 pub enum DenoiseInput<'a> {
@@ -129,7 +129,7 @@ pub fn load(
     if !d.used.get() {
         // Not a Bayer sensor: demosaiced first, then denoised in Rec.2020.
         let to = mul3(&PROPHOTO_TO_REC2020, &img.to_prophoto(img.as_shot_neutral));
-        let back = invert3(&to);
+        let back = invert3_or_identity(&to);
         let mut rgb = img.rgb.clone();
         apply(&to, &mut rgb);
         let mut out = (run)(
@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn the_inverse_undoes_the_matrix() {
-        let back = invert3(&PROPHOTO_TO_REC2020);
+        let back = invert3_or_identity(&PROPHOTO_TO_REC2020);
         let id = mul3(&back, &PROPHOTO_TO_REC2020);
         for (r, row) in id.iter().enumerate() {
             for (c, v) in row.iter().enumerate() {

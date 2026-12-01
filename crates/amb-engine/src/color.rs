@@ -12,7 +12,7 @@
 
 use std::f32::consts::TAU;
 
-use amb_color::matrix::{Mat3, PROPHOTO_TO_XYZ_D50, invert3, mul3, xyz_d50_to_srgb};
+use amb_color::matrix::{Mat3, PROPHOTO_TO_XYZ_D50, invert3_or_identity, mul3, xyz_d50_to_srgb};
 
 use crate::math::smoothstep;
 
@@ -197,7 +197,7 @@ impl OkLab {
         let to_lms = mul3(&M1, &prophoto_to_srgb);
         OkLab {
             to_lms: mat_f32(&to_lms),
-            from_lms: mat_f32(&invert3(&to_lms)),
+            from_lms: mat_f32(&invert3_or_identity(&to_lms)),
             m2: mat_f32(&M2),
             m2_inv: mat_f32(&M2_INV),
         }

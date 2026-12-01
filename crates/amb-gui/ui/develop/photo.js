@@ -39,6 +39,7 @@ async function openPath(path) {
   status(t("Opening {name}…", { name: path }), true);
   $("busy").hidden = false;
   try {
+    await ui.runChain; // an edit still on its way belongs to the photo being left
     const r = await invoke("open_photo", { path });
     if (ui.crop.on) {
       setCropMode(false);
@@ -140,7 +141,7 @@ function folderPhotos() {
 async function freezeNegative() {
   if (!ui.info) return;
   try {
-    run(await invoke("negative_freeze"), "Freeze negative analysis");
+    run(invoke("negative_freeze"), "Freeze negative analysis");
   } catch (e) {
     showError(e);
   }

@@ -22,7 +22,7 @@ async function presetCommands(path, extra = {}) {
 
 // Quietly: the photo and History show what it did.
 async function applyPreset(p) {
-  run(await presetCommands(p.path), `Preset: ${p.name}`, { quiet: true });
+  run(presetCommands(p.path), `Preset: ${p.name}`, { quiet: true });
 }
 
 function wirePresetOriginal() {
@@ -57,13 +57,17 @@ async function applyPresetToFolder(p) {
   const paths = folderPhotos();
   if (!paths.length) return;
   status(t("Applying \"{name}\" to {n} photos…", { name: p.name, n: paths.length }));
+  const at = ui.info?.path;
   const r = await invoke("apply_to_photos", {
     paths, label: `preset ${p.name} on the folder`,
     commands: await presetCommands(p.path),
   });
-  if (r.state) setState(r.state);
-  requestPreview(false);
-  loadFolder(ui.info.path, true);
+  // The person may have moved to another photo meanwhile: its state is not r.state.
+  if (ui.info?.path === at) {
+    if (r.state) setState(r.state);
+    requestPreview(false);
+    loadFolder(at, true);
+  }
   const photos = plural(r.changed.length, "photo");
   toast(r.errors.length ? t("\"{name}\" applied to {photos}; {n} failed: {why}", { name: p.name, photos, n: r.errors.length, why: r.errors[0] }) : t("\"{name}\" applied to {photos}", { name: p.name, photos }), r.errors.length > 0);
 }
@@ -217,6 +221,7 @@ async function fujiRecipeFlow() {
 // white balance (WB: Auto), worked out on a small copy, one undo step.
 async function autoFlow(tone, white) {
   if (!ui.info) return;
+  const at = ui.info.path;
   status(tone ? t("Auto tone…") : t("Auto white balance…"));
   $("busy").hidden = false;
   try {
@@ -226,7 +231,7 @@ async function autoFlow(tone, white) {
       commands.push({ cmd: "set_param", name: "WhiteBalance", value: "Auto" });
       if (!tone) toast(t("Too little grey in this photo to judge the light by, so Auto keeps the camera's white balance."));
     }
-    await run(commands, tone ? "Auto" : "Auto white balance");
+    if (!(await run(commands, tone ? "Auto" : "Auto white balance", { path: at }))) return;
     explainShow(reasons, tone ? t("Auto") : t("Auto white balance"));
   } catch (e) {
     showError(e);
@@ -243,6 +248,7 @@ async function autoFlow(tone, white) {
 async function autoEditFlow() {
   if (!ui.info) return toast(t("Open a photo first."), true);
   if (ui.crop.on) await exitCrop(true);
+  const at = ui.info.path;
   status(t("Auto edit…"));
   $("busy").hidden = false;
   const btn = $("btn-auto");
@@ -269,7 +275,7 @@ async function autoEditFlow() {
         did.push(t("levelled {angle}°", { angle: `${a > 0 ? "+" : ""}${a.toFixed(1)}` }));
       }
     }
-    await run(commands, "Auto edit");
+    if (!(await run(commands, "Auto edit", { path: at }))) return;
     explainShow(reasons, t("Auto edit"));
     toast(t("Auto edit: {did}. A starting point to adjust; Undo (Ctrl+Z) takes it all back.", { did: did.join(", ") }));
   } catch (e) {
@@ -291,6 +297,7 @@ const surprise = { opening: 0 };
 async function surpriseFlow() {
   if (!ui.info) return toast(t("Open a photo first."), true);
   const opening = ++surprise.opening;
+  const path = ui.info.path;
   const current = () => opening === surprise.opening;
   const dlg = $("surprise-dialog");
   const grid = $("surprise-grid");
@@ -327,7 +334,7 @@ async function surpriseFlow() {
         b.append(img, label);
         b.addEventListener("click", async () => {
           dlg.close("cancel");
-          await run(v.commands, `Surprise me (seed ${v.seed})`);
+          await run(v.commands, `Surprise me (seed ${v.seed})`, { path });
         });
         return b;
       }));
@@ -350,6 +357,7 @@ async function surpriseFlow() {
 // them on the photo, and apply them as one undo step.
 async function matchFlow() {
   if (!ui.info) return toast(t("Open a photo first."), true);
+  const path = ui.info.path;
   const refs = await invoke("pick_references");
   if (!refs.length) return;
   const dlg = $("match-dialog");
@@ -403,7 +411,7 @@ async function matchFlow() {
   const choice = await new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue), { once: true }));
   ui.overrides = {};
   if (choice === "ok" && proposal) {
-    await run(proposal.commands, "Match look");
+    if (!(await run(proposal.commands, "Match look", { path }))) return;
     explainShow(proposal.reasons, t("Match look"));
   } else requestPreview(false);
 }

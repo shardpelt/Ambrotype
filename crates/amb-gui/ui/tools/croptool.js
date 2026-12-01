@@ -256,7 +256,7 @@ async function resetCrop() {
   if (ui.crop.enabled) {
     try {
       // reloadCrop (via setState) then picks up the cleared crop.
-      await run(await invoke("crop_commands", { rect: full }), "reset crop");
+      await run(invoke("crop_commands", { rect: full }), "reset crop");
     } catch (e) {
       showError(e);
     }

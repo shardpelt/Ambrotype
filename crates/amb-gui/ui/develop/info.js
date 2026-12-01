@@ -7,7 +7,7 @@
 // commas.
 "use strict";
 
-const infoState = { info: { rating: null, keywords: [], label: null, flag: null }, recent: [], busy: Promise.resolve() };
+const infoState = { info: { rating: null, keywords: [], label: null, flag: null }, recent: [], busy: Promise.resolve(), path: null };
 
 const FLAG_DONE = { pick: tKey("Flagged as a pick"), reject: tKey("Flagged as rejected"), "": tKey("Flag removed") };
 
@@ -60,7 +60,9 @@ function renderInfo() {
 
 async function loadInfo() {
   try {
+    const at = ui.info?.path;
     const r = await invoke("photo_info");
+    infoState.path = at ?? null;
     infoState.info = r.info;
     infoState.recent = r.recent;
   } catch (e) {
@@ -74,9 +76,10 @@ async function loadInfo() {
 function saveInfo(info) {
   infoState.info = info;
   renderInfo();
+  const path = infoState.path;
   infoState.busy = infoState.busy.then(async () => {
     try {
-      const r = await invoke("set_photo_info", { info });
+      const r = await invoke("set_photo_info", { info, path });
       infoState.recent = r.recent;
       if (infoState.info === info) infoState.info = r.info;
     } catch (e) {

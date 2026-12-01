@@ -97,16 +97,18 @@ pub(crate) async fn run_plugin(
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
             .unwrap_or(1);
-        let ctx = {
+        let (ctx, at) = {
             let guard = slot.lock()?;
-            guard
-                .as_ref()
-                .ok_or("open a photo first")?
-                .plugin_context(&plugin.manifest.permissions, seed)
+            let s = guard.as_ref().ok_or("open a photo first")?;
+            (
+                s.plugin_context(&plugin.manifest.permissions, seed),
+                s.path.display().to_string(),
+            )
         };
         let out = plugin.run(&ctx, &params)?;
         let mut guard = slot.lock()?;
         let s = guard.as_mut().ok_or("no photo open")?;
+        s.ensure_open(&at)?;
         let outcomes = if out.commands.is_empty() {
             Vec::new()
         } else {

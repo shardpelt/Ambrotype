@@ -241,6 +241,15 @@ pub struct Preview {
 pub use amb_engine::raw::downscale;
 
 /// Where a photo's edits are kept ([`amb_engine::sidecar_path`]).
+/// Said when a change was made for a photo that is no longer open.
+pub const OTHER_PHOTO: &str =
+    "This change was for another photo, which is no longer open. Nothing changed.";
+
+/// Whether `asked` names the photo at `open`.
+pub fn same_photo(open: &Path, asked: &str) -> bool {
+    open.display().to_string() == asked
+}
+
 pub fn sidecar_path(photo: &Path) -> PathBuf {
     amb_engine::sidecar_path(photo)
 }
@@ -352,6 +361,15 @@ impl Session {
             ..Default::default()
         };
         amb_export::border::caption_text(template, &self.full.metadata, &tags)
+    }
+
+    /// Ok when `path` (as `info().path` sent it to the page) is the open photo.
+    pub fn ensure_open(&self, path: &str) -> Result<(), String> {
+        if same_photo(&self.path, path) {
+            Ok(())
+        } else {
+            Err(OTHER_PHOTO.into())
+        }
     }
 
     pub fn info(&self) -> PhotoInfo {

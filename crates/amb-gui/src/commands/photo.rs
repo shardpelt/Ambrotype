@@ -184,10 +184,12 @@ pub(crate) struct Executed {
 pub(crate) fn execute(
     commands: Vec<Command>,
     group: Option<String>,
+    path: String,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
     let mut guard = state.session.lock()?;
     let s = guard.as_mut().ok_or("no photo open")?;
+    s.ensure_open(&path)?;
     let outcomes = s.execute(&commands, group.as_deref())?;
     let notes = outcomes
         .iter()
@@ -242,11 +244,13 @@ pub(crate) fn photo_info(state: tauri::State<'_, AppState>) -> Res<InfoState> {
 #[tauri::command]
 pub(crate) fn set_photo_info(
     info: amb_protocol::sidecar::PhotoInfo,
+    path: String,
     state: tauri::State<'_, AppState>,
 ) -> Res<InfoState> {
     let saved = {
         let mut guard = state.session.lock()?;
         let s = guard.as_mut().ok_or("no photo is open")?;
+        s.ensure_open(&path)?;
         // Only Rotate and Flip turn a photo: a rating or keyword written
         // with the info the page had keeps the turn made since.
         let info = amb_protocol::sidecar::PhotoInfo {

@@ -159,7 +159,12 @@ function notesForPeople(notes) {
 // undid the wrong step or showed a stale state.
 // With none waiting it is sent at once, so a request made right after it
 // still reaches Rust after it.
+// The change is for the photo open when `run` is called (`opts.path`: the
+// one it was worked out for, when `run` comes after an await): Rust and
+// `runNow` refuse it when another photo is open by then. Resolves to
+// true when it was applied, false when not (the error is on screen).
 function run(commands, group = null, opts = {}) {
+  opts = { ...opts, path: opts.path ?? ui.info?.path };
   if (commands?.then) commands.catch(() => {}); // reported by runNow, when its turn comes
   const go = () => runNow(commands, group, opts);
   const done = ui.runWaiting ? ui.runChain.then(go) : go();
@@ -168,21 +173,23 @@ function run(commands, group = null, opts = {}) {
   return done;
 }
 
-async function runNow(commands, group, { quiet = false }) {
-  if (!ui.info) return;
+async function runNow(commands, group, { quiet = false, path }) {
+  if (!ui.info || ui.info.path !== path) return false;
   try {
     const list = commands?.then ? await commands : commands;
-    const r = await invoke("execute", { commands: list, group });
+    const r = await invoke("execute", { commands: list, group, path });
     setState(r.state);
     const said = !quiet && notesForPeople(r.notes);
     if (said) toast(said);
     // The full notes (written for scripts and AI clients) stay at hand.
     $("status").title = r.notes.join("\n");
     requestPreview(false);
+    return true;
   } catch (e) {
     showError(e);
     ui.overrides = {};
     syncControls();
+    return false;
   }
 }
 

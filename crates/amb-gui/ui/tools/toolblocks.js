@@ -10,13 +10,14 @@
 async function levelFlow() {
   if (!ui.info) return toast(t("Open a photo first."), true);
   if (ui.crop.on) await exitCrop(true);
+  const path = ui.info.path;
   try {
     const a = await invoke("level_angle");
     if (a == null) return toast(t("No clear horizon or straight lines to level by: try Crop (R) and turn it by hand."), true);
     if (Math.abs(a) < 0.05) return toast(t("Already level."));
     const st = await invoke("crop_state");
     const rect = AmbCrop.straighten(st.rect, Math.max(-45, Math.min(45, a)), ui.info.width, ui.info.height, st.angle_sign);
-    await run(await invoke("crop_commands", { rect }), "Level");
+    if (!(await run(invoke("crop_commands", { rect }), "Level", { path }))) return;
     toast(t("Levelled by {angle}°.", { angle: `${a > 0 ? "+" : ""}${a.toFixed(1)}` }));
   } catch (e) {
     showError(e);

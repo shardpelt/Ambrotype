@@ -153,14 +153,15 @@ async function askAssistant() {
       requestPreview(false);
       // Undo takes back this request's edits, if nothing came after them.
       const steps = r.edits;
+      const path = ui.info?.path;
       const done = r.state.history.length;
       const undo = el("button", {
         type: "button",
         class: "small",
       }, steps > 1 ? t("Undo these {n} edits", { n: steps }) : t("Undo"));
       undo.addEventListener("click", async () => {
-        if (ui.state?.history.length !== done) return toast(t("Other edits came after these; use the History panel."), true);
-        await run(Array.from({ length: steps }, () => ({ cmd: "undo" })));
+        if (ui.info?.path !== path || ui.state?.history.length !== done) return toast(t("Other edits came after these; use the History panel."), true);
+        if (!(await run(Array.from({ length: steps }, () => ({ cmd: "undo" })), null, { path }))) return;
         undo.disabled = true;
         undo.textContent = t("Undone");
       });

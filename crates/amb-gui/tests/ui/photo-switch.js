@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A change made for one photo never lands on another: a run for a photo that
+// is not open is refused, and Auto started on A and followed at once by
+// opening B leaves B's history alone.
+// Run: ambrotype --ui-test crates/amb-gui/tests/ui/photo-switch.js photo.dng
+// (with a second photo: amb testimage ramp more/other.dng, next to it)
+
+const a = await t.until("the photo", () => ui.info?.path, 60000);
+const b = a.replace(/[^/]+$/, "more/other.dng");
+const steps0 = t.historyLength();
+
+await t.step("a run for a photo that is not open is refused and changes nothing", async () => {
+  const ok = await run([{ cmd: "set_param", name: "Exposure2012", value: 1 }], null, { path: "/not/open.dng" });
+  t.expect(ok === false, "run says it did not apply");
+  t.expect(t.historyLength() === steps0, "no history step");
+});
+
+await t.step("Auto on A, then opening B at once, leaves B alone", async () => {
+  autoFlow(true, false);
+  const opened = openPath(b);
+  await opened;
+  await t.until("B open", () => ui.info?.path === b, 60000);
+  const steps = t.historyLength();
+  await new Promise((r) => setTimeout(r, 1500));
+  t.expect(t.historyLength() === steps && steps === 0, `B has ${t.historyLength()} steps`);
+});
+
+await t.step("A is put back for the next script", async () => {
+  await openPath(a);
+  await t.until("A open", () => ui.info?.path === a, 60000);
+  await t.until("Auto's step on A", () => t.historyLength() > steps0, 30000);
+  // Auto's step is saved with A. Undoing it would leave a redo list in the
+  // sidecar that the next script trips over, so reset what Auto set instead.
+  const names = ["Exposure2012", "Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012"];
+  t.expect(await run(names.map((name) => ({ cmd: "reset_param", name }))), "reset A");
+  await t.until("A as it was", () => names.every((n) => !t.setting(n)));
+  await invoke("save_sidecar");
+});

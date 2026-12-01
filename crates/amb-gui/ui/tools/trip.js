@@ -39,9 +39,10 @@ function tripRecipe(plugin, name) {
 // one of that plugin already there; one undo step.
 async function setEffect(plugin, opts = {}, what = null) {
   if (!ui.info) return toast(t("Open a photo first."), true);
+  const path = ui.info.path;
   const commands = await effectCommands(plugin, opts);
   if (!commands) return toast(t("The effect {plugin} isn't installed.", { plugin }), true);
-  await run(commands, what ?? (opts.recipe || plugin));
+  await run(commands, what ?? (opts.recipe || plugin), { path });
 }
 
 // The commands setEffect runs (null when the plugin isn't installed). A

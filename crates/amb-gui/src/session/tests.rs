@@ -547,3 +547,10 @@ fn session_export_and_batch_render_agree() {
     let _ = std::fs::remove_file(&a);
     let _ = std::fs::remove_file(&b);
 }
+
+#[test]
+fn a_change_names_the_open_photo() {
+    let open = Path::new("/photos/a.dng");
+    assert!(same_photo(open, "/photos/a.dng"));
+    assert!(!same_photo(open, "/photos/b.dng"));
+}

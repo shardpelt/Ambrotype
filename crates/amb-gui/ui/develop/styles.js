@@ -93,10 +93,11 @@ async function stylesNewKey() {
 async function stylesApplyOne() {
   const line = $("styles-status");
   line.textContent = t("Finding this photo's settings…");
+  const path = ui.info?.path;
   await withBusy($("styles-apply-one"), line, async () => {
     const commands = await invoke("style_apply", { name: styles.chosen, amount: stylesAmount() });
+    if (commands.length && !(await run(commands, `Style: ${styles.chosen}`, { quiet: true, path }))) return;
     line.textContent = commands.length ? t("Applied {name} to this photo.", { name: styles.chosen }) : t("This photo already has the look.");
-    if (commands.length) await run(commands, `Style: ${styles.chosen}`, { quiet: true });
   });
 }
 

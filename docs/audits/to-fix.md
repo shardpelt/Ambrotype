@@ -355,7 +355,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-1 | Must | fixed 65905b8 | Escape counts as "OK" in any dialog that was confirmed once before | see the report | R21 |
 | U3-2 | Must | fixed 65905b8 | Enter in a field of "Guess places" writes the old guesses | see the report | R21 |
 | U3-3 | Must | fixed 65905b8 | Import "Move" deletes the card's originals with no question, and starts selected from last time | see the report | R21 |
-| U3-4 | Must | open | The Map view dies on a big library | see the report | R21 |
+| U3-4 | Must | fixed dbfe6b8 | The Map view dies on a big library | see the report | R21 |
 | U3-5 | Should | open | Removing an AI model asks nothing, and the delete guard cannot see it | see the report | R21 |
 | U3-6 | Should | open | "Save" under an existing name replaces it without a word | see the report | R21 |
 | U3-7 | Should | open | A right-click on the Map moves the selected photos at once | see the report | R21 |
@@ -369,9 +369,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-15 | Should | open | Installing a model twice, and a failed start that never recovers | see the report | R21 |
 | U3-16 | Nice | open | Copied command text can be wrong for a path with `$` in it | `dialogs/connect.js:22` | R21 |
 | U3-17 | Nice | open | The folder tree is rebuilt every 30 seconds for ever | `library/folders.js:26-27,268` | R21 |
-| U4-1 | Must | open | In the viewer, a rating, reject or turn can land on a photo that is not the one on screen | `ui/library/slideshow.js:173-204` | R22 |
-| U4-2 | Must | open | Rating, labelling or keywording a big selection freezes the editor (quadratic work) | `ui/core/core.js:145-148` | R22 |
-| U4-3 | Must | open | A theme's own CSS can make the editor unusable, and nothing brings it back | `crates/amb-gui/src/looks/check.rs:502-518` | R22 |
+| U4-1 | Must | fixed 3a51e64 | In the viewer, a rating, reject or turn can land on a photo that is not the one on screen | `ui/library/slideshow.js:173-204` | R22 |
+| U4-2 | Must | fixed 9390616 | Rating, labelling or keywording a big selection freezes the editor (quadratic work) | `ui/core/core.js:145-148` | R22 |
+| U4-3 | Must | fixed 6c197b1 | A theme's own CSS can make the editor unusable, and nothing brings it back | `crates/amb-gui/src/looks/check.rs:502-518` | R22 |
 | U4-4 | Should | open | Auto-advance: two quick rating keys both land on the first photo | `ui/library/library.js:340-383` | R22 |
 | U4-5 | Should | open | "Move", "Rename" and "Sort into dated folders" can run an out-of-date plan | `ui/library/organise.js:98-130` | R22 |
 | U4-6 | Should | open | A metadata template is deleted, or overwritten, with no question | `ui/library/organise.js:286-297` | R22 |
@@ -387,7 +387,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U4-16 | Nice | open | Drags with no pointer capture or cancel handling | `ui/library/viewer-zoom.js:254-304` | R22 |
 | U4-17 | Nice | open | Lightroom move: the Write button keeps an old plan for 400 ms after a field changes | `ui/library/lrcat.js:181-189` | R22 |
 | U4-18 | Nice | open | Place search shows an old answer | `ui/library/place-picker.js:296-316` | R22 |
-| U5-1 | Must | open | Select object and Guided Upright stay open on the next photo, with the last photo's data | `ui/develop/photo.js:46-48` | R23 |
+| U5-1 | Must | fixed 11c2b7c | Select object and Guided Upright stay open on the next photo, with the last photo's data | `ui/develop/photo.js:46-48` | R23 |
 | U5-2 | Should | open | A brush stroke or spot that leaves the photo, or is long, is refused whole, with a message nobody can act on | `crates/amb-protocol/src/masks/mod.rs:48` | R23 |
 | U5-3 | Should | open | Escape does not cancel a drag in progress; releasing the button then adds the mask or part | `ui/tools/masks.js:168-176` | R23 |
 | U5-4 | Should | open | A drag can be left stuck: three tools have no cancel and none checks the buttons | `ui/tools/spots.js:395-482` | R23 |

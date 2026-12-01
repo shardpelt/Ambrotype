@@ -52,7 +52,7 @@ Arguments are named in camelCase (`maxEdge`, not `max_edge`). A failed call reje
 | `take_initial_path` | | The photo the app was started with, or the one open when the window switched; `null` if none. Call once at start. |
 | `pick_photo` | | A path from the system's file dialog, or `null`. |
 | `open_photo` | `path` | `{info, state}`: `info` has `name`, `path`, `camera`, `width`, `height`, `as_shot_temperature`, `as_shot_tint`, `defaults`; `state` as below. Opening the photo that's already open keeps its edits and history. |
-| `execute` | `commands`, `group` (optional) | `{state, notes}`. Every edit goes through here: one call is one undo step. |
+| `execute` | `commands`, `group` (optional), `path` (optional) | `{state, notes}`. Every edit goes through here: one call is one undo step. `path` names the photo the commands were made for: when another photo is open by the time they arrive, they are refused. Pass it when the commands were worked out after an `await`. |
 | `preview` | `maxEdge`, `overrides`, `before`, `clipping`, `maskOverlay` | The rendered photo, framed (below). Pass `overrides: {}`, `before: false`, `clipping: false`, `maskOverlay: null` for the plain edit. |
 | `save_sidecar` | | The `.xmp` path written. |
 | `editor_schema` | | Every setting by panel and section, with `name`, `label`, `kind`, `min`, `max`, `step`, `default`. Build controls from this; don't copy ranges into your code. |

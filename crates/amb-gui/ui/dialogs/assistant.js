@@ -135,6 +135,7 @@ async function askAssistant() {
   const request = input.value.trim();
   if (!request || asst.busy) return;
   if (!ui.info || ui.info.path !== asst.photo) return assistantFlow();
+  const path = ui.info.path; // the photo its edits are for
   asst.busy = true;
   $("assistant-send").disabled = true;
   input.value = "";
@@ -149,8 +150,10 @@ async function askAssistant() {
     for (const m of r.shown) last = assistantMessage(m.role, m.text);
     if (!r.shown.length) last = assistantMessage("app", t("No answer."));
     if (r.edits) {
-      setState(r.state);
-      requestPreview(false);
+      if (ui.info?.path === path) {
+        setState(r.state);
+        requestPreview(false);
+      }
       // Undo takes back this request's edits, if nothing came after them.
       const steps = r.edits;
       const done = r.state.history.length;
@@ -159,8 +162,9 @@ async function askAssistant() {
         class: "small",
       }, steps > 1 ? t("Undo these {n} edits", { n: steps }) : t("Undo"));
       undo.addEventListener("click", async () => {
+        if (ui.info?.path !== path) return toast(t("These edits were on {name}, which is no longer open.", { name: fileName(path) }), true);
         if (ui.state?.history.length !== done) return toast(t("Other edits came after these; use the History panel."), true);
-        await run(Array.from({ length: steps }, () => ({ cmd: "undo" })));
+        if (!(await run(Array.from({ length: steps }, () => ({ cmd: "undo" })), null, { path }))) return;
         undo.disabled = true;
         undo.textContent = t("Undone");
       });

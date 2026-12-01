@@ -7578,6 +7578,9 @@
  "There is no source code in the folder. Reviewers need it to check and rebuild plugin.wasm; add the plugin's src/ and Cargo.toml.": [
   "dialogs/plugins.js"
  ],
+ "These edits were on {name}, which is no longer open.": [
+  "dialogs/assistant.js"
+ ],
  "These files go to {target} in {repo}, as a pull request from your GitHub account. The hub's reviewers check it before anyone can install it.": [
   "dialogs/plugins.js"
  ],

@@ -451,6 +451,26 @@ impl Session {
         }
     }
 
+    /// A change worked out for one photo names it (as `info().path` gave
+    /// it): refused when another photo is open now, because the page or an
+    /// agent moved on while it waited for an answer.
+    pub fn check_photo(&self, path: &str) -> Result<(), String> {
+        let open = self.path.display().to_string();
+        if path == open {
+            return Ok(());
+        }
+        let name = |p: &str| {
+            Path::new(p)
+                .file_name()
+                .map_or(p.to_string(), |n| n.to_string_lossy().into_owned())
+        };
+        Err(format!(
+            "That change was for {}, but {} is open now, so it wasn't applied.",
+            name(path),
+            name(&open)
+        ))
+    }
+
     /// Run commands; with a `group` label they become one undo step.
     pub fn execute(
         &mut self,

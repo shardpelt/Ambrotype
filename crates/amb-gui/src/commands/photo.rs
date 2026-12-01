@@ -180,14 +180,20 @@ pub(crate) struct Executed {
     pub(crate) notes: Vec<String>,
 }
 
+/// Run commands on the open photo. `path`, the photo they were made for, is
+/// optional so custom interfaces written before it keep working.
 #[tauri::command]
 pub(crate) fn execute(
+    path: Option<String>,
     commands: Vec<Command>,
     group: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Executed> {
     let mut guard = state.session.lock()?;
     let s = guard.as_mut().ok_or("no photo open")?;
+    if let Some(path) = &path {
+        s.check_photo(path)?;
+    }
     let outcomes = s.execute(&commands, group.as_deref())?;
     let notes = outcomes
         .iter()
@@ -216,20 +222,22 @@ pub(crate) fn save_sidecar(state: tauri::State<'_, AppState>) -> Res<String> {
 
 #[derive(Serialize)]
 pub(crate) struct InfoState {
+    /// The photo `info` is about, to name when saving it (`set_photo_info`).
+    pub(crate) path: Option<String>,
     pub(crate) info: amb_protocol::sidecar::PhotoInfo,
     /// Keywords used lately, for suggestions.
     pub(crate) recent: Vec<String>,
 }
 
 pub(crate) fn info_state(state: &AppState) -> Res<InfoState> {
-    let info = state
+    let (path, info) = state
         .session
         .lock()?
         .as_ref()
-        .map(|s| s.info.clone())
+        .map(|s| (Some(s.path.display().to_string()), s.info.clone()))
         .unwrap_or_default();
     let recent = state.prefs(|p| p.recent_keywords.clone())?;
-    Ok(InfoState { info, recent })
+    Ok(InfoState { path, info, recent })
 }
 
 /// The open photo's rating and keywords.
@@ -238,15 +246,21 @@ pub(crate) fn photo_info(state: tauri::State<'_, AppState>) -> Res<InfoState> {
     info_state(state.inner())
 }
 
-/// Set the open photo's rating and keywords; they're written to its sidecar at once.
+/// Set the open photo's rating and keywords; they're written to its sidecar
+/// at once. `path` is the photo the page's info is about (optional, as for
+/// `execute`).
 #[tauri::command]
 pub(crate) fn set_photo_info(
+    path: Option<String>,
     info: amb_protocol::sidecar::PhotoInfo,
     state: tauri::State<'_, AppState>,
 ) -> Res<InfoState> {
     let saved = {
         let mut guard = state.session.lock()?;
         let s = guard.as_mut().ok_or("no photo is open")?;
+        if let Some(path) = &path {
+            s.check_photo(path)?;
+        }
         // Only Rotate and Flip turn a photo: a rating or keyword written
         // with the info the page had keeps the turn made since.
         let info = amb_protocol::sidecar::PhotoInfo {

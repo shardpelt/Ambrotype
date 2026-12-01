@@ -547,3 +547,14 @@ fn session_export_and_batch_render_agree() {
     let _ = std::fs::remove_file(&a);
     let _ = std::fs::remove_file(&b);
 }
+
+#[test]
+fn a_change_for_another_photo_is_refused() {
+    let path = synthetic("ramp");
+    let s = Session::open(&path).unwrap();
+    assert!(s.check_photo(&s.info().path).is_ok());
+    let other = path.with_file_name("other.dng").display().to_string();
+    let refused = s.check_photo(&other).unwrap_err();
+    assert!(refused.contains("other.dng"), "{refused}");
+    assert!(refused.contains("wasn't applied"), "{refused}");
+}

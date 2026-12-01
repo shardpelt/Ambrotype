@@ -154,6 +154,9 @@ function notesForPeople(notes) {
 
 // Run protocol commands; several commands with a `group` label are one undo step.
 // `quiet`: no note on screen afterwards. `commands` may be a promise of them.
+// `path`: the photo they were worked out for, when that began before an
+// `await` (it defaults to the photo open at the call); Rust refuses them
+// once another photo is open. Gives true when they were applied.
 // One at a time, in call order: two requests in flight can be handled, or
 // answered, the other way round, and a Ctrl+Z right after a change then
 // undid the wrong step or showed a stale state.
@@ -161,28 +164,31 @@ function notesForPeople(notes) {
 // still reaches Rust after it.
 function run(commands, group = null, opts = {}) {
   if (commands?.then) commands.catch(() => {}); // reported by runNow, when its turn comes
-  const go = () => runNow(commands, group, opts);
+  const path = opts.path ?? ui.info?.path;
+  const go = () => runNow(commands, group, { ...opts, path });
   const done = ui.runWaiting ? ui.runChain.then(go) : go();
   ui.runWaiting += 1;
   ui.runChain = done.catch(() => {}).finally(() => { ui.runWaiting -= 1; });
   return done;
 }
 
-async function runNow(commands, group, { quiet = false }) {
-  if (!ui.info) return;
+async function runNow(commands, group, { quiet = false, path }) {
+  if (!ui.info || !path) return false;
   try {
     const list = commands?.then ? await commands : commands;
-    const r = await invoke("execute", { commands: list, group });
+    const r = await invoke("execute", { path, commands: list, group });
     setState(r.state);
     const said = !quiet && notesForPeople(r.notes);
     if (said) toast(said);
     // The full notes (written for scripts and AI clients) stay at hand.
     $("status").title = r.notes.join("\n");
     requestPreview(false);
+    return true;
   } catch (e) {
     showError(e);
     ui.overrides = {};
     syncControls();
+    return false;
   }
 }
 

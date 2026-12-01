@@ -39,6 +39,8 @@ async function openPath(path) {
   status(t("Opening {name}…", { name: path }), true);
   $("busy").hidden = false;
   try {
+    // Edits still on their way land on the photo they were made for.
+    await ui.runChain;
     const r = await invoke("open_photo", { path });
     if (ui.crop.on) {
       setCropMode(false);
@@ -137,13 +139,10 @@ function folderPhotos() {
 }
 
 // Apply a preset to every photo in the folder (the open one as one undo step).
-async function freezeNegative() {
+function freezeNegative() {
   if (!ui.info) return;
-  try {
-    run(await invoke("negative_freeze"), "Freeze negative analysis");
-  } catch (e) {
-    showError(e);
-  }
+  // Handed to `run` as a promise: its answer is for the photo open now.
+  return run(invoke("negative_freeze"), "Freeze negative analysis");
 }
 
 // Pick a negative's film base on the photo; `measure`: forget a picked one,
@@ -159,10 +158,11 @@ function pickBaseFlow(measure = false) {
 
 async function cropToFrame() {
   if (!ui.info) return;
+  const path = ui.info.path; // the frame is found on this photo
   try {
     const cmds = await invoke("negative_frame");
     if (!cmds) return toast(t("No film border found around the photo."));
-    run(cmds, "Crop to frame");
+    run(cmds, "Crop to frame", { path });
   } catch (e) {
     showError(e);
   }

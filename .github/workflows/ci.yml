@@ -71,7 +71,7 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo build -p amb-gui -p amb-cli
       # Every script runs, so one failure doesn't hide the others; the step
-      # fails at the end. 41 scripts take about 20 minutes on the CPU path.
+      # fails at the end. 42 scripts take about 20 minutes on the CPU path.
       - name: UI test (Linux, on a virtual screen)
         if: runner.os == 'Linux'
         timeout-minutes: 30

@@ -13,6 +13,9 @@ A short running list, kept up to date as work lands. Newest decisions first. Eve
 6. **The first language** (2026-11-25): which language comes first, and who checks the draft. Every text is ready to translate, but no language file exists yet (`first-language`).
 7. **The audit and fix run** (2026-11-30, running on its own, [audits/README.md](audits/README.md)): what it needs from you is listed here as it comes up. To stop it, delete the scheduled task "Resume audit and fix run".
    - **AI-free, a photo that was AI before it came in** ([design/ai-free.md](design/ai-free.md), "Not yet"): a pixel detector can be wrong, so what may a person do about a false "AI"? Should an export of a photo labelled AI keep the source's AI mark instead of dropping it? The switch is one setting today; your idea makes it answer per photo: is that what you want?
+   - **Merge into `main`?** All the run's work is on `claude/gracious-fermi-7ixsgq`, each fix checked with its crates' tests. `main`'s CI was already red (Windows clippy, the UI test step's time limit); the branch fixes both. Say if I may merge it into `main`, or merge it yourself.
+   - **Faster debug builds for the UI tests?** Each UI script takes about 30 s because the engine runs unoptimised in debug builds (to-fix L3). Optimising `amb-engine`, `amb-color` and `amb-lens` in the dev profile (as `rawler` already is) would make the UI tests and the debug editor much faster, and their compiles slower. Yes or no.
+   - **A test only you can do:** with Lightroom's trial, open a real catalogue in place, edit a photo in Ambrotype, then touch another photo in Lightroom: does Ambrotype keep its edit? (to-fix A21-2: the catalogue's file time is compared as a whole.)
 
 ## Up next
 

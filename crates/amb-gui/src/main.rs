@@ -20,6 +20,7 @@ mod error;
 mod folder;
 mod hub;
 mod interface;
+mod jobs;
 mod keys;
 mod lang;
 mod library;

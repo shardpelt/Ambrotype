@@ -122,6 +122,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         batch::batch_export_pick,
         batch::batch_export_plan,
         batch::batch_export_stop,
+        batch::stop_job,
         models::smart_search,
         export::export,
         presets::presets,

@@ -7129,6 +7129,7 @@
   "library/library-actions.js"
  ],
  "Stop": [
+  "core/core.js",
   "index.html"
  ],
  "Stop (T or Esc)": [
@@ -8872,6 +8873,9 @@
  ],
  "{error} (offline?)": [
   "library/place-picker.js"
+ ],
+ "{error}. Replace it?": [
+  "develop/presets.js"
  ],
  "{field} saved": [
   "develop/info.js"

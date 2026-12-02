@@ -8,7 +8,7 @@
 // that reads the open photo, so it can't be reused for a folder.
 "use strict";
 
-const batch = { from: "", to: "", dirs: [], running: false, plan: 0, planned: 0 };
+const batch = { from: "", to: "", runs: [], running: false, plan: 0, planned: 0 };
 
 const batchNumber = (n) => n.toLocaleString("en-US");
 const batchPlural = (n, one) => plural(n, one).replace(String(n), batchNumber(n));
@@ -25,6 +25,15 @@ function batchShow(part) {
   if (part !== "done") $("batch-open").hidden = true;
 }
 
+// The folder of the photo at position `i`, from the plan's runs (folder, photos in a row).
+function batchFolderAt(i) {
+  for (const [folder, n] of batch.runs ?? []) {
+    if (i < n) return folder;
+    i -= n;
+  }
+  return batch.runs?.at(-1)?.[0];
+}
+
 // The count line, from what the export would write.
 async function batchCount() {
   const n = ++batch.plan;
@@ -34,7 +43,7 @@ async function batchCount() {
       from: batch.from, to: batch.to || null, recursive: $("batch-sub").checked, keepStructure: $("batch-keep").checked,
     });
     if (n !== batch.plan) return;
-    batch.dirs = p.dirs;
+    batch.runs = p.runs;
     $("batch-count").textContent = p.photos
       ? t("{photos} in {folders}", { photos: batchPlural(p.photos, "photo"), folders: batchPlural(p.folders, "folder") })
       : t("No photos in this folder");
@@ -155,7 +164,7 @@ function wireBatchExport() {
     const [done, total] = e.payload;
     $("batch-bar").max = total;
     $("batch-bar").value = done;
-    const folder = batch.dirs[Math.min(done, batch.dirs.length - 1)];
+    const folder = batchFolderAt(done);
     const vars = { done: batchNumber(done), total: batchNumber(total), folder };
     $("batch-now").textContent = folder ? t("{done} of {total} · {folder}", vars) : t("{done} of {total}", vars);
   });

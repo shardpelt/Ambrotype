@@ -13,12 +13,14 @@ pub(crate) async fn library_find_duplicates(
     max_bits: u32,
     app: tauri::AppHandle,
 ) -> Res<Vec<amb_library::duplicates::Group>> {
+    let run = jobs::DUPLICATES.start()?;
     let cache = app
         .path()
         .app_cache_dir()
         .ok()
         .map(|d| d.join("thumbnails"));
     tauri::async_runtime::spawn_blocking(move || {
+        let _run = run;
         let photos: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
         // The camera's preview, or the thumbnail the library shows.
         let thumb = |p: &Path| {
@@ -34,14 +36,12 @@ pub(crate) async fn library_find_duplicates(
         let options = amb_library::duplicates::Options {
             burst_seconds,
             max_bits: max_bits.min(20),
+            stop: Some(jobs::DUPLICATES.stop_flag()),
         };
-        Ok(amb_library::duplicates::find(
-            folder::catalog(),
-            &photos,
-            options,
-            &thumb,
-            &progress,
-        ))
+        let groups =
+            amb_library::duplicates::find(folder::catalog(), &photos, options, &thumb, &progress);
+        jobs::DUPLICATES.stopped()?;
+        Ok(groups)
     })
     .await?
 }
@@ -55,13 +55,14 @@ pub(crate) async fn library_best_in_bursts(
     burst_seconds: f64,
     app: tauri::AppHandle,
 ) -> Res<amb_ops::burst::Bursts> {
-    use tauri::Emitter;
+    let run = jobs::BURSTS.start()?;
     let cache = app
         .path()
         .app_cache_dir()
         .ok()
         .map(|d| d.join("thumbnails"));
     tauri::async_runtime::spawn_blocking(move || {
+        let _run = run;
         let photos: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
         let thumb = |p: &Path, edge: u32| {
             amb_engine::raw::embedded_thumbnail(p, edge)
@@ -72,15 +73,17 @@ pub(crate) async fn library_best_in_bursts(
                     amb_library::duplicates::decode_jpeg(&jpeg)
                 })
         };
-        Ok(amb_ops::burst::best_in_bursts(
+        let progress = crate::progress::throttled(&app, "bursts-progress");
+        let found = amb_ops::burst::best_in_bursts_stoppable(
             folder::catalog(),
             &photos,
             burst_seconds,
+            Some(jobs::BURSTS.stop_flag()),
             &thumb,
-            &|done, total| {
-                let _ = app.emit("bursts-progress", [done, total]);
-            },
-        ))
+            &progress,
+        );
+        jobs::BURSTS.stopped()?;
+        Ok(found)
     })
     .await?
 }
@@ -93,12 +96,14 @@ pub(crate) async fn library_cleanup(
     skip: Vec<String>,
     app: tauri::AppHandle,
 ) -> Res<Vec<amb_ops::cleanup::Suspect>> {
+    let run = jobs::CLEANUP.start()?;
     let cache = app
         .path()
         .app_cache_dir()
         .ok()
         .map(|d| d.join("thumbnails"));
     tauri::async_runtime::spawn_blocking(move || {
+        let _run = run;
         let photos: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
         let thumb = |p: &Path, edge: u32| {
             amb_engine::raw::embedded_thumbnail(p, edge)
@@ -117,17 +122,20 @@ pub(crate) async fn library_cleanup(
             eyes: on("eyes"),
             exposure: on("exposure"),
             rejected: on("rejected"),
+            stop: Some(jobs::CLEANUP.stop_flag()),
             ..Default::default()
         };
         let progress = crate::progress::throttled(&app, "cleanup-progress");
-        Ok(amb_ops::cleanup::find(
+        let found = amb_ops::cleanup::find(
             folder::catalog(),
             &photos,
             options,
             &|p| thumb(p, 256),
             &|p| thumb(p, 1280),
             &progress,
-        ))
+        );
+        jobs::CLEANUP.stopped()?;
+        Ok(found)
     })
     .await?
 }
@@ -283,7 +291,6 @@ pub(crate) async fn export_photos(
     dir: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Option<library::ExportedMany>> {
-    use tauri::Emitter;
     let mut dialog = app.dialog().file();
     // Where the last export went.
     if let Some(d) = dir.filter(|d| Path::new(d).is_dir()) {
@@ -296,9 +303,11 @@ pub(crate) async fn export_photos(
     else {
         return Ok(None);
     };
+    let run = jobs::EXPORT.start()?;
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _run = run;
         save_open_edits(&slot)?;
         let settings = export_settings(&options)?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
@@ -316,16 +325,7 @@ pub(crate) async fn export_photos(
             &settings,
             options.include_tags,
             lens,
-            &mut |done, total, name| {
-                let _ = app.emit(
-                    "library-progress",
-                    LibraryProgress {
-                        done,
-                        total,
-                        name: name.to_string(),
-                    },
-                );
-            },
+            &mut crate::progress::throttled_named(&app, "library-progress"),
         );
         Ok(Some(out))
     })
@@ -389,17 +389,17 @@ pub(crate) async fn photo_denoise(
     amount: f32,
     app: tauri::AppHandle,
 ) -> Res<Denoised> {
-    use tauri::Emitter;
+    let run = jobs::DENOISE.start()?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _run = run;
         let n = paths.len();
+        let send = crate::progress::throttled_payload(&app, "denoise-progress");
         let mut out = Denoised {
             reports: Vec::new(),
             errors: Vec::new(),
         };
         for (i, p) in paths.iter().enumerate() {
-            let progress = |done: usize, total: usize| {
-                let _ = app.emit("denoise-progress", [i + 1, n, done, total]);
-            };
+            let progress = |done: usize, total: usize| send([i + 1, n, done, total], done == total);
             match amb_ops::denoise::denoise(Path::new(p), None, amount, &progress) {
                 Ok(r) => out.reports.push(r),
                 Err(e) => out.errors.push(format!("{p}: {e}")),
@@ -588,8 +588,9 @@ pub(crate) async fn convert_raws(
     let Some(out) = out else {
         return Ok(None);
     };
+    let run = jobs::CONVERT.start()?;
     tauri::async_runtime::spawn_blocking(move || {
-        use tauri::Emitter;
+        let _run = run;
         let mut export = amb_export::ExportSettings::new(amb_export::Format::Jpeg);
         export.quality = options.quality.clamp(1, 100);
         export.metadata = amb_export::MetadataPolicy::All;
@@ -608,9 +609,7 @@ pub(crate) async fn convert_raws(
             &out,
             options.edits,
             amb_gpu::full::shared(),
-            &|done, total| {
-                let _ = app.emit("convert-progress", [done, total]);
-            },
+            &crate::progress::throttled(&app, "convert-progress"),
         );
         done.left_out = left_out;
         Ok(Some(done))
@@ -626,8 +625,9 @@ static BATCH_STOP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 pub(crate) struct BatchPlan {
     photos: usize,
     folders: usize,
-    /// Each photo's folder below the source, in order, for "212 of 1,240 · day 2".
-    dirs: Vec<String>,
+    /// The folders below the source in the order photos are written, each with how many photos
+    /// in a row (not one entry per photo), for "212 of 1,240 · day 2".
+    runs: Vec<(String, usize)>,
 }
 
 /// The folder to put a batch export in; a UI test gets one of its own.
@@ -647,6 +647,18 @@ pub(crate) async fn batch_export_pick(
         .blocking_pick_folder()
         .and_then(|p| p.into_path().ok())
         .map(|p| p.display().to_string())
+}
+
+/// `folders` as (folder, how many in a row), so a long export is a short list.
+fn folder_runs<'a>(folders: impl Iterator<Item = &'a str>) -> Vec<(String, usize)> {
+    let mut runs: Vec<(String, usize)> = Vec::new();
+    for f in folders {
+        match runs.last_mut() {
+            Some((last, n)) if last == f => *n += 1,
+            _ => runs.push((f.to_string(), 1)),
+        }
+    }
+    runs
 }
 
 /// How many photos, in how many folders, a batch export of `from` would write.
@@ -670,7 +682,7 @@ pub(crate) async fn batch_export_plan(
         Ok(BatchPlan {
             photos: jobs.len(),
             folders: folders.len(),
-            dirs: jobs.iter().map(|j| j.folder.clone()).collect(),
+            runs: folder_runs(jobs.iter().map(|j| j.folder.as_str())),
         })
     })
     .await?
@@ -696,11 +708,12 @@ pub(crate) async fn batch_export(
     state: tauri::State<'_, AppState>,
 ) -> Res<amb_ops::export_batch::Report> {
     use std::sync::atomic::Ordering;
-    use tauri::Emitter;
+    let run = jobs::BATCH_EXPORT.start()?;
     let slot = state.session.clone();
     let lens = state.lens.clone();
     BATCH_STOP.store(false, Ordering::Relaxed);
     tauri::async_runtime::spawn_blocking(move || {
+        let _run = run;
         save_open_edits(&slot)?;
         let export = export_settings(&options.export)?;
         let batch = amb_ops::export_batch::Options {
@@ -722,9 +735,7 @@ pub(crate) async fn batch_export(
         let render = |photo: &Path, out: &Path, settings: &amb_export::ExportSettings| {
             amb_ops::render::photo(photo, out, settings, lens, &o).map(|_| ())
         };
-        let progress = |done: usize, total: usize| {
-            let _ = app.emit("batch-export-progress", [done, total]);
-        };
+        let progress = crate::progress::throttled(&app, "batch-export-progress");
         let mut report = amb_ops::export_batch::run(&jobs, &batch, &render, &progress, &BATCH_STOP);
         report.warnings.splice(0..0, unread);
         Ok(report)
@@ -732,7 +743,35 @@ pub(crate) async fn batch_export(
     .await?
 }
 
+/// Stop a running Find duplicates, Best in bursts or Clean up (`kind`: `duplicates`,
+/// `bursts` or `cleanup`); the job ends with "Stopped" after the photo under way.
+#[tauri::command]
+pub(crate) fn stop_job(kind: String) -> Res<()> {
+    let job = jobs::stoppable(&kind).ok_or("that job can't be stopped")?;
+    job.stop_flag()
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    Ok(())
+}
+
 #[tauri::command]
 pub(crate) fn batch_export_stop() {
     BATCH_STOP.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_export_plan_is_a_short_list_of_runs() {
+        let folders = ["a"; 5000].into_iter().chain(["b"; 3]).chain(["a"]);
+        assert_eq!(
+            folder_runs(folders),
+            [
+                ("a".to_string(), 5000),
+                ("b".to_string(), 3),
+                ("a".to_string(), 1)
+            ]
+        );
+    }
 }

@@ -72,6 +72,28 @@ async function withBusy(button, line, fn) {
   }
 }
 
+// Like withBusy (but the button stays live), for a job the editor can stop (editor command stop_job, `kind`): while `fn`
+// runs the button says Stop, and a click ends the job instead of starting it again.
+async function withStop(button, line, kind, fn) {
+  const label = button.textContent;
+  const stop = (e) => {
+    e.stopImmediatePropagation();
+    invoke("stop_job", { kind }).catch(() => {});
+  };
+  button.textContent = t("Stop");
+  button.addEventListener("click", stop, true);
+  try {
+    await fn();
+    return true;
+  } catch (e) {
+    line.textContent = t(String(e));
+    return false;
+  } finally {
+    button.removeEventListener("click", stop, true);
+    button.textContent = label;
+  }
+}
+
 // The app's words (docs/design/language.md): the English text is the key.
 // `t("Moved to the trash")` gives its translation in the chosen language, or
 // the text itself; `{name}` takes `vars.name`. `t("Open##verb")` tells two

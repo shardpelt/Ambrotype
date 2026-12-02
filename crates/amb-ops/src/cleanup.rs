@@ -16,11 +16,11 @@ use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// Which tests to run.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Options {
+#[derive(Debug, Clone, Copy)]
+pub struct Options<'a> {
     /// Copies of the same file, and alike pictures (fingerprints that
     /// differ in at most `alike_bits` of 64; 0: same files only).
     pub duplicates: bool,
@@ -32,9 +32,12 @@ pub struct Options {
     /// Nearly black, or mostly blown out.
     pub exposure: bool,
     pub rejected: bool,
+    /// Set from outside to give up (checked for each photo): `find` then
+    /// returns nothing.
+    pub stop: Option<&'a AtomicBool>,
 }
 
-impl Default for Options {
+impl Default for Options<'_> {
     fn default() -> Self {
         Options {
             duplicates: true,
@@ -44,6 +47,7 @@ impl Default for Options {
             eyes: true,
             exposure: true,
             rejected: true,
+            stop: None,
         }
     }
 }
@@ -180,6 +184,7 @@ pub fn find(
             } else {
                 0
             },
+            stop: options.stop,
         };
         duplicates::find(cat, photos, find, small, &|_, _| {})
             .into_iter()
@@ -195,10 +200,14 @@ pub fn find(
         || options.exposure
         || groups.iter().any(|g| g.kind == Kind::Burst);
     let done = AtomicUsize::new(0);
+    let stopped = || options.stop.is_some_and(|s| s.load(Ordering::Relaxed));
     let seen: Vec<Option<Seen>> = if looking {
         photos
             .par_iter()
             .map(|p| {
+                if stopped() {
+                    return None;
+                }
                 let s = big(p).map(|img| see(&img));
                 progress(done.fetch_add(1, Ordering::Relaxed) + 1, photos.len());
                 s
@@ -207,6 +216,9 @@ pub fn find(
     } else {
         vec![None; photos.len()]
     };
+    if stopped() {
+        return Vec::new();
+    }
     let index: HashMap<&Path, usize> = photos
         .iter()
         .enumerate()
@@ -493,5 +505,30 @@ mod tests {
             };
             eprintln!("blur {sigma}: {:?}", see(&b));
         }
+    }
+
+    #[test]
+    fn a_stopped_search_looks_at_nothing_and_finds_nothing() {
+        let cat = Catalog::in_memory();
+        let photos: Vec<PathBuf> = (0..20)
+            .map(|i| PathBuf::from(format!("/none/{i}.jpg")))
+            .collect();
+        let looked = AtomicUsize::new(0);
+        let big = |_: &Path| {
+            looked.fetch_add(1, Ordering::Relaxed);
+            Some(checks(64, 48, 4))
+        };
+        let stop = AtomicBool::new(true);
+        let options = Options {
+            stop: Some(&stop),
+            ..Default::default()
+        };
+        let found = find(&cat, &photos, options, &|_| None, &big, &|_, _| {});
+        assert!(found.is_empty());
+        assert_eq!(looked.load(Ordering::Relaxed), 0);
+        // Not stopped, the same search looks at every photo.
+        stop.store(false, Ordering::Relaxed);
+        find(&cat, &photos, options, &|_| None, &big, &|_, _| {});
+        assert_eq!(looked.load(Ordering::Relaxed), 20);
     }
 }

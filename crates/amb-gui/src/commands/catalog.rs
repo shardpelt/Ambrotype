@@ -243,6 +243,24 @@ pub(crate) fn lrcat_options(from: &str, to: &str) -> amb_library::lrcat::Options
     options
 }
 
+/// How many of a Lightroom plan's photos the page gets, in rows (it shows the first few hundred).
+const LRCAT_PLAN_ROWS: usize = 200;
+
+/// Cut a serialized Lightroom plan to what the page shows: the first rows of
+/// photos (with `photos_total`), and each collection as a count.
+fn page_plan(v: &mut serde_json::Value) {
+    let total = v["photos"].as_array().map_or(0, Vec::len);
+    if let Some(rows) = v["photos"].as_array_mut() {
+        rows.truncate(LRCAT_PLAN_ROWS);
+    }
+    v["photos_total"] = total.into();
+    for c in v["collections"].as_array_mut().into_iter().flatten() {
+        let n = c["photos"].as_array().map_or(0, Vec::len);
+        c["photos"] = serde_json::json!([]);
+        c["photo_count"] = n.into();
+    }
+}
+
 /// What moving from a Lightroom catalogue would do, nothing written.
 #[tauri::command]
 pub(crate) async fn lrcat_plan(
@@ -253,6 +271,7 @@ pub(crate) async fn lrcat_plan(
     tauri::async_runtime::spawn_blocking(move || {
         let plan = amb_library::lrcat::plan(Path::new(&catalog), &lrcat_options(&from, &to))?;
         let mut v = serde_json::to_value(&plan)?;
+        page_plan(&mut v);
         v["counts"] = serde_json::json!({
             "write": plan.count("write"),
             "keep": plan.count("keep"),
@@ -327,7 +346,7 @@ pub(crate) async fn import_run(
     options: amb_library::import::ImportOptions,
     state: tauri::State<'_, AppState>,
 ) -> Res<amb_library::import::Report> {
-    use tauri::Emitter;
+    let run = jobs::IMPORT.start()?;
     let _ = state.change_prefs(|p| {
         p.import = Some(ImportChoice {
             dest: dest.clone(),
@@ -339,21 +358,13 @@ pub(crate) async fn import_run(
     });
     IMPORT_STOP.store(false, std::sync::atomic::Ordering::Relaxed);
     tauri::async_runtime::spawn_blocking(move || {
+        let _run = run;
         let plan = amb_library::import::plan(Path::new(&source), Path::new(&dest), &options)?;
         Ok(amb_library::import::run(
             &plan,
             &options,
             &IMPORT_STOP,
-            &mut |done, total, name| {
-                let _ = app.emit(
-                    "import-progress",
-                    LibraryProgress {
-                        done,
-                        total,
-                        name: name.to_string(),
-                    },
-                );
-            },
+            &mut crate::progress::throttled_named(&app, "import-progress"),
         ))
     })
     .await?
@@ -615,4 +626,25 @@ pub(crate) async fn lightroom_collection(
         })
     })
     .await?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_big_lightroom_plan_reaches_the_page_as_counts_and_a_first_page() {
+        let rows: Vec<_> = (0..1000)
+            .map(|i| serde_json::json!({ "photo": i }))
+            .collect();
+        let mut v = serde_json::json!({
+            "photos": rows,
+            "collections": [{ "name": "a", "photos": [1, 2, 3] }],
+        });
+        page_plan(&mut v);
+        assert_eq!(v["photos"].as_array().unwrap().len(), LRCAT_PLAN_ROWS);
+        assert_eq!(v["photos_total"], 1000);
+        assert_eq!(v["collections"][0]["photo_count"], 3);
+        assert!(v["collections"][0]["photos"].as_array().unwrap().is_empty());
+    }
 }

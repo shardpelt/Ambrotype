@@ -106,20 +106,31 @@ fn run(
 ) -> Result<(), String> {
     let cat = open_catalog(options)?;
     let mut changed = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut errors = Vec::new();
     for edit in edits {
-        let Report {
-            changed: done,
-            errors: failed,
-            ..
-        } = kw::apply(&cat, &edit, dry_run)?;
-        errors.extend(failed);
-        if !dry_run {
-            kw::follow_synonyms(&edit)?;
+        // An edit that fails is reported with the rest: the ones before it are written.
+        match kw::apply(&cat, &edit, dry_run) {
+            Ok(Report {
+                changed: done,
+                errors: failed,
+                ..
+            }) => {
+                errors.extend(failed);
+                for p in done {
+                    if seen.insert(p.clone()) {
+                        changed.push(p);
+                    }
+                }
+            }
+            Err(e) => {
+                errors.push(e);
+                continue;
+            }
         }
-        for p in done {
-            if !changed.contains(&p) {
-                changed.push(p);
+        if !dry_run {
+            if let Err(e) = kw::follow_synonyms(&edit) {
+                errors.push(e);
             }
         }
     }

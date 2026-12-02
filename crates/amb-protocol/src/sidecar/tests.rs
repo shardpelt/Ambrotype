@@ -399,3 +399,74 @@ fn keyword_paths_round_trip_in_lightroom_form() {
     let out = with_info(Some(&out), &gone).unwrap();
     assert!(read_info(&out).keyword_paths.is_empty(), "{out}");
 }
+
+const PACKET_HEAD: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">"#;
+const PACKET_TAIL: &str = "</rdf:RDF></x:xmpmeta>";
+const NS: &str = r#"xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:exif="http://ns.adobe.com/exif/1.0/" xmlns:xmp="http://ns.adobe.com/xap/1.0/""#;
+
+#[test]
+fn an_empty_subject_does_not_make_keywords_of_later_list_items() {
+    let src = format!(
+        r#"{PACKET_HEAD}<rdf:Description rdf:about="" {NS}><dc:subject/><crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq></crs:ToneCurvePV2012></rdf:Description>{PACKET_TAIL}"#
+    );
+    assert!(read_info(&src).keywords.is_empty());
+    // An empty rating or label element doesn't swallow later text either.
+    let src = format!(
+        r#"{PACKET_HEAD}<rdf:Description rdf:about="" {NS}><xmp:Rating/><xmp:Label/><crs:Note>3</crs:Note></rdf:Description>{PACKET_TAIL}"#
+    );
+    let info = read_info(&src);
+    assert_eq!((info.rating, info.label), (None, None));
+}
+
+#[test]
+fn an_empty_gps_element_does_not_take_later_text_as_the_place() {
+    let src = format!(
+        r#"{PACKET_HEAD}<rdf:Description rdf:about="" {NS} exif:GPSLatitude="50,0.0N" exif:GPSLongitude="4,0.0E"><exif:GPSLatitude/><crs:Note>10,0.0S</crs:Note></rdf:Description>{PACKET_TAIL}"#
+    );
+    assert_eq!(read_info(&src).gps.as_deref(), Some("50.000000,4.000000"));
+}
+
+#[test]
+fn control_characters_never_reach_the_sidecar() {
+    let info = PhotoInfo {
+        keywords: vec!["a\u{0C}b".into(), "c\u{1}d\u{fffe}".into()],
+        title: Some("t\u{b}itle".into()),
+        ..Default::default()
+    };
+    let out = with_info(None, &info).unwrap();
+    assert!(
+        !out.chars()
+            .any(|c| c < ' ' && !matches!(c, '\t' | '\n' | '\r') || c == '\u{fffe}'),
+        "{out:?}"
+    );
+    assert_eq!(read_info(&out).keywords, ["ab", "cd"]);
+    assert_eq!(read_info(&out).title.as_deref(), Some("title"));
+}
+
+#[test]
+fn a_second_top_level_description_keeps_its_metadata() {
+    let src = format!(
+        r#"{PACKET_HEAD}<rdf:Description rdf:about="" {NS} xmp:Rating="3"/><rdf:Description rdf:about="" {NS}><dc:subject><rdf:Bag><rdf:li>kept</rdf:li></rdf:Bag></dc:subject></rdf:Description>{PACKET_TAIL}"#
+    );
+    let mut settings = BTreeMap::new();
+    settings.insert("Vibrance".to_string(), Value::Number(10.0));
+    let out = merge(&src, &settings).unwrap();
+    let info = read_info(&out);
+    assert_eq!(info.rating, Some(3), "{out}");
+    assert_eq!(info.keywords, ["kept"], "{out}");
+    assert_eq!(
+        amb_presets::xmp::parse_crs(&out).unwrap()["Vibrance"].as_f64(),
+        Some(10.0)
+    );
+}
+
+#[test]
+fn a_foreign_attribute_with_an_unknown_entity_is_an_error_not_a_loss() {
+    // A22-13 (open): the save is refused with a message; nothing is written.
+    let src = format!(
+        r#"{PACKET_HEAD}<rdf:Description rdf:about="" {NS} xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" photoshop:Credit="&copy; Ann"/>{PACKET_TAIL}"#
+    );
+    let mut settings = BTreeMap::new();
+    settings.insert("Vibrance".to_string(), Value::Number(10.0));
+    assert!(merge(&src, &settings).is_err());
+}

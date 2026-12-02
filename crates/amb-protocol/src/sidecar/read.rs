@@ -63,36 +63,46 @@ pub fn read_info(xmp: &str) -> PhotoInfo {
     let mut in_gps: Option<usize> = None;
     loop {
         match reader.read_resolved_event() {
-            Ok((ns, Event::Start(e))) | Ok((ns, Event::Empty(e))) => {
+            Ok((ns, ev @ (Event::Start(_) | Event::Empty(_)))) => {
+                // An empty element has no End event, so it sets no `in_*` flag:
+                // only its attributes are read.
+                let is_start = matches!(ev, Event::Start(_));
+                let (Event::Start(e) | Event::Empty(e)) = ev else {
+                    continue;
+                };
                 let local = e.local_name();
                 let local = local.as_ref();
                 let is = |uri: &str| matches!(ns, ResolveResult::Bound(n) if n.as_ref() == uri.as_bytes());
-                if is(DC_NS) && local == b"subject" {
-                    in_subject = true;
-                } else if is(XMP_NS) && local == b"Rating" {
-                    in_rating = true;
-                } else if is(XMP_NS) && local == b"Label" {
-                    in_label = true;
-                } else if is(LIBRARY_NS) && local == b"Flag" {
-                    in_flag = true;
-                } else if is(EXIF_NS) && local == b"GPSLatitude" {
-                    in_gps = Some(0);
-                } else if is(EXIF_NS) && local == b"GPSLongitude" {
-                    in_gps = Some(1);
-                } else if is(LR_NS) && local == b"hierarchicalSubject" {
-                    in_hier = true;
-                } else if in_hier && is(RDF_NS) && local == b"li" {
-                    in_hier_li = true;
-                } else if in_subject && is(RDF_NS) && local == b"li" {
-                    in_li = true;
-                } else if is(DC_NS) {
-                    if let Some((name, _)) = DC_TEXTS.iter().find(|(n, _)| n.as_bytes() == local) {
-                        in_text = Some(name);
-                        items.clear();
+                if is_start {
+                    if is(DC_NS) && local == b"subject" {
+                        in_subject = true;
+                    } else if is(XMP_NS) && local == b"Rating" {
+                        in_rating = true;
+                    } else if is(XMP_NS) && local == b"Label" {
+                        in_label = true;
+                    } else if is(LIBRARY_NS) && local == b"Flag" {
+                        in_flag = true;
+                    } else if is(EXIF_NS) && local == b"GPSLatitude" {
+                        in_gps = Some(0);
+                    } else if is(EXIF_NS) && local == b"GPSLongitude" {
+                        in_gps = Some(1);
+                    } else if is(LR_NS) && local == b"hierarchicalSubject" {
+                        in_hier = true;
+                    } else if in_hier && is(RDF_NS) && local == b"li" {
+                        in_hier_li = true;
+                    } else if in_subject && is(RDF_NS) && local == b"li" {
+                        in_li = true;
+                    } else if is(DC_NS) {
+                        if let Some((name, _)) =
+                            DC_TEXTS.iter().find(|(n, _)| n.as_bytes() == local)
+                        {
+                            in_text = Some(name);
+                            items.clear();
+                        }
+                    } else if in_text.is_some() && is(RDF_NS) && local == b"li" {
+                        in_item = true;
+                        items.push(String::new());
                     }
-                } else if in_text.is_some() && is(RDF_NS) && local == b"li" {
-                    in_item = true;
-                    items.push(String::new());
                 }
                 for a in e.attributes().flatten() {
                     let (ans, alocal) = reader.resolve_attribute(a.key);

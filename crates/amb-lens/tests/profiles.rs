@@ -241,8 +241,12 @@ fn lensfun_interpolation() {
     // f/2.8–f/5.6 midpoints: 24 mm (-0.3, 0.075, 0), 70 mm (-0.6, 0.15, -0.01).
     assert_close(&[k1, k2, k3], &[-0.45, 0.1125, -0.005]);
 
-    // Outside the calibrated range: the nearest focal length.
-    let c = db.correction(&m, &zoomar("FF-1", 10.0));
+    // Far outside the calibrated range: nothing, and the note says so.
+    let far = db.correction(&m, &zoomar("FF-1", 10.0));
+    assert!(far.distortion.is_none() && far.tca.is_none());
+    assert!(far.description.ends_with("outside the profile's range"));
+    // A little outside it: the nearest focal length.
+    let c = db.correction(&m, &zoomar("FF-1", 20.0));
     assert_eq!(
         c.distortion.unwrap().0,
         Distortion::PtLens {

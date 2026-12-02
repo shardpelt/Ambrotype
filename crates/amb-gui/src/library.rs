@@ -82,7 +82,7 @@ pub fn list_many(dirs: &[PathBuf], subfolders: bool) -> Result<Vec<LibraryPhoto>
 /// listing names them, each marked offline when `dir` can't be reached.
 pub fn catalog_folder(dir: &Path, subfolders: bool) -> Vec<LibraryPhoto> {
     folder::catalog()
-        .all()
+        .entries_in(dir, subfolders)
         .into_iter()
         .filter_map(|e| {
             let parent = amb_engine::source_path(&e.path).parent()?.to_path_buf();
@@ -245,6 +245,13 @@ pub fn paste_commands(source: &Path, groups: &[String]) -> Vec<amb_protocol::Com
 
 /// Paste onto a photo that isn't open: through the protocol, into its sidecar.
 pub fn paste_to_file(photo: &Path, commands: &[amb_protocol::Command]) -> Result<(), String> {
+    // Not a sidecar for a photo that was moved or renamed meanwhile.
+    if !amb_engine::source_path(photo).is_file() {
+        return Err(format!(
+            "{}: the photo isn't there any more",
+            photo.display()
+        ));
+    }
     let text = serde_json::to_string(commands).map_err(|e| e.to_string())?;
     // Its callers already asked through `ask_first_ai`.
     amb_protocol::edit::run(&amb_protocol::edit::EditRequest {
@@ -378,6 +385,23 @@ mod tests {
         )
         .unwrap();
         p
+    }
+
+    #[test]
+    fn applying_to_a_photo_that_is_gone_writes_no_sidecar() {
+        let dir = temp("paste-gone");
+        let gone = dir.join("IMG_0007.nef");
+        let cmds = [amb_protocol::Command::SetParam {
+            name: "Exposure2012".into(),
+            value: serde_json::json!(0.5),
+        }];
+        let err = paste_to_file(&gone, &cmds).unwrap_err();
+        assert!(err.contains("isn't there any more"), "{err}");
+        assert!(
+            !crate::session::sidecar_path(&gone).exists(),
+            "no orphan sidecar"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

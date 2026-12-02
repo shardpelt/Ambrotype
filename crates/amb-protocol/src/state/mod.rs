@@ -5,6 +5,7 @@ mod files;
 mod plan;
 mod query;
 mod snapshots;
+pub use snapshots::{MAX_SNAPSHOT_NAME, MAX_SNAPSHOTS};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -32,6 +33,65 @@ pub struct Change {
 pub struct HistoryEntry {
     pub label: String,
     pub changes: Vec<Change>,
+    /// Set by a snapshot step: the whole snapshot list before it. Undo puts it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshots_before: Option<Vec<Snapshot>>,
+    /// The whole snapshot list after the step. Redo puts it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshots_after: Option<Vec<Snapshot>>,
+}
+
+/// About how many bytes a value holds: a node is 32, text adds its length.
+fn value_bytes(v: &Value) -> usize {
+    32 + match v {
+        Value::Text(t) => t.len(),
+        Value::Seq(items) => items.iter().map(value_bytes).sum(),
+        Value::Alt(pairs) => pairs.iter().map(|(a, b)| a.len() + b.len() + 48).sum(),
+        Value::Struct(map) => map.iter().map(|(k, v)| k.len() + value_bytes(v)).sum(),
+        Value::Number(_) | Value::Bool(_) => 0,
+    }
+}
+
+fn snapshots_bytes(list: &Option<Vec<Snapshot>>) -> usize {
+    list.iter().flatten().map(|s| s.bytes()).sum()
+}
+
+impl Snapshot {
+    fn bytes(&self) -> usize {
+        self.name.len()
+            + self
+                .settings
+                .iter()
+                .map(|(k, v)| k.len() + value_bytes(v))
+                .sum::<usize>()
+    }
+}
+
+impl HistoryEntry {
+    fn bytes(&self) -> usize {
+        let changes: usize = self
+            .changes
+            .iter()
+            .map(|c| {
+                c.name.len()
+                    + c.before.as_ref().map_or(0, value_bytes)
+                    + c.after.as_ref().map_or(0, value_bytes)
+            })
+            .sum();
+        self.label.len()
+            + changes
+            + snapshots_bytes(&self.snapshots_before)
+            + snapshots_bytes(&self.snapshots_after)
+    }
+
+    pub(crate) fn settings_step(label: String, changes: Vec<Change>) -> Self {
+        HistoryEntry {
+            label,
+            changes,
+            snapshots_before: None,
+            snapshots_after: None,
+        }
+    }
 }
 
 /// What a command did.
@@ -77,6 +137,12 @@ pub struct DevelopState {
 /// past it. Brush strokes store the whole mask before and after, so a long
 /// painting session would otherwise grow without bound.
 const HISTORY_BUDGET: usize = 512 * 1024;
+
+/// Most memory (bytes, estimated from the values' sizes) the undo and redo
+/// lists may hold in the editor; the oldest steps go first, as with
+/// [`HISTORY_BUDGET`]. Every command copies the state for a rollback, so an
+/// unbounded history made a long painting session slower with each stroke.
+pub const MAX_HISTORY_BYTES: usize = 64 * 1024 * 1024;
 
 /// A fingerprint of settings (FNV-1a over their JSON; stable across runs).
 fn fingerprint(settings: &BTreeMap<String, Value>) -> String {
@@ -143,12 +209,18 @@ impl DevelopState {
 
     /// Run one command. On error the state is unchanged.
     pub fn execute(&mut self, cmd: &Command) -> Result<Outcome, Error> {
+        let outcome = self.execute_step(cmd);
+        self.trim_history();
+        outcome
+    }
+
+    fn execute_step(&mut self, cmd: &Command) -> Result<Outcome, Error> {
         // Setting the film stock by name brings the stock's grain and glow too.
         if let Command::SetParam { name, value } = cmd
             && name == "amb:FilmStock"
             && let Some(id) = value.as_str()
         {
-            return self.execute(&Command::SetFilmStock { id: id.into() });
+            return self.execute_step(&Command::SetFilmStock { id: id.into() });
         }
         match cmd {
             Command::Undo => {
@@ -162,6 +234,9 @@ impl DevelopState {
                 let entry = self.undo.pop().ok_or(Error::NothingToUndo)?;
                 for c in &entry.changes {
                     set_or_remove(&mut self.settings, &c.name, c.before.clone());
+                }
+                if let Some(list) = &entry.snapshots_before {
+                    self.snapshots = list.clone();
                 }
                 let diff = entry
                     .changes
@@ -193,6 +268,9 @@ impl DevelopState {
                 for c in &entry.changes {
                     set_or_remove(&mut self.settings, &c.name, c.after.clone());
                 }
+                if let Some(list) = &entry.snapshots_after {
+                    self.snapshots = list.clone();
+                }
                 let outcome = Outcome {
                     command: format!("redo {}", entry.label),
                     diff: entry.changes.clone(),
@@ -205,7 +283,17 @@ impl DevelopState {
             Command::SaveSnapshot { .. }
             | Command::RenameSnapshot { .. }
             | Command::DeleteSnapshot { .. } => {
+                let before = self.snapshots.clone();
                 let note = self.manage_snapshot(cmd)?;
+                if before != self.snapshots {
+                    self.undo.push(HistoryEntry {
+                        label: cmd.label(),
+                        changes: Vec::new(),
+                        snapshots_before: Some(before),
+                        snapshots_after: Some(self.snapshots.clone()),
+                    });
+                    self.redo.clear();
+                }
                 Ok(Outcome {
                     command: cmd.label(),
                     diff: Vec::new(),
@@ -225,10 +313,8 @@ impl DevelopState {
                     notes.push("no change".into());
                 } else {
                     self.settings = next;
-                    self.undo.push(HistoryEntry {
-                        label: label.clone(),
-                        changes: diff.clone(),
-                    });
+                    self.undo
+                        .push(HistoryEntry::settings_step(label.clone(), diff.clone()));
                     self.redo.clear();
                 }
                 Ok(Outcome {
@@ -248,13 +334,44 @@ impl DevelopState {
         let diff = diff_maps(&self.settings, &settings);
         if !diff.is_empty() {
             self.settings = settings;
-            self.undo.push(HistoryEntry {
-                label: label.to_string(),
-                changes: diff.clone(),
-            });
+            self.undo
+                .push(HistoryEntry::settings_step(label.to_string(), diff.clone()));
             self.redo.clear();
+            self.trim_history();
         }
         diff
+    }
+
+    /// Drop the oldest steps while the lists pass [`MAX_HISTORY_BYTES`].
+    /// shortcut: walks the kept steps on every push (bounded by the cap), no running total.
+    fn trim_history(&mut self) {
+        let mut total = 0;
+        let mut keep_from = 0;
+        for (i, e) in self.undo.iter().enumerate().rev() {
+            total += e.bytes();
+            if total > MAX_HISTORY_BYTES {
+                keep_from = i + 1;
+                break;
+            }
+        }
+        total += self.redo.iter().map(HistoryEntry::bytes).sum::<usize>();
+        while total > MAX_HISTORY_BYTES && !self.redo.is_empty() {
+            total -= self.redo.remove(0).bytes();
+            self.trimmed = true;
+        }
+        if keep_from > 0 {
+            self.undo.drain(..keep_from);
+            self.trimmed = true;
+        }
+    }
+
+    /// Bytes the history holds (an estimate).
+    pub fn history_bytes(&self) -> usize {
+        self.undo
+            .iter()
+            .chain(&self.redo)
+            .map(HistoryEntry::bytes)
+            .sum()
     }
 
     /// Would these commands put the first AI part into an edit that holds
@@ -274,10 +391,16 @@ impl DevelopState {
     /// Run several commands as one transaction: if any fails, the state is
     /// left exactly as it was and the error names the failing command.
     pub fn execute_all(&mut self, cmds: &[Command]) -> Result<Vec<Outcome>, Error> {
+        let outcomes = self.run_all(cmds);
+        self.trim_history();
+        outcomes
+    }
+
+    fn run_all(&mut self, cmds: &[Command]) -> Result<Vec<Outcome>, Error> {
         let saved = self.clone();
         let mut outcomes = Vec::with_capacity(cmds.len());
         for (i, cmd) in cmds.iter().enumerate() {
-            match self.execute(cmd) {
+            match self.execute_step(cmd) {
                 Ok(o) => outcomes.push(o),
                 Err(e) => {
                     *self = saved;
@@ -311,11 +434,15 @@ impl DevelopState {
             });
         }
         let depth = self.undo.len();
-        let outcomes = self.execute_all(cmds)?;
+        let outcomes = self.run_all(cmds)?;
         if self.undo.len() > depth + 1 {
             // Merge the new steps: first "before" and last "after" per setting.
             let steps: Vec<HistoryEntry> = self.undo.drain(depth..).collect();
             let mut changes: Vec<Change> = Vec::new();
+            let snaps = (
+                steps.iter().find_map(|s| s.snapshots_before.clone()),
+                steps.iter().rev().find_map(|s| s.snapshots_after.clone()),
+            );
             for step in steps {
                 for c in step.changes {
                     match changes.iter_mut().find(|e| e.name == c.name) {
@@ -326,15 +453,18 @@ impl DevelopState {
             }
             changes.retain(|c| c.before != c.after);
             changes.sort_by(|a, b| a.name.cmp(&b.name));
-            if !changes.is_empty() {
+            if !changes.is_empty() || snaps.0 != snaps.1 {
                 self.undo.push(HistoryEntry {
                     label: label.to_string(),
                     changes,
+                    snapshots_before: snaps.0,
+                    snapshots_after: snaps.1,
                 });
             }
         } else if let Some(last) = self.undo.get_mut(depth) {
             last.label = label.to_string();
         }
+        self.trim_history();
         Ok(outcomes)
     }
 }

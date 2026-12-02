@@ -37,7 +37,7 @@ impl DevelopState {
             json.get(key)?
                 .as_array()?
                 .iter()
-                .map(|e| entry_from_json(e).ok())
+                .map(|e| entry_from_json(e).ok().and_then(checked_entry))
                 .collect()
         };
         if let (Some(undo), Some(redo)) = (stack("undo"), stack("redo")) {
@@ -254,8 +254,48 @@ fn entry_from_json(json: &serde_json::Value) -> Result<HistoryEntry, Error> {
             })
         })
         .collect::<Result<_, Error>>()?;
+    let snaps = |key: &str| {
+        json.get(key)
+            .and_then(|v| v.as_array())
+            .map(|items| snapshots::parse_snapshots(items))
+    };
     Ok(HistoryEntry {
         label: label.to_string(),
         changes,
+        snapshots_before: snaps("snapshots_before"),
+        snapshots_after: snaps("snapshots_after"),
     })
+}
+
+/// Longest setting name a stored history step may carry that the registry
+/// doesn't know (a preset's own tag).
+const MAX_STEP_NAME: usize = 100;
+
+/// A stored step with every name and value checked the way `set_param`
+/// checks them, so a forged sidecar can't put an out-of-range value or an
+/// unwritable name into the settings through Undo. `None`: the step is
+/// dropped (a history is trusted whole or not at all, so its caller then
+/// keeps no history).
+fn checked_entry(mut entry: HistoryEntry) -> Option<HistoryEntry> {
+    for c in &mut entry.changes {
+        let known = Registry::builtin().lookup(&c.name);
+        let plain = !c.name.is_empty()
+            && c.name.len() <= MAX_STEP_NAME
+            && c.name
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == ':' || ch == '_');
+        if known.is_none() && !plain {
+            return None;
+        }
+        for side in [&mut c.before, &mut c.after] {
+            let (Some(info), Some(v)) = (known.as_ref(), side.as_ref()) else {
+                continue;
+            };
+            if matches!(info.kind.as_str(), "number" | "bool" | "enum") {
+                let json = serde_json::to_value(v).ok()?;
+                *side = Some(convert::value_from_command(info, &json, &mut Vec::new()).ok()?);
+            }
+        }
+    }
+    Some(entry)
 }

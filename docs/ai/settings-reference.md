@@ -25,8 +25,8 @@ How to read the tables:
 | [Color Mixer: HSL](#hsl) | `hsl` | 25 | Hue, Saturation and Luminance per colour band (Red, Orange, Yellow, Green, Aqua, Blue, Purple, Magenta). Each slider affects all similar colours in the photo. |
 | [Black & White](#bw-mixer) | `bw_mixer` | 11 | Black & white treatment and the B&W Mix: how light or dark each colour band becomes in grey. |
 | [Color Mixer: Point Color](#point-color) | `point_color` | 1 | Targeted changes to one sampled colour (up to eight swatches): Hue/Saturation/Luminance Shift, Variance and Range. |
-| [Color Grading](#color-grading) | `color_grading` | 14 | Colour wheels for Shadows, Midtones, Highlights and Global (hue, saturation, luminance each), plus Blending. Balance is stored in SplitToningBalance. |
-| [Split Toning (legacy) and Color Grading Balance](#split-toning) | `split_toning` | 5 | The pre-2020 Split Toning controls. Camera Raw reuses SplitToningBalance as the Color Grading Balance slider. |
+| [Color Grading](#color-grading) | `color_grading` | 14 | Colour wheels for Shadows, Midtones, Highlights and Global (hue, saturation, luminance each), plus Blending. As in Lightroom, the Shadows and Highlights wheels' hue and saturation are stored in the SplitToning settings, and Balance in SplitToningBalance. |
+| [Split Toning (legacy) and Color Grading Balance](#split-toning) | `split_toning` | 1 | Split toning's Balance, which Camera Raw reuses as the Color Grading Balance slider. (The shadow and highlight hue and saturation, also split-toning settings, are in Color Grading.) |
 | [Detail](#detail) | `detail` | 11 | Sharpening (Amount, Radius, Detail, Masking) and manual noise reduction (luminance and colour). Judge these at 100% zoom or more. |
 | [Lens Corrections](#lens) | `lens` | 20 | Lens profile corrections, chromatic-aberration removal, defringing and lens vignetting. |
 | [Transform](#transform) | `transform` | 27 | Upright perspective correction and manual perspective sliders. |
@@ -255,16 +255,12 @@ Targeted changes to one sampled colour (up to eight swatches): Hue/Saturation/Lu
 
 ## Color Grading (`color_grading`)
 
-Colour wheels for Shadows, Midtones, Highlights and Global (hue, saturation, luminance each), plus Blending. Balance is stored in SplitToningBalance.
+Colour wheels for Shadows, Midtones, Highlights and Global (hue, saturation, luminance each), plus Blending. As in Lightroom, the Shadows and Highlights wheels' hue and saturation are stored in the SplitToning settings, and Balance in SplitToningBalance.
 
 | Tag | Control | Kind | Range | Default | Status | Description |
 |---|---|---|---|---|---|---|
-| `ColorGradeShadowHue` | Grading: Shadows hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to shadows, as an angle on the colour wheel (0-359). Has no effect while ColorGradeShadowSat is 0. |
-| `ColorGradeShadowSat` | Grading: Shadows saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the shadows tint: 0 = none, 100 = strongest. |
 | `ColorGradeMidtoneHue` | Grading: Midtones hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to midtones (0-359 on the colour wheel). Has no effect while ColorGradeMidtoneSat is 0. |
 | `ColorGradeMidtoneSat` | Grading: Midtones saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the midtones tint: 0 = none, 100 = strongest. |
-| `ColorGradeHighlightHue` | Grading: Highlights hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to highlights (0-359 on the colour wheel). Has no effect while ColorGradeHighlightSat is 0. |
-| `ColorGradeHighlightSat` | Grading: Highlights saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the highlights tint: 0 = none, 100 = strongest. |
 | `ColorGradeGlobalHue` | Grading: Global hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of a tint applied to the whole image (0-359), without changing the shadows/midtones/highlights wheels. Has no effect while ColorGradeGlobalSat is 0. |
 | `ColorGradeGlobalSat` | Grading: Global saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the global tint: 0 = none, 100 = strongest. |
 | `ColorGradeShadowLum` | Grading: Shadows luminance | number | -100 to 100 | 0 | rendered (approx.) | Brightness of the shadows: negative darkens, positive lightens. |
@@ -273,19 +269,19 @@ Colour wheels for Shadows, Midtones, Highlights and Global (hue, saturation, lum
 | `ColorGradeGlobalLum` | Grading: Global luminance | number | -100 to 100 | 0 | rendered (approx.) | Overall brightness change from the global wheel: negative darkens, positive lightens. |
 | `ColorGradeBlending` | Grading: Blending | number | 0 to 100 | 50 | rendered (approx.) | Amount of overlap (smoothness of the transition) between the shadows, midtones and highlights wheels. Higher values maximise the overlap. |
 | `EnableSplitToning` | Color Grading on | bool | true / false | true | rendered (approx.) | Color Grading (Split Toning) panel switch. False leaves the grading and split toning out of the render. |
+| `SplitToningShadowHue` | Grading: Shadows hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to shadows, as an angle on the colour wheel (0-359). Has no effect while SplitToningShadowSaturation is 0. |
+| `SplitToningHighlightHue` | Grading: Highlights hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to highlights (0-359 on the colour wheel). Has no effect while SplitToningHighlightSaturation is 0. |
+| `SplitToningShadowSaturation` | Grading: Shadows saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the shadows tint: 0 = none, 100 = strongest. |
+| `SplitToningHighlightSaturation` | Grading: Highlights saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the highlights tint: 0 = none, 100 = strongest. |
 
 <a id="split-toning"></a>
 
 ## Split Toning (legacy) and Color Grading Balance (`split_toning`)
 
-The pre-2020 Split Toning controls. Camera Raw reuses SplitToningBalance as the Color Grading Balance slider.
+Split toning's Balance, which Camera Raw reuses as the Color Grading Balance slider. (The shadow and highlight hue and saturation, also split-toning settings, are in Color Grading.)
 
 | Tag | Control | Kind | Range | Default | Status | Description |
 |---|---|---|---|---|---|---|
-| `SplitToningShadowHue` | Split toning: Shadows hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Legacy split-toning shadow hue (0-359). Current Lightroom shows it as the Color Grading shadows wheel. |
-| `SplitToningHighlightHue` | Split toning: Highlights hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Legacy split-toning highlight hue (0-359). Current Lightroom shows it as the Color Grading highlights wheel. |
-| `SplitToningShadowSaturation` | Split toning: Shadows saturation | number | 0 to 100 | 0 | rendered (approx.) | Legacy split-toning shadow tint strength (0-100). |
-| `SplitToningHighlightSaturation` | Split toning: Highlights saturation | number | 0 to 100 | 0 | rendered (approx.) | Legacy split-toning highlight tint strength (0-100). |
 | `SplitToningBalance` | Grading: Balance | number | -100 to 100 | 0 | rendered (approx.) | Color Grading (and legacy split toning) Balance. Above zero the highlight colour dominates; below zero the shadow colour does. |
 
 <a id="detail"></a>

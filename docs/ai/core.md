@@ -24,5 +24,5 @@ cnr ColorNoiseReduction 0..100 =25
 vig PostCropVignetteAmount -100..100 =0
 grain GrainAmount 0..100 =0
 HSL: {Hue,Saturation,Luminance}Adjustment{Red,Orange,Yellow,Green,Aqua,Blue,Purple,Magenta} -100..100
-Grading: ColorGrade{Shadow,Midtone,Highlight,Global}{Hue 0..359,Sat 0..100,Lum -100..100}
+Grading: SplitToning{Shadow,Highlight}{Hue 0..359,Saturation 0..100}, ColorGrade{Midtone,Global}{Hue,Sat}, ColorGrade{Shadow,Midtone,Highlight,Global}Lum -100..100
 B&W: ConvertToGrayscale=true

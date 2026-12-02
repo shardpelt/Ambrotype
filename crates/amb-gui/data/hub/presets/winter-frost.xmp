@@ -15,10 +15,10 @@
     crs:SaturationAdjustmentGreen="-30"
     crs:SaturationAdjustmentBlue="+10"
     crs:LuminanceAdjustmentBlue="+10"
-    crs:ColorGradeHighlightHue="200"
-    crs:ColorGradeHighlightSat="8"
-    crs:ColorGradeShadowHue="215"
-    crs:ColorGradeShadowSat="15"
+    crs:SplitToningHighlightHue="200"
+    crs:SplitToningHighlightSaturation="8"
+    crs:SplitToningShadowHue="215"
+    crs:SplitToningShadowSaturation="15"
     crs:ColorGradeBlending="60">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Winter Frost</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Seasons</rdf:li></rdf:Alt></crs:Group>

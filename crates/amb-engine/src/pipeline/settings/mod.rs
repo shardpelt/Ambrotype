@@ -213,11 +213,14 @@ pub(super) fn num(settings: &BTreeMap<String, Value>, key: &str) -> Option<f64> 
     ))
 }
 
+/// A Color Grading wheel, by Lightroom's names (the shadow and highlight
+/// wheels' hue and saturation are split-toning settings).
 pub(super) fn wheel(settings: &BTreeMap<String, Value>, region: &str) -> Wheel {
+    let [hue, sat, lum] = amb_presets::color_grading::wheel(region);
     Wheel {
-        hue: num(settings, &format!("ColorGrade{region}Hue")).unwrap_or(0.0),
-        sat: num(settings, &format!("ColorGrade{region}Sat")).unwrap_or(0.0),
-        lum: num(settings, &format!("ColorGrade{region}Lum")).unwrap_or(0.0),
+        hue: num(settings, &hue).unwrap_or(0.0),
+        sat: num(settings, &sat).unwrap_or(0.0),
+        lum: num(settings, &lum).unwrap_or(0.0),
     }
 }
 

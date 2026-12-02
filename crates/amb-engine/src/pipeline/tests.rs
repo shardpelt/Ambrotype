@@ -317,7 +317,7 @@ fn panels_switched_off_are_left_out() {
         ("SaturationAdjustmentRed", "-50"),
         ("ConvertToGrayscale", "True"),
         ("GrayMixerRed", "40"),
-        ("ColorGradeShadowSat", "30"),
+        ("SplitToningShadowSaturation", "30"),
         ("Sharpness", "60"),
         ("GrainAmount", "40"),
         ("AutoLateralCA", "1"),
@@ -364,8 +364,8 @@ fn parses_tone_colour_and_grading() {
         ("Vibrance", "+30"),
         ("SaturationAdjustmentGreen", "-40"),
         ("HueAdjustmentRed", "+15"),
-        ("ColorGradeShadowHue", "200"),
-        ("ColorGradeShadowSat", "25"),
+        ("SplitToningShadowHue", "200"),
+        ("SplitToningShadowSaturation", "25"),
         ("ColorGradeBlending", "70"),
         ("SplitToningBalance", "-20"),
         ("ParametricLights", "+10"),
@@ -401,11 +401,44 @@ fn legacy_split_toning_maps_to_grading_wheels() {
         }
     );
     assert_eq!(s.color.grading.highlights.sat, 12.0);
-    // When Color Grading tags are present they win over split toning.
+    // Split toning and no Color Grading setting: old split toning, which
+    // Lightroom blends at 100 (measured in Lightroom Classic 16).
+    assert_eq!(s.color.grading.blending, 100.0);
+    // Ambrotype's old name for a wheel wins over the split-toning one: it
+    // wrote it, and showed the photo with it.
     let mut m2 = m.clone();
     m2.insert("ColorGradeShadowSat".into(), Value::Text("5".into()));
-    let (s2, _) = DevelopSettings::from_settings(&m2);
+    let (s2, missing) = DevelopSettings::from_settings(&m2);
     assert_eq!(s2.color.grading.shadows.sat, 5.0);
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+#[test]
+fn a_lightroom_preset_keeps_its_shadow_and_highlight_colour() {
+    // Lightroom writes the shadow and highlight wheels' hue and saturation as
+    // split toning, beside its Color Grading settings.
+    let m = map(&[
+        ("ColorGradeMidtoneHue", "0"),
+        ("ColorGradeShadowLum", "-10"),
+        ("ColorGradeBlending", "50"),
+        ("SplitToningShadowHue", "220"),
+        ("SplitToningShadowSaturation", "40"),
+        ("SplitToningHighlightHue", "40"),
+        ("SplitToningHighlightSaturation", "30"),
+    ]);
+    let (s, missing) = DevelopSettings::from_settings(&m);
+    assert!(missing.is_empty(), "{missing:?}");
+    let g = &s.color.grading;
+    assert_eq!(
+        g.shadows,
+        Wheel {
+            hue: 220.0,
+            sat: 40.0,
+            lum: -10.0
+        }
+    );
+    assert_eq!((g.highlights.hue, g.highlights.sat), (40.0, 30.0));
+    assert_eq!(g.blending, 50.0);
 }
 
 /// A camera whose RGB is linear ProPhoto (white balance and matrix are

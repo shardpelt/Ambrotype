@@ -300,7 +300,7 @@
       "description": "Light and clean: lifted shadows, cool whites.",
       "license": "CC0-1.0",
       "path": "presets/airy.xmp",
-      "sha256": "99098876822040a12de076ab1072bf2c4ef3ef6bf1c2e4e31e5eb1adf0f6899a"
+      "sha256": "c29fcfa8b69a827e9bfaa65b0ccf36b89c1992827f9a5cba21ac36a221425f53"
     },
     {
       "id": "preset-bw-classic",
@@ -333,7 +333,7 @@
       "description": "Warm-toned black and white.",
       "license": "CC0-1.0",
       "path": "presets/bw-sepia.xmp",
-      "sha256": "2b7817dfe1662eb7205d93bbae72c5e74a951554f1af59c0538f12be8749be33"
+      "sha256": "a8a1a4c1f0b76849f1ff47a272636af9ad70d67e2dad5286a7a126ddd05a6000"
     },
     {
       "id": "preset-bw-soft",
@@ -377,7 +377,7 @@
       "description": "Cool slide-film look with deep blues.",
       "license": "CC0-1.0",
       "path": "presets/cool-film.xmp",
-      "sha256": "13ab088e0ac16428a76ca6a9e8da35ff6aa05296905c8130302a1cf54fc2d37a"
+      "sha256": "72618c25ad0bcd0605c41d77759a1f29bf9120a9288c97239e2b4edb60dd5ee1"
     },
     {
       "id": "preset-dark-city",
@@ -388,7 +388,7 @@
       "description": "Urban and cool: crushed shadows, teal and orange.",
       "license": "CC0-1.0",
       "path": "presets/dark-city.xmp",
-      "sha256": "3dfbe0ec84ed7251b5a00771aaaccb54d1a9af36fb47d17937620cda86089b00"
+      "sha256": "17f4fe3c428b8e03c3c6659da55188e5ed4db9022a1304923f44fe7c0cd3a8e0"
     },
     {
       "id": "preset-faded-print",
@@ -410,7 +410,7 @@
       "description": "Warm highlights, soft contrast, glowing skin.",
       "license": "CC0-1.0",
       "path": "presets/golden-hour.xmp",
-      "sha256": "d9aa3565a3d77b8d781dcd4c05c51a2f65fb745ab131fc8e3f6fadda82ab80a8"
+      "sha256": "d8cfd262832ac533fbc8cbb4140b766cfe236464004a8a413e3fc47c51514371"
     },
     {
       "id": "preset-honey",
@@ -443,7 +443,7 @@
       "description": "Dark, desaturated greens and teal shadows.",
       "license": "CC0-1.0",
       "path": "presets/moody-forest.xmp",
-      "sha256": "1482feed786dfb9d517e1d774ea88673819cb5ca8385bb2b965ecf4bb21f7fae"
+      "sha256": "384ba08df0212c6fe30c86e81747796416dc0008e8cec8f1172d743c11dca97d"
     },
     {
       "id": "preset-night-lights",
@@ -454,7 +454,7 @@
       "description": "Clean night shots: cool shadows, glowing lights, less noise.",
       "license": "CC0-1.0",
       "path": "presets/night-lights.xmp",
-      "sha256": "6a23e84e66b884caa3555116b0087a5e4430965da51f2542b68c0627e02d39c5"
+      "sha256": "2fafbf38cd79c0b68289098a9e70269dba72111db8f8fa1e3be66eea649d2cb0"
     },
     {
       "id": "preset-peach",
@@ -465,7 +465,7 @@
       "description": "Pastel warmth for portraits.",
       "license": "CC0-1.0",
       "path": "presets/peach.xmp",
-      "sha256": "6a72336f378849927191742a2b4524e46fadbe9661261b18bf85695fda6dc76d"
+      "sha256": "298038ad67d24316c69b328c28f9c4174f18270bae155b2316c2ec2aaa53ef56"
     },
     {
       "id": "preset-soft-portrait",
@@ -498,7 +498,7 @@
       "description": "The classic cinematic split: teal shadows, warm skin.",
       "license": "CC0-1.0",
       "path": "presets/teal-orange.xmp",
-      "sha256": "af8181273c2a5f32b3537b3e84234187f68d702079d5b1c857bd3f9e901cc776"
+      "sha256": "0bcd215282485d0a3b75023f964af633556c3c8b3286d1b0901e1e33e64382d6"
     },
     {
       "id": "preset-vivid-travel",
@@ -520,7 +520,7 @@
       "description": "Warm negative-film feel: soft greens, creamy skin, fine grain.",
       "license": "CC0-1.0",
       "path": "presets/warm-film.xmp",
-      "sha256": "6abba87ba402fa28224a75b4bdf09cb58e1b87714669570ca21057272c3525ae"
+      "sha256": "dcffc44d0b7c19ab82220173f295ae0714995d701a18ecd7cbb72ae2f326a6a9"
     },
     {
       "id": "preset-toy-camera",
@@ -531,7 +531,7 @@
       "description": "A cheap plastic camera: strong colour and contrast, dark corners and a light leak.",
       "license": "CC0-1.0",
       "path": "presets/toy-camera.xmp",
-      "sha256": "296fe4e4fc74a800e872733342ec2750e8d165be28f0f426e8cb46b54df9f244"
+      "sha256": "8ef5df3ca16b6dd8e23df9b9223e4bb7f4f29709fe16ce100f033029000ee064"
     },
     {
       "id": "preset-miniature",
@@ -564,7 +564,7 @@
       "description": "Slide film developed as a negative: blue shadows, yellow highlights, harsh contrast.",
       "license": "CC0-1.0",
       "path": "presets/cross-process.xmp",
-      "sha256": "675e92d223dd323584098eb6d781452d8756bda871476d4b2eb8b2a910ac0eb6"
+      "sha256": "22a646954a5e40c88125e14a99f1aa76276d3e4dd5e41d572556e9051713c9dc"
     },
     {
       "id": "preset-dreamland",
@@ -682,7 +682,7 @@
       "description": "Cool evening blues with warm lights kept glowing.",
       "license": "CC0-1.0",
       "path": "presets/blue-hour.xmp",
-      "sha256": "45e2a6bb7e43c1a4e7b2b08e48709668f7c258721b1c5467afc151f6a3c63b62"
+      "sha256": "36bac80adc307dea0f4b0486e27b40b090da84ace07efc19392488b5e0cc0d0a"
     },
     {
       "id": "preset-cinematic",
@@ -693,7 +693,7 @@
       "description": "Teal shadows, warm skin and a soft film curve, like a movie still.",
       "license": "CC0-1.0",
       "path": "presets/cinematic.xmp",
-      "sha256": "f66f835c7a7704fc37000dba511a1ce514319b00374dfb17e3b110332006da82"
+      "sha256": "93096c9b069fffd1e1fb80a5244b4919496eca8422b2513142ec5d4e56a9066b"
     },
     {
       "id": "preset-crisp-morning",
@@ -726,7 +726,7 @@
       "description": "Soft skin, lifted blacks and gentle warmth for portraits.",
       "license": "CC0-1.0",
       "path": "presets/matte-portrait.xmp",
-      "sha256": "6f8f0ec0d3b80bdf452ba2619e686c9bffd72b6503fd4f64c1b2e94733064abf"
+      "sha256": "c657b64fc6a899057e4c12bb69df4ce98bac5a7879a271acfb1919a95d988d35"
     },
     {
       "id": "preset-noir",
@@ -759,7 +759,7 @@
       "description": "Pink and cyan, soft and dreamy, straight from a retro screen.",
       "license": "CC0-1.0",
       "path": "presets/vaporwave.xmp",
-      "sha256": "20dd28151be0a3028bebfebaa66d19f2fffee96c837d9c8aa522c6123e3b619e"
+      "sha256": "de88fb65b0ba491dd1ee9140907e844be5f00c751bc4da02a7529f9bf936dc10"
     },
     {
       "id": "preset-autumn-pop",
@@ -770,7 +770,7 @@
       "description": "Leaves glow: oranges, reds and yellows richer, leftover greens turned gold, a warm light.",
       "license": "CC0-1.0",
       "path": "presets/autumn-pop.xmp",
-      "sha256": "4876732ce146fde16016db0f3b09c3faa999d9f96355a6e94c7993e589a34df3"
+      "sha256": "2e49f55d1ee003fb82086dfda978e2d7353ab89782a507c1a9e88c54a6f24766"
     },
     {
       "id": "preset-spring-bloom",
@@ -781,7 +781,7 @@
       "description": "Fresh and airy: young greens brighter, blossoms pinker, soft light in the shadows.",
       "license": "CC0-1.0",
       "path": "presets/spring-bloom.xmp",
-      "sha256": "226c60e47670c0023ededbd21e8365091392b4983e4e2ae33fbf942c17296746"
+      "sha256": "dc63369c3aa72004f3438b41e8972503f8e4f51ec6d4a67b37fee8fb1df12381"
     },
     {
       "id": "preset-summer-glow",
@@ -792,7 +792,7 @@
       "description": "Bright and warm: deep blue sky, clear water, golden light, a little more punch.",
       "license": "CC0-1.0",
       "path": "presets/summer-glow.xmp",
-      "sha256": "dfaa3912ae5208d8af0f68e13f70b47841d8f23ba7a6e632c1f61d6304b64b77"
+      "sha256": "27f6f9d75ccb9f1a950f2bbedb19e97eecf90dbc76d52e45037f1041e2ec1ec4"
     },
     {
       "id": "preset-winter-frost",
@@ -803,7 +803,7 @@
       "description": "Cold and crisp: icy blues, bright snow, warm colours quieted.",
       "license": "CC0-1.0",
       "path": "presets/winter-frost.xmp",
-      "sha256": "7284f960fa55d5e91697d0e8d0d54d30fa669c28cda21a39040a5ece1e3e1733"
+      "sha256": "315c852c0b07c07049b7cbf4f76ae2a8fbf6158719bac673954a8248c2a42cda"
     }
   ]
 }

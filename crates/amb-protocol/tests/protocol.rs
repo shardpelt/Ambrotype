@@ -246,7 +246,9 @@ fn apply_preset_with_amount_and_group_filters() {
         .unwrap();
     assert_eq!(num(&full, "Contrast2012"), Some(35.0));
     assert_eq!(num(&full, "Exposure2012"), Some(0.2));
-    assert_eq!(num(&full, "ColorGradeShadowHue"), Some(195.0));
+    // The fixture uses Ambrotype's old name; it lands as Lightroom's.
+    assert_eq!(num(&full, "SplitToningShadowHue"), Some(195.0));
+    assert!(full.get("ColorGradeShadowHue").is_none());
     assert!(full.get("Name").is_none() && full.get("PresetType").is_none());
     assert_eq!(
         full.get("ProcessVersion"),
@@ -291,7 +293,7 @@ fn apply_preset_with_amount_and_group_filters() {
     })
     .unwrap();
     assert!(ex.get("HueAdjustmentGreen").is_none());
-    assert!(ex.get("ColorGradeShadowHue").is_none());
+    assert!(ex.get("SplitToningShadowHue").is_none());
     assert_eq!(num(&ex, "Vibrance"), Some(25.0));
     ex.execute(&Command::Undo).unwrap();
     assert_eq!(ex.settings(), s.settings());
@@ -1115,4 +1117,44 @@ fn a_snapshot_alone_is_saved() {
     assert!(report.written.is_some());
     let back = DevelopState::load(&sidecar).unwrap();
     assert!(back.snapshots().iter().any(|s| s.name == "Before"));
+}
+
+#[test]
+fn colour_grading_uses_lightroom_s_names_and_blending() {
+    // Lightroom keeps the shadow and highlight wheels' hue and saturation as
+    // split toning; Ambrotype's old names still set them.
+    let mut s = DevelopState::new();
+    s.execute(&set("ColorGradeShadowHue", json!(220))).unwrap();
+    assert_eq!(num(&s, "SplitToningShadowHue"), Some(220.0));
+    assert!(s.get("ColorGradeShadowHue").is_none());
+    // A wheel on a fresh photo writes Lightroom's default Blending, so the
+    // photo doesn't read as old split toning (Blending 100) in Lightroom.
+    assert_eq!(num(&s, "ColorGradeBlending"), Some(50.0));
+    s.execute(&Command::ResetParam {
+        name: "ColorGradeShadowHue".into(),
+    })
+    .unwrap();
+    assert!(s.get("SplitToningShadowHue").is_none());
+
+    // Old split toning keeps the 100 Lightroom blends it at.
+    let mut old = DevelopState::from_settings(
+        [
+            ("SplitToningShadowHue".to_string(), Value::Number(30.0)),
+            (
+                "SplitToningShadowSaturation".to_string(),
+                Value::Number(40.0),
+            ),
+        ]
+        .into(),
+    );
+    old.execute(&set("SplitToningHighlightSaturation", json!(20)))
+        .unwrap();
+    assert_eq!(num(&old, "ColorGradeBlending"), Some(100.0));
+
+    // A state with Ambrotype's old names reads as Lightroom's.
+    let renamed = DevelopState::from_settings(
+        [("ColorGradeHighlightSat".to_string(), Value::Number(15.0))].into(),
+    );
+    assert_eq!(num(&renamed, "SplitToningHighlightSaturation"), Some(15.0));
+    assert!(renamed.get("ColorGradeHighlightSat").is_none());
 }

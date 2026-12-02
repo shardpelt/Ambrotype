@@ -71,7 +71,7 @@ await invoke("execute", { commands: [{ cmd: "undo" }] });
 await invoke("execute", { commands: [{ cmd: "apply_preset", path: "/presets/Warm.xmp", amount: 100 }] });
 ```
 
-Settings use Lightroom's names (`Exposure2012`, `Temperature`, `ColorGradeShadowHue`); [settings-reference.md](settings-reference.md) lists them all.
+Settings use Lightroom's names (`Exposure2012`, `Temperature`, `SplitToningShadowHue`); [settings-reference.md](settings-reference.md) lists them all.
 
 ### The preview
 

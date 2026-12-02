@@ -282,7 +282,9 @@ fn black_white_panel() -> Panel {
 
 fn color_grading_panel() -> Panel {
     let grading = |region: &str| {
-        let names = ["Hue", "Sat", "Lum"].map(|k| format!("ColorGrade{region}{k}"));
+        // Lightroom's names: the shadow and highlight wheels' hue and
+        // saturation are split-toning settings.
+        let names = amb_presets::color_grading::wheel(region);
         section(
             region,
             &[

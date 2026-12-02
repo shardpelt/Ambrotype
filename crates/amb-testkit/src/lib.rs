@@ -182,9 +182,10 @@ pub fn default_plan() -> Vec<Sweep> {
         }
     }
     let hues: Vec<f64> = (0..12).map(|i| f64::from(i) * 30.0).collect();
-    for region in ["Shadow", "Midtone", "Highlight", "Global"] {
-        let (hue, sat) = grade_hue_sat(region);
-        let lum = format!("ColorGrade{region}Lum");
+    // Lightroom's names: the shadow and highlight wheels' hue and saturation
+    // are split-toning settings (a kit with ours measured nothing, 2026-12-02).
+    for region in amb_presets::color_grading::REGIONS {
+        let [hue, sat, lum] = amb_presets::color_grading::wheel(region);
         plan.push(
             Sweep::new("color_grading", hue.clone(), &hues).with(sat.clone(), Value::Number(50.0)),
         );
@@ -254,23 +255,6 @@ pub fn default_plan() -> Vec<Sweep> {
     }
     plan.extend(interaction_sweeps());
     plan
-}
-
-/// A Color Grading wheel's hue and saturation settings. Lightroom keeps the
-/// shadow and highlight wheels' in the split-toning settings and drops
-/// `ColorGradeShadowHue` and the like; only their Lum, and the midtone and
-/// global wheels, have Color Grading names (measured in the trial, 2026-12-02).
-fn grade_hue_sat(region: &str) -> (String, String) {
-    match region {
-        "Shadow" | "Highlight" => (
-            format!("SplitToning{region}Hue"),
-            format!("SplitToning{region}Saturation"),
-        ),
-        _ => (
-            format!("ColorGrade{region}Hue"),
-            format!("ColorGrade{region}Sat"),
-        ),
-    }
 }
 
 /// The process version every kit file names: the one Lightroom Classic 16.0.1

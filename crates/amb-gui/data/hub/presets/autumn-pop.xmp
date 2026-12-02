@@ -15,10 +15,10 @@
     crs:LuminanceAdjustmentOrange="-5"
     crs:LuminanceAdjustmentYellow="-10"
     crs:LuminanceAdjustmentBlue="-10"
-    crs:ColorGradeHighlightHue="40"
-    crs:ColorGradeHighlightSat="15"
-    crs:ColorGradeShadowHue="25"
-    crs:ColorGradeShadowSat="8"
+    crs:SplitToningHighlightHue="40"
+    crs:SplitToningHighlightSaturation="15"
+    crs:SplitToningShadowHue="25"
+    crs:SplitToningShadowSaturation="8"
     crs:ColorGradeBlending="60">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Autumn Pop</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Seasons</rdf:li></rdf:Alt></crs:Group>

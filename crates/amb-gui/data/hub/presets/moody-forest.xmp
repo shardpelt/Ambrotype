@@ -12,8 +12,9 @@
     crs:SaturationAdjustmentGreen="-40"
     crs:LuminanceAdjustmentGreen="-20"
     crs:SaturationAdjustmentYellow="-25"
-    crs:ColorGradeShadowHue="190"
-    crs:ColorGradeShadowSat="20"
+    crs:SplitToningShadowHue="190"
+    crs:ColorGradeBlending="50"
+    crs:SplitToningShadowSaturation="20"
     crs:PostCropVignetteAmount="-20">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Moody Forest</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Film &amp; mood</rdf:li></rdf:Alt></crs:Group>

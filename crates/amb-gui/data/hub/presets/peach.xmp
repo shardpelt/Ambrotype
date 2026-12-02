@@ -9,8 +9,9 @@
     crs:Vibrance="-5"
     crs:HueAdjustmentOrange="-5"
     crs:LuminanceAdjustmentOrange="+12"
-    crs:ColorGradeHighlightHue="25"
-    crs:ColorGradeHighlightSat="18">
+    crs:SplitToningHighlightHue="25"
+    crs:ColorGradeBlending="50"
+    crs:SplitToningHighlightSaturation="18">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Peach</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Everyday</rdf:li></rdf:Alt></crs:Group>
    <crs:Description><rdf:Alt><rdf:li xml:lang="x-default">Pastel warmth for portraits.</rdf:li></rdf:Alt></crs:Description>

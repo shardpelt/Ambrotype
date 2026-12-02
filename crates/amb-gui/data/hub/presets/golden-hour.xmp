@@ -7,10 +7,10 @@
     crs:Highlights2012="-35"
     crs:Shadows2012="+25"
     crs:Vibrance="+15"
-    crs:ColorGradeHighlightHue="42"
-    crs:ColorGradeHighlightSat="28"
-    crs:ColorGradeShadowHue="30"
-    crs:ColorGradeShadowSat="10"
+    crs:SplitToningHighlightHue="42"
+    crs:SplitToningHighlightSaturation="28"
+    crs:SplitToningShadowHue="30"
+    crs:SplitToningShadowSaturation="10"
     crs:ColorGradeBlending="70">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Golden Hour</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Everyday</rdf:li></rdf:Alt></crs:Group>

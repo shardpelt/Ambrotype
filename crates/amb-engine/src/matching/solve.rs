@@ -131,8 +131,9 @@ impl Start {
             }
         };
         let tints = ["Shadow", "Highlight"].map(|zone| {
-            let hue = num(base, &format!("ColorGrade{zone}Hue")).unwrap_or(0.0);
-            let sat = num(base, &format!("ColorGrade{zone}Sat")).unwrap_or(0.0);
+            let [hue, sat, _] = amb_presets::color_grading::wheel(zone);
+            let hue = num(base, &hue).unwrap_or(0.0);
+            let sat = num(base, &sat).unwrap_or(0.0);
             let r = hue.to_radians();
             [sat * r.cos(), sat * r.sin()]
         });
@@ -180,8 +181,14 @@ impl Start {
             let (u, v) = (u0 + du, v0 + dv);
             let sat = r(u.hypot(v).min(100.0), 1.0);
             let hue = r(v.atan2(u).to_degrees().rem_euclid(360.0), 1.0) % 360.0;
-            set(&mut s, &format!("ColorGrade{zone}Hue"), hue);
-            set(&mut s, &format!("ColorGrade{zone}Sat"), sat);
+            let [hue_name, sat_name, _] = amb_presets::color_grading::wheel(zone);
+            set(&mut s, &hue_name, hue);
+            set(&mut s, &sat_name, sat);
+            // Keep the Blending Lightroom applied, or split toning alone would
+            // read as old split toning (Blending 100) there and here.
+            let blending = amb_presets::color_grading::blending(base);
+            s.entry("ColorGradeBlending".into())
+                .or_insert(Value::Number(blending));
         }
         s
     }

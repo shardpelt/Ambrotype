@@ -2,9 +2,11 @@
 // Colour-grading wheels widget (Lightroom "Color Grading"). Plain JS, no build step.
 //
 //   const wheels = AmbWheels.create(container, { onInput(changes), onCommit(changes) });
-//   wheels.set({ ColorGradeShadowHue: 210, ColorGradeShadowSat: 35 });   // missing = 0
+//   wheels.set({ SplitToningShadowHue: 210, SplitToningShadowSaturation: 35 });   // missing = 0
 //
-// Each wheel edits ColorGrade{Shadow|Midtone|Highlight|Global}{Hue|Sat|Lum}:
+// Each wheel edits a hue, a saturation and a luminance, by Lightroom's names
+// (wheelSetting below: the shadow and highlight wheels' hue and saturation are
+// its split-toning settings, the rest ColorGrade{Region}{Hue|Sat|Lum}):
 // hue 0..359 is the angle (0 = red pointing right, increasing counter-clockwise:
 // yellow 60, green 120, cyan 180, blue 240, magenta 300 — the same HSV hues as
 // the app's rainbow hue slider), saturation 0..100 is the distance from the
@@ -25,7 +27,11 @@
     { key: "Highlight", label: tKey("Highs"), title: tKey("Highlights") },
     { key: "Global", label: tKey("Global"), title: tKey("Global") },
   ];
-  const TAGS = REGIONS.flatMap((r) => ["Hue", "Sat", "Lum"].map((k) => `ColorGrade${r.key}${k}`));
+  // The setting a wheel's part edits, as amb_presets::color_grading::wheel names it.
+  const wheelSetting = (region, k) => (region === "Shadow" || region === "Highlight") && k !== "Lum"
+    ? `SplitToning${region}${k === "Sat" ? "Saturation" : "Hue"}`
+    : `ColorGrade${region}${k}`;
+  const TAGS = REGIONS.flatMap((r) => ["Hue", "Sat", "Lum"].map((k) => wheelSetting(r.key, k)));
   const RAINBOW = "linear-gradient(90deg,#e04848,#e6d33a,#4fbf4f,#3fc6c6,#4170e0,#d64fb5,#e04848)";
   const LUM_TRACK = "linear-gradient(90deg,#111,#888,#eee)";
   const WHEEL_VALUE = 0.8;  // HSV value of the painted wheel: bright but not glaring on a dark UI
@@ -84,7 +90,7 @@
   // ({ start, offset: [dx, dy] } while the puck is dragged), `diameter` (CSS px),
   // and its elements.
 
-  const wheelTag = (wh, k) => `ColorGrade${wh.region.key}${k}`;
+  const wheelTag = (wh, k) => wheelSetting(wh.region.key, k);
 
   // A labelled range slider with a numeric readout; drag = input, release = commit,
   // double-click = reset to 0.
@@ -352,7 +358,7 @@
 
     return {
       element: root,
-      /** Load values from the app state: { ColorGradeShadowHue: 210, ... }; missing = 0.
+      /** Load values from the app state: { SplitToningShadowHue: 210, ... }; missing = 0.
        *  A wheel being dragged keeps its values. */
       set(values) { for (const w of wheels) if (!w.dragging()) w.set(values || {}); },
       /** All twelve values. */

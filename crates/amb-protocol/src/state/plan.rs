@@ -21,16 +21,19 @@ impl DevelopState {
                             .into(),
                     });
                 }
+                // An old name sets the setting Lightroom names it by.
                 let info = known(name)?;
                 let v = convert::value_from_command(&info, value, clamped)?;
-                next.insert(name.clone(), v);
-                after_set(name, next, notes)?;
+                next.insert(info.name.clone(), v);
+                keep_blending(&info.name, &self.settings, next);
+                after_set(&info.name, next, notes)?;
             }
             Command::SetFilmStock { id } => film_stock(id, next, notes)?,
             Command::AdjustParam { name, delta } => {
                 self.plan_adjust(name, delta, next, clamped, notes)?;
             }
             Command::ResetParam { name } => {
+                let name = color_grading::current_name(name);
                 if !self.settings.contains_key(name) {
                     known(name)?;
                 }
@@ -117,13 +120,14 @@ impl DevelopState {
 
     fn plan_adjust(
         &self,
-        name: &String,
+        name: &str,
         delta: &f64,
         next: &mut BTreeMap<String, Value>,
         clamped: &mut Vec<Clamp>,
         notes: &mut Vec<String>,
     ) -> Result<(), Error> {
         let info = known(name)?;
+        let name = &info.name;
         if info.kind != "number" {
             return Err(Error::WrongKind {
                 name: name.clone(),
@@ -153,6 +157,7 @@ impl DevelopState {
         }
         let v = convert::clamp_number(&info, sum, clamped);
         next.insert(name.clone(), Value::Number(v));
+        keep_blending(name, &self.settings, next);
         after_set(name, next, notes)?;
         Ok(())
     }
@@ -395,6 +400,16 @@ fn film_stock(
         t.grain_amount, t.halation, t.bloom
     ));
     Ok(())
+}
+
+/// A colour grading change writes the Blending Lightroom was applying, when
+/// none is written: otherwise a photo with only split toning would turn into
+/// old split toning in Lightroom (Blending 100), or out of it here.
+fn keep_blending(name: &str, before: &BTreeMap<String, Value>, next: &mut BTreeMap<String, Value>) {
+    if color_grading::is_grading(name) && !next.contains_key("ColorGradeBlending") {
+        let b = color_grading::blending(before);
+        next.insert("ColorGradeBlending".into(), Value::Number(b));
+    }
 }
 
 /// Side effects Lightroom applies when a slider moves, plus guidance notes.

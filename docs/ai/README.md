@@ -1,6 +1,6 @@
 # Driving Ambrotype from an AI or a script
 
-Ambrotype edits photos the way Lightroom does: as a non-destructive recipe of Camera Raw settings (`crs:` tags such as `Exposure2012` or `ColorGradeShadowHue`) stored in an XMP sidecar next to the raw file. Features Lightroom lacks (e.g. film negative conversion) use our own `amb:` tags (e.g. `amb:NegativeConvert`, `amb:FilmStock`), which work with the same commands. An AI assistant edits a photo by changing those settings through the **same validated, undoable commands** a human's slider moves produce. It never paints pixels.
+Ambrotype edits photos the way Lightroom does: as a non-destructive recipe of Camera Raw settings (`crs:` tags such as `Exposure2012` or `SplitToningShadowHue`) stored in an XMP sidecar next to the raw file. Features Lightroom lacks (e.g. film negative conversion) use our own `amb:` tags (e.g. `amb:NegativeConvert`, `amb:FilmStock`), which work with the same commands. An AI assistant edits a photo by changing those settings through the **same validated, undoable commands** a human's slider moves produce. It never paints pixels.
 
 This guide covers what works **today, through the `amb` command-line tool**. The same commands are available to your own AI app through the MCP server, `amb mcp` ([mcp.md](mcp.md)). Inside the editor, the assistant panel lets your own model (API key or a local model) do the same ([assistant.md](assistant.md)).
 
@@ -303,8 +303,8 @@ These are **starting points**. Apply them with `--dry-run`, render, look, and ad
 
 | Intent | Settings |
 |---|---|
-| **Warmer** | Temperature +300 to +800 K above the current value. If the photo is As Shot, read the as-shot temperature from `amb render` and `set_param` Temperature to the sum; the tint stays as shot. Optional: Tint +3 to +6 on top. Warm the highlights only with ColorGradeHighlightHue 40-50, ColorGradeHighlightSat 10-20. |
-| **Cooler** | Temperature -300 to -800 K below the current value (As Shot: as for Warmer, set Temperature then the as-shot Tint). Cool shadows only: ColorGradeShadowHue 200-220, ColorGradeShadowSat 10-20. |
+| **Warmer** | Temperature +300 to +800 K above the current value. If the photo is As Shot, read the as-shot temperature from `amb render` and `set_param` Temperature to the sum; the tint stays as shot. Optional: Tint +3 to +6 on top. Warm the highlights only with SplitToningHighlightHue 40-50, SplitToningHighlightSaturation 10-20. |
+| **Cooler** | Temperature -300 to -800 K below the current value (As Shot: as for Warmer, set Temperature then the as-shot Tint). Cool shadows only: SplitToningShadowHue 200-220, SplitToningShadowSaturation 10-20. |
 | **Green or magenta cast** | Green cast: Tint +5 to +15. Magenta cast: Tint -5 to -15. If the photo is As Shot, first `set_param` Temperature to the as-shot temperature from `amb render`, then Tint to the as-shot tint plus the correction. Cast only in the shadows: ShadowTint *(planned)*. |
 | **Brighter** | Exposure2012 +0.3 to +1.0. If the sky or highlights then clip: Highlights2012 -20 to -50, Whites2012 -5 to -15. |
 | **Darker, moodier** | Exposure2012 -0.3 to -0.7, Highlights2012 -20 to -40, Blacks2012 -5 to -15, Vibrance -5 to -15. Optional vignette: PostCropVignetteAmount -15 to -30. |
@@ -312,8 +312,8 @@ These are **starting points**. Apply them with `--dry-run`, render, look, and ad
 | **Less contrast, softer** | Contrast2012 -10 to -25, Highlights2012 -10, Shadows2012 +10. Dreamy: Clarity2012 -10 to -30, Texture -10 to -20. |
 | **Recover a bright sky** | Highlights2012 -40 to -80, Whites2012 -10 to -20, LuminanceAdjustmentBlue -10 to -25, SaturationAdjustmentBlue +5 to +15. Dehaze +10 to +20. |
 | **Open up shadows, backlit subject** | Shadows2012 +30 to +60, Blacks2012 +5 to +10, Exposure2012 +0.2 to +0.4, Highlights2012 -20 to -40. |
-| **Matte / faded film** | Lift the black point and dim the white point with the curve: ToneCurvePV2012 `[[0,30],[64,70],[192,195],[255,245]]`. Contrast2012 -10 to -20, Saturation -10 to -20, Vibrance +5. Optional cool-shadow tint: ColorGradeShadowHue 210, ColorGradeShadowSat 8. Grain: GrainAmount 15-25, GrainSize 25-35. |
-| **Moody teal-orange** | Shadows teal, highlights orange: ColorGradeShadowHue 190-200, ColorGradeShadowSat 20-35, ColorGradeHighlightHue 35-45, ColorGradeHighlightSat 15-25, ColorGradeBlending 50-70. Push greens towards muted teal: HueAdjustmentGreen +20 to +40, SaturationAdjustmentGreen -20 to -40. Deepen blues: SaturationAdjustmentBlue +10 to +20, LuminanceAdjustmentBlue -10 to -20. Mood: Exposure2012 -0.2, Highlights2012 -30, Blacks2012 -10, Saturation -5 to -10, Vibrance +10 to +20. |
+| **Matte / faded film** | Lift the black point and dim the white point with the curve: ToneCurvePV2012 `[[0,30],[64,70],[192,195],[255,245]]`. Contrast2012 -10 to -20, Saturation -10 to -20, Vibrance +5. Optional cool-shadow tint: SplitToningShadowHue 210, SplitToningShadowSaturation 8. Grain: GrainAmount 15-25, GrainSize 25-35. |
+| **Moody teal-orange** | Shadows teal, highlights orange: SplitToningShadowHue 190-200, SplitToningShadowSaturation 20-35, SplitToningHighlightHue 35-45, SplitToningHighlightSaturation 15-25, ColorGradeBlending 50-70. Push greens towards muted teal: HueAdjustmentGreen +20 to +40, SaturationAdjustmentGreen -20 to -40. Deepen blues: SaturationAdjustmentBlue +10 to +20, LuminanceAdjustmentBlue -10 to -20. Mood: Exposure2012 -0.2, Highlights2012 -30, Blacks2012 -10, Saturation -5 to -10, Vibrance +10 to +20. |
 | **Brighter, cleaner skin** | Skin lives mostly in the orange band (and some red): LuminanceAdjustmentOrange +10 to +25, LuminanceAdjustmentRed +5. Too orange: SaturationAdjustmentOrange -5 to -15. Raise colour with Vibrance rather than Saturation: Adobe's Vibrance protects skin tones. Smoother skin: Texture -10 to -25. |
 | **Punchy landscape** | Vibrance +20 to +35, Highlights2012 -40, Shadows2012 +30, Whites2012 +10, Blacks2012 -10, SaturationAdjustmentBlue +10, LuminanceAdjustmentBlue -10. Clarity2012 +10 to +25 and Dehaze +5 to +15. |
 | **Muted, desaturated** | Saturation -15 to -30 with Vibrance 0 to +5 (keeps some colour in muted areas), or Vibrance -20 to -40 for a gentler effect. |
@@ -332,10 +332,10 @@ User: *"Make it moodier, teal and orange, but keep the faces natural."*
   {"cmd": "adjust_param", "name": "Exposure2012", "delta": -0.2},
   {"cmd": "set_param", "name": "Highlights2012", "value": -30},
   {"cmd": "set_param", "name": "Blacks2012", "value": -10},
-  {"cmd": "set_param", "name": "ColorGradeShadowHue", "value": 195},
-  {"cmd": "set_param", "name": "ColorGradeShadowSat", "value": 28},
-  {"cmd": "set_param", "name": "ColorGradeHighlightHue", "value": 40},
-  {"cmd": "set_param", "name": "ColorGradeHighlightSat", "value": 18},
+  {"cmd": "set_param", "name": "SplitToningShadowHue", "value": 195},
+  {"cmd": "set_param", "name": "SplitToningShadowSaturation", "value": 28},
+  {"cmd": "set_param", "name": "SplitToningHighlightHue", "value": 40},
+  {"cmd": "set_param", "name": "SplitToningHighlightSaturation", "value": 18},
   {"cmd": "set_param", "name": "ColorGradeBlending", "value": 60},
   {"cmd": "set_param", "name": "HueAdjustmentGreen", "value": 30},
   {"cmd": "set_param", "name": "SaturationAdjustmentGreen", "value": -30},

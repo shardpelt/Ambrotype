@@ -6,10 +6,11 @@
     crs:Contrast2012="+35"
     crs:Saturation="+20"
     crs:Blacks2012="-10"
-    crs:ColorGradeShadowHue="220"
-    crs:ColorGradeShadowSat="45"
-    crs:ColorGradeHighlightHue="65"
-    crs:ColorGradeHighlightSat="45">
+    crs:SplitToningShadowHue="220"
+    crs:ColorGradeBlending="50"
+    crs:SplitToningShadowSaturation="45"
+    crs:SplitToningHighlightHue="65"
+    crs:SplitToningHighlightSaturation="45">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Cross-process</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Wild</rdf:li></rdf:Alt></crs:Group>
    <crs:Description><rdf:Alt><rdf:li xml:lang="x-default">Slide film developed as a negative: blue shadows, yellow highlights, harsh contrast.</rdf:li></rdf:Alt></crs:Description>

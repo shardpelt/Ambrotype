@@ -8,6 +8,7 @@
 
 pub mod ai_free;
 pub mod amount;
+pub mod color_grading;
 pub mod files;
 pub mod limits;
 pub mod linked;
@@ -86,7 +87,8 @@ impl Preset {
     }
 
     pub fn parse_xmp(text: &str) -> Result<Preset, Error> {
-        let settings = xmp::parse_crs(text)?;
+        let mut settings = xmp::parse_crs(text)?;
+        color_grading::rename_old(&mut settings);
         let is_preset = PRESET_MARKERS.iter().any(|k| settings.contains_key(*k));
         Ok(Preset {
             format: if is_preset {
@@ -119,6 +121,7 @@ impl Preset {
         if let (Some(uuid), false) = (uuid, settings.contains_key("UUID")) {
             settings.insert("UUID".into(), uuid.clone());
         }
+        color_grading::rename_old(&mut settings);
         Ok(Preset {
             format: SourceFormat::Lrtemplate,
             settings,

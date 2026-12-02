@@ -17,10 +17,10 @@
     crs:LuminanceAdjustmentYellow="+10"
     crs:LuminanceAdjustmentGreen="+20"
     crs:LuminanceAdjustmentMagenta="+10"
-    crs:ColorGradeHighlightHue="60"
-    crs:ColorGradeHighlightSat="8"
-    crs:ColorGradeShadowHue="330"
-    crs:ColorGradeShadowSat="6"
+    crs:SplitToningHighlightHue="60"
+    crs:SplitToningHighlightSaturation="8"
+    crs:SplitToningShadowHue="330"
+    crs:SplitToningShadowSaturation="6"
     crs:ColorGradeBlending="70">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Spring Bloom</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Seasons</rdf:li></rdf:Alt></crs:Group>

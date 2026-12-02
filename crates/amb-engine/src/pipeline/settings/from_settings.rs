@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `DevelopSettings` read from a photo's settings map.
 
+use amb_presets::color_grading;
+
 use super::tags::{LEGACY_TONE, is_rendered, with_legacy_tone, without_switched_off};
 use super::*;
 use super::{
@@ -12,6 +14,16 @@ impl DevelopSettings {
     /// Build from Camera Raw settings. Returns the settings plus the names of
     /// present tags this pipeline does not render yet.
     pub fn from_settings(settings: &BTreeMap<String, Value>) -> (DevelopSettings, Vec<String>) {
+        // Ambrotype's old Color Grading names read as Lightroom's.
+        let renamed = color_grading::OLD_NAMES
+            .iter()
+            .any(|(old, _)| settings.contains_key(*old))
+            .then(|| {
+                let mut s = settings.clone();
+                color_grading::rename_old(&mut s);
+                s
+            });
+        let settings = renamed.as_ref().unwrap_or(settings);
         let switched = without_switched_off(settings);
         let settings = switched.as_ref().unwrap_or(settings);
         let legacy = with_legacy_tone(settings, &Calibration::default().legacy_tone);
@@ -92,19 +104,10 @@ impl DevelopSettings {
         g.midtones = wheel(settings, "Midtone");
         g.highlights = wheel(settings, "Highlight");
         g.global = wheel(settings, "Global");
-        g.blending = num(settings, "ColorGradeBlending").unwrap_or(50.0);
+        // Lightroom's Blending: 100 for old split toning (no Color Grading setting).
+        g.blending = color_grading::blending(settings);
         // Camera Raw reuses SplitToningBalance as the Color Grading balance.
         g.balance = num(settings, "SplitToningBalance").unwrap_or(0.0);
-        // Legacy split toning (pre-Color-Grading presets): map onto the shadow/highlight wheels.
-        let has_grade = settings
-            .keys()
-            .any(|k| k.starts_with("ColorGrade") && k != "ColorGradeBlending");
-        if !has_grade {
-            g.shadows.hue = num(settings, "SplitToningShadowHue").unwrap_or(0.0);
-            g.shadows.sat = num(settings, "SplitToningShadowSaturation").unwrap_or(0.0);
-            g.highlights.hue = num(settings, "SplitToningHighlightHue").unwrap_or(0.0);
-            g.highlights.sat = num(settings, "SplitToningHighlightSaturation").unwrap_or(0.0);
-        }
         s.color = c;
         s.dehaze = num(settings, "Dehaze").unwrap_or(0.0);
         s.local = LocalContrast {

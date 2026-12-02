@@ -90,14 +90,21 @@ impl Registry {
         })
     }
 
+    /// A tag by name; an old name gives the setting Lightroom names it by.
+    fn tag(&self, name: &str) -> Option<&TagInfo> {
+        self.tags.get(crate::color_grading::current_name(name))
+    }
+
     /// The `(min, max)` a tag's number may take, where the registry gives them.
     pub fn range(&self, name: &str) -> (Option<f64>, Option<f64>) {
-        self.tags.get(name).map_or((None, None), |t| (t.min, t.max))
+        self.tag(name).map_or((None, None), |t| (t.min, t.max))
     }
 
     /// Look up a tag by exact name, falling back to prefix rules (e.g. `Table_<digest>`).
+    /// An old name gives the setting Lightroom names it by
+    /// ([`crate::color_grading::OLD_NAMES`]).
     pub fn lookup(&self, name: &str) -> Option<TagInfo> {
-        if let Some(info) = self.tags.get(name) {
+        if let Some(info) = self.tag(name) {
             return Some(info.clone());
         }
         self.prefix_rules
@@ -117,7 +124,7 @@ impl Registry {
 
     /// Does a non-default value of this setting need a learned model?
     pub fn needs_ai(&self, name: &str) -> bool {
-        self.tags.get(name).is_some_and(|t| t.ai)
+        self.tag(name).is_some_and(|t| t.ai)
     }
 
     /// The `add_mask` kinds that need a learned model (for the editor).
@@ -162,7 +169,7 @@ impl Registry {
 
     /// Numeric default for a tag, if the registry knows one.
     pub fn numeric_default(&self, name: &str) -> Option<f64> {
-        self.tags.get(name)?.default.as_ref()?.as_f64()
+        self.tag(name)?.default.as_ref()?.as_f64()
     }
 }
 

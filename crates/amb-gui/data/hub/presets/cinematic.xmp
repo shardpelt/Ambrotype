@@ -9,10 +9,11 @@
     crs:Blacks2012="+5"
     crs:Saturation="-10"
     crs:Vibrance="+10"
-    crs:ColorGradeShadowHue="195"
-    crs:ColorGradeShadowSat="35"
-    crs:ColorGradeHighlightHue="30"
-    crs:ColorGradeHighlightSat="25"
+    crs:SplitToningShadowHue="195"
+    crs:ColorGradeBlending="50"
+    crs:SplitToningShadowSaturation="35"
+    crs:SplitToningHighlightHue="30"
+    crs:SplitToningHighlightSaturation="25"
     crs:PostCropVignetteAmount="-20"
     crs:GrainAmount="10">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Cinematic</rdf:li></rdf:Alt></crs:Name>

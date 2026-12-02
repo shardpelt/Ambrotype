@@ -179,8 +179,9 @@ fn auto_white_balance_neutralises_greys() {
 fn grading_tints_the_shadows() {
     let img = photo(48, 32);
     let edit = settings(&[
-        ("ColorGradeShadowHue", 220.0),
-        ("ColorGradeShadowSat", 40.0),
+        ("SplitToningShadowHue", 220.0),
+        ("SplitToningShadowSaturation", 40.0),
+        ("ColorGradeBlending", 50.0),
     ]);
     let target = look_stats(&pipeline::render(&img, &develop_plain(&edit)));
     let opts = MatchOptions {
@@ -191,7 +192,7 @@ fn grading_tints_the_shadows() {
     let r = solve(&img, &Settings::new(), &target, &opts, &develop_plain);
     assert!(r.after < r.before / 5.0, "{r:?}");
     let got: Settings = r.changes.iter().cloned().collect();
-    let hue = num(&got, "ColorGradeShadowHue").unwrap_or(0.0);
+    let hue = num(&got, "SplitToningShadowHue").unwrap_or(0.0);
     assert!((hue - 220.0).abs() < 40.0, "{r:?}");
 }
 

@@ -9,6 +9,7 @@ mod snapshots;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use amb_presets::color_grading;
 use amb_presets::registry::{Registry, TagInfo};
 use amb_presets::{Preset, Value};
 use serde::Serialize;
@@ -94,7 +95,8 @@ impl DevelopState {
     }
 
     /// A state holding `settings` (normalised to typed values), with no history.
-    pub fn from_settings(settings: BTreeMap<String, Value>) -> Self {
+    pub fn from_settings(mut settings: BTreeMap<String, Value>) -> Self {
+        color_grading::rename_old(&mut settings);
         DevelopState {
             settings: settings
                 .into_iter()

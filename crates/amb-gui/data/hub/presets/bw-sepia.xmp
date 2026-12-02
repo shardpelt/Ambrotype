@@ -7,10 +7,11 @@
     crs:Contrast2012="+5"
     crs:Highlights2012="-20"
     crs:Shadows2012="+15"
-    crs:ColorGradeShadowHue="35"
-    crs:ColorGradeShadowSat="25"
-    crs:ColorGradeHighlightHue="45"
-    crs:ColorGradeHighlightSat="15">
+    crs:SplitToningShadowHue="35"
+    crs:ColorGradeBlending="50"
+    crs:SplitToningShadowSaturation="25"
+    crs:SplitToningHighlightHue="45"
+    crs:SplitToningHighlightSaturation="15">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Sepia</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Black &amp; white</rdf:li></rdf:Alt></crs:Group>
    <crs:Description><rdf:Alt><rdf:li xml:lang="x-default">Warm-toned black and white.</rdf:li></rdf:Alt></crs:Description>

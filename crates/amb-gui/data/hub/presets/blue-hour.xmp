@@ -8,10 +8,11 @@
     crs:Highlights2012="-30"
     crs:Shadows2012="+15"
     crs:Vibrance="+15"
-    crs:ColorGradeShadowHue="220"
-    crs:ColorGradeShadowSat="25"
-    crs:ColorGradeHighlightHue="40"
-    crs:ColorGradeHighlightSat="15"
+    crs:SplitToningShadowHue="220"
+    crs:ColorGradeBlending="50"
+    crs:SplitToningShadowSaturation="25"
+    crs:SplitToningHighlightHue="40"
+    crs:SplitToningHighlightSaturation="15"
     crs:PostCropVignetteAmount="-15">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Blue Hour</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Film &amp; mood</rdf:li></rdf:Alt></crs:Group>

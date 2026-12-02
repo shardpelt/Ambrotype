@@ -97,8 +97,8 @@
     $("load-xmp").onclick = () => curve.set("ToneCurvePV2012", ["0, 20", "128, 128", "255, 235"]);
     $("reset-curves").onclick = () => AmbCurve.TAGS.forEach((t) => curve.reset(t));
     $("load-grade").onclick = () => wheels.set({
-      ColorGradeShadowHue: 200, ColorGradeShadowSat: 35, ColorGradeShadowLum: -10,
-      ColorGradeHighlightHue: 40, ColorGradeHighlightSat: 30, ColorGradeHighlightLum: "+5",
+      SplitToningShadowHue: 200, SplitToningShadowSaturation: 35, ColorGradeShadowLum: -10,
+      SplitToningHighlightHue: 40, SplitToningHighlightSaturation: 30, ColorGradeHighlightLum: "+5",
       ColorGradeMidtoneHue: 25, ColorGradeMidtoneSat: 10,
     });
     $("reset-grade").onclick = () => wheels.set({});

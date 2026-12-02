@@ -86,3 +86,23 @@ await t.step("dragging a colour wheel's puck sets hue and saturation, as one ste
   t.key("Ctrl+Z");
   await t.until("undone", () => !t.setting("ColorGradeMidtoneSat") && t.historyLength() === steps);
 });
+
+await t.step("the shadows wheel saves Lightroom's split-toning names, with its Blending", async () => {
+  // Lightroom keeps the shadow and highlight wheels' hue and saturation as
+  // split toning, and drops ColorGradeShadowHue and the like.
+  const wheel = ui.wheels.element.querySelector('.amb-wheel[data-region="Shadow"]');
+  const canvas = wheel.querySelector("canvas");
+  ui.wheels.view("3way");
+  ui.wheels.refresh();
+  await t.until("the wheel has a size", () => canvas.getBoundingClientRect().width > 50);
+  canvas.setPointerCapture = () => {}; // the pointer is made up here
+  const steps = t.historyLength();
+  const c = canvas.getBoundingClientRect();
+  const mid = [c.left + c.width / 2, c.top + c.height / 2];
+  await dragPointer(canvas, mid, [mid[0], mid[1] - c.height / 4]);
+  await t.until("a shadow tint", () => t.setting("SplitToningShadowSaturation") > 30, 30000);
+  t.expect(!t.setting("ColorGradeShadowSat"), "not under the old name");
+  t.expect(Number(t.setting("ColorGradeBlending")) === 50, `blending ${t.setting("ColorGradeBlending")}`);
+  t.key("Ctrl+Z");
+  await t.until("undone", () => !t.setting("SplitToningShadowSaturation") && t.historyLength() === steps);
+});

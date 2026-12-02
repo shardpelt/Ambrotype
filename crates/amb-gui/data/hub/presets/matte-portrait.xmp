@@ -9,8 +9,9 @@
     crs:Clarity2012="-15"
     crs:Texture="-10"
     crs:Saturation="-8"
-    crs:ColorGradeHighlightHue="35"
-    crs:ColorGradeHighlightSat="12">
+    crs:SplitToningHighlightHue="35"
+    crs:ColorGradeBlending="50"
+    crs:SplitToningHighlightSaturation="12">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Matte Portrait</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Everyday</rdf:li></rdf:Alt></crs:Group>
    <crs:Description><rdf:Alt><rdf:li xml:lang="x-default">Soft skin, lifted blacks and gentle warmth for portraits.</rdf:li></rdf:Alt></crs:Description>

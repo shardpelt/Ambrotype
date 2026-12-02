@@ -15,10 +15,10 @@
     crs:SaturationAdjustmentAqua="+30"
     crs:SaturationAdjustmentBlue="+25"
     crs:LuminanceAdjustmentBlue="-15"
-    crs:ColorGradeHighlightHue="45"
-    crs:ColorGradeHighlightSat="18"
-    crs:ColorGradeShadowHue="200"
-    crs:ColorGradeShadowSat="8"
+    crs:SplitToningHighlightHue="45"
+    crs:SplitToningHighlightSaturation="18"
+    crs:SplitToningShadowHue="200"
+    crs:SplitToningShadowSaturation="8"
     crs:ColorGradeBlending="60">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Summer Glow</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Seasons</rdf:li></rdf:Alt></crs:Group>

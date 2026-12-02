@@ -8,10 +8,11 @@
     crs:Blacks2012="+20"
     crs:Clarity2012="-15"
     crs:Vibrance="+30"
-    crs:ColorGradeShadowHue="185"
-    crs:ColorGradeShadowSat="55"
-    crs:ColorGradeHighlightHue="315"
-    crs:ColorGradeHighlightSat="50"
+    crs:SplitToningShadowHue="185"
+    crs:ColorGradeBlending="50"
+    crs:SplitToningShadowSaturation="55"
+    crs:SplitToningHighlightHue="315"
+    crs:SplitToningHighlightSaturation="50"
     amb:Effects="[{&quot;plugin&quot;:&quot;light-leak&quot;,&quot;params&quot;:{&quot;strength&quot;:35,&quot;size&quot;:45,&quot;edge&quot;:&quot;Right&quot;,&quot;colour&quot;:&quot;Pink&quot;,&quot;variation&quot;:3},&quot;amount&quot;:100.0,&quot;seed&quot;:1000}]">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Vaporwave</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Wild</rdf:li></rdf:Alt></crs:Group>

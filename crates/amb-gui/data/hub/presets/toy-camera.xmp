@@ -9,10 +9,11 @@
     crs:PostCropVignetteAmount="-70"
     crs:PostCropVignetteMidpoint="25"
     crs:PostCropVignetteFeather="60"
-    crs:ColorGradeShadowHue="200"
-    crs:ColorGradeShadowSat="20"
-    crs:ColorGradeHighlightHue="50"
-    crs:ColorGradeHighlightSat="20"
+    crs:SplitToningShadowHue="200"
+    crs:ColorGradeBlending="50"
+    crs:SplitToningShadowSaturation="20"
+    crs:SplitToningHighlightHue="50"
+    crs:SplitToningHighlightSaturation="20"
     amb:Effects="[{&quot;plugin&quot;:&quot;light-leak&quot;,&quot;params&quot;:{&quot;strength&quot;:45,&quot;size&quot;:35,&quot;edge&quot;:&quot;Right&quot;,&quot;colour&quot;:&quot;Red&quot;,&quot;variation&quot;:7},&quot;amount&quot;:100.0,&quot;seed&quot;:1000}]">
    <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">Toy camera</rdf:li></rdf:Alt></crs:Name>
    <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Wild</rdf:li></rdf:Alt></crs:Group>

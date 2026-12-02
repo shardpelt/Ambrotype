@@ -80,7 +80,7 @@ pub fn core() -> String {
     );
     let _ = writeln!(
         out,
-        "Grading: ColorGrade{{Shadow,Midtone,Highlight,Global}}{{Hue 0..359,Sat 0..100,Lum -100..100}}"
+        "Grading: SplitToning{{Shadow,Highlight}}{{Hue 0..359,Saturation 0..100}}, ColorGrade{{Midtone,Global}}{{Hue,Sat}}, ColorGrade{{Shadow,Midtone,Highlight,Global}}Lum -100..100"
     );
     let _ = writeln!(out, "B&W: ConvertToGrayscale=true");
     out
@@ -151,14 +151,13 @@ mod tests {
                 assert!(c.lookup(&format!("{kind}Adjustment{band}")).is_some());
             }
         }
-        for zone in ["Shadow", "Midtone", "Highlight", "Global"] {
-            for (part, lo, hi) in [
-                ("Hue", 0.0, 359.0),
-                ("Sat", 0.0, 100.0),
-                ("Lum", -100.0, 100.0),
-            ] {
-                let t = c.lookup(&format!("ColorGrade{zone}{part}")).unwrap();
-                assert_eq!((t.min, t.max), (Some(lo), Some(hi)), "{}", t.name);
+        for zone in amb_presets::color_grading::REGIONS {
+            let names = amb_presets::color_grading::wheel(zone);
+            let ranges = [(0.0, 359.0), (0.0, 100.0), (-100.0, 100.0)];
+            for (name, (lo, hi)) in names.iter().zip(ranges) {
+                let t = c.lookup(name).unwrap();
+                assert_eq!(&t.name, name, "a setting Lightroom has");
+                assert_eq!((t.min, t.max), (Some(lo), Some(hi)), "{name}");
             }
         }
         assert!(c.lookup("ConvertToGrayscale").is_some());

@@ -986,24 +986,6 @@
    "status": "planned"
   },
   {
-   "name": "ColorGradeShadowHue",
-   "group": "color_grading",
-   "kind": "number",
-   "min": 0,
-   "max": 359,
-   "default": 0,
-   "status": "approx"
-  },
-  {
-   "name": "ColorGradeShadowSat",
-   "group": "color_grading",
-   "kind": "number",
-   "min": 0,
-   "max": 100,
-   "default": 0,
-   "status": "approx"
-  },
-  {
    "name": "ColorGradeMidtoneHue",
    "group": "color_grading",
    "kind": "number",
@@ -1014,24 +996,6 @@
   },
   {
    "name": "ColorGradeMidtoneSat",
-   "group": "color_grading",
-   "kind": "number",
-   "min": 0,
-   "max": 100,
-   "default": 0,
-   "status": "approx"
-  },
-  {
-   "name": "ColorGradeHighlightHue",
-   "group": "color_grading",
-   "kind": "number",
-   "min": 0,
-   "max": 359,
-   "default": 0,
-   "status": "approx"
-  },
-  {
-   "name": "ColorGradeHighlightSat",
    "group": "color_grading",
    "kind": "number",
    "min": 0,
@@ -1113,7 +1077,7 @@
   },
   {
    "name": "SplitToningShadowHue",
-   "group": "split_toning",
+   "group": "color_grading",
    "kind": "number",
    "min": 0,
    "max": 359,
@@ -1122,7 +1086,7 @@
   },
   {
    "name": "SplitToningHighlightHue",
-   "group": "split_toning",
+   "group": "color_grading",
    "kind": "number",
    "min": 0,
    "max": 359,
@@ -1131,7 +1095,7 @@
   },
   {
    "name": "SplitToningShadowSaturation",
-   "group": "split_toning",
+   "group": "color_grading",
    "kind": "number",
    "min": 0,
    "max": 100,
@@ -1140,7 +1104,7 @@
   },
   {
    "name": "SplitToningHighlightSaturation",
-   "group": "split_toning",
+   "group": "color_grading",
    "kind": "number",
    "min": 0,
    "max": 100,

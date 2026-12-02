@@ -19,7 +19,7 @@ const RAINBOW = "linear-gradient(90deg,#e04848,#e6d33a,#4fbf4f,#3fc6c6,#4170e0,#
 
 function trackFor(def) {
   if (TRACKS[def.name]) return TRACKS[def.name];
-  if (/Hue$/.test(def.name) && def.name.startsWith("ColorGrade")) return RAINBOW;
+  if (/^(ColorGrade|SplitToning)\w*Hue$/.test(def.name)) return RAINBOW;
   const band = def.name.match(/^(Hue|Saturation|Luminance)Adjustment(\w+)$/);
   if (band) {
     const c = BAND_COLOURS[band[2]];

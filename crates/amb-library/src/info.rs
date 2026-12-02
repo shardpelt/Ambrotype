@@ -169,6 +169,23 @@ pub fn change_info(photo: &Path, change: &InfoChange) -> Result<PhotoInfo, Strin
     write_info(photo, &info)
 }
 
+/// A stack id from the time in milliseconds, never the same twice in one
+/// process (two stacks made within a millisecond would otherwise join).
+fn new_stack_id() -> String {
+    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let prev = LAST
+        .fetch_update(
+            std::sync::atomic::Ordering::SeqCst,
+            std::sync::atomic::Ordering::SeqCst,
+            |last| Some(now.max(last + 1)),
+        )
+        .unwrap_or(0);
+    format!("s{:x}", now.max(prev + 1))
+}
+
 /// Put `other` in the stack `original` is in (top of a new one when it is in
 /// none, with `other` under it). `original`'s info is the caller's, for a
 /// photo a session owns: it gets back the info to save when the stack is new.
@@ -176,10 +193,7 @@ pub fn stack_with(original: &PhotoInfo, other: &Path) -> Result<Option<PhotoInfo
     let (id, joined) = match &original.stack {
         Some(s) if !s.id.is_empty() => (s.id.clone(), None),
         _ => {
-            let millis = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_millis());
-            let id = format!("s{millis:x}");
+            let id = new_stack_id();
             let top = sidecar::StackRef {
                 id: id.clone(),
                 top: true,
@@ -200,6 +214,12 @@ pub fn stack_with(original: &PhotoInfo, other: &Path) -> Result<Option<PhotoInfo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stack_ids_are_never_the_same_twice() {
+        let ids: std::collections::HashSet<String> = (0..50).map(|_| new_stack_id()).collect();
+        assert_eq!(ids.len(), 50);
+    }
 
     #[test]
     fn an_unreadable_sidecar_is_never_written_over() {

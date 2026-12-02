@@ -18,8 +18,8 @@
 //!   (its EXIF, an `Exif` box, is added the same way when encoding).
 //! - OpenEXR: not yet.
 
-use crate::Format;
 use crate::exif::Tags;
+use crate::{Error, Format};
 
 mod avif;
 mod bmff;
@@ -328,11 +328,81 @@ fn embed_webp(bytes: &[u8], xmp: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// The most a JPEG segment holds (its length field is 16 bits and counts
+/// itself).
+const MAX_JPEG_SEGMENT: usize = 65_533;
+/// The XMP segment's namespace header, before the packet.
+const XMP_HEADER: usize = 29;
+
+/// A finished file with the metadata added, and what was left out.
+#[derive(Debug)]
+pub struct Embedded {
+    pub bytes: Vec<u8>,
+    /// For the person: each thing cut or left out, and why.
+    pub warnings: Vec<String>,
+}
+
+/// Whether the XMP and IPTC segments of `tags` fit in a JPEG.
+fn jpeg_fits(tags: &Tags) -> bool {
+    let xmp = xmp_packet(tags).map_or(0, |x| x.len() + XMP_HEADER);
+    let iptc = iptc_app13(&tags.keywords).map_or(0, |i| i.len());
+    xmp <= MAX_JPEG_SEGMENT && iptc <= MAX_JPEG_SEGMENT
+}
+
+/// `tags` with as many keywords as a JPEG's segments hold (the first ones),
+/// or `None` when they don't fit even with no keywords.
+fn jpeg_tags(tags: &Tags) -> Option<(Tags, usize)> {
+    if jpeg_fits(tags) {
+        return Some((tags.clone(), 0));
+    }
+    let with = |n: usize| Tags {
+        keywords: tags.keywords[..n].to_vec(),
+        ..tags.clone()
+    };
+    // Fitting is monotonic in the number of keywords: a binary search.
+    let (mut lo, mut hi) = (0, tags.keywords.len());
+    if !jpeg_fits(&with(0)) {
+        return None;
+    }
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if jpeg_fits(&with(mid)) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    Some((with(lo), tags.keywords.len() - lo))
+}
+
 /// `bytes` (a finished file) with the rating and keywords added, or unchanged
-/// when there are none or the format can't carry them yet.
-pub fn embed(format: Format, bytes: Vec<u8>, tags: &Tags) -> Vec<u8> {
+/// when there are none or the format can't carry them yet. What is cut or
+/// left out is in the warnings; an error when the metadata can't be made to
+/// fit a JPEG at all (a title or caption of tens of kilobytes).
+pub fn embed(format: Format, bytes: Vec<u8>, tags: &Tags) -> Result<Embedded, Error> {
+    let mut warnings = Vec::new();
+    let Some(_) = xmp_packet(tags) else {
+        return Ok(Embedded { bytes, warnings });
+    };
+    let tags = if format == Format::Jpeg {
+        let (fit, cut) = jpeg_tags(tags).ok_or_else(|| {
+            Error::Unsupported(
+                "the title, caption or copyright are too long for a JPEG's metadata; shorten them or choose another format".into(),
+            )
+        })?;
+        if cut > 0 {
+            warnings.push(format!(
+                "{cut} of {} keywords left out: too many for a JPEG's metadata",
+                tags.keywords.len()
+            ));
+        }
+        fit
+    } else {
+        tags.clone()
+    };
+    let tags = &tags;
     let Some(xmp) = xmp_packet(tags) else {
-        return bytes;
+        return Ok(Embedded { bytes, warnings });
     };
     let done = match format {
         Format::Jpeg => embed_jpeg(&bytes, Some(&xmp), tags),
@@ -341,7 +411,16 @@ pub fn embed(format: Format, bytes: Vec<u8>, tags: &Tags) -> Vec<u8> {
         Format::Webp => embed_webp(&bytes, &xmp),
         Format::Avif => embed_avif(&bytes, &xmp),
         Format::Jxl => jxl_with_boxes(&bytes, &[(*b"xml ", xmp.as_bytes())]),
-        Format::Exr => None,
+        Format::Exr => return Ok(Embedded { bytes, warnings }),
     };
-    done.unwrap_or(bytes)
+    Ok(match done {
+        Some(bytes) => Embedded { bytes, warnings },
+        None => {
+            warnings.push(format!(
+                "rating and keywords could not be added to this {} file",
+                format.extension()
+            ));
+            Embedded { bytes, warnings }
+        }
+    })
 }

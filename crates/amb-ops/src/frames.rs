@@ -97,7 +97,7 @@ fn scan(
     photo: &Path,
     layout: Layout,
 ) -> Result<(Vec<[f64; 4]>, amb_engine::raw::CameraImage), String> {
-    let settings = sidecar_settings(photo).0;
+    let settings = sidecar_settings(photo)?.0;
     let img = amb_engine::raw::load(photo).map_err(|e| format!("{}: {e}", photo.display()))?;
     let small = amb_engine::raw::downscale(&img, amb_engine::pipeline::GLOBALS_LONG_SIDE);
     let found = frames::find(
@@ -140,14 +140,29 @@ pub fn make_copies(
     crops: &[[f64; 4]],
 ) -> Result<Vec<Frame>, String> {
     check(photo)?;
-    crops
-        .iter()
-        .map(|crop| {
-            let edit = with_crop(settings, *crop);
-            let path = amb_library::virtual_copy::create(photo, &edit, keywords.to_vec())?;
-            Ok(Frame { path, crop: *crop })
-        })
-        .collect()
+    copies_with(settings, crops, |edit| {
+        amb_library::virtual_copy::create(photo, edit, keywords.to_vec())
+    })
+}
+
+/// [`make_copies`] with the copy maker given. A failure removes the copies
+/// already made: left behind, they would make `check` refuse every retry.
+fn copies_with(
+    settings: &BTreeMap<String, Value>,
+    crops: &[[f64; 4]],
+    create: impl Fn(&BTreeMap<String, Value>) -> Result<PathBuf, String>,
+) -> Result<Vec<Frame>, String> {
+    let mut made: Vec<Frame> = Vec::new();
+    for crop in crops {
+        match create(&with_crop(settings, *crop)) {
+            Ok(path) => made.push(Frame { path, crop: *crop }),
+            Err(e) => {
+                remove_all(made.iter().map(|f| &f.path));
+                return Err(e);
+            }
+        }
+    }
+    Ok(made)
 }
 
 /// Find the frames of `photo`'s scan and give each its crop ([`check`] says
@@ -177,33 +192,47 @@ pub fn split(photo: &Path, options: &Options) -> Result<Report, String> {
         return Ok(report);
     }
     // The copies first, so they take the edit as it is; then the photo.
-    let (settings, text) = sidecar_settings(photo);
+    let (settings, text) = sidecar_settings(photo)?;
     let keywords = text
         .as_deref()
         .map(sidecar::read_info)
         .unwrap_or_default()
         .keywords;
     report.frames.push(first);
-    report
-        .frames
-        .extend(make_copies(photo, &settings, &keywords, &crops[1..])?);
-    let merged = sidecar::merge(
-        text.as_deref().unwrap_or(""),
-        &with_crop(&settings, crops[0]),
-    )
-    .map_err(|e| e.to_string())?;
-    sidecar::write_atomic(&amb_engine::sidecar_path(photo), &merged).map_err(|e| e.to_string())?;
+    let copies = make_copies(photo, &settings, &keywords, &crops[1..])?;
+    let finish = || -> Result<(), String> {
+        let merged = sidecar::merge(
+            text.as_deref().unwrap_or(""),
+            &with_crop(&settings, crops[0]),
+        )
+        .map_err(|e| e.to_string())?;
+        sidecar::write_atomic(&amb_engine::sidecar_path(photo), &merged).map_err(|e| e.to_string())
+    };
+    // A failed last step leaves no copies behind, so the split can be retried.
+    if let Err(e) = finish() {
+        remove_all(copies.iter().map(|f| &f.path));
+        return Err(e);
+    }
+    report.frames.extend(copies);
     Ok(report)
 }
 
-/// A photo's edit and its sidecar text.
-fn sidecar_settings(photo: &Path) -> (BTreeMap<String, Value>, Option<String>) {
-    let text = amb_engine::sidecar_text(photo);
+/// A photo's edit and its sidecar text; an error when the sidecar exists but
+/// can't be read, so the split never writes over it.
+fn sidecar_settings(photo: &Path) -> Result<(BTreeMap<String, Value>, Option<String>), String> {
+    let text = crate::render::read_sidecar(photo)?;
     let settings = text
         .as_deref()
         .and_then(|t| amb_presets::xmp::parse_crs(t).ok())
         .unwrap_or_default();
-    (settings, text)
+    Ok((settings, text))
+}
+
+/// Remove sidecars a failed job made (best effort: they are ours, just made).
+fn remove_all<'a>(paths: impl Iterator<Item = &'a PathBuf>) {
+    for p in paths {
+        let _ = std::fs::remove_file(p);
+    }
 }
 
 /// `settings` with the crop set to `crop` and no straightening.
@@ -292,6 +321,39 @@ mod tests {
         }
         // Not again.
         assert!(split(&photo, &Options::default()).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unreadable_sidecar_stops_the_split_and_is_kept() {
+        let dir = temp("unreadable");
+        let photo = strip(&dir);
+        let sidecar = amb_engine::sidecar_path(&photo);
+        std::fs::write(&sidecar, [0xff, 0xfe, 0xfd]).unwrap(); // not UTF-8
+        let err = split(&photo, &Options::default()).unwrap_err();
+        assert!(err.contains("can't be read"), "{err}");
+        assert_eq!(std::fs::read(&sidecar).unwrap(), [0xff, 0xfe, 0xfd]);
+        assert!(amb_library::virtual_copy::copies_of(&photo).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_copy_removes_the_ones_made_so_the_split_can_retry() {
+        let dir = temp("rollback");
+        let photo = strip(&dir);
+        let calls = std::cell::Cell::new(0);
+        let crops = [[0.0, 0.0, 0.2, 1.0]; 3];
+        let err = copies_with(&BTreeMap::new(), &crops, |edit| {
+            calls.set(calls.get() + 1);
+            if calls.get() == 3 {
+                return Err("disk full".into());
+            }
+            amb_library::virtual_copy::create(&photo, edit, Vec::new())
+        })
+        .unwrap_err();
+        assert_eq!(err, "disk full");
+        assert!(amb_library::virtual_copy::copies_of(&photo).is_empty());
+        assert!(check(&photo).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

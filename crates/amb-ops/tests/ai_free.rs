@@ -156,6 +156,16 @@ fn no_model_runs_while_ai_free_mode_is_on() {
     );
     assert!(subject::select(&[0.0; 12], 2, 2, &[]).unwrap_err() == ai_free::MESSAGE);
     assert!(subject::find(subject::MapKind::People, &[0.0; 12], 2, 2).is_err());
+    // Object selection, by click and by words, refuses before any model.
+    let none = Default::default();
+    let click = amb_ops::object::Target::Click([0.5, 0.5]);
+    let refused = amb_ops::object::select(&img, &none, &click);
+    assert_eq!(refused.err().as_deref(), Some(ai_free::MESSAGE));
+    let refused = amb_ops::object::find(&img, &none, click);
+    assert_eq!(refused.err().as_deref(), Some(ai_free::MESSAGE));
+    let like = |_: &[f32], _: usize, _: usize| Ok(1.0);
+    let refused = amb_ops::object::select_words(&img, &none, &like);
+    assert_eq!(refused.err().as_deref(), Some(ai_free::MESSAGE));
     let again = dir.join("denoised-again.dng");
     let refused = amb_ops::denoise::denoise(&photo, Some(&again), 100.0, &|_, _| {}).unwrap_err();
     assert_eq!(refused, ai_free::MESSAGE);

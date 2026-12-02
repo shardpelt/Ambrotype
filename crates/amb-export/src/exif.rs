@@ -160,6 +160,27 @@ pub struct Tags {
     pub place: Option<(f64, f64)>,
 }
 
+/// The most bytes of a caption in the EXIF: its block is one JPEG segment
+/// of 65,533 bytes, and the rest of the block needs room.
+const MAX_EXIF_CAPTION: usize = 60_000;
+
+/// `tags` with the caption cut to [`MAX_EXIF_CAPTION`] bytes (on a
+/// character), and a warning when it was.
+pub(crate) fn capped_caption(tags: &Tags, warnings: &mut Vec<String>) -> Tags {
+    let mut tags = tags.clone();
+    if let Some(c) = tags.caption.as_mut().filter(|c| c.len() > MAX_EXIF_CAPTION) {
+        let mut end = MAX_EXIF_CAPTION;
+        while !c.is_char_boundary(end) {
+            end -= 1;
+        }
+        c.truncate(end);
+        warnings.push(format!(
+            "caption cut to {MAX_EXIF_CAPTION} bytes in the file's EXIF"
+        ));
+    }
+    tags
+}
+
 /// Signed degrees as EXIF GPS: the hemisphere and degrees, minutes, seconds.
 fn gps_of((lat, lon): (f64, f64)) -> Gps {
     let dms = |v: f64| {
@@ -594,5 +615,21 @@ mod tests {
         assert!(find(&ifd0, 0x8298).is_some());
         assert!(find(&ifd0, 0x010F).is_none() && find(&ifd0, 0x8769).is_none());
         assert!(build(&meta(), MetadataPolicy::None).is_none());
+    }
+
+    #[test]
+    fn a_long_caption_is_cut_on_a_character_and_said() {
+        let tags = Tags {
+            caption: Some("é".repeat(40_000)),
+            ..Default::default()
+        };
+        let mut warnings = Vec::new();
+        let cut = capped_caption(&tags, &mut warnings);
+        let c = cut.caption.unwrap();
+        assert!(c.len() <= MAX_EXIF_CAPTION && c.chars().all(|ch| ch == 'é'));
+        assert_eq!(warnings.len(), 1);
+        let mut none = Vec::new();
+        capped_caption(&Tags::default(), &mut none);
+        assert!(none.is_empty());
     }
 }

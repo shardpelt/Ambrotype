@@ -264,6 +264,35 @@ fn sharpest_part(grey: &[f32], w: usize, h: usize) -> f32 {
     tiles[..3].iter().sum::<f32>() / 3.0
 }
 
+/// A burst's photos best first, then (score 0) those whose preview could
+/// not be read: nothing was measured for them, so they are not ranked, and
+/// the note says so rather than "soft".
+fn ranked_with_unseen(g: &[PathBuf], looks: &[Option<Look>]) -> Vec<BurstPhoto> {
+    let seen: Vec<usize> = (0..g.len()).filter(|&i| looks[i].is_some()).collect();
+    let measured: Vec<Look> = seen.iter().filter_map(|&i| looks[i]).collect();
+    let mut out: Vec<BurstPhoto> = rank(&measured)
+        .into_iter()
+        .map(|r| BurstPhoto {
+            path: g[seen[r.index]].clone(),
+            score: r.score,
+            note: r.note,
+        })
+        .collect();
+    out.extend(
+        (0..g.len())
+            .filter(|&i| looks[i].is_none())
+            .map(|i| BurstPhoto {
+                path: g[i].clone(),
+                score: 0.0,
+                note: NOT_LOOKED_AT.into(),
+            }),
+    );
+    out
+}
+
+/// The note of a frame whose preview could not be read.
+pub(crate) const NOT_LOOKED_AT: &str = "not looked at";
+
 /// One photo of a burst, best first: its score and what stands out.
 #[derive(Debug, Clone, Serialize)]
 pub struct BurstPhoto {
@@ -307,30 +336,16 @@ pub fn best_in_bursts(
     let bursts = groups
         .into_iter()
         .map(|g| {
-            let looks: Vec<Look> = g
+            let looks: Vec<Option<Look>> = g
                 .par_iter()
                 .map(|p| {
-                    let look = thumb(p, 1600).map_or(
-                        Look {
-                            sharp: 0.0,
-                            eyes: None,
-                            faces: 0,
-                        },
-                        |img| look(&img),
-                    );
+                    let look = thumb(p, 1600).map(|img| look(&img));
                     let n = done.fetch_add(1, Ordering::Relaxed) + 1;
                     progress(n, total);
                     look
                 })
                 .collect();
-            rank(&looks)
-                .into_iter()
-                .map(|r| BurstPhoto {
-                    path: g[r.index].clone(),
-                    score: r.score,
-                    note: r.note,
-                })
-                .collect()
+            ranked_with_unseen(&g, &looks)
         })
         .collect();
     Bursts { bursts, faces }
@@ -439,5 +454,22 @@ mod tests {
         let catalog = Catalog::in_memory();
         let got = best_in_bursts(&catalog, &[], 2.0, &|_, _| None, &|_, _| {});
         assert!(got.bursts.is_empty());
+    }
+
+    #[test]
+    fn a_frame_that_was_not_looked_at_is_not_ranked_and_says_so() {
+        let g: Vec<PathBuf> = ["a", "b", "c"].iter().map(PathBuf::from).collect();
+        let look = |sharp| {
+            Some(Look {
+                sharp,
+                eyes: None,
+                faces: 0,
+            })
+        };
+        let out = ranked_with_unseen(&g, &[look(0.2), None, look(0.9)]);
+        let names: Vec<_> = out.iter().map(|p| p.path.to_str().unwrap()).collect();
+        assert_eq!(names, ["c", "a", "b"]);
+        assert_eq!((out[2].score, out[2].note.as_str()), (0.0, NOT_LOOKED_AT));
+        assert!(!out[1].note.contains("not looked"));
     }
 }

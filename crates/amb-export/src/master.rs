@@ -164,11 +164,14 @@ pub(crate) fn export(
         dirs.as_ref(),
     )
     .map_err(Error::Encode)?;
+    let mut warnings = Vec::new();
     let bytes = if matches!(
         s.metadata,
         crate::MetadataPolicy::All | crate::MetadataPolicy::AllExceptLocation
     ) {
-        crate::embed::embed(Format::Tiff, bytes, &s.tags)
+        let e = crate::embed::embed(Format::Tiff, bytes, &s.tags)?;
+        warnings = e.warnings;
+        e.bytes
     } else {
         bytes
     };
@@ -185,6 +188,7 @@ pub(crate) fn export(
         color_space: OutputSpace::ProPhoto,
         quality: 100,
         small: None,
+        warnings,
     })
 }
 

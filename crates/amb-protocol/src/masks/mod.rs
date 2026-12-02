@@ -44,9 +44,6 @@ pub(crate) use amb_presets::limits::{
     MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_DABS, MAX_MASK_PARTS, MAX_POLYGON_POINTS,
 };
 
-/// How far outside the frame (in frame fractions) a stroke point may lie.
-const STROKE_MARGIN: f64 = 0.5;
-
 /// A new mask fits under [`MAX_CORRECTIONS`].
 fn room_for_mask(list: &[Value]) -> Result<(), Error> {
     if list.len() >= MAX_CORRECTIONS {
@@ -225,14 +222,40 @@ pub struct Stroke<'a> {
     pub auto: bool,
 }
 
+/// Most points of a stroke that dabs are laid between; a stroke with more is
+/// thinned to this many, evenly. A quarter of [`MAX_DABS`], so the gaps filled
+/// between them (the other half of the cap) can't pass it.
+const MAX_STROKE_POINTS: usize = MAX_DABS / 4;
+
+/// A position clipped to the photo: a pointer that runs off the edge paints
+/// up to it. Positions are fractions of the frame, from 0 to 1.
+pub(crate) fn in_frame(v: f64) -> f64 {
+    v.clamp(0.0, 1.0)
+}
+
 /// Dabs along a stroke through `points`, 0.2 × the radius `size` apart, as
 /// Lightroom spaces them. The radius is in frame widths and points are
 /// per-axis fractions, so stepping both axes by 0.2 × size is never coarser
-/// than that.
+/// than that. A stroke that would pass [`MAX_DABS`] is thinned (fewer points,
+/// a wider spacing) to fit, not refused.
 pub(crate) fn dabs_along(points: &[[f64; 2]], size: f64) -> Result<Vec<(f64, f64)>, Error> {
-    let step = size * 0.2;
+    let points: Vec<[f64; 2]> = if points.len() > MAX_STROKE_POINTS {
+        let last = points.len() - 1;
+        (0..MAX_STROKE_POINTS)
+            .map(|i| points[i * last / (MAX_STROKE_POINTS - 1)])
+            .collect()
+    } else {
+        points.to_vec()
+    };
+    let points: Vec<[f64; 2]> = points
+        .iter()
+        .map(|p| [in_frame(p[0]), in_frame(p[1])])
+        .collect();
+    let gap = |a: &[f64; 2], b: &[f64; 2]| (b[0] - a[0]).abs().max((b[1] - a[1]).abs());
+    let length: f64 = points.windows(2).map(|w| gap(&w[0], &w[1])).sum();
+    let step = (size * 0.2).max(length / (MAX_DABS / 2) as f64);
     let mut dabs: Vec<(f64, f64)> = Vec::new();
-    for p in points {
+    for p in &points {
         let (x, y) = (p[0], p[1]);
         if let Some(&(px, py)) = dabs.last() {
             let gap = (x - px).abs().max((y - py).abs());
@@ -240,35 +263,26 @@ pub(crate) fn dabs_along(points: &[[f64; 2]], size: f64) -> Result<Vec<(f64, f64
             for i in 1..n {
                 let t = i as f64 / n as f64;
                 dabs.push((px + (x - px) * t, py + (y - py) * t));
-                // Checked here, so a long gap can't fill memory first.
-                if dabs.len() > MAX_DABS {
-                    return Err(too_many_dabs());
-                }
             }
             if gap == 0.0 {
                 continue;
             }
         }
         dabs.push((x, y));
-        if dabs.len() > MAX_DABS {
-            return Err(too_many_dabs());
-        }
+    }
+    if dabs.len() > MAX_DABS {
+        return Err(too_many_dabs());
     }
     Ok(dabs)
 }
 
 fn too_many_dabs() -> Error {
     invalid(
-        "points",
-        format!("a stroke may have at most {MAX_DABS} dabs; split it"),
+        "dabs",
+        format!(
+            "a stroke may have at most {MAX_DABS} dabs; send fewer, or several paint_mask commands"
+        ),
     )
-}
-
-/// Points and dabs are fractions of the frame, near it.
-pub(crate) fn near_frame(values: impl IntoIterator<Item = f64>) -> bool {
-    values
-        .into_iter()
-        .all(|v| (-STROKE_MARGIN..=1.0 + STROKE_MARGIN).contains(&v))
 }
 
 /// A stroke's points and dabs are there and finite.
@@ -289,17 +303,8 @@ fn check_stroke(stroke: &Stroke) -> Result<(), Error> {
     {
         return Err(invalid("points", "points must be finite numbers"));
     }
-    // Dabs are [x, y, radius]: only x and y are positions.
-    if !near_frame(stroke.points.iter().flatten().copied())
-        || !near_frame(stroke.dabs.into_iter().flatten().flat_map(|d| [d[0], d[1]]))
-    {
-        return Err(invalid(
-            "points",
-            "Stroke points are fractions of the frame, from 0 to 1.",
-        ));
-    }
     if stroke.dabs.is_some_and(|d| d.len() > MAX_DABS) {
-        return Err(invalid("dabs", format!("at most {MAX_DABS} dabs")));
+        return Err(too_many_dabs());
     }
     Ok(())
 }
@@ -360,6 +365,7 @@ pub fn paint(
             let mut out = Vec::with_capacity(given.len() + 8);
             let mut r = size;
             for &[x, y, radius] in given {
+                let (x, y) = (in_frame(x), in_frame(y));
                 let radius = radius.clamp(0.0005, 0.5);
                 if (radius - r).abs() > 1e-6 {
                     out.push(Value::Text(format!("r {radius:.6}")));

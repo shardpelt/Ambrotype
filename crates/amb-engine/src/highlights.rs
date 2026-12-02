@@ -24,6 +24,9 @@ const AT: f32 = 0.97;
 /// Pixels this far from a clipped one (and not clipped) form the ring the
 /// colour correction is measured on.
 const RING: usize = 2;
+/// A ring pixel whose balanced channel is at or below this is skipped: its
+/// logarithm is minus infinity or NaN (noise after black subtraction).
+const MIN_RING_CHANNEL: f32 = 1e-4;
 
 /// Rebuild the partly clipped pixels of camera RGB `rgb` (`w × h`,
 /// interleaved), whose channels clip at `clip` (infinite: never), at the
@@ -86,9 +89,11 @@ pub fn reconstruct(
                     continue;
                 }
                 let p = &src[(y * w + x) * 3..][..3];
-                // Dark pixels say little about colour.
+                // Dark pixels say little about colour, and a channel at or
+                // below zero has no logarithm.
                 let o: [f32; 3] = std::array::from_fn(|c| opposed(x, y, c));
-                if o.iter().any(|v| *v < 0.05) {
+                if o.iter().any(|v| *v < 0.05) || (0..3).any(|c| p[c] * gain[c] <= MIN_RING_CHANNEL)
+                {
                     continue;
                 }
                 for c in 0..3 {
@@ -185,6 +190,19 @@ mod tests {
             "mean relative error {}",
             err / count as f32
         );
+    }
+
+    #[test]
+    fn ring_pixels_with_a_channel_at_or_below_zero_do_not_spoil_the_colour() {
+        let (w, h) = (80, 40);
+        let (truth, mut img) = scene(w, h);
+        // Noise after black subtraction: red below zero in the ring.
+        for x in 44..54 {
+            img[(20 * w + x) * 3] = -0.01;
+        }
+        assert!(reconstruct(&mut img, w, h, [1.0; 3], [1.0; 3]) > 0);
+        let i = 20 * w + 70;
+        assert!(truth[i * 3] > 1.1 && (img[i * 3] - truth[i * 3]).abs() / truth[i * 3] < 0.05);
     }
 
     #[test]

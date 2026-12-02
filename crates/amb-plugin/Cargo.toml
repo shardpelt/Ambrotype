@@ -36,3 +36,7 @@ wasmi = { version = "2", default-features = false, features = ["std", "validate"
 
 [dev-dependencies]
 wat = "1"
+# The action plugins, to check their source against their committed modules.
+amb-plugin-auto-tone = { path = "../../plugins/auto-tone" }
+amb-plugin-random-look = { path = "../../plugins/random-look" }
+amb-plugin-film-recipe = { path = "../../plugins/film-recipe" }

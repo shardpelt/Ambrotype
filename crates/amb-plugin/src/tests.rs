@@ -359,6 +359,25 @@ fn a_task_is_a_layout_and_tools_with_no_module() {
     assert!(Manifest::from_json(&action_with_task).is_err());
 }
 
+/// The parameter sets worth running: the defaults, then each choice option,
+/// each bool value, and the low and high end of each number.
+fn parameter_sets(manifest: &Manifest) -> Vec<Map<String, Value>> {
+    let mut sets = vec![Map::new()];
+    for p in &manifest.params {
+        let values: Vec<Value> = match &p.kind {
+            ParamKind::Choice { options, .. } => options.iter().map(|o| o.clone().into()).collect(),
+            ParamKind::Number { min, max, .. } => vec![(*min).into(), (*max).into()],
+            ParamKind::Bool { .. } => vec![true.into(), false.into()],
+        };
+        for v in values {
+            let mut one = Map::new();
+            one.insert(p.name.clone(), v);
+            sets.push(one);
+        }
+    }
+    sets
+}
+
 #[test]
 fn built_in_effects_run_natively_as_they_do_in_the_sandbox() {
     use crate::effect::Region;
@@ -372,42 +391,99 @@ fn built_in_effects_run_natively_as_they_do_in_the_sandbox() {
         let mut other = wasm.to_vec();
         other.extend([0x00, 0x02, 0x01, b'x']);
         let sandboxed = Plugin::from_parts(manifest, &other).unwrap();
-        let params = Map::new();
-        if native.manifest.effect == "color" {
-            let (a, b) = (
-                native.color_table(&params, 7).unwrap(),
-                sandboxed.color_table(&params, 7).unwrap(),
-            );
-            let most = a
-                .iter()
-                .zip(&b)
-                .flat_map(|(x, y)| (0..3).map(move |k| (x[k] - y[k]).abs()))
-                .fold(0.0, f32::max);
-            assert!(most < 1e-5, "{id}: {most}");
-        } else {
-            let (w, h) = (96, 300);
-            let rgb: Vec<f32> = (0..w * h * 3)
-                .map(|i| ((i * 7919) % 101) as f32 / 100.0)
-                .collect();
-            let region = Region {
-                x: 0,
-                y: 0,
-                full_width: w,
-                full_height: h,
+        for params in parameter_sets(&native.manifest) {
+            if native.manifest.effect == "color" {
+                let (a, b) = (
+                    native.color_table(&params, 7).unwrap(),
+                    sandboxed.color_table(&params, 7).unwrap(),
+                );
+                let most = a
+                    .iter()
+                    .zip(&b)
+                    .flat_map(|(x, y)| (0..3).map(move |k| (x[k] - y[k]).abs()))
+                    .fold(0.0, f32::max);
+                assert!(most < 1e-5, "{id} {params:?}: {most}");
+                continue;
+            }
+            // The big one only for the defaults: the sandbox is slow.
+            let sizes: &[(usize, usize)] = if params.is_empty() {
+                &[(96, 300), (1, 1), (2, 2), (5, 3)]
+            } else {
+                &[(40, 60), (5, 3)]
             };
-            let (mut a, mut b) = (rgb.clone(), rgb);
-            native
-                .apply_pixels(&params, 7, &mut a, w, h, region)
-                .unwrap();
-            sandboxed
-                .apply_pixels(&params, 7, &mut b, w, h, region)
-                .unwrap();
-            let most = a
-                .iter()
-                .zip(&b)
-                .map(|(x, y)| (x - y).abs())
-                .fold(0.0, f32::max);
-            assert!(most < 1e-4, "{id}: {most}");
+            for &(w, h) in sizes {
+                let rgb: Vec<f32> = (0..w * h * 3)
+                    .map(|i| ((i * 7919) % 101) as f32 / 100.0)
+                    .collect();
+                let region = Region {
+                    x: 0,
+                    y: 0,
+                    full_width: w,
+                    full_height: h,
+                };
+                let (mut a, mut b) = (rgb.clone(), rgb);
+                let na = native.apply_pixels(&params, 7, &mut a, w, h, region);
+                let nb = sandboxed.apply_pixels(&params, 7, &mut b, w, h, region);
+                assert_eq!(
+                    na.is_ok(),
+                    nb.is_ok(),
+                    "{id} {params:?} {w}x{h}: {na:?} {nb:?}"
+                );
+                let most = a
+                    .iter()
+                    .zip(&b)
+                    .map(|(x, y)| (x - y).abs())
+                    .fold(0.0, f32::max);
+                assert!(most < 1e-4, "{id} {params:?} {w}x{h}: {most}");
+            }
+        }
+    }
+}
+
+/// The three action plugins' source against their committed modules: the
+/// same input, the same output.
+#[test]
+fn action_plugins_match_their_source() {
+    use amb_plugin_sdk::{Input, Output};
+    type Run = fn(Input) -> Result<Output, String>;
+    let runs: [(&str, Run); 3] = [
+        ("auto-tone", amb_plugin_auto_tone::run),
+        ("random-look", amb_plugin_random_look::run),
+        ("film-recipe", amb_plugin_film_recipe::run),
+    ];
+    let dark: Vec<u8> = (20..60u8).flat_map(|v| [v, v, v]).collect();
+    let contexts = [
+        Context::default(),
+        Context {
+            seed: 42,
+            settings: serde_json::json!({"Exposure2012": 0.5})
+                .as_object()
+                .unwrap()
+                .clone(),
+            stats: Some(Stats::from_rgb8(&dark, 40, 1)),
+            ..Context::default()
+        },
+    ];
+    for (id, native) in runs {
+        let plugin = crate::builtin(id).unwrap();
+        for ctx in &contexts {
+            for params in parameter_sets(&plugin.manifest) {
+                let input = plugin.input(ctx, &params).unwrap();
+                let bytes = serde_json::to_vec(&input).unwrap();
+                let (out, _, _) = crate::execute(&plugin.wasm, &bytes).unwrap();
+                let mut wasm: Value = serde_json::from_slice(&out).unwrap();
+                let mut here = match native(serde_json::from_value(input).unwrap()) {
+                    Ok(o) => serde_json::to_value(o).unwrap(),
+                    Err(e) => serde_json::json!({ "error": e }),
+                };
+                for v in [&mut wasm, &mut here] {
+                    v.as_object_mut().unwrap().remove("log");
+                }
+                assert_eq!(
+                    wasm, here,
+                    "{id} {params:?}: rebuild with `amb plugin build`"
+                );
+            }
         }
     }
 }
@@ -449,4 +525,59 @@ fn a_whole_photo_effect_gets_the_whole_photo_in_the_sandbox_too() {
             red(h - 1 - y)
         );
     }
+}
+
+#[test]
+fn a_built_in_module_with_another_manifest_is_not_native() {
+    let paint = crate::builtin("paint").unwrap();
+    assert!(crate::native::of(&paint).is_some());
+    let mut manifest = paint.manifest.clone();
+    manifest.margin = 0;
+    let other = Plugin {
+        manifest,
+        wasm: paint.wasm.clone(),
+    };
+    assert!(crate::native::of(&other).is_none());
+}
+
+#[test]
+fn a_plugin_folder_is_named_by_its_manifest_id() {
+    let root = std::env::temp_dir().join(format!("amb-plugin-find-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let folder = root.join("cool");
+    std::fs::create_dir_all(&folder).unwrap();
+    let (manifest, _, wasm) = crate::BUILTIN.iter().find(|b| b.1 == "paint").unwrap();
+    std::fs::write(folder.join("plugin.json"), manifest).unwrap();
+    std::fs::write(folder.join("plugin.wasm"), wasm).unwrap();
+    let e = crate::find(Some(&root), "cool").unwrap_err();
+    assert!(e.contains("paint") && e.contains("cool"), "{e}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_whole_photo_effect_too_big_for_the_sandbox_says_so() {
+    let builtin = crate::builtin("kaleidoscope").unwrap();
+    let plugin = crate::Plugin::from_parts(
+        &serde_json::to_string(&builtin.manifest)
+            .unwrap()
+            .replace("\"id\":\"kaleidoscope\"", "\"id\":\"my-kaleidoscope\""),
+        &builtin.wasm,
+    )
+    .unwrap();
+    // 4.4 MP: its 12 bytes a pixel and the module don't fit in 64 MB.
+    let (w, h) = (2300, 1900);
+    let mut rgb = vec![0.5f32; w * h * 3];
+    let region = crate::effect::Region {
+        x: 0,
+        y: 0,
+        full_width: w,
+        full_height: h,
+    };
+    let e = plugin
+        .apply_pixels(&Map::new(), 1, &mut rgb, w, h, region)
+        .unwrap_err();
+    assert!(
+        e.contains("needs the whole photo") && e.contains("limit is 4.2 MP"),
+        "{e}"
+    );
 }

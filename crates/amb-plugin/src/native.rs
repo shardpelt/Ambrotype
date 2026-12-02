@@ -17,9 +17,13 @@ pub(crate) enum Native {
 /// The native code of built-in effect `plugin`, if it is the built-in one.
 pub(crate) fn of(plugin: &crate::Plugin) -> Option<Native> {
     let id = plugin.manifest.id.as_str();
-    let builtin = crate::BUILTIN
-        .iter()
-        .any(|(_, b, wasm)| *b == id && *wasm == plugin.wasm.as_slice());
+    // The manifest too: a folder with the built-in module and its own
+    // manifest (other ranges, other margin) is a user's plugin.
+    let builtin = crate::BUILTIN.iter().any(|(text, b, wasm)| {
+        *b == id
+            && *wasm == plugin.wasm.as_slice()
+            && crate::Manifest::from_json(text).is_ok_and(|m| m == plugin.manifest)
+    });
     if !builtin {
         return None;
     }

@@ -51,11 +51,13 @@ pub fn denoise(
         }
         None => default_output(photo).ok_or("no name for the denoised photo")?,
     };
+    // Read before the copy is written: an unreadable sidecar stops the job early.
+    let text = crate::render::read_sidecar(photo)?;
     let img = amb_engine::raw_denoise::load(photo, amount / 100.0, progress)
         .map_err(|e| e.to_string())?;
     amb_export::dng::write_linear(&output, &img, None).map_err(|e| e.to_string())?;
     // The edit, without luminance noise reduction.
-    if let Some(text) = amb_engine::sidecar_text(photo) {
+    if let Some(text) = text {
         let mut settings = amb_presets::Preset::parse_xmp(&text)
             .map(|p| p.settings)
             .unwrap_or_default();

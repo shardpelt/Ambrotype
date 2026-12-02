@@ -51,11 +51,31 @@ pub struct Edit {
     pub xmp: Option<String>,
 }
 
+/// A photo's sidecar text (or its linked catalogue's). A sidecar that exists
+/// but can't be read is an error naming it, never "no edit": the job would
+/// otherwise hand out output made without the photo's edit.
+pub(crate) fn read_sidecar(photo: &Path) -> Result<Option<String>, String> {
+    amb_engine::sidecar_read(photo).map_err(|e| {
+        format!(
+            "{} (next to the photo) can't be read: {e}. Fix or move it, then try again.",
+            amb_engine::sidecar_path(photo).display()
+        )
+    })
+}
+
+/// The settings of a photo's edit (empty without a sidecar or when it holds
+/// none), with [`read_sidecar`]'s error for one that can't be read.
+pub(crate) fn read_settings(photo: &Path) -> Result<BTreeMap<String, Value>, String> {
+    Ok(read_sidecar(photo)?
+        .and_then(|t| amb_presets::xmp::parse_crs(&t).ok())
+        .unwrap_or_default())
+}
+
 /// Read the edit of `path` (a photo or a virtual copy) whose pixels are
 /// `img`. An empty sidecar counts as none; a Lightroom catalogue opened in
 /// place may know the photo instead.
 pub fn read_edit(path: &Path, img: &CameraImage) -> Result<Edit, String> {
-    let (state, xmp) = match amb_engine::sidecar_text(path) {
+    let (state, xmp) = match read_sidecar(path)? {
         Some(text) => {
             let state = DevelopState::from_xmp_str(&text).map_err(|e| {
                 format!(
@@ -225,6 +245,26 @@ mod tests {
 
     fn decoded(path: &Path) -> image::RgbImage {
         image::open(path).unwrap().to_rgb8()
+    }
+
+    #[test]
+    fn an_unreadable_sidecar_is_an_error_in_every_reader() {
+        let dir = std::env::temp_dir().join(format!("amb-ops-unread-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = dir.join("edges.dng");
+        let img = amb_testkit::patterns::generate("edges").unwrap();
+        amb_testkit::dng::write(&raw, &img, &Default::default()).unwrap();
+        std::fs::write(amb_engine::sidecar_path(&raw), [0xff, 0xfe]).unwrap(); // not UTF-8
+        let cam = amb_engine::raw::load(&raw).unwrap();
+        let err = |r: Result<(), String>| r.unwrap_err();
+        assert!(err(read_edit(&raw, &cam).map(|_| ())).contains("can't be read"));
+        assert!(err(crate::dust::find_file(&raw).map(|_| ())).contains("can't be read"));
+        assert!(err(crate::negative::analyze_file(&raw).map(|_| ())).contains("can't be read"));
+        let refused = crate::denoise::denoise(&raw, None, 50.0, &|_, _| {});
+        assert!(err(refused.map(|_| ())).contains("can't be read"));
+        assert!(!dir.join("edges-denoised.dng").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

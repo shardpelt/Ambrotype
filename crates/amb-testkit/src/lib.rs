@@ -183,11 +183,8 @@ pub fn default_plan() -> Vec<Sweep> {
     }
     let hues: Vec<f64> = (0..12).map(|i| f64::from(i) * 30.0).collect();
     for region in ["Shadow", "Midtone", "Highlight", "Global"] {
-        let (hue, sat, lum) = (
-            format!("ColorGrade{region}Hue"),
-            format!("ColorGrade{region}Sat"),
-            format!("ColorGrade{region}Lum"),
-        );
+        let (hue, sat) = grade_hue_sat(region);
+        let lum = format!("ColorGrade{region}Lum");
         plan.push(
             Sweep::new("color_grading", hue.clone(), &hues).with(sat.clone(), Value::Number(50.0)),
         );
@@ -200,10 +197,10 @@ pub fn default_plan() -> Vec<Sweep> {
             "ColorGradeBlending",
             &[0.0, 25.0, 75.0, 100.0],
         )
-        .with("ColorGradeShadowHue", Value::Number(220.0))
-        .with("ColorGradeShadowSat", Value::Number(50.0))
-        .with("ColorGradeHighlightHue", Value::Number(40.0))
-        .with("ColorGradeHighlightSat", Value::Number(50.0)),
+        .with("SplitToningShadowHue", Value::Number(220.0))
+        .with("SplitToningShadowSaturation", Value::Number(50.0))
+        .with("SplitToningHighlightHue", Value::Number(40.0))
+        .with("SplitToningHighlightSaturation", Value::Number(50.0)),
     );
     plan.extend(signed(
         "calibration",
@@ -259,6 +256,23 @@ pub fn default_plan() -> Vec<Sweep> {
     plan
 }
 
+/// A Color Grading wheel's hue and saturation settings. Lightroom keeps the
+/// shadow and highlight wheels' in the split-toning settings and drops
+/// `ColorGradeShadowHue` and the like; only their Lum, and the midtone and
+/// global wheels, have Color Grading names (measured in the trial, 2026-12-02).
+fn grade_hue_sat(region: &str) -> (String, String) {
+    match region {
+        "Shadow" | "Highlight" => (
+            format!("SplitToning{region}Hue"),
+            format!("SplitToning{region}Saturation"),
+        ),
+        _ => (
+            format!("ColorGrade{region}Hue"),
+            format!("ColorGrade{region}Sat"),
+        ),
+    }
+}
+
 /// The process version every kit file names: the one Lightroom Classic 16.0.1
 /// (Camera Raw 19.0.1) gives a newly imported photo. Without one, Lightroom reads
 /// the settings as a process 2003 edit: a raw's sidecar loses its 2012 settings
@@ -268,10 +282,14 @@ const PROCESS_VERSION: &str = "15.4";
 
 /// Neutral baseline written into every sidecar, so that Lightroom's raw defaults
 /// (sharpening 40, colour NR 25, lens profile) do not contaminate measurements.
+/// `ColorGradeBlending` is its default, 50, written out: with only split-toning
+/// settings and no Color Grading one, Lightroom takes a file as old split
+/// toning and sets it to 100 (measured 2026-12-02).
 pub fn baseline() -> BTreeMap<String, Value> {
     [
         ("HasSettings", Value::Bool(true)),
         ("ProcessVersion", Value::Text(PROCESS_VERSION.into())),
+        ("ColorGradeBlending", Value::Number(50.0)),
         ("WhiteBalance", Value::Text("As Shot".into())),
         ("Sharpness", Value::Number(0.0)),
         ("LuminanceSmoothing", Value::Number(0.0)),
@@ -542,6 +560,28 @@ mod tests {
             Err(Error::UnknownPattern(_))
         ));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn colour_grading_uses_the_names_lightroom_keeps() {
+        // Lightroom drops these; the wheels' hue and saturation live in
+        // SplitToning*, and only split toning reads as old split toning.
+        let dropped = [
+            "ColorGradeShadowHue",
+            "ColorGradeShadowSat",
+            "ColorGradeHighlightHue",
+            "ColorGradeHighlightSat",
+        ];
+        for sweep in default_plan() {
+            assert!(!dropped.contains(&sweep.tag.as_str()), "{}", sweep.tag);
+            for (k, _) in &sweep.extra {
+                assert!(!dropped.contains(&k.as_str()), "{} with {k}", sweep.tag);
+            }
+        }
+        let tags: Vec<String> = default_plan().into_iter().map(|s| s.tag).collect();
+        assert!(tags.contains(&"SplitToningShadowHue".to_string()));
+        assert!(tags.contains(&"SplitToningHighlightSaturation".to_string()));
+        assert_eq!(baseline()["ColorGradeBlending"].as_f64(), Some(50.0));
     }
 
     #[test]

@@ -8,13 +8,19 @@ use super::*;
 /// What a hidden temporary copy's name ends with: `.IMG_1.NEF.amb-import`.
 const TEMP_SUFFIX: &str = ".amb-import";
 
+/// A temporary copy younger than this may belong to an import running
+/// now (the editor and `amb` at once), so it is left alone (seconds; one
+/// hour is longer than any single file takes to copy).
+const LEFTOVER_MIN_AGE_SECS: u64 = 3600;
+
 /// Whether a file name is the temporary copy of an import that was cut off.
 pub(super) fn is_leftover(name: &str) -> bool {
     name.starts_with('.') && name.ends_with(TEMP_SUFFIX)
 }
 
 /// Delete the temporary copies an earlier, stopped import left in the
-/// folders `plan` writes to. How many.
+/// folders `plan` writes to (only those older than `LEFTOVER_MIN_AGE_SECS`).
+/// How many.
 fn clear_leftovers(plan: &[Planned]) -> usize {
     let dirs: HashSet<&Path> = plan
         .iter()
@@ -23,8 +29,14 @@ fn clear_leftovers(plan: &[Planned]) -> usize {
     let mut cleared = 0;
     for dir in dirs {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let old = |m: &std::fs::Metadata| {
+                m.modified()
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|age| age.as_secs() >= LEFTOVER_MIN_AGE_SECS)
+            };
             let leftover = is_leftover(&e.file_name().to_string_lossy())
-                && e.metadata().is_ok_and(|m| m.is_file());
+                && e.metadata().is_ok_and(|m| m.is_file() && old(&m));
             if leftover && std::fs::remove_file(e.path()).is_ok() {
                 cleared += 1;
             }
@@ -33,8 +45,8 @@ fn clear_leftovers(plan: &[Planned]) -> usize {
     cleared
 }
 
-/// Copy `from` to `to` through a hidden temporary file, keeping the
-/// modified time.
+/// Copy `from` to `to` through a hidden temporary file (named with this
+/// process's id, so two imports don't share one), keeping the modified time.
 pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", to.display());
     if let Some(dir) = to.parent() {
@@ -44,31 +56,55 @@ pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
         return Err(format!("{}: already exists", to.display()));
     }
     let name = to.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = to.with_file_name(format!(".{name}{TEMP_SUFFIX}"));
-    let copied = std::fs::copy(from, &tmp).map_err(err)?;
-    let len = std::fs::metadata(from).map_err(err)?.len();
+    let tmp = to.with_file_name(format!(".{name}.{}{TEMP_SUFFIX}", std::process::id()));
+    // A fresh file, not `fs::copy`: that gives the temp the source's
+    // read-only bit, and a protected original could then not be imported.
+    let copied = copy_into(from, &tmp);
+    let (copied, len) = match copied {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err(e));
+        }
+    };
     if copied != len {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("{}: copied {copied} of {len} bytes", to.display()));
     }
-    // On disk before the original may go (a Move deletes it next).
-    let synced = std::fs::File::options()
-        .write(true)
-        .open(&tmp)
-        .and_then(|f| {
-            if let Ok(modified) = std::fs::metadata(from).and_then(|m| m.modified()) {
-                let _ = f.set_modified(modified);
-            }
-            f.sync_all()
-        });
-    if let Err(e) = synced {
+    // Another import may have put a file here since the check above.
+    if to.exists() {
         let _ = std::fs::remove_file(&tmp);
-        return Err(err(e));
+        return Err(format!("{}: already exists", to.display()));
     }
     std::fs::rename(&tmp, to).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         err(e)
     })
+}
+
+/// Write `from`'s bytes to a new file `tmp`, with its modified time, on
+/// disk before the original may go (a Move deletes it next). The bytes
+/// copied and the source's size.
+fn copy_into(from: &Path, tmp: &Path) -> std::io::Result<(u64, u64)> {
+    let mut src = std::fs::File::open(from)?;
+    let meta = src.metadata()?;
+    let mut dst = std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(tmp)?;
+    let copied = std::io::copy(&mut src, &mut dst)?;
+    if let Ok(modified) = meta.modified() {
+        let _ = dst.set_modified(modified);
+    }
+    dst.sync_all()?;
+    Ok((copied, meta.len()))
+}
+
+/// Whether `to` is already `from`'s copy: the same bytes, or a sidecar
+/// (which keywords, a preset or an edit change after import).
+pub(super) fn in_place(from: &Path, to: &Path) -> bool {
+    let sidecar = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
+    to.is_file() && (sidecar(to) && sidecar(from) || same_file(from, to))
 }
 
 /// Add `keywords` to the sidecar of `photo` (making one if needed).
@@ -234,11 +270,14 @@ pub fn run(
             report.skipped += 1;
             continue;
         }
-        match p
-            .files
-            .iter()
-            .try_for_each(|(from, to)| copy_file(from, to))
-        {
+        match p.files.iter().try_for_each(|(from, to)| {
+            // A cut-off import may have left some of the photo's files.
+            if in_place(from, to) {
+                Ok(())
+            } else {
+                copy_file(from, to)
+            }
+        }) {
             Ok(()) => {
                 report.imported += 1;
                 // Before keywords or a preset change the copied sidecar.

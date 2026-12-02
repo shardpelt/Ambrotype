@@ -52,15 +52,41 @@ fn picked(only: &[String], main: &Path) -> bool {
 }
 
 /// What importing `source` into `dest` with `options` would do, in capture
-/// order. Nothing is written.
+/// order. Nothing is written. See `plan_with_unreadable` for the folders
+/// that could not be listed.
 pub fn plan(source: &Path, dest: &Path, options: &ImportOptions) -> Result<Vec<Planned>, String> {
+    plan_with_unreadable(source, dest, options).map(|p| p.photos)
+}
+
+/// A plan, and the source folders it could not read (their photos are not
+/// in it): a card's `System Volume Information`, a folder that needs rights.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ImportPlan {
+    pub photos: Vec<Planned>,
+    pub unreadable: Vec<PathBuf>,
+}
+
+/// `plan`, with the unreadable folders named.
+pub fn plan_with_unreadable(
+    source: &Path,
+    dest: &Path,
+    options: &ImportOptions,
+) -> Result<ImportPlan, String> {
     check_template(&options.folder)?;
     check_template(&options.name)?;
     if options.name.trim().is_empty() {
         return Err("the name template is empty".into());
     }
     let mut files = Vec::new();
-    scan(source, options.subfolders, &mut files)?;
+    let mut unreadable = Vec::new();
+    let mut seen = HashSet::new();
+    scan(
+        source,
+        options.subfolders,
+        &mut files,
+        &mut unreadable,
+        &mut seen,
+    )?;
     let groups: Vec<Group> = group(files)
         .into_iter()
         .filter(|g| picked(&options.only, &g.main))
@@ -112,8 +138,12 @@ pub fn plan(source: &Path, dest: &Path, options: &ImportOptions) -> Result<Vec<P
             .cloned();
         // The first free name: nothing at the destination or taken by this
         // import, unless the photo is already there.
-        let mut skip = twin.map(|t| format!("already imported as {}", t.display()));
-        let mut chosen = stem.clone();
+        let mut skip = twin
+            .as_ref()
+            .map(|t| format!("already imported as {}", t.display()));
+        let mut chosen = twin
+            .as_ref()
+            .map_or_else(|| stem.clone(), |t| split_name(t).0);
         for n in 1.. {
             if skip.is_some() {
                 break;
@@ -138,6 +168,12 @@ pub fn plan(source: &Path, dest: &Path, options: &ImportOptions) -> Result<Vec<P
                 break;
             }
         }
+        // A cut-off import may have left the photo without its JPEG or
+        // sidecar: it is not "already imported" until all its files are.
+        let placed = |s: &&PathBuf| run::in_place(s, &target(&chosen, s));
+        if skip.is_some() && placed(&&g.main) && !g.others.iter().all(|s| placed(&s)) {
+            skip = None;
+        }
         let files: Vec<(PathBuf, PathBuf)> = sources
             .iter()
             .map(|s| ((*s).clone(), target(&chosen, s)))
@@ -151,5 +187,8 @@ pub fn plan(source: &Path, dest: &Path, options: &ImportOptions) -> Result<Vec<P
             skip,
         });
     }
-    Ok(out)
+    Ok(ImportPlan {
+        photos: out,
+        unreadable,
+    })
 }

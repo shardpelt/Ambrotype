@@ -1101,6 +1101,21 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn grading_blending_below_its_range_is_a_step_like_the_cpu() {
+        // A negative width: the CPU's smoothstep is a hard step there.
+        same_as_cpu(
+            "blending -50",
+            &[
+                ("SplitToningShadowHue", n(200.0)),
+                ("SplitToningShadowSaturation", n(40.0)),
+                ("SplitToningHighlightHue", n(40.0)),
+                ("SplitToningHighlightSaturation", n(30.0)),
+                ("ColorGradeBlending", n(-50.0)),
+            ],
+        );
+    }
+
+    #[test]
     fn defringe_runs_between_the_gpu_stages() {
         let tags = pixel_stages(&[
             ("Contrast2012", n(15.0)),

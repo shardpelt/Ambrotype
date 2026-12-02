@@ -239,7 +239,7 @@ fn band<T: Copy>(table: &[(T, f64, &'static str)], v: f64) -> Option<(T, &'stati
 pub fn summary(records: &[Record]) -> Option<Note> {
     let both: Vec<(f64, f64)> = records
         .iter()
-        .filter_map(|r| Some((r.shot.focal?, r.shot.aperture?)))
+        .filter_map(|r| Some((positive(r.shot.focal)?, positive(r.shot.aperture)?)))
         .collect();
     if both.len() < ENOUGH {
         return None;
@@ -310,7 +310,7 @@ struct ZoomEnds {
 }
 
 fn zoom_ends(rs: &[&Record]) -> Option<ZoomEnds> {
-    let focals: Vec<f64> = rs.iter().filter_map(|r| r.shot.focal).collect();
+    let focals: Vec<f64> = rs.iter().filter_map(|r| positive(r.shot.focal)).collect();
     if focals.len() < ENOUGH {
         return None;
     }
@@ -330,9 +330,18 @@ fn zoom_ends(rs: &[&Record]) -> Option<ZoomEnds> {
     })
 }
 
+/// An f-number or focal length, unless it is zero or less: adapted and
+/// manual lenses write 0/1, which means "not known", not "f/0".
+fn positive(v: Option<f64>) -> Option<f64> {
+    v.filter(|v| *v > 0.0)
+}
+
 fn lens_notes(lens: &str, rs: &[&Record]) -> Vec<Note> {
     let mut out = Vec::new();
-    let aps: Vec<f64> = rs.iter().filter_map(|r| r.shot.aperture).collect();
+    let aps: Vec<f64> = rs
+        .iter()
+        .filter_map(|r| positive(r.shot.aperture))
+        .collect();
     if aps.len() >= ENOUGH {
         // Its widest is the widest it was used at: a guess, but the photos'.
         let widest = aps.iter().copied().fold(f64::INFINITY, f64::min);
@@ -422,7 +431,7 @@ fn darkness(known: &[&Record]) -> Option<Darkness> {
         .count();
     let fast = dark
         .iter()
-        .filter(|r| r.shot.aperture.is_some_and(|a| a <= FAST_APERTURE))
+        .filter(|r| positive(r.shot.aperture).is_some_and(|a| a <= FAST_APERTURE))
         .count();
     Some(Darkness {
         share,
@@ -609,8 +618,18 @@ fn keeper_notes(records: &[Record]) -> Vec<Note> {
 /// aperture. Five at most.
 pub fn challenges(records: &[Record]) -> Vec<Note> {
     let mut out = Vec::new();
-    let focal = median(records.iter().filter_map(|r| r.shot.focal).collect());
-    let aperture = median(records.iter().filter_map(|r| r.shot.aperture).collect());
+    let focal = median(
+        records
+            .iter()
+            .filter_map(|r| positive(r.shot.focal))
+            .collect(),
+    );
+    let aperture = median(
+        records
+            .iter()
+            .filter_map(|r| positive(r.shot.aperture))
+            .collect(),
+    );
     if let Some(f) = focal.filter(|_| records.len() >= ENOUGH) {
         out.push(if f >= 35.0 {
             note(
@@ -748,6 +767,21 @@ mod tests {
                 .any(|n| n.title == "You see the world at 35 mm")
         );
         assert!(notes.iter().any(|n| n.title == "Mostly midday light"));
+    }
+
+    #[test]
+    fn a_zero_f_number_is_not_wide_open() {
+        // An adapted lens that writes f/0 on a few frames, f/4 on the rest.
+        let mut rs: Vec<Record> = (0..40)
+            .map(|_| shot("Old 50mm", 4.0, 50.0, 200, 1.0 / 500.0, 12))
+            .collect();
+        rs.extend((0..3).map(|_| shot("Old 50mm", 0.0, 50.0, 200, 1.0 / 500.0, 12)));
+        let notes = advice(&rs);
+        assert!(
+            notes.iter().all(|n| !n.text.contains("f/0")),
+            "{:?}",
+            notes.iter().map(|n| &n.text).collect::<Vec<_>>()
+        );
     }
 
     #[test]

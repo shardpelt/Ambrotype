@@ -355,9 +355,10 @@ pub(crate) fn lrcat_import(
         print_json(&serde_json::to_value(&report).map_err(|e| e.to_string())?)?;
     } else {
         println!(
-            "wrote {} sidecar(s), kept {}, {} not found; {} collection(s) in {}",
+            "wrote {} sidecar(s), kept {} ({} with other settings than the catalogue's), {} not found; {} collection(s) in {}",
             report.written,
             report.kept,
+            report.differ.len(),
             report.missing,
             report.collections,
             dir.display()
@@ -414,7 +415,11 @@ pub(crate) fn import(
             .unwrap_or_default(),
     };
     let moving = opts.mode == ImportMode::Move;
-    let plan = import::plan(source, dest, &opts)?;
+    let planned = import::plan_with_unreadable(source, dest, &opts)?;
+    for f in &planned.unreadable {
+        eprintln!("warning: skipped, can't read: {}", f.display());
+    }
+    let plan = planned.photos;
     if json && dry_run {
         return print_json(&serde_json::to_value(&plan).map_err(|e| e.to_string())?);
     }

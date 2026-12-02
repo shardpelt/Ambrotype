@@ -394,6 +394,10 @@ pub struct PlannedPhoto {
     /// A part that couldn't be read (the photo is still migrated).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+    /// For `keep`: the sidecar's develop settings are not the catalogue's
+    /// (Lightroom wrote it before its last edit, or never updated it).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub differs: bool,
     /// When Lightroom last changed the photo, in unix nanoseconds; none
     /// when the catalogue doesn't say.
     #[serde(skip)]
@@ -480,11 +484,13 @@ pub(crate) fn plan_contents(contents: Contents, options: &Options) -> Plan {
         } else {
             "write"
         };
+        let differs = action == "keep" && settings_differ(&sidecar, &text);
         photos.push(PlannedPhoto {
             photo: file,
             sidecar,
             action,
             problem,
+            differs,
             touched: p.touched.and_then(touch_nanos),
             text,
         });
@@ -524,6 +530,14 @@ pub(crate) fn plan_contents(contents: Contents, options: &Options) -> Plan {
         smart_collections: contents.smart_collections,
         warnings: contents.warnings,
     }
+}
+
+/// Whether the develop settings in the sidecar `path` are not those of
+/// `text` (what the catalogue would write). A sidecar that can't be read
+/// counts as different.
+fn settings_differ(path: &Path, text: &str) -> bool {
+    let settings = |t: &str| amb_presets::xmp::parse_crs(t).unwrap_or_default();
+    std::fs::read_to_string(path).map_or(true, |old| settings(&old) != settings(text))
 }
 
 /// `IMG_0001.copy-2.xmp` for `IMG_0001.nef` (as
@@ -587,6 +601,9 @@ fn develop_settings(lua: &str) -> Result<BTreeMap<String, Value>, String> {
 pub struct Report {
     pub written: usize,
     pub kept: usize,
+    /// Kept sidecars whose settings differ from the catalogue's: the
+    /// catalogue's are newer, so the person decides which to use.
+    pub differ: Vec<PathBuf>,
     pub missing: usize,
     pub collections: usize,
     pub errors: Vec<String>,
@@ -603,7 +620,12 @@ pub fn apply(plan: &Plan, collections_dir: &Path) -> Report {
                 Ok(()) => report.written += 1,
                 Err(e) => report.errors.push(e.to_string()),
             },
-            _ => report.kept += 1,
+            _ => {
+                report.kept += 1;
+                if p.differs {
+                    report.differ.push(p.sidecar.clone());
+                }
+            }
         }
     }
     if !plan.collections.is_empty()
@@ -872,6 +894,46 @@ pub(crate) mod tests {
         assert_eq!(p.info.keywords, ["harbour"]);
         assert_eq!(c.collections[0].photos, [p.id]);
         assert!(write_sample(&catalog, &[]).is_err(), "never over a file");
+    }
+
+    #[test]
+    fn a_kept_sidecar_with_older_settings_is_listed() {
+        let dir = temp("differs");
+        let photos = dir.join("photos");
+        for f in ["IMG_0001.NEF", "beach.jpg", "old.NEF"] {
+            std::fs::write(photos.join("2024").join(f), b"x").unwrap();
+        }
+        let catalog = catalogue(&dir, &photos);
+        let first = plan(&catalog, &Options::default()).unwrap();
+        let text_of = |name: &str| {
+            first
+                .photos
+                .iter()
+                .find(|p| p.sidecar.ends_with(name))
+                .unwrap()
+                .text
+                .clone()
+        };
+        // One sidecar is the catalogue's, one an older edit, one has none.
+        std::fs::write(
+            photos.join("2024/IMG_0001.xmp"),
+            text_of("2024/IMG_0001.xmp"),
+        )
+        .unwrap();
+        std::fs::write(photos.join("2024/beach.jpg.xmp"), "<mine/>").unwrap();
+        let again = plan(&catalog, &Options::default()).unwrap();
+        let differs = |name: &str| {
+            again
+                .photos
+                .iter()
+                .find(|p| p.sidecar.ends_with(name))
+                .map(|p| (p.action, p.differs))
+        };
+        assert_eq!(differs("2024/IMG_0001.xmp"), Some(("keep", false)));
+        assert_eq!(differs("2024/beach.jpg.xmp"), Some(("keep", true)));
+        assert_eq!(differs("2024/old.xmp"), Some(("write", false)));
+        let report = apply(&again, &dir.join("collections"));
+        assert_eq!(report.differ, [photos.join("2024/beach.jpg.xmp")]);
     }
 
     #[test]

@@ -52,10 +52,12 @@ pub(crate) fn contact(
         export_settings(out, options)?
     };
     export.resize = amb_export::Resize::None;
-    let pages = amb_library::contact::write(&photos, &sheet, &export, out)?;
+    let written = amb_library::contact::write(&photos, &sheet, &export, out)?;
+    let pages = &written.pages;
     if json {
         return serde_json::to_string_pretty(&serde_json::json!({
             "pages": pages,
+            "failed": written.failed,
             "photos": photos.len(),
             "per_page": sheet.per_page(),
             "width": sheet.width,
@@ -74,5 +76,10 @@ pub(crate) fn contact(
             sheet.per_page(),
             sheet.width,
             sheet.height
-        ))
+        )
+        + &written
+            .failed
+            .iter()
+            .map(|(p, why)| format!("\nleft out: {} ({why})", p.display()))
+            .collect::<String>())
 }

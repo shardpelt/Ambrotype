@@ -9,18 +9,13 @@ use crate::Error;
 
 pub(super) mod names;
 use amb_presets::Value;
+use amb_presets::xml;
 use amb_presets::xmp::{AMB_NS, CRS_NS, RDF_NS};
 use quick_xml::NsReader;
 use quick_xml::events::Event;
 use quick_xml::name::ResolveResult;
 use std::collections::BTreeMap;
 use std::path::Path;
-
-fn escape_text(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
 
 /// The namespace URI and local name of a raw `prefix:local` name.
 fn resolve<'a>(
@@ -205,13 +200,13 @@ fn apply_info(foreign: &mut Foreign, info: &PhotoInfo) {
                 .split(';')
                 .map(str::trim)
                 .filter(|t| !t.is_empty())
-                .map(|t| format!("<rdf:li>{}</rdf:li>", escape_text(t)))
+                .map(|t| format!("<rdf:li>{}</rdf:li>", xml::escape(t, false)))
                 .collect();
             format!("<{p}:{local}><rdf:Seq>{items}</rdf:Seq></{p}:{local}>")
         } else {
             format!(
                 "<{p}:{local}><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></{p}:{local}>",
-                escape_text(&text)
+                xml::escape(&text, false)
             )
         };
         foreign.elements.push(element);
@@ -221,7 +216,7 @@ fn apply_info(foreign: &mut Foreign, info: &PhotoInfo) {
         let items: String = info
             .keywords
             .iter()
-            .map(|k| format!("<rdf:li>{}</rdf:li>", escape_text(k)))
+            .map(|k| format!("<rdf:li>{}</rdf:li>", xml::escape(k, false)))
             .collect();
         foreign.elements.push(format!(
             "<{p}:subject><rdf:Bag>{items}</rdf:Bag></{p}:subject>"
@@ -257,7 +252,7 @@ fn write_paths(
     }
     let items: String = paths
         .iter()
-        .map(|p| format!("<rdf:li>{}</rdf:li>", escape_text(p)))
+        .map(|p| format!("<rdf:li>{}</rdf:li>", xml::escape(p, false)))
         .collect();
     // Keep the prefix the file had; declare ours when no one has.
     let (name, decl) = match old_name {
@@ -305,9 +300,10 @@ fn apply_library_text(foreign: &mut Foreign, local: &str, text: Option<&str>) {
     });
     if let Some(text) = text {
         let p = prefix_for(foreign, LIBRARY_NS, "amblib");
-        foreign
-            .elements
-            .push(format!("<{p}:{local}>{}</{p}:{local}>", escape_text(text)));
+        foreign.elements.push(format!(
+            "<{p}:{local}>{}</{p}:{local}>",
+            xml::escape(text, false)
+        ));
     }
 }
 
@@ -327,19 +323,6 @@ pub(super) struct Foreign {
     pub(super) attributes: Vec<(String, String)>,
     /// Verbatim XML of non-crs property elements.
     pub(super) elements: Vec<String>,
-}
-
-/// Escape an attribute value. Newlines, carriage returns and tabs become
-/// character references, because XML attribute-value normalisation turns raw
-/// ones into spaces (XML 1.0 section 3.3.3).
-fn escape_attr(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\n', "&#xA;")
-        .replace('\r', "&#xD;")
-        .replace('\t', "&#x9;")
 }
 
 fn xml_err(e: impl std::fmt::Display) -> Error {
@@ -518,10 +501,10 @@ fn merge_parts(
         if packet.contains(&decl) {
             continue;
         }
-        extra.push_str(&format!("\n    {decl}\"{}\"", escape_attr(uri)));
+        extra.push_str(&format!("\n    {decl}\"{}\"", xml::escape(uri, true)));
     }
     for (key, value) in &foreign.attributes {
-        extra.push_str(&format!("\n    {key}=\"{}\"", escape_attr(value)));
+        extra.push_str(&format!("\n    {key}=\"{}\"", xml::escape(value, true)));
     }
     packet.insert_str(open_at, &extra);
 

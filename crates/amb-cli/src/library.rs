@@ -76,6 +76,9 @@ pub(crate) fn catalog(
         }
         ["forget", dir] => {
             let n = cat.forget_folder(&absolute(dir));
+            if json {
+                return print_json(&serde_json::json!({ "forgot": n }));
+            }
             println!("forgot {n} photos (the files stay)");
             Ok(())
         }
@@ -87,6 +90,9 @@ pub(crate) fn catalog(
             } else {
                 amb_library::roots::remove(&file, &absolute(dir))?
             };
+            if json {
+                return print_json(&serde_json::json!({ "folders": folders }));
+            }
             for f in &folders {
                 println!("{}", f.display());
             }
@@ -547,6 +553,9 @@ pub(crate) fn lrcat_in_place(what: &str, catalog: Option<&Path>, json: bool) -> 
         ("close", Some(c)) => {
             let c = amb_library::lrcat::full_path(c).unwrap_or_else(|_| c.to_path_buf());
             list.remove(&c)?;
+            if json {
+                return print_json(&serde_json::json!({ "closed": c }));
+            }
             println!("Closed {} (sidecars written meanwhile stay).", c.display());
         }
         _ => {

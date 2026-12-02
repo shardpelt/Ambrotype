@@ -489,7 +489,7 @@ fn main() -> ExitCode {
             None => Err("replay needs --out FILE.mp4".into()),
         },
         ["convert", photos @ ..] if !photos.is_empty() => {
-            convert::convert(photos, &options, json).map(|t| println!("{t}"))
+            convert::convert(photos, &options, json)
         }
         ["contact", photos @ ..] if !photos.is_empty() => match options.get("--out") {
             Some(out) => {

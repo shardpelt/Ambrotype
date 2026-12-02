@@ -40,6 +40,9 @@ pub(crate) fn style(args: &[&str], options: &Options, json: bool) -> Result<(), 
         }
         ["delete", name] => {
             styles::delete(&dir, name)?;
+            if json {
+                return print_json(&serde_json::json!({ "deleted": name }));
+            }
             println!("Deleted the style “{name}”.");
             Ok(())
         }

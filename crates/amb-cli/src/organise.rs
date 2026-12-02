@@ -553,6 +553,9 @@ pub(crate) fn collection(args: &[&str], options: &Options, json: bool) -> Result
         }
         ["add", name, rest @ ..] if !rest.is_empty() => {
             let c = collections::add(&dir, name, &photos(rest)?)?;
+            if json {
+                return print_json(&serde_json::json!({ "name": c.name, "photos": c.photos.len() }));
+            }
             eprintln!("{} in {:?}", photos_n(c.photos.len()), c.name);
             Ok(())
         }
@@ -563,10 +566,19 @@ pub(crate) fn collection(args: &[&str], options: &Options, json: bool) -> Result
                 .map(|p| std::path::absolute(p).unwrap_or_else(|_| PathBuf::from(p)))
                 .collect();
             let c = collections::remove(&dir, name, &paths)?;
+            if json {
+                return print_json(&serde_json::json!({ "name": c.name, "photos": c.photos.len() }));
+            }
             eprintln!("{} in {:?}", photos_n(c.photos.len()), c.name);
             Ok(())
         }
-        ["delete", name] => collections::delete(&dir, name),
+        ["delete", name] => {
+            collections::delete(&dir, name)?;
+            if json {
+                return print_json(&serde_json::json!({ "deleted": name }));
+            }
+            Ok(())
+        }
         _ => Err("collection [list] | show <NAME> | add <NAME> <PHOTO>... | remove <NAME> <PHOTO>... | delete <NAME>".into()),
     }
 }

@@ -118,5 +118,71 @@ fn commands_that_printed_text_print_json() {
     assert_eq!(checked["ok"], true);
     assert_eq!(checked["id"], "duotone");
 
+    // Commands that change something say so, in JSON too.
+    let tagged = amb(&["tag", "a.dng", "--rating", "3", "--dry-run", "--json"]);
+    assert_eq!(tagged[0]["dry_run"], true);
+    let dupes = amb(&[
+        "duplicates",
+        "a.dng",
+        "b.dng",
+        "--json",
+        "--catalog",
+        "c.sqlite",
+    ]);
+    assert!(dupes.is_array());
+    let found = amb(&[
+        "cleanup",
+        "a.dng",
+        "b.dng",
+        "--json",
+        "--catalog",
+        "c.sqlite",
+    ]);
+    assert!(found.is_array());
+    let added = amb(&["catalog", "add", "kit", "--folders", "f.json", "--json"]);
+    assert_eq!(added["folders"].as_array().map(Vec::len), Some(1));
+    let removed = amb(&["catalog", "remove", "kit", "--folders", "f.json", "--json"]);
+    assert_eq!(removed["folders"].as_array().map(Vec::len), Some(0));
+    let forgot = amb(&[
+        "catalog",
+        "forget",
+        "kit",
+        "--catalog",
+        "c.sqlite",
+        "--json",
+    ]);
+    assert_eq!(forgot["forgot"], 0);
+    let col = ["--collections", "coll", "--json"];
+    let added = amb(&[&["collection", "add", "mine", "a.dng"], &col[..]].concat());
+    assert_eq!(added["photos"], 1);
+    let gone = amb(&[&["collection", "remove", "mine", "a.dng"], &col[..]].concat());
+    assert_eq!(gone["photos"], 0);
+    let deleted = amb(&[&["collection", "delete", "mine"], &col[..]].concat());
+    assert_eq!(deleted["deleted"], "mine");
+    run(&dir, &["watermark", "save", "mark", "© You"]);
+    let shown = amb(&["watermark", "show", "mark", "--json"]);
+    assert!(shown.is_object(), "{shown}");
+    let deleted = amb(&["watermark", "delete", "mark", "--json"]);
+    assert_eq!(deleted["deleted"], "mark");
+    run(&dir, &["lrcat", "open", "s.lrcat"]);
+    let closed = amb(&["lrcat", "close", "s.lrcat", "--json"]);
+    assert!(closed["closed"].is_string(), "{closed}");
+
+    // A convert that failed on a photo says so in its exit status.
+    std::fs::write(dir.join("bad.dng"), b"not a raw").unwrap();
+    let bad = Command::new(env!("CARGO_BIN_EXE_amb"))
+        .args(["convert", "bad.dng", "--to", "out", "--json"])
+        .current_dir(&dir)
+        .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("HOME", &dir)
+        .output()
+        .unwrap();
+    assert!(
+        !bad.status.success(),
+        "convert exited 0 with a failed photo"
+    );
+    let report: serde_json::Value = serde_json::from_slice(&bad.stdout).unwrap();
+    assert!(!report["errors"].as_array().unwrap().is_empty(), "{report}");
+
     let _ = std::fs::remove_dir_all(&dir);
 }

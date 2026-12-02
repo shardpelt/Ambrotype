@@ -61,6 +61,7 @@ pub(crate) fn fuji(
             "params": made.recipe.params,
             "notes": made.recipe.notes,
             "settings": settings,
+            "applied": apply.is_some(),
         }))
         .map_err(|e| e.to_string());
     }

@@ -393,7 +393,8 @@ USAGE:
                                             --no-align
     amb mcp                                 Serve the Model Context Protocol over stdio, so your own AI app
                                             (Claude Desktop, Claude Code, ...) can edit, preview and export
-                                            photos with Ambrotype's commands (docs/ai/mcp.md)
+                                            photos with Ambrotype's commands (docs/ai/mcp.md); paths
+                                            outside the library are refused unless AMB_MCP_ANY_PATH=1
     amb profile list <RAW> [--dcp-dir DIR] [--json]  List the camera profiles (.dcp) on this computer for a raw's
                                             camera (Camera Raw's profile folders, AMB_DCP_DIRS, --dcp-dir);
                                             a preset's or sidecar's CameraProfile picks one by name

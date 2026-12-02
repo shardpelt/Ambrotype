@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::editor_control;
+use crate::mcp_paths::allowed;
 
 const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -30,13 +31,25 @@ resource ambrotype://core-card first (the compact syntax and common settings); \
 ambrotype://ai-guide and the settings_reference tool have the rest, with intent-to-settings \
 recipes.";
 
+/// A line for the server log (stderr). A closed stderr (some clients don't
+/// read it) must not stop the server, which `eprintln!` would.
+fn log(line: &str) {
+    let _ = writeln!(std::io::stderr(), "{line}");
+}
+
 /// Run the server until stdin closes.
 pub fn serve() -> Result<(), String> {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
-    eprintln!("[amb mcp] ready (Ambrotype {})", env!("CARGO_PKG_VERSION"));
-    for line in stdin.lock().lines() {
-        let line = line.map_err(|e| e.to_string())?;
+    crate::mcp_paths::init();
+    log(&format!(
+        "[amb mcp] ready (Ambrotype {})",
+        env!("CARGO_PKG_VERSION")
+    ));
+    // Bytes, not `lines()`: a line that isn't UTF-8 is a parse error to answer,
+    // not the end of the server.
+    for line in stdin.lock().split(b'\n') {
+        let line = String::from_utf8_lossy(&line.map_err(|e| e.to_string())?).into_owned();
         if line.trim().is_empty() {
             continue;
         }
@@ -54,6 +67,13 @@ pub fn serve() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Run a tool; a panic in it is an error reply, not the end of the server.
+fn guarded(run: impl FnOnce() -> Result<Vec<Value>, String>) -> Result<Vec<Value>, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| {
+        Err("the tool failed unexpectedly (a bug in Ambrotype); nothing else was changed".into())
+    })
 }
 
 fn error(id: Value, code: i64, message: &str) -> Value {
@@ -97,11 +117,11 @@ pub fn handle(msg: &Value) -> Option<Value> {
             // AI-free mode read fresh: it may have been switched on since the
             // server started (`amb ai-free on`, or the editor's setting).
             amb_presets::ai_free::set(amb_library::ai_free::load());
-            eprintln!("[amb mcp] {name} {}", short(&args));
-            let result = match call(name, &args) {
+            log(&format!("[amb mcp] {name} {}", short(&args)));
+            let result = match guarded(|| call(name, &args)) {
                 Ok(content) => json!({ "content": content }),
                 Err(e) => {
-                    eprintln!("[amb mcp]   error: {e}");
+                    log(&format!("[amb mcp]   error: {e}"));
                     json!({ "content": [text(&e)], "isError": true })
                 }
             };
@@ -325,12 +345,27 @@ fn arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("{key} is required"))
 }
 
-/// The photo's file, which must exist.
+/// The photo's file, which must exist and be one the agent may use.
 fn photo(args: &Value) -> Result<PathBuf, String> {
-    let p = PathBuf::from(arg(args, "photo")?);
+    existing_file(arg(args, "photo")?)
+}
+
+fn existing_file(path: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(path);
     if !p.is_file() {
         return Err(format!("{}: no such file", p.display()));
     }
+    allowed(&p)?;
+    Ok(p)
+}
+
+/// The `folder` argument: an existing folder the agent may use.
+fn folder(args: &Value) -> Result<PathBuf, String> {
+    let p = PathBuf::from(arg(args, "folder")?);
+    if !p.is_dir() {
+        return Err(format!("{}: no such folder", p.display()));
+    }
+    allowed(&p)?;
     Ok(p)
 }
 
@@ -391,9 +426,7 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
         "photo_stats" => photo_stats(&photo(args)?, args),
         "match_look" => match_look(&photo(args)?, args),
         "export_photo" => export(&photo(args)?, args),
-        "list_photos" => {
-            list_photos(Path::new(arg(args, "folder")?), args).map(|v| vec![json_text(&v)])
-        }
+        "list_photos" => list_photos(&folder(args)?, args).map(|v| vec![json_text(&v)]),
         "set_photo_info" => set_info(&photo(args)?, args).map(|v| vec![json_text(&v)]),
         "ai_models" => {
             let dir = amb_ai::default_dir().ok_or("no home folder; set AMB_MODELS")?;
@@ -526,9 +559,7 @@ fn match_look(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
         return Err("references is required: one or more image paths".into());
     }
     for r in &refs {
-        if !Path::new(r).is_file() {
-            return Err(format!("{r}: no such file"));
-        }
+        existing_file(r)?;
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
@@ -714,48 +745,49 @@ fn list_photos(dir: &Path, args: &Value) -> Result<Value, String> {
 
 fn set_info(p: &Path, args: &Value) -> Result<Value, String> {
     use amb_protocol::sidecar::Flag;
-    let mut info = amb_library::info::read_info(p);
-    if let Some(r) = args.get("rating").and_then(Value::as_u64) {
-        info.rating = (1..=5).contains(&r).then_some(r as u8);
-    }
-    if let Some(l) = args.get("label").and_then(Value::as_str) {
-        info.label = Some(l.trim().to_string()).filter(|l| !l.is_empty());
-    }
-    if let Some(f) = args.get("flag").and_then(Value::as_str) {
-        info.flag = Flag::parse(f);
-        if info.flag.is_none() && !f.trim().is_empty() {
+    let rating = match args.get("rating") {
+        None => None,
+        Some(r) => Some(
+            r.as_u64()
+                .filter(|r| *r <= 5)
+                .ok_or_else(|| format!("rating {r}: 0 to 5 (0 clears)"))? as u8,
+        ),
+    };
+    let flag = match args.get("flag").and_then(Value::as_str).map(str::trim) {
+        Some(f) if !f.is_empty() && Flag::parse(f).is_none() => {
             return Err(format!("flag {f:?}: use pick, reject or \"\""));
         }
-    }
+        other => other.map(str::to_string),
+    };
+    let text = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+    };
     let list = |k: &str| -> Vec<String> {
         args.get(k)
             .and_then(Value::as_array)
             .map(|a| {
                 a.iter()
                     .filter_map(Value::as_str)
-                    .map(|s| s.trim().to_string())
+                    .map(str::to_string)
                     .collect()
             })
             .unwrap_or_default()
     };
-    let remove: Vec<String> = list("remove_keywords")
-        .iter()
-        .map(|k| k.to_lowercase())
-        .collect();
-    info.keywords
-        .retain(|k| !remove.contains(&k.to_lowercase()));
-    info.keywords.extend(list("add_keywords"));
-    for (key, field) in [
-        ("title", &mut info.title),
-        ("caption", &mut info.caption),
-        ("creator", &mut info.creator),
-        ("copyright", &mut info.copyright),
-    ] {
-        if let Some(v) = args.get(key).and_then(Value::as_str) {
-            *field = Some(v.trim().to_string());
-        }
-    }
-    let back = amb_library::info::write_info(p, &info)?;
+    let change = amb_library::info::InfoChange {
+        rating,
+        label: text("label"),
+        flag,
+        add_keywords: list("add_keywords"),
+        remove_keywords: list("remove_keywords"),
+        title: text("title"),
+        caption: text("caption"),
+        creator: text("creator"),
+        copyright: text("copyright"),
+        ..Default::default()
+    };
+    let back = amb_library::info::change_info(p, &change)?;
     Ok(
         json!({ "sidecar": amb_engine::sidecar_path(p).display().to_string(), "rating": back.rating, "label": back.label,
                "flag": back.flag, "keywords": back.keywords }),
@@ -882,6 +914,13 @@ mod tests {
     }
 
     #[test]
+    fn a_panicking_tool_is_an_error_reply() {
+        let r = guarded(|| panic!("boom"));
+        assert!(r.unwrap_err().contains("unexpectedly"));
+        assert_eq!(guarded(|| Ok(vec![text("fine")])).unwrap().len(), 1);
+    }
+
+    #[test]
     fn base64_matches_the_rfc() {
         assert_eq!(base64(b""), "");
         assert_eq!(base64(b"f"), "Zg==");
@@ -891,6 +930,7 @@ mod tests {
 
     #[test]
     fn edit_photo_refuses_a_first_ai_part_without_ai_ok() {
+        crate::mcp_paths::set_any_path(true);
         let dir = std::env::temp_dir().join(format!("amb-mcp-aiok-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let photo = dir.join("a.nef");

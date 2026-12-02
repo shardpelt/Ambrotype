@@ -170,8 +170,29 @@ pub(crate) fn negative_sync(
         own_midtone: options.contains_key("--own-midtone"),
         baseline,
     };
-    let frames = analyze_files(&paths)?;
-    let plan = roll(&frames, &o);
+    let analyzed = analyze_files(&paths);
+    for (p, why) in &analyzed.failed {
+        eprintln!("left out: {} ({why})", p.display());
+    }
+    if analyzed.analyses.is_empty() {
+        return Err(analyzed
+            .failed
+            .first()
+            .map_or("no frames to sync".into(), |f| f.1.clone()));
+    }
+    // The frames that worked; the baseline is one of them or an error.
+    let o =
+        RollOptions {
+            baseline: match o.baseline {
+                Some(b) => Some(analyzed.kept.iter().position(|&k| k == b).ok_or_else(|| {
+                    format!("--baseline {} could not be read", paths[b].display())
+                })?),
+                None => None,
+            },
+            ..o
+        };
+    let paths: Vec<&Path> = analyzed.kept.iter().map(|&i| paths[i]).collect();
+    let plan = roll(&analyzed.analyses, &o);
     let apply = options.contains_key("--apply");
     let mut written = Vec::new();
     if apply {

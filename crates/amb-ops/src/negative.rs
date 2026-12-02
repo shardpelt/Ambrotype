@@ -5,7 +5,7 @@
 //! (docs/design/film-negatives.md).
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use amb_engine::negative::{Analysis, NO_CROSSOVER, NegativeType};
 use amb_presets::Value;
@@ -17,9 +17,7 @@ use rayon::prelude::*;
 pub(crate) fn analyze_file(photo: &Path) -> Result<Analysis, String> {
     let source = amb_engine::source_path(photo);
     let img = amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
-    let settings = amb_engine::sidecar_text(photo)
-        .and_then(|t| amb_presets::xmp::parse_crs(&t).ok())
-        .unwrap_or_default();
+    let settings = crate::render::read_settings(photo)?;
     Ok(analyze_image(&img, &settings, true))
 }
 
@@ -43,15 +41,49 @@ pub fn analyze_image(
     amb_engine::pipeline::negative_analysis(&small, &develop, fresh)
 }
 
-/// Analyse several photos in parallel; one that can't be read is an error.
-pub fn analyze_files(photos: &[&Path]) -> Result<Vec<Analysis>, String> {
-    photos.par_iter().map(|p| analyze_file(p)).collect()
+/// Frames of a roll analysed at once: each is decoded at full size (a 50 MP
+/// scan is about 600 MB) and shrunk at once, so two keep the peak low.
+const AT_ONCE: usize = 2;
+
+/// A roll's analyses, and the frames that could not be analysed.
+#[derive(Debug)]
+pub struct Analyzed {
+    /// The analysis of each frame that worked, in the photos' order.
+    pub analyses: Vec<Analysis>,
+    /// Their positions in the list given.
+    pub kept: Vec<usize>,
+    /// The frames left out, with why.
+    pub failed: Vec<(PathBuf, String)>,
 }
 
-/// Analyse several photos in parallel, each on its own: one that can't be
-/// read is an `Err` in its place, and the others still count.
+/// Analyse a roll's frames; one that can't be read is in `failed`, and the
+/// others still count.
+pub fn analyze_files(photos: &[&Path]) -> Analyzed {
+    let mut out = Analyzed {
+        analyses: Vec::new(),
+        kept: Vec::new(),
+        failed: Vec::new(),
+    };
+    for (i, (photo, r)) in photos.iter().zip(analyze_each(photos)).enumerate() {
+        match r {
+            Ok(a) => {
+                out.analyses.push(a);
+                out.kept.push(i);
+            }
+            Err(e) => out.failed.push((photo.to_path_buf(), e)),
+        }
+    }
+    out
+}
+
+/// Analyse several photos, [`AT_ONCE`] at a time, each on its own: one that
+/// can't be read is an `Err` in its place, and the others still count.
 pub fn analyze_each(photos: &[&Path]) -> Vec<Result<Analysis, String>> {
-    photos.par_iter().map(|p| analyze_file(p)).collect()
+    let one = |p: &&Path| crate::guard::run(|| analyze_file(p));
+    match rayon::ThreadPoolBuilder::new().num_threads(AT_ONCE).build() {
+        Ok(pool) => pool.install(|| photos.par_iter().map(one).collect()),
+        Err(_) => photos.iter().map(one).collect(),
+    }
 }
 
 /// The frames' median as `amb:` settings: conversion on, Auto off, and the
@@ -280,6 +312,22 @@ mod tests {
             midtone,
             crossover: NO_CROSSOVER,
         }
+    }
+
+    #[test]
+    fn one_bad_frame_does_not_drop_the_roll() {
+        let dir = std::env::temp_dir().join(format!("amb-roll-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+        let good = dir.join("good.dng");
+        amb_testkit::dng::write(&good, &img, &Default::default()).unwrap();
+        let bad = dir.join("bad.dng");
+        std::fs::write(&bad, b"not a raw").unwrap();
+        let a = analyze_files(&[bad.as_path(), good.as_path()]);
+        assert_eq!((a.analyses.len(), a.kept.clone()), (1, vec![1]));
+        assert_eq!(a.failed.len(), 1);
+        assert_eq!(a.failed[0].0, bad);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

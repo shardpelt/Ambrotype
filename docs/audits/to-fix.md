@@ -47,7 +47,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S1-11 | Should | fixed 25795c5 | Migration keeps an old sidecar and drops the catalogue's newer edits without saying which | `crates/amb-library/src/lrcat.rs:456-462` | R2 |
 | S1-12 | Should | open | "Guess by look" compares every unplaced photo with every placed one | `crates/amb-library/src/places.rs:104-110` | R2 |
 | S1-13 | Should | fixed (F1) | Writing place names can replace a sidecar that could not be read | `crates/amb-library/src/places.rs:424-437` | R2 |
-| S1-14 | Should | open | One unreadable photo cancels the whole contact sheet | `crates/amb-library/src/contact.rs:83-91` | R2 |
+| S1-14 | Should | fixed 4d8dc25 | One unreadable photo cancels the whole contact sheet | `crates/amb-library/src/contact.rs:83-91` | R2 |
 | S1-15 | Should | partly fixed (F1): the write; the name clash and delete path stay open | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
 | S1-16 | Should | fixed 18e6090 | The published command schema rejects commands the program accepts | `crates/amb-protocol/src/schema.rs:123-128` | R2 |
 | S1-17 | Should | fixed c1875b3 | Text from a command can hold characters XML 1.0 forbids | `crates/amb-protocol/src/convert.rs:159-166` | R2 |
@@ -95,28 +95,28 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S4-3 | Must | fixed 2fdcd4e | A cut-off JPEG counts as done, for ever | `crates/amb-ops/src/convert.rs:135-141` | R5 |
 | S4-4 | Must | fixed 3bc86d8 | A merge loads every frame at full size at the same time | `crates/amb-ops/src/merge.rs:90-96` | R5 |
 | S4-5 | Must | fixed 89d2d7c | A merge or denoise can overwrite a file it should not, and leaves a half file when it fails | `crates/amb-ops/src/merge.rs:83-89` | R5 |
-| S4-6 | Should | open | Splitting a strip can stop half done and then refuse to run again, and can erase a sidecar it could not read | `crates/amb-ops/src/frames.rs:180-195` | R5 |
-| S4-7 | Should | open | Batch export silently exports without the edit when a sidecar can't be read | `crates/amb-ops/src/render.rs:58-77` | R5 |
-| S4-8 | Should | open | One panic in a worker thread kills the whole batch and loses its report | `crates/amb-ops/src/convert.rs:127-148` | R5 |
-| S4-9 | Should | open | "Skip existing" skips files made with other export settings | `crates/amb-ops/src/export_batch.rs:334-349` | R5 |
-| S4-10 | Should | open | Flat export names depend on which photos are in this run, so a later run can overwrite an earlier one | `crates/amb-ops/src/export_batch.rs:142-153` | R5 |
-| S4-11 | Should | open | Batch export drops unreadable subfolders without a word | `crates/amb-ops/src/export_batch.rs:220` | R5 |
-| S4-12 | Should | open | Print: one bad photo cancels the whole PDF, and all pages sit in memory | `crates/amb-ops/src/print.rs:242-258` | R5 |
-| S4-13 | Should | open | Edit Replay sizes have no limit in `amb` (and so for an agent) | `crates/amb-ops/src/replay.rs:24-25` | R5 |
-| S4-14 | Should | open | Clean up offers photos for the trash that it never looked at | `crates/amb-ops/src/cleanup.rs:234-252` | R5 |
-| S4-15 | Should | open | A film roll analysis loads every frame at full size at once, and one bad frame drops the roll | `crates/amb-ops/src/negative.rs:47-49` | R5 |
-| S4-16 | Should | open | "Blurry" in Clean up is measured against the median of whatever list is passed | `crates/amb-ops/src/cleanup.rs:256-258` | R5 |
-| S4-17 | Should | open | Tests missing for the risky paths of this crate | `crates/amb-ops/src/convert.rs` | R5 |
+| S4-6 | Should | fixed 669c41f | Splitting a strip can stop half done and then refuse to run again, and can erase a sidecar it could not read | `crates/amb-ops/src/frames.rs:180-195` | R5 |
+| S4-7 | Should | fixed 669c41f | Batch export silently exports without the edit when a sidecar can't be read | `crates/amb-ops/src/render.rs:58-77` | R5 |
+| S4-8 | Should | fixed 6647ef6 | One panic in a worker thread kills the whole batch and loses its report | `crates/amb-ops/src/convert.rs:127-148` | R5 |
+| S4-9 | Should | fixed 6647ef6 | "Skip existing" skips files made with other export settings | `crates/amb-ops/src/export_batch.rs:334-349` | R5 |
+| S4-10 | Should | fixed 6647ef6 | Flat export names depend on which photos are in this run, so a later run can overwrite an earlier one | `crates/amb-ops/src/export_batch.rs:142-153` | R5 |
+| S4-11 | Should | fixed 6647ef6 | Batch export drops unreadable subfolders without a word | `crates/amb-ops/src/export_batch.rs:220` | R5 |
+| S4-12 | Should | fixed 41f12af | Print: one bad photo cancels the whole PDF, and all pages sit in memory | `crates/amb-ops/src/print.rs:242-258` | R5 |
+| S4-13 | Should | fixed f6dabbb | Edit Replay sizes have no limit in `amb` (and so for an agent) | `crates/amb-ops/src/replay.rs:24-25` | R5 |
+| S4-14 | Should | fixed be8ebde | Clean up offers photos for the trash that it never looked at | `crates/amb-ops/src/cleanup.rs:234-252` | R5 |
+| S4-15 | Should | fixed 5c81da4 | A film roll analysis loads every frame at full size at once, and one bad frame drops the roll | `crates/amb-ops/src/negative.rs:47-49` | R5 |
+| S4-16 | Should | fixed be8ebde | "Blurry" in Clean up is measured against the median of whatever list is passed | `crates/amb-ops/src/cleanup.rs:256-258` | R5 |
+| S4-17 | Should | fixed d506b9e | Tests missing for the risky paths of this crate | `crates/amb-ops/src/convert.rs` | R5 |
 | S4-18 | Nice | open | Slow first phase shows no progress | `crates/amb-ops/src/cleanup.rs:184` | R5 |
 | S4-19 | Nice | open | A guard that the other crates have is missing here: file headers | `crates/amb-ops/src/object/tests.rs:1` | R5 |
 | S4-20 | Nice | open | Moving an object by a huge distance can overflow | `crates/amb-ops/src/object/remove.rs:346` | R5 |
 | S5-1 | Must | fixed 2fdcd4e | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
 | S5-2 | Must | fixed 3c47a7f | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
 | S5-3 | Must | fixed 6003b0f | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
-| S5-4 | Should | open | The smaller copy can leave a file over its limit, and loosens a small limit | `small.rs:186,192,204-213` | R6 |
+| S5-4 | Should | fixed d506b9e | The smaller copy can leave a file over its limit, and loosens a small limit | `small.rs:186,192,204-213` | R6 |
 | S5-5 | Should | open | Nothing tests that "strip location" removes GPS in every format | `exif.rs:378` | R6 |
-| S5-6 | Should | open | Metadata that does not fit is dropped without a word, or fails the whole export | `embed/mod.rs:156-162,181,346` | R6 |
-| S5-7 | Should | open | A bad font or logo is parsed again for every label and every photo | `watermark.rs:171-175` | R6 |
+| S5-6 | Should | fixed d506b9e | Metadata that does not fit is dropped without a word, or fails the whole export | `embed/mod.rs:156-162,181,346` | R6 |
+| S5-7 | Should | fixed d506b9e | A bad font or logo is parsed again for every label and every photo | `watermark.rs:171-175` | R6 |
 | S5-8 | Should | open | No test exports a tiny photo through the writers | `lib.rs:742` | R6 |
 | S5-9 | Nice | open | The AV1 colour patch trusts the header's own size | `embed/avif.rs:346-357` | R6 |
 | S5-10 | Nice | open | MP4 sizes and the picture width wrap silently | `video.rs:300-301,326,350,356` | R6 |

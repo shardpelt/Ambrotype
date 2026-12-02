@@ -23,7 +23,6 @@
 //! Full keeps a tilt that few lines settle from running away. The result is a
 //! [`crate::transform::Keystone`] in front of the Transform sliders.
 
-
 use crate::lens::{self, LensCorrections, LensStrengths};
 use crate::raw::CameraImage;
 use crate::transform::{Homography, Keystone, UprightMode};

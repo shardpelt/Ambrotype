@@ -688,7 +688,10 @@ mod tests {
     fn too_many_frames_are_refused_first() {
         let a = frame(1.0, (1, 60), (0.0, 0.0), 8, 8);
         let many = vec![a; MAX_HDR_FRAMES + 1];
-        let e = hdr(&many, &HdrOptions::default()).err().unwrap().to_string();
+        let e = hdr(&many, &HdrOptions::default())
+            .err()
+            .unwrap()
+            .to_string();
         assert!(e.contains(&MAX_HDR_FRAMES.to_string()), "{e}");
     }
 }

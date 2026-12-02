@@ -23,7 +23,6 @@
 //! Full keeps a tilt that few lines settle from running away. The result is a
 //! [`crate::transform::Keystone`] in front of the Transform sliders.
 
-use rayon::prelude::*;
 
 use crate::lens::{self, LensCorrections, LensStrengths};
 use crate::raw::CameraImage;
@@ -169,25 +168,7 @@ fn shrink(rgb: &[f32], width: usize, height: usize, max_edge: usize) -> (usize, 
     if factor == 1 {
         return (width, height, rgb.to_vec());
     }
-    let (w, h) = (width / factor, height / factor);
-    let mut out = vec![0.0f32; w * h * 3];
-    let n = (factor * factor) as f32;
-    out.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
-        for x in 0..w {
-            let mut acc = [0.0f32; 3];
-            for dy in 0..factor {
-                let src = (y * factor + dy) * width;
-                for dx in 0..factor {
-                    let i = (src + x * factor + dx) * 3;
-                    acc[0] += rgb[i];
-                    acc[1] += rgb[i + 1];
-                    acc[2] += rgb[i + 2];
-                }
-            }
-            row[x * 3..x * 3 + 3].copy_from_slice(&acc.map(|v| v / n));
-        }
-    });
-    (w, h, out)
+    crate::math::block_average(rgb, width, height, factor)
 }
 
 /// Square root of luminance, scaled so the 99th percentile is 1.

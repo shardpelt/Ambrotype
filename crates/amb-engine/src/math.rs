@@ -24,6 +24,38 @@ pub fn smoothstep_f64(e0: f64, e1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// `rgb` (interleaved, `width × height`) shrunk by averaging blocks of
+/// `factor × factor`; a picture thinner than `factor` keeps one pixel there
+/// (its whole width or height is the block). Returns the new size and pixels.
+pub(crate) fn block_average(
+    rgb: &[f32],
+    width: usize,
+    height: usize,
+    factor: usize,
+) -> (usize, usize, Vec<f32>) {
+    let factor = factor.max(1);
+    let (w, h) = ((width / factor).max(1), (height / factor).max(1));
+    let mut out = vec![0.0f32; w * h * 3];
+    out.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
+        let (y0, y1) = (y * factor, (y * factor + factor).min(height));
+        for x in 0..w {
+            let (x0, x1) = (x * factor, (x * factor + factor).min(width));
+            let mut acc = [0.0f32; 3];
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let i = (sy * width + sx) * 3;
+                    acc[0] += rgb[i];
+                    acc[1] += rgb[i + 1];
+                    acc[2] += rgb[i + 2];
+                }
+            }
+            let n = ((y1 - y0) * (x1 - x0)).max(1) as f32;
+            row[x * 3..x * 3 + 3].copy_from_slice(&acc.map(|v| v / n));
+        }
+    });
+    (w, h, out)
+}
+
 /// Linear light to the sRGB transfer curve (0..1 to 0..1).
 #[inline]
 pub(crate) fn srgb_encode(v: f32) -> f32 {

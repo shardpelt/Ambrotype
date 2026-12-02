@@ -10,7 +10,6 @@ use std::path::Path;
 
 use amb_color::matrix::{Mat3, apply3, invert3_or_identity, xy_to_xyz};
 use rawler::imgop::develop::{Intermediate, ProcessingStep, RawDevelop};
-use rayon::prelude::*;
 
 use crate::{Error, dng_opcodes};
 
@@ -97,6 +96,7 @@ fn load_raw(
         crate::decode::check_size(w as u64, h as u64)?;
     }
     let raw = rawler::decode_file(path).map_err(|e| Error::Decode(e.to_string()))?;
+    check_levels(&raw.whitelevel, &raw.blacklevel)?;
     if raw.cpp == 1 && raw.cfa_is_four_color() {
         return Err(Error::Unsupported(
             "four-colour CFA sensors are not supported yet".into(),
@@ -411,6 +411,30 @@ fn develop_bayer(
     Ok(Some(crop_default(raw, w, h, rgb)))
 }
 
+/// The sensor's white level must be above its black level on every channel,
+/// or the rescale divides by zero (NaN) or flips the picture.
+fn check_levels(
+    white: &rawler::rawimage::WhiteLevel,
+    black: &rawler::rawimage::BlackLevel,
+) -> Result<(), Error> {
+    let (white, black) = (white.as_vec(), black.as_vec());
+    let n = white.len().max(black.len());
+    if white.is_empty() || black.is_empty() {
+        return Ok(());
+    }
+    let bad = (0..n).any(|i| {
+        let (w, b) = (white[i % white.len()], black[i % black.len()]);
+        !(w.is_finite() && b.is_finite() && w > b)
+    });
+    if bad {
+        return Err(Error::Decode(
+            "this raw file's white level is not above its black level, so it can't be developed"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
 /// Area-average downscale of camera RGB so the long edge is at most `max_edge`.
 pub fn downscale(img: &CameraImage, max_edge: usize) -> CameraImage {
     let long = img.width.max(img.height);
@@ -418,24 +442,7 @@ pub fn downscale(img: &CameraImage, max_edge: usize) -> CameraImage {
     if factor == 1 {
         return img.with_pixels(img.rgb.clone(), img.width, img.height);
     }
-    let (w, h) = (img.width / factor, img.height / factor);
-    let mut rgb = vec![0.0f32; w * h * 3];
-    let n = (factor * factor) as f32;
-    rgb.par_chunks_mut(w * 3).enumerate().for_each(|(y, row)| {
-        for x in 0..w {
-            let mut acc = [0.0f32; 3];
-            for dy in 0..factor {
-                let sy = y * factor + dy;
-                for dx in 0..factor {
-                    let i = (sy * img.width + x * factor + dx) * 3;
-                    acc[0] += img.rgb[i];
-                    acc[1] += img.rgb[i + 1];
-                    acc[2] += img.rgb[i + 2];
-                }
-            }
-            row[x * 3..x * 3 + 3].copy_from_slice(&acc.map(|v| v / n));
-        }
-    });
+    let (w, h, rgb) = crate::math::block_average(&img.rgb, img.width, img.height, factor);
     img.with_pixels(rgb, w, h)
 }
 
@@ -724,5 +731,42 @@ mod matrix_tests {
         one.matrices.clear();
         let n = [0.5, 1.0, 0.7];
         assert_eq!(one.white_xy(n), xy_for_neutral(&one.xyz_to_cam, n));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_white_level_not_above_the_black_level_is_refused() {
+        use rawler::rawimage::{BlackLevel, WhiteLevel};
+        let black = BlackLevel::new(&[100u32], 1, 1, 1);
+        assert!(check_levels(&WhiteLevel::new(vec![4095]), &black).is_ok());
+        assert!(check_levels(&WhiteLevel::new(vec![100]), &black).is_err());
+        assert!(check_levels(&WhiteLevel::new(vec![4095, 50, 4095, 4095]), &black).is_err());
+    }
+
+    #[test]
+    fn a_very_thin_picture_shrinks_to_something() {
+        let img = CameraImage {
+            width: 10,
+            height: 8000,
+            rgb: vec![0.5; 10 * 8000 * 3],
+            xyz_to_cam: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            matrices: Vec::new(),
+            highlights_rebuilt: false,
+            as_shot_neutral: [1.0; 3],
+            clip: [1.0; 3],
+            rendered: false,
+            make: "Test".into(),
+            model: "Synthetic".into(),
+            shot: Default::default(),
+            metadata: Default::default(),
+        };
+        let small = downscale(&img, 768);
+        assert!(small.width >= 1 && small.height >= 1);
+        assert_eq!(small.rgb.len(), small.width * small.height * 3);
+        assert!(small.rgb.iter().all(|v| (v - 0.5).abs() < 1e-5));
     }
 }

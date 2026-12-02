@@ -22,11 +22,19 @@ pub const SEP: &str = "|";
 /// The synonyms' file in the config folder.
 const SYNONYMS_FILE: &str = "keywords.json";
 
-/// The parts of a keyword path: split on `|` or `>`, trimmed, none empty.
+/// Most levels a keyword path may have; deeper ones are dropped. The tree
+/// is built and freed one call per level, so a sidecar with a path of
+/// 100,000 parts would overflow the stack. Lightroom's own limit is far
+/// lower in practice.
+pub const MAX_KEYWORD_DEPTH: usize = 32;
+
+/// The parts of a keyword path: split on `|` or `>`, trimmed, none empty,
+/// at most `MAX_KEYWORD_DEPTH`.
 pub fn parse_path(s: &str) -> Vec<String> {
     s.split(['|', '>'])
         .map(str::trim)
         .filter(|p| !p.is_empty())
+        .take(MAX_KEYWORD_DEPTH)
         .map(str::to_string)
         .collect()
 }

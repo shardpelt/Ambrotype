@@ -61,9 +61,19 @@ fn slug(name: &str) -> String {
 }
 
 /// Write the style as `<dir>/<slug>.json`, replacing one of the same name.
+/// A file that holds a different name (two names, one slug: "Warm Dusk"
+/// and "Warm Dusk!") is not replaced.
 pub fn save(dir: &Path, style: &Style) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = dir.join(format!("{}.json", slug(&style.name)));
+    if let Ok(old) = load(&path)
+        && old.name.to_lowercase() != style.name.to_lowercase()
+    {
+        return Err(format!(
+            "A style named “{}” already uses that file name; choose another name.",
+            old.name
+        ));
+    }
     let text = serde_json::to_string_pretty(style).map_err(|e| e.to_string())?;
     amb_presets::files::write_atomic(&path, text.as_bytes())
         .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -176,6 +186,23 @@ mod tests {
         delete(&dir, "Another").unwrap();
         assert_eq!(list(&dir).len(), 1);
         assert!(delete(&dir, "Another").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_style_with_another_name_but_the_same_file_name_is_not_replaced() {
+        let dir = temp("same-slug");
+        let first = sample("Warm Dusk");
+        save(&dir, &first).unwrap();
+        let err = save(&dir, &sample("Warm Dusk!")).unwrap_err();
+        assert!(
+            err.contains("“Warm Dusk” already uses that file name"),
+            "{err}"
+        );
+        assert_eq!(load(&dir.join("warm-dusk.json")).unwrap(), first);
+        // The same name in another case is the same style: replaced.
+        save(&dir, &sample("warm dusk")).unwrap();
+        assert_eq!(load(&dir.join("warm-dusk.json")).unwrap().name, "warm dusk");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

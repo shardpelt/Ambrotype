@@ -25,6 +25,7 @@ mod library;
 mod look;
 mod man;
 mod mcp;
+mod mcp_paths;
 mod models;
 mod negative;
 mod organise;
@@ -264,10 +265,11 @@ fn main() -> ExitCode {
             | "--clock"
             | "--seconds"
             | "--effect" => match iter.next() {
-                Some(value) => {
+                // A value that is the next flag means the value was left out.
+                Some(value) if !value.starts_with("--") => {
                     options.insert(arg.as_str(), value.as_str());
                 }
-                None => {
+                _ => {
                     eprintln!("error: {arg} needs a value\n\n{USAGE}");
                     return ExitCode::from(2);
                 }
@@ -678,6 +680,10 @@ mod tests {
 
         // `amb do` on the photo finds its sidecar, and reports briefly.
         let photo = dir.join("photo.nef");
+        // A photo that isn't there is a typo, not a place for a new sidecar.
+        let err = do_edits(&photo, "exp+=0.25", false, false, false).unwrap_err();
+        assert!(err.contains("no such photo"), "{err}");
+        std::fs::write(&photo, b"x").unwrap();
         let text = do_edits(&photo, "exp+=0.25 vib=10", false, false, false).unwrap();
         assert_eq!(
             text,

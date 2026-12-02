@@ -71,6 +71,8 @@ do
 
   local s = Kit.parseSidecar('<x crs:HasSettings="True"\n crs:Exposure2012="+1"\n crs:WhiteBalance="As Shot"/>')
   check(s.HasSettings == nil and s.Exposure2012 == 1 and s.WhiteBalance == "As Shot", "a sidecar's settings")
+  s = Kit.parseSidecar('<x crs:ProcessVersion="15.4"\n crs:Exposure2012="+1"/>')
+  check(s.ProcessVersion == "15.4", "the process version stays text, as Lightroom holds it")
 
   local start = { Exposure2012 = 0, Contrast2012 = 0, WhiteBalance = "As Shot", Temperature = 5200, Tint = 4 }
   local touched = {}

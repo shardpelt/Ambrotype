@@ -49,10 +49,13 @@ end
 
 -- The develop settings in a kit sidecar: `crs:Name="value"` attributes.
 -- HasSettings only marks the sidecar as having some, so it's left out.
+-- ProcessVersion stays text ("15.4"), as Lightroom holds it.
 function Kit.parseSidecar(text)
   local settings = {}
   for name, value in text:gmatch('crs:([%w_]+)="([^"]*)"') do
-    if name ~= "HasSettings" then
+    if name == "ProcessVersion" then
+      settings[name] = value
+    elseif name ~= "HasSettings" then
       settings[name] = Kit.value(value)
     end
   end

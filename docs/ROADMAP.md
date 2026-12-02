@@ -117,7 +117,7 @@ What is missing or approximate in what exists, most important first. Each Notes 
 
 | Id | What | Size | Tier | Ready | Notes |
 |---|---|---|---|---|---|
-| `lightroom-trial` | **Run the Lightroom Classic measurement month:** build the kit first, shoot the own photos, run the sweeps and batches, run the plug-in in Lightroom, finish and copy out | L | large | owner | Needs a Lightroom Classic subscription. [lightroom-trial-plan.md](lightroom-trial-plan.md); [design/calibration.md](design/calibration.md) |
+| `lightroom-trial` | **Run the Lightroom Classic measurement month:** build the kit first, shoot the own photos, run the sweeps and batches, run the plug-in in Lightroom, finish and copy out | L | large | owner | Started 2026-12-02 on Lightroom Classic 16.0.1's free trial: day 1 done, batches running. [lightroom-trial-plan.md](lightroom-trial-plan.md); [design/calibration.md](design/calibration.md) |
 | `fit-model-constants` | **Fit the model constants to the trial renders:** every `Calibration` section, Highlights/Shadows, tone, HSL, Texture, Clarity, Dehaze, sharpening, noise reduction, grain, vignette, masks, lens, Amount | L | large | owner | Waits on `lightroom-trial` output. Only fitted numbers go in the repo. [GAPS §14](GAPS.md#14-testing-and-calibration) |
 | `fit-transform-crop` | **Check the crop's angle sign and corner semantics, Transform signs and strengths, and Upright against Lightroom** | M | large | owner | Waits on `lightroom-trial`. [design/crop.md](design/crop.md); [design/transform.md](design/transform.md) |
 | `point-color` | **Point Color** (`PointColors`) and the B&W mixer fit | M | large | owner | Needs a Lightroom sample of `PointColors`. [GAPS §4](GAPS.md#4-raw-decoding-and-colour) |

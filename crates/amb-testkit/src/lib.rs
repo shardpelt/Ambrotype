@@ -259,13 +259,19 @@ pub fn default_plan() -> Vec<Sweep> {
     plan
 }
 
+/// The process version every kit file names: the one Lightroom Classic 16.0.1
+/// (Camera Raw 19.0.1) gives a newly imported photo. Without one, Lightroom reads
+/// the settings as a process 2003 edit: a raw's sidecar loses its 2012 settings
+/// (Exposure2012 +1 imported as 0) and a synthetic DNG stays on process 5.0
+/// (measured in 0-check, 2026-12-02).
+const PROCESS_VERSION: &str = "15.4";
+
 /// Neutral baseline written into every sidecar, so that Lightroom's raw defaults
 /// (sharpening 40, colour NR 25, lens profile) do not contaminate measurements.
-/// The process version is deliberately left out: Lightroom then uses its current
-/// one, which the operator records (trial plan, week 1).
 pub fn baseline() -> BTreeMap<String, Value> {
     [
         ("HasSettings", Value::Bool(true)),
+        ("ProcessVersion", Value::Text(PROCESS_VERSION.into())),
         ("WhiteBalance", Value::Text("As Shot".into())),
         ("Sharpness", Value::Number(0.0)),
         ("LuminanceSmoothing", Value::Number(0.0)),
@@ -535,6 +541,34 @@ mod tests {
             generate(&[Input::Synthetic("nope".into())], &plan, &out),
             Err(Error::UnknownPattern(_))
         ));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn kit_files_name_the_process_version() {
+        // Without it Lightroom imports the kit as a process 2003 edit.
+        let dir = std::env::temp_dir().join(format!("amb-testkit-pv-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = dir.join("x.arw");
+        std::fs::write(&raw, b"not really a raw").unwrap();
+        let plan = vec![Sweep::new("tone", "Exposure2012", &[1.0])];
+        let out = dir.join("kit");
+        let inputs = [Input::Raw(raw), Input::Synthetic("ramp".into())];
+        generate(&inputs, &plan, &out).unwrap();
+        for file in [
+            "x__baseline.xmp",
+            "x__Exposure2012_p1.xmp",
+            "ramp__Exposure2012_p1.dng",
+        ] {
+            let settings = Preset::from_path(&out.join(file)).unwrap();
+            assert_eq!(settings.process_version(), Some(PROCESS_VERSION), "{file}");
+        }
+        let manifest = std::fs::read_to_string(out.join("manifest.csv")).unwrap();
+        assert!(
+            !manifest.contains("ProcessVersion"),
+            "it isn't a swept setting"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -110,12 +110,19 @@ The CC0 set has no portrait, night or backlit scene, and some tests need a parti
    | `amb 1024 TIFF16` | the same | Long edge 1024 px | 2-real |
    | `amb full JPEG` | JPEG, quality 95, sRGB | Not resized | 4-lens |
 
-   In all three: Rename To = Filename (the names must match `manifest.csv`), Output Sharpening off, Metadata = All Metadata, no watermark, After Export = Do nothing, export to a folder named after the session (for example `lr-out/0-check`).
+   In all three: Rename To = Filename (the names must match `manifest.csv`), Output Sharpening off, Metadata = All Metadata with Remove Person Info and Remove Location Info unticked (Lightroom ticks both by default), no watermark, After Export = Do nothing, export to a folder named after the session (for example `lr-out/0-check`).
 7. **Run 0-check.** Import `0-check`, select all (Ctrl/⌘+A), Export with `amb full TIFF16`.
 8. **Check it.** In Develop, open `2414__Exposure2012_p1.ARW`: Exposure should read +1.00. Open `ramp__Contrast2012_m100.dng`: Contrast should read −100. If they read 0, the sidecars weren't read: stop and ask.
 9. **Add the plug-in:** File → Plug-in Manager → Add, and choose `tools/lightroom-kit/ambrotype-kit.lrplugin` from the repo. Its commands are under File → Plug-in Extras.
 10. **Run 0-check with the plug-in too:** File → Plug-in Extras → Run a kit session…, choose the `0-check` folder, and change Into to `lr-out/0-check-plugin`. It shows the files it will make; Run.
 11. Tell Claude where `lr-out` is. We compare the two 0-check runs with each other and with `amb render`, and confirm the kit and the plug-in work before you subscribe.
+
+### Day 1 as run (2026-12-02, Windows 11)
+
+- Lightroom Classic 16.0.1 (build 202611171809), Camera Raw 19.0.1 (2795); a new photo gets process version 15.4. Graphics processor: Auto, "limited acceleration" (Radeon RX 570).
+- The first 0-check read 0 for every swept setting: the kit's files named no process version, so Lightroom took them as a process 2003 edit (a raw's 2012 settings dropped, a DNG left on process 5.0). The kit now writes `ProcessVersion` 15.4 (`amb-testkit`'s `baseline()`); a newer Lightroom may give new photos a newer one: check step 8 again.
+- After that, every one of 0-check's 132 steps held the value asked (read from the catalogue), and the by-hand and plug-in exports were identical, pixel for pixel at a 256 px comparison.
+- `amb render` read a DNG's own edit only from a sidecar, so the synthetic DNGs rendered without their settings; it now reads the edit inside a DNG, as Lightroom does.
 
 ## 3. The batches
 
@@ -171,7 +178,7 @@ The fitting (matching our sliders to these renders) runs afterwards on your comp
 
 - **Run a kit session…** adds each raw's `__baseline` file to the catalogue once. Then, row by row of `manifest.csv`, it applies that step's sidecar to the photo (and puts back what the step before changed) and exports it under the step's name. Synthetic DNGs carry their settings, so they are added and exported as they are. Every step goes into `kit-log.csv` in the export folder, with any setting Lightroom holds differently from the sidecar (a sign it clamps or ignores it).
 - **Read the Develop sliders…** writes the range, default and step of every Develop setting (part 4.1).
-- **Not tried in Lightroom yet.** `lua5.1 tools/lightroom-kit/test-plugin.lua` tests it against a stand-in for Lightroom; the export settings are the names Lightroom writes in its export presets, and the 0-check comparison (part 2) confirms them.
+- **Tried in Lightroom Classic 16.0.1** (2026-12-02): its 0-check matched the by-hand export exactly, and its export settings are the names Lightroom wrote in the three presets. `lua5.1 tools/lightroom-kit/test-plugin.lua` tests it against a stand-in for Lightroom.
 - The SDK documentation is copyrighted ("for informational use"): it was read for names and calls only; nothing is copied from it.
 - Not done by it: masks, presets at an Amount, profiles. Those stay hand tasks (part 4).
 

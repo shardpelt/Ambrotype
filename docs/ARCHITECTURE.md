@@ -47,11 +47,11 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
   - `set/adjust/reset_param`, `apply_preset`, `set_film_stock` (a stock's id, grain and glow in one step; reads `amb_presets::stocks`).
   - Mask commands: `add/set/paint/remove/duplicate/move_mask`, `list_masks`.
   - Spot commands: `add/set/remove_spot`, `list_spots`.
-  - Snapshots: `save/apply/rename/delete_snapshot`, `list_snapshots`.
+  - Snapshots: `save/apply/rename/delete_snapshot`, `list_snapshots`. Each is one undo step (the history entry holds the whole list before and after); at most 50 per photo. The in-memory history is capped at 64 MB (`MAX_HISTORY_BYTES`); a history read from a sidecar has each step's name and value checked.
   - Undo and redo. Grouped commands (a plugin's, a preset's) are one undo step.
 - While AI-free mode is on, `refuse_ai` refuses every command that would add an AI setting, mask part or spot (presets, snapshots, undo and redo too).
 - Queries, and the JSON Schema.
-- The sidecar merge keeps foreign metadata. The edit history and snapshots are stored in it (`amblib:History`, `amblib:Snapshots`).
+- The sidecar merge keeps foreign metadata. The edit history and snapshots are stored in it (`amblib:History`, `amblib:Snapshots`). Text going into XML passes `amb_presets::xml::escape`, the one place that drops what XML 1.0 forbids.
 - The AI settings reference.
 
 ### `amb-ai`

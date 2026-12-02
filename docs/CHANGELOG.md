@@ -2,6 +2,7 @@
 
 What landed, newest first. The newest 15 entries are in WHATS-NEXT.md's Recently done; they move here as newer ones arrive.
 
+- 2026-11-29: **Every delete asks first, and an "AI agent on" badge**: the eight deletes that didn't ask (looks, setups, export and border presets, sizes, collage templates, plugin recipes, mask effects) now ask with `askYes`, and a test holds it (`every_delete_asks_first`); a question asked while an agent's action runs says an agent asked; the top bar shows **AI agent on** while agents can drive the editor (a click turns it off); a start with the setting off clears a file a crash left
 - 2026-11-29: **Lens warp on the GPU** (`lens-warp-gpu`, part): the GPU preview and exports run stage 0's resample (lens distortion, lateral CA, Transform, crop) as a kernel from a grid of the CPU's map; the CPU keeps about 0.27 s of the 1.25 s per 24 MP ([design/gpu.md](design/gpu.md)). Left: defringe on the GPU.
 - 2026-11-29: **Background index and thumbnails** (`library-background-index`): 20 s after start and every 30 minutes, the editor indexes the reachable library folders and makes missing grid thumbnails, newest first, until the cache is 90 % full (`crates/amb-gui/src/background.rs`). Two Settings → General boxes turn each off. The thumbnail cache was already there.
 - 2026-11-30: **Glow in masks** (`glow-styles`, part): a Glow slider per mask (Effects, `amb:LocalGlow`, Bloom at the slider, the global Size and Range); our own tag name. Left: reading Lightroom 16 presets' Glow.

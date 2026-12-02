@@ -142,7 +142,7 @@ fn main() -> ExitCode {
             | "--own-midtone" | "--landscape" | "--no-edits" | "--best-of-bursts"
             | "--no-captions" | "--trash" | "--recursive" | "--flat" | "--skip-existing"
             | "--move" | "--eject" | "--fill" | "--captions" | "--list" | "--no-rotate"
-            | "--half" => {
+            | "--half" | "--trust" => {
                 options.insert(arg.as_str(), "true");
             }
             "--out"
@@ -566,7 +566,7 @@ fn main() -> ExitCode {
         ["protocol", "schema", "command"] => print_json(&amb_protocol::schema::command_schema()),
         ["protocol", "schema", "query"] => print_json(&amb_protocol::schema::query_schema()),
         ["plugin", "new", dir] => plugin::new(Path::new(dir), options.get("--name").copied()),
-        ["plugin", "build", dir] => plugin::build(Path::new(dir)),
+        ["plugin", "build", dir] => plugin::build(Path::new(dir), options.contains_key("--trust")),
         ["plugin", "check", dir] => plugin::check(Path::new(dir), json),
         ["plugin", "run", dir, target] => plugin::run(
             Path::new(dir),

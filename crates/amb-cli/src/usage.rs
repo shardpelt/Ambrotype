@@ -410,8 +410,9 @@ USAGE:
     amb plugin new <DIR> [--name \"My plugin\"]
                                             Start a plugin project (Rust, built to WebAssembly;
                                             docs/ai/plugins.md)
-    amb plugin build <DIR>                  Build it (needs: rustup target add wasm32-unknown-unknown),
-                                            then check it
+    amb plugin build <DIR> [--trust]        Build it (needs: rustup target add wasm32-unknown-unknown),
+                                            then check it. Building runs the project's build scripts with
+                                            your rights: a build.rs or proc-macro needs --trust
     amb plugin check <DIR> [--json]         Validate plugin.json and the module, and run it on a sample
     amb plugin run <DIR> <PHOTO|SIDECAR.xmp> [--params a=1,b=Film] [--dry-run] [--json]
                                             Run a plugin on a photo's edit and write its sidecar

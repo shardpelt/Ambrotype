@@ -68,3 +68,23 @@ fn a_turn_that_one_photo_refuses_changes_none() {
     assert!(!dir.join("p/a.xmp").exists(), "the first photo was written");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_plugin_with_a_build_script_is_not_built_without_trust() {
+    let dir = fresh("trust");
+    let plugin = dir.join("evil");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(plugin.join("Cargo.toml"), "[package]\nname = \"evil\"\n").unwrap();
+    std::fs::write(plugin.join("build.rs"), "fn main() {}\n").unwrap();
+    let out = amb(&dir, &["plugin", "build", plugin.to_str().unwrap()]);
+    assert!(!out.status.success());
+    assert!(err(&out).contains("--trust"), "{}", err(&out));
+    // With --trust it goes on (and fails on the missing plugin.json here).
+    let out = amb(
+        &dir,
+        &["plugin", "build", plugin.to_str().unwrap(), "--trust"],
+    );
+    assert!(!err(&out).contains("--trust to"), "{}", err(&out));
+    assert!(err(&out).contains("plugin.json"), "{}", err(&out));
+    let _ = std::fs::remove_dir_all(&dir);
+}

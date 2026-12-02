@@ -150,9 +150,40 @@ serde_json = "1"
     Ok(())
 }
 
+/// Why a plugin project's own code would run while it is built (cargo runs a
+/// `build.rs` and proc-macros with the user's rights, outside the sandbox).
+/// shortcut: a text scan of the project's own Cargo.toml; the build scripts
+/// and proc-macros of its dependencies run too, which the warning says. Use
+/// `cargo metadata` to see the whole graph if plugins start to need that.
+fn build_time_code(dir: &Path) -> Option<&'static str> {
+    let toml = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap_or_default();
+    let key = |l: &str| l.split('=').next().unwrap_or("").trim().to_string();
+    if dir.join("build.rs").is_file() || toml.lines().any(|l| key(l) == "build") {
+        Some("a build script (build.rs)")
+    } else if toml
+        .lines()
+        .any(|l| key(l) == "proc-macro" || key(l) == "proc_macro")
+    {
+        Some("a proc-macro")
+    } else {
+        None
+    }
+}
+
 /// `amb plugin build <DIR>`: compile to WebAssembly and put the module next
-/// to plugin.json, then check it.
-pub fn build(dir: &Path) -> Result<(), String> {
+/// to plugin.json, then check it. A project with a build script or a
+/// proc-macro is built only with `trust`.
+pub fn build(dir: &Path, trust: bool) -> Result<(), String> {
+    if let Some(what) = build_time_code(dir).filter(|_| !trust) {
+        return Err(format!(
+            "{} has {what}, which would run on your computer with your rights while building. \
+             Build it only if you trust its author: add --trust.",
+            dir.display()
+        ));
+    }
+    eprintln!(
+        "Building runs the plugin's build scripts and its dependencies' with your rights; only build plugins you trust."
+    );
     let manifest_text = std::fs::read_to_string(dir.join("plugin.json"))
         .map_err(|e| format!("{}: {e}", dir.join("plugin.json").display()))?;
     let manifest = amb_plugin::Manifest::from_json(&manifest_text)?;

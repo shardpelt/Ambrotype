@@ -314,8 +314,8 @@ Print this help as a manual page (man amb; docs/man/amb.1)
 .B amb plugin new <DIR> [\-\-name \(dqMy plugin\(dq]
 Start a plugin project (Rust, built to WebAssembly; docs/ai/plugins.md)
 .TP
-.B amb plugin build <DIR>
-Build it (needs: rustup target add wasm32\-unknown\-unknown), then check it
+.B amb plugin build <DIR> [\-\-trust]
+Build it (needs: rustup target add wasm32\-unknown\-unknown), then check it. Building runs the project's build scripts with your rights: a build.rs or proc\-macro needs \-\-trust
 .TP
 .B amb plugin check <DIR> [\-\-json]
 Validate plugin.json and the module, and run it on a sample

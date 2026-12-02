@@ -226,25 +226,55 @@ pub fn current(cat: &Catalog) -> Vec<(PathBuf, PhotoInfo)> {
 /// Make `edit` on every photo that has the keyword; sidecars are written
 /// unless `dry_run`. A photo that can't be written goes in `errors`.
 pub fn apply(cat: &Catalog, edit: &Edit, dry_run: bool) -> Result<Report, String> {
+    let write = |path: &Path, edit: &Edit| {
+        let change = InfoChange {
+            keyword_edit: Some(edit.clone()),
+            ..Default::default()
+        };
+        change_info(path, &change)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    apply_edits(cat, std::slice::from_ref(edit), dry_run, &write, &|_, _| {})
+}
+
+/// Make all of `edits`, in order, with one read of the catalogue. `write`
+/// makes one edit on one photo (the editor writes the open photo through its
+/// session); a photo that can't be written goes in `errors` and the rest are
+/// still changed. `progress` gets (photos done, photos).
+pub fn apply_edits(
+    cat: &Catalog,
+    edits: &[Edit],
+    dry_run: bool,
+    write: &dyn Fn(&Path, &Edit) -> Result<(), String>,
+    progress: &dyn Fn(usize, usize),
+) -> Result<Report, String> {
     let mut report = Report {
         dry_run,
         ..Default::default()
     };
-    for (path, info) in current(cat) {
-        if edit_info(&info, edit).is_none() {
-            continue;
-        }
-        if !dry_run {
-            let change = InfoChange {
-                keyword_edit: Some(edit.clone()),
-                ..Default::default()
-            };
-            if let Err(e) = change_info(&path, &change) {
-                report.errors.push(format!("{}: {e}", path.display()));
+    let photos = current(cat);
+    let total = photos.len();
+    for (n, (path, mut info)) in photos.into_iter().enumerate() {
+        progress(n + 1, total);
+        let mut changed = false;
+        for edit in edits {
+            // Each edit sees what the ones before it made.
+            let Some(next) = edit_info(&info, edit) else {
                 continue;
+            };
+            if !dry_run {
+                if let Err(e) = write(&path, edit) {
+                    report.errors.push(format!("{}: {e}", path.display()));
+                    break;
+                }
             }
+            info = next;
+            changed = true;
         }
-        report.changed.push(path);
+        if changed {
+            report.changed.push(path);
+        }
     }
     Ok(report)
 }

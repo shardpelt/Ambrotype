@@ -41,6 +41,10 @@ pub const MEMORY: usize = 64 << 20;
 /// The most entries in a plugin's function table (a module may declare
 /// billions, and allocating them would abort the editor).
 const MAX_TABLE_ELEMENTS: usize = 10_000;
+/// The most pixels a sandboxed whole-photo effect gets: the sandbox's memory
+/// holds the photo's 12 bytes a pixel and the module's own memory (a
+/// quarter of it), so about 4 MP. Built-in effects run natively, no limit.
+pub(crate) const MAX_WHOLE_PIXELS: usize = MEMORY / 16;
 const MAX_OUTPUT: usize = 1 << 20;
 const MAX_COMMANDS: usize = 1000;
 const MAX_LOG_LINES: usize = 200;
@@ -159,7 +163,14 @@ pub fn find(dir: Option<&Path>, id: &str) -> Result<Plugin, String> {
     if !dir.join(id).join("plugin.json").is_file() {
         return Err(format!("{id} isn't installed"));
     }
-    Plugin::load(&dir.join(id))
+    let plugin = Plugin::load(&dir.join(id))?;
+    if plugin.manifest.id != id {
+        return Err(format!(
+            "the folder {id} holds the plugin {:?}: name the folder after it",
+            plugin.manifest.id
+        ));
+    }
+    Ok(plugin)
 }
 
 /// A loaded plugin: its manifest and module.

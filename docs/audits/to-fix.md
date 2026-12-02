@@ -146,15 +146,15 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S6-20 | Nice | open | Two small ones. | `crates/amb-cli/src/share.rs:27-42` | R7 |
 | S7-1 | Must | fixed (F3b) | A deeply nested XMP file crashes the editor every time it is read | `crates/amb-presets/src/xmp.rs:160-242` | R8 |
 | S7-2 | Must | fixed (F3b) | A long search query hangs the program | `crates/amb-ai/src/search.rs:348-414` | R8 |
-| S7-3 | Should | open | The user's own model can be added for a task whose code assumes a shape, and then panics | `crates/amb-ai/src/store.rs:289-350` | R8 |
-| S7-4 | Should | open | A custom model's description file on disk is trusted | `crates/amb-ai/src/store.rs:38-54` | R8 |
-| S7-5 | Should | open | The user's own ONNX file has no size cap and no panic guard when it loads | `crates/amb-ai/src/store.rs:289-359` | R8 |
-| S7-6 | Should | open | After a failed model load, "install it first" stays for 5 minutes even after it is installed | `crates/amb-ai/src/model.rs:617-650` | R8 |
-| S7-7 | Should | open | AI Remove and Select Object keep results from the model you switched away from | `crates/amb-ai/src/remove.rs:336-345` | R8 |
+| S7-3 | Should | fixed f520e8f | The user's own model can be added for a task whose code assumes a shape, and then panics | `crates/amb-ai/src/store.rs:289-350` | R8 |
+| S7-4 | Should | fixed f520e8f | A custom model's description file on disk is trusted | `crates/amb-ai/src/store.rs:38-54` | R8 |
+| S7-5 | Should | fixed f520e8f | The user's own ONNX file has no size cap and no panic guard when it loads | `crates/amb-ai/src/store.rs:289-359` | R8 |
+| S7-6 | Should | fixed f520e8f | After a failed model load, "install it first" stays for 5 minutes even after it is installed | `crates/amb-ai/src/model.rs:617-650` | R8 |
+| S7-7 | Should | fixed f520e8f | AI Remove and Select Object keep results from the model you switched away from | `crates/amb-ai/src/remove.rs:336-345` | R8 |
 | S7-8 | Should | open | A model counts as installed by its file size only, and two programs share one temp name | `crates/amb-ai/src/store.rs:27-36` | R8 |
 | S7-9 | Should | fixed 0180c68 | The XMP writer still writes files other readers reject or change, beyond S1-1 and S1-17 | `crates/amb-presets/src/xmp_writer.rs:15-27` | R8 |
 | S7-10 | Should | fixed (F3a) | A setting written as `nan` or `inf` reaches the render | `crates/amb-presets/src/value.rs:34` | R8 |
-| S7-11 | Should | open | Install and unpack have no tests for the paths that matter | `crates/amb-ai/src/tests.rs` | R8 |
+| S7-11 | Should | fixed f520e8f | Install and unpack have no tests for the paths that matter | `crates/amb-ai/src/tests.rs` | R8 |
 | S7-12 | Nice | open | The zip reader allocates and inflates by the header's size | `crates/amb-ai/src/archive.rs:140-142` | R8 |
 | S7-13 | Nice | open | Small JSON files in the models folder are written in place and read leniently | `crates/amb-ai/src/store.rs:76-80` | R8 |
 | S7-14 | Nice | open | AI Denoise computes `w - ox` before it checks the size | `crates/amb-ai/src/denoise.rs:216-220` | R8 |
@@ -163,15 +163,15 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-17 | Nice | open | Select Object loads one decoder for each number of points and keeps them all | `crates/amb-ai/src/objects.rs:110-117` | R8 |
 | S8-1 | Must | fixed 47ff818 | The hub sync script can write outside its folder | `tools/sync-hub.py:45` | R9 |
 | S8-2 | Must | fixed 93fd9bc | An effect plugin can run for hours: the "one billion instructions" limit is per call, and an export makes thousands of calls | `crates/amb-plugin/src/effect.rs:142-168` | R9 |
-| S8-3 | Should | open | Fuji recipe "DR200 (ISO 400+)" becomes DR400 | `crates/amb-plugin/src/fuji.rs:320-323` | R9 |
-| S8-4 | Should | open | "Monochrome Color: WC +2 & MG -1" is read as Color Chrome | `crates/amb-plugin/src/fuji.rs:349` | R9 |
-| S8-5 | Should | open | A folder can make the editor run built-in native code with its own manifest | `crates/amb-plugin/src/native.rs:16-24` | R9 |
-| S8-6 | Should | open | A whole-photo plugin effect fails with an unclear error on any photo over about 4 MP | `crates/amb-plugin/src/effect.rs:119-139` | R9 |
-| S8-7 | Should | open | The export does not look like the preview for big photos | `plugins/tilt-shift/src/lib.rs` | R9 |
-| S8-8 | Should | open | The native-against-wasm test compares only default parameters | `crates/amb-plugin/src/tests.rs:347-397` | R9 |
-| S8-9 | Should | open | A task plugin can bind a button to any editor action, with no prompt | `crates/amb-gui/ui/core/tasks.js:51-54` | R9 |
-| S8-10 | Should | open | The Lightroom plug-in changes the user's open catalogue and photo without asking | `tools/lightroom-kit/ambrotype-kit.lrplugin/RunSession.lua:90-98` | R9 |
-| S8-11 | Should | open | `make-kit.sh` deletes before it checks its arguments | `tools/lightroom-kit/make-kit.sh` | R9 |
+| S8-3 | Should | fixed d39607f | Fuji recipe "DR200 (ISO 400+)" becomes DR400 | `crates/amb-plugin/src/fuji.rs:320-323` | R9 |
+| S8-4 | Should | fixed d39607f | "Monochrome Color: WC +2 & MG -1" is read as Color Chrome | `crates/amb-plugin/src/fuji.rs:349` | R9 |
+| S8-5 | Should | fixed 7bea092 | A folder can make the editor run built-in native code with its own manifest | `crates/amb-plugin/src/native.rs:16-24` | R9 |
+| S8-6 | Should | fixed 7bea092 | A whole-photo plugin effect fails with an unclear error on any photo over about 4 MP | `crates/amb-plugin/src/effect.rs:119-139` | R9 |
+| S8-7 | Should | partly fixed 2a25244: tilt-shift only; paint cap and glitch streak taps open (their folders are not on card F31) | The export does not look like the preview for big photos | `plugins/tilt-shift/src/lib.rs` | R9 |
+| S8-8 | Should | fixed 7bea092 | The native-against-wasm test compares only default parameters | `crates/amb-plugin/src/tests.rs:347-397` | R9 |
+| S8-9 | Should | partly fixed abbae8b: tooltip names the command; install list and `isTripPlugin` (tools/trip.js) open (files not on card F31) | A task plugin can bind a button to any editor action, with no prompt | `crates/amb-gui/ui/core/tasks.js:51-54` | R9 |
+| S8-10 | Should | fixed 3536a61 | The Lightroom plug-in changes the user's open catalogue and photo without asking | `tools/lightroom-kit/ambrotype-kit.lrplugin/RunSession.lua:90-98` | R9 |
+| S8-11 | Should | fixed 3536a61 | `make-kit.sh` deletes before it checks its arguments | `tools/lightroom-kit/make-kit.sh` | R9 |
 | S8-12 | Nice | open | `film-r.sh` trusts file names from the network | `tools/film-r.sh:19-24` | R9 |
 | S8-13 | Nice | open | The SDK casts a byte buffer to `f32` | `crates/amb-plugin-sdk/src/lib.rs:400-404` | R9 |
 | S8-14 | Nice | open | `docs/ai/plugins.md` says Film recipe uses `photo-info`; it does not | `plugins/film-recipe/plugin.json` | R9 |
@@ -407,12 +407,12 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U5-16 | Nice | open | Guided Upright: a failed read of the saved guides is hidden, then overwritten; a failed Apply loses the guides | `ui/tools/guided.js:112-118` | R23 |
 | U5-17 | Nice | open | "Trip me" and "Back to normal" depend on a plugin list that may not be loaded | `ui/tools/trip.js:12` | R23 |
 | U5-18 | Nice | open | Reset and Level wait for Rust before they take their place in the undo queue | `ui/tools/croptool.js:259` | R23 |
-| X1-1 | Should | open | The built-in plugin test compares the wrong id | `crates/amb-plugin/tests/builtin.rs:26-32` | R24 |
-| X1-2 | Should | open | The same test skips a plugin folder that has no readable `plugin.json`, though its header says it fails | `crates/amb-plugin/tests/builtin.rs:3-5` | R24 |
+| X1-1 | Should | fixed 7bea092 | The built-in plugin test compares the wrong id | `crates/amb-plugin/tests/builtin.rs:26-32` | R24 |
+| X1-2 | Should | fixed 7bea092 | The same test skips a plugin folder that has no readable `plugin.json`, though its header says it fails | `crates/amb-plugin/tests/builtin.rs:3-5` | R24 |
 | X1-3 | Should | open | The collage "background" test cannot tell a painted background from an empty canvas | `crates/amb-export/src/collage.rs:631-650` | R24 |
 | X1-4 | Should | open | Orientations 2, 4, 5 and 7 (the mirrored ones) are never checked against what EXIF says | `crates/amb-export/src/geometry.rs:430-455` | R24 |
 | X1-5 | Should | open | Turn and rotate tests use inputs that look the same turned either way | `crates/amb-export/src/collage.rs:667-707` | R24 |
-| X1-6 | Should | open | A build can succeed with no starter presets, and the fault is only found by one test, if at all | `crates/amb-gui/build.rs:7-13` | R24 |
+| X1-6 | Should | fixed ed067a3 | A build can succeed with no starter presets, and the fault is only found by one test, if at all | `crates/amb-gui/build.rs:7-13` | R24 |
 | X1-7 | Nice | open | Tests that only say "is an error" do not say which rule fired | `crates/amb-export/src/collage.rs:592-612` | R24 |
 | X1-8 | Nice | open | `resize_preserves_flat_fields_and_averages` ignores the green channel, and `resize_targets` skips the other modes | `crates/amb-export/src/geometry.rs:700-715` | R24 |
 | X1-9 | Nice | open | The default watermark shadow is never checked for how it looks | `crates/amb-export/src/watermark.rs:480-610` | R24 |

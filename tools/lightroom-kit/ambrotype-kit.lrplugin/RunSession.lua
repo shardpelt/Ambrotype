@@ -114,6 +114,10 @@ end
 
 local function run(context, job)
   local catalog = LrApplication.activeCatalog()
+  local title, text = Kit.confirmText(catalog:getPath())
+  if LrDialogs.confirm(title, text, "Go on", "Cancel") ~= "ok" then
+    return
+  end
   LrFileUtils.createAllDirectories(job.out)
   local logPath = LrPathUtils.child(job.out, "kit-log.csv")
   local fresh = not LrFileUtils.exists(logPath)

@@ -75,7 +75,11 @@ function renderTaskTools() {
   const tools = task?.tools ?? [];
   ($("tools-title").querySelector(".fold-head") ?? $("tools-title")).textContent = task?.label ? t("{task} tools", { task: t(task.label) }) : t("Tools");
   $("tools-task").replaceChildren(...tools.map((tool, i) => {
-    const b = el("button", { type: "button", class: `tool-tile${tool.big ? " big" : ""}`, title: tool.hint ? t(tool.hint) : "" });
+    // A button bound to an editor command names that command in its tooltip,
+    // so a plugin's own label can't hide what the click does.
+    const bound = tool.command ? KEY_ACTIONS.find((x) => x.id === tool.command) : null;
+    const title = [tool.hint ? t(tool.hint) : "", bound ? `(${t(bound.label)})` : ""].filter(Boolean).join(" ");
+    const b = el("button", { type: "button", class: `tool-tile${tool.big ? " big" : ""}`, title });
     b.dataset.tool = String(i);
     b.append(el("strong", {}, t(tool.label)));
     if (tool.hint) b.append(el("span", {}, t(tool.hint)));

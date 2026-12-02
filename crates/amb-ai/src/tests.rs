@@ -1,6 +1,6 @@
 use super::model::{fingerprint, try_model};
 use super::spec::catalogue;
-use super::store::{choose, chosen, file_of, known_task, list, remove};
+use super::store::{choose, chosen, file_of, is_installed, known_task, list, remove};
 use super::*;
 use std::path::PathBuf;
 
@@ -145,4 +145,133 @@ fn installed_models_find_a_bright_disc() {
         assert!(at(0.5, 0.5) > 0.7, "{}", m.spec.id);
         assert!(at(0.03, 0.03) < 0.3, "{}", m.spec.id);
     }
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("amb-ai-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn own(task: &str) -> CustomModel {
+    serde_json::from_value(serde_json::json!({"task": task, "name": "Mine", "size": 64})).unwrap()
+}
+
+#[test]
+fn own_models_are_for_masks_only() {
+    let dir = scratch("own-task");
+    let file = dir.join("m.onnx");
+    std::fs::write(&file, b"not a model").unwrap();
+    for task in ["search", "remove", "objects", "faces", "denoise"] {
+        let e = add_custom(&dir, &file, own(task)).unwrap_err();
+        assert!(e.contains("subject and people"), "{task}: {e}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_broken_or_huge_own_file_is_an_error() {
+    let dir = scratch("own-file");
+    let file = dir.join("m.onnx");
+    std::fs::write(&file, b"\x08\x07 truncated").unwrap();
+    assert!(add_custom(&dir, &file, own("subject")).is_err());
+    // A sparse file one byte over the cap: refused before it is read.
+    std::fs::File::create(&file)
+        .unwrap()
+        .set_len((1 << 30) + 1)
+        .unwrap();
+    let e = add_custom(&dir, &file, own("subject")).unwrap_err();
+    assert!(e.contains("1 GB"), "{e}");
+    assert!(!dir.join("custom").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_planted_description_with_a_bad_id_or_size_is_ignored() {
+    let dir = scratch("own-planted");
+    std::fs::create_dir_all(dir.join("custom")).unwrap();
+    let base = catalogue().into_iter().find(|s| s.id == "u2netp").unwrap();
+    let plant = |file: &str, id: &str, size: usize| {
+        let mut s = base.clone();
+        s.id = id.into();
+        s.input.size = size;
+        std::fs::write(
+            dir.join("custom").join(file),
+            serde_json::to_string(&s).unwrap(),
+        )
+        .unwrap();
+    };
+    plant("a.json", "own-ok", 64);
+    plant("b.json", "../../x", 64);
+    plant("c.json", "own-zero", 0);
+    plant("d.json", "own-huge", 100_000);
+    let ids: Vec<String> = list(&dir)
+        .into_iter()
+        .filter(|m| m.spec.custom)
+        .map(|m| m.spec.id)
+        .collect();
+    assert_eq!(ids, ["own-ok"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn installing_after_a_not_installed_error_works_at_once() {
+    use amb_engine::subject::MapKind;
+    let dir = scratch("finder");
+    let find = finder(dir.clone());
+    let rgb = vec![0.5f32; 16 * 16 * 3];
+    let e = find(MapKind::People, &rgb, 16, 16).err().unwrap();
+    assert!(e.contains("install a model"), "{e}");
+    // The big default is "installed" (by size); its load now fails for real.
+    let spec = chosen(&dir, "people").unwrap();
+    std::fs::File::create(file_of(&dir, &spec.id))
+        .unwrap()
+        .set_len(spec.bytes)
+        .unwrap();
+    let e = find(MapKind::People, &rgb, 16, 16).err().unwrap();
+    assert!(!e.contains("install a model"), "{e}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+const HELLO_SHA: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+
+#[test]
+fn unpack_checks_before_it_keeps_a_file() {
+    let dir = scratch("unpack");
+    let zip = dir.join("two.zip");
+    let data: &[u8] = include_bytes!("../tests/two.zip");
+    std::fs::write(&zip, data).unwrap();
+    let to = dir.join("a.bin");
+    let part = |name: &str, bytes: u64, sha: &str| {
+        vec![(to.clone(), name.to_string(), bytes, sha.to_string())]
+    };
+    let e = crate::archive::unpack(&zip, &part("a.txt", 5, &"0".repeat(64))).unwrap_err();
+    assert!(e.contains("isn't the expected file"), "{e}");
+    let e = crate::archive::unpack(&zip, &part("a.txt", 4, HELLO_SHA)).unwrap_err();
+    assert!(e.contains("isn't the expected file"), "{e}");
+    let e = crate::archive::unpack(&zip, &part("c.txt", 5, HELLO_SHA)).unwrap_err();
+    assert!(e.contains("isn't in the archive"), "{e}");
+    std::fs::write(&zip, &data[..data.len() - 10]).unwrap();
+    assert!(crate::archive::unpack(&zip, &part("a.txt", 5, HELLO_SHA)).is_err());
+    assert!(!to.exists() && !to.with_extension("part").exists());
+    // A leftover .part from a cut-off run does not get in the way.
+    std::fs::write(&zip, data).unwrap();
+    std::fs::write(to.with_extension("part"), b"junk").unwrap();
+    crate::archive::unpack(&zip, &part("a.txt", 5, HELLO_SHA)).unwrap();
+    assert_eq!(std::fs::read(&to).unwrap(), b"hello");
+    assert!(!to.with_extension("part").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_file_one_byte_short_is_not_installed() {
+    let dir = scratch("short");
+    let spec = catalogue().into_iter().find(|s| s.id == "u2netp").unwrap();
+    let f = std::fs::File::create(file_of(&dir, &spec.id)).unwrap();
+    f.set_len(spec.bytes - 1).unwrap();
+    assert!(!is_installed(&dir, &spec));
+    f.set_len(spec.bytes).unwrap();
+    assert!(is_installed(&dir, &spec));
+    let _ = std::fs::remove_dir_all(&dir);
 }

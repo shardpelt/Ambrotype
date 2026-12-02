@@ -43,7 +43,9 @@ pub fn inpainter(dir: PathBuf) -> Arc<Inpainter> {
             if rgb.len() != n * n * 3 || mask.len() != n * n {
                 return Err("wrong input size".into());
             }
-            let key = fingerprint(rgb, mask);
+            // The model is part of the key: another one fills differently.
+            let spec = crate::chosen(&dir, "remove")?;
+            let key = fingerprint(&spec.id, rgb, mask);
             if let Some((_, out)) = kept
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -52,7 +54,6 @@ pub fn inpainter(dir: PathBuf) -> Arc<Inpainter> {
             {
                 return Ok(out.as_ref().clone());
             }
-            let spec = crate::chosen(&dir, "remove")?;
             let file = dir.join(format!("{}.onnx", spec.id));
             if !crate::is_installed(&dir, &spec) {
                 return Err(format!("{} isn't installed", spec.name));
@@ -159,10 +160,14 @@ pub fn run(model: &Model, rgb: &[f32], mask: &[f32]) -> Result<Vec<f32>, String>
         .collect())
 }
 
-/// A 64-bit hash of the input (FNV-1a over 8-bit values: enough to tell
-/// renders apart, and cheap).
-fn fingerprint(rgb: &[f32], mask: &[f32]) -> u64 {
+/// A 64-bit hash of the model's id and the input (FNV-1a over 8-bit values:
+/// enough to tell renders apart, and cheap).
+fn fingerprint(model: &str, rgb: &[f32], mask: &[f32]) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for b in model.bytes().chain([0]) {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100_0000_01b3);
+    }
     for v in rgb.iter().chain(mask) {
         h ^= (v.clamp(0.0, 1.0) * 255.0).round() as u64;
         h = h.wrapping_mul(0x100_0000_01b3);
@@ -173,6 +178,16 @@ fn fingerprint(rgb: &[f32], mask: &[f32]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fill_is_kept_for_its_model_only() {
+        let (rgb, mask) = (vec![0.4f32; 12], vec![1.0f32; 4]);
+        assert_eq!(fingerprint("a", &rgb, &mask), fingerprint("a", &rgb, &mask));
+        assert_ne!(
+            fingerprint("big-lama", &rgb, &mask),
+            fingerprint("migan", &rgb, &mask)
+        );
+    }
 
     /// Needs the model: `AMB_LAMA=path/to/lama.onnx cargo test -p amb-ai
     /// --release -- --ignored stripes` (MI-GAN: `AMB_LAMA=migan.onnx

@@ -67,7 +67,7 @@ pub fn selector(dir: PathBuf) -> Arc<Selector> {
             let model = guard.as_mut().expect("loaded above");
             let size = spec.input.size;
             let small = amb_engine::subject::shrink(rgb, w, h, size);
-            let key = hash(&small);
+            let key = hash(&spec.id, &small);
             let found = kept
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -221,9 +221,14 @@ fn encode(encoder: &Runnable, spec: &ModelSpec, small: &[f32]) -> Result<Feature
     Ok(Arc::new([by(256)?, by(32)?, by(64)?]))
 }
 
-/// A 64-bit hash of the picture (FNV-1a over 8-bit values).
-fn hash(rgb: &[f32]) -> u64 {
+/// A 64-bit hash of the model's id and the picture (FNV-1a over 8-bit
+/// values): the features are the model's, so another model starts fresh.
+fn hash(model: &str, rgb: &[f32]) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for b in model.bytes().chain([0]) {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100_0000_01b3);
+    }
     for v in rgb {
         h ^= (v.clamp(0.0, 1.0) * 255.0).round() as u64;
         h = h.wrapping_mul(0x100_0000_01b3);
@@ -234,6 +239,13 @@ fn hash(rgb: &[f32]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn features_are_kept_for_their_model_only() {
+        let rgb = vec![0.4f32; 12];
+        assert_eq!(hash("a", &rgb), hash("a", &rgb));
+        assert_ne!(hash("sam-tiny", &rgb), hash("own-sam", &rgb));
+    }
 
     /// Needs the model: `AMB_MODELS=dir-with-sam2.1-tiny cargo test -p
     /// amb-ai --release -- --ignored click`.

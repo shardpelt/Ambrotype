@@ -120,6 +120,14 @@ pub fn hdr(
     if photos.len() < 2 {
         return Err("select at least two photos of the same scene at different exposures".into());
     }
+    // Before any frame is decoded; the engine checks the same again.
+    if photos.len() > amb_engine::merge::MAX_HDR_FRAMES {
+        return Err(format!(
+            "HDR merge takes at most {} photos (this is {}); pick the bracketed ones",
+            amb_engine::merge::MAX_HDR_FRAMES,
+            photos.len()
+        ));
+    }
     let sources: Vec<&Path> = photos.iter().map(PathBuf::as_path).collect();
     let output = match output {
         Some(p) => {
@@ -404,6 +412,17 @@ mod tests {
         assert!(frames_fit(few.into_iter(), 3).is_ok());
         // Sizes that overflow are refused, not wrapped.
         assert!(frames_fit([Some((usize::MAX, usize::MAX))].into_iter(), 1).is_err());
+    }
+
+    #[test]
+    fn refuses_more_hdr_frames_than_the_engine_takes_before_reading_any() {
+        // The files don't exist: a decode would fail with another message.
+        let photos: Vec<PathBuf> = (0..16)
+            .map(|i| PathBuf::from(format!("/nope/{i}.dng")))
+            .collect();
+        let out = std::env::temp_dir().join("amb-hdr-too-many.dng");
+        let e = hdr(&photos, &HdrOptions::default(), Some(&out)).unwrap_err();
+        assert!(e.contains("at most 15 photos (this is 16)"), "{e}");
     }
 
     #[test]

@@ -300,6 +300,8 @@ pub fn parse(text: &str, sensor: Option<Sensor>) -> Recipe {
             continue;
         }
         let has = |w: &str| key.contains(w);
+        // A short name must be a whole word ("ev" is in "preview").
+        let word = |w: &str| key.split(|c: char| !c.is_alphanumeric()).any(|t| t == w);
         if has("film sim") || key == "simulation" || key == "film" {
             match look_for(v) {
                 Some(l) => {
@@ -317,12 +319,19 @@ pub fn parse(text: &str, sensor: Option<Sensor>) -> Recipe {
                 None => r.notes.push(format!("Couldn't read “{}”", raw.trim())),
             }
         } else if has("dynamic range") || key == "dr" {
-            let dr = if v.contains("400") {
+            // "DR200 (ISO 400+)": the DR word first, the ISO is no range.
+            let dr = if v.contains("dr400") {
                 "DR400"
-            } else if v.contains("200") {
+            } else if v.contains("dr200") {
                 "DR200"
+            } else if v.contains("dr100") {
+                "DR100"
             } else if v.contains("auto") {
                 r.notes.push("DR-Auto: used DR200".into());
+                "DR200"
+            } else if v.contains("400") {
+                "DR400"
+            } else if v.contains("200") {
                 "DR200"
             } else {
                 "DR100"
@@ -341,16 +350,6 @@ pub fn parse(text: &str, sensor: Option<Sensor>) -> Recipe {
             if let Some(&n) = numbers(v).first() {
                 set(&mut r, "shadow", n.into());
             }
-        } else if has("chrome") && (has("blue") || has("fx")) {
-            match strength(v, false) {
-                Some(s) => set(&mut r, "blue_depth", s.into()),
-                None => r.notes.push(format!("Couldn't read “{}”", raw.trim())),
-            }
-        } else if has("chrome") || key == "cce" {
-            match strength(v, false) {
-                Some(s) => set(&mut r, "colour_depth", s.into()),
-                None => r.notes.push(format!("Couldn't read “{}”", raw.trim())),
-            }
         } else if has("monochromatic")
             || has("toning")
             || key == "mono color"
@@ -367,6 +366,16 @@ pub fn parse(text: &str, sensor: Option<Sensor>) -> Recipe {
                 {
                     set(&mut r, "tone_magenta", n.into());
                 }
+            }
+        } else if has("chrome") && (has("blue") || has("fx")) {
+            match strength(v, false) {
+                Some(s) => set(&mut r, "blue_depth", s.into()),
+                None => r.notes.push(format!("Couldn't read “{}”", raw.trim())),
+            }
+        } else if has("chrome") || key == "cce" {
+            match strength(v, false) {
+                Some(s) => set(&mut r, "colour_depth", s.into()),
+                None => r.notes.push(format!("Couldn't read “{}”", raw.trim())),
             }
         } else if has("color") || has("colour") || has("saturation") {
             if let Some(&n) = numbers(v).first() {
@@ -394,7 +403,7 @@ pub fn parse(text: &str, sensor: Option<Sensor>) -> Recipe {
             }
         } else if has("white balance") || key == "wb" || has("wb shift") || key == "shift" {
             white_balance(&mut r, key, v, raw);
-        } else if has("iso") || has("exposure") || has("ev") {
+        } else if word("iso") || has("exposure") || word("ev") {
             r.notes.push(format!(
                 "“{}” is how the photo is taken: set it on the camera (or adjust Exposure)",
                 raw.trim()
@@ -783,6 +792,57 @@ Exposure Compensation: +1/3 to +2/3 (typically)";
         assert_eq!(Sensor::from_name("FUJIFILM X-T3"), Some(Sensor::XTrans4));
         assert_eq!(Sensor::from_name("x100vi"), Some(Sensor::XTrans5));
         assert_eq!(Sensor::from_name("X-Trans III"), Some(Sensor::XTrans3));
+    }
+
+    #[test]
+    fn each_key_spelling_reads_as_its_setting() {
+        let table = [
+            (
+                "Dynamic Range: DR200 (ISO 400 or higher)",
+                "dynamic_range",
+                Value::from("DR200"),
+            ),
+            (
+                "Dynamic Range: DR100 (ISO 200 min)",
+                "dynamic_range",
+                Value::from("DR100"),
+            ),
+            (
+                "Dynamic Range: DR400",
+                "dynamic_range",
+                Value::from("DR400"),
+            ),
+            ("Dynamic Range: 400%", "dynamic_range", Value::from("DR400")),
+            (
+                "Monochrome Color: WC +2 & MG -1",
+                "tone_warm",
+                Value::from(2.0),
+            ),
+            (
+                "Monochrome Color: WC +2 & MG -1",
+                "tone_magenta",
+                Value::from(-1.0),
+            ),
+            ("Monochromatic Color: Warm 1", "tone_warm", Value::from(1.0)),
+            (
+                "Color Chrome Effect: Strong",
+                "colour_depth",
+                Value::from("Strong"),
+            ),
+            (
+                "Color Chrome FX Blue: Weak",
+                "blue_depth",
+                Value::from("Weak"),
+            ),
+            ("Color: +2", "colour", Value::from(2.0)),
+        ];
+        for (line, key, want) in table {
+            assert_eq!(p(&parse(line, None), key), want, "{line}");
+        }
+        // The Color Chrome branch took "Monochrome Color" for its own.
+        let r = parse("Monochrome Color: WC +2 & MG -1", None);
+        assert!(r.notes.is_empty(), "{:?}", r.notes);
+        assert_eq!(p(&r, "colour_depth"), Value::Null);
     }
 
     #[test]

@@ -264,12 +264,13 @@ USAGE:
                                             Where photos were taken, from a GPS track: --offset is how
                                             many hours the camera's clock was ahead of UTC; photos with a
                                             place (or the camera's GPS) keep it unless --replace
-    amb place <PHOTO|DIR>... --guess [--within MINUTES] [--clock HOURS] [--dry-run] [--json]
+    amb place <PHOTO|DIR>... --guess [--within MINUTES] [--clock HOURS] [--apply] [--dry-run] [--json]
                                             Guess places for photos without one from the photos that have
                                             one: taken within MINUTES (default 30; between two placed
                                             photos, on the line between them), or looking the same (photos
                                             Smart search has indexed). --clock: hours the unplaced photos'
-                                            clock was behind the placed ones'
+                                            clock was behind the placed ones'. Prints the guesses; writes
+                                            them only with --apply
     amb place <PHOTO|DIR>... --names [--replace] [--json]
                                             Add the city, state and country of each photo's place to its
                                             sidecar (photoshop:City, ...), looked up on OpenStreetMap (one

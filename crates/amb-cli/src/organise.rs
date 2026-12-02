@@ -183,13 +183,7 @@ pub(crate) fn tag(
             photos_n(photos.len() - errors.len())
         );
     }
-    for e in &errors {
-        eprintln!("amb: {e}");
-    }
-    match errors.len() {
-        0 => Ok(()),
-        n => Err(format!("{n} photo(s) couldn't be changed; the others were")),
-    }
+    report_errors(&errors)
 }
 
 /// The change `amb tag`'s flags ask for (one `InfoChange`, as the editor and
@@ -376,7 +370,7 @@ fn reject_group(photos: &[PathBuf]) -> Vec<String> {
 }
 
 /// Print each error and fail when there are any; the other photos were done.
-fn report_errors(errors: &[String]) -> Result<(), String> {
+pub(crate) fn report_errors(errors: &[String]) -> Result<(), String> {
     for e in errors {
         eprintln!("amb: {e}");
     }

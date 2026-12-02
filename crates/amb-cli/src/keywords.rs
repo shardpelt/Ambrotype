@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use amb_library::keywords::{self as kw, Edit, Node, Report};
 
-use crate::organise::{Options, open_catalog};
+use crate::organise::{Options, open_catalog, report_errors};
 use crate::print_json;
 
 const USAGE: &str = "keywords [list | tree] | rename <PATH>... --to <NEWPATH> | move <PATH> --under <PARENT> | remove <PATH>... | synonyms <PATH> [--set \"a, b\"]";
@@ -136,7 +136,7 @@ fn run(
     }
     if json {
         print_json(&serde_json::json!({ "changed": changed, "errors": errors }))?;
-        return failed(&errors);
+        return report_errors(&errors);
     }
     eprintln!(
         "{} {} photo{}",
@@ -144,18 +144,7 @@ fn run(
         changed.len(),
         if changed.len() == 1 { "" } else { "s" }
     );
-    failed(&errors)
-}
-
-/// Say which photos couldn't be written, and fail when there are any.
-fn failed(errors: &[String]) -> Result<(), String> {
-    for e in errors {
-        eprintln!("amb: {e}");
-    }
-    match errors.len() {
-        0 => Ok(()),
-        n => Err(format!("{n} photo(s) couldn't be changed; the others were")),
-    }
+    report_errors(&errors)
 }
 
 fn synonyms(path: &str, set: Option<&str>, json: bool) -> Result<(), String> {

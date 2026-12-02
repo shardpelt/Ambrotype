@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::organise::{Options, photos, read_info, write_info};
+use crate::organise::{Options, photos, report_errors};
 use crate::print_json;
 
 /// `amb place --gpx`: where photos were taken, from a GPS track.
@@ -34,56 +34,35 @@ pub(crate) fn place(
             .map_err(|_| format!("--offset {o}: hours, e.g. 2 or -5"))?,
         None => 0.0,
     };
-    let replace = options.contains_key("--replace");
-    let mut placed = Vec::new();
-    let (mut kept, mut unplaced) = (0, 0);
-    for p in &photos {
-        let mut info = read_info(p);
-        let camera = amb_engine::raw::read_metadata(&amb_engine::source_path(p)).ok();
-        let camera_gps = camera.as_ref().is_some_and(|(_, m)| m.gps.is_some());
-        if !replace && (info.place().is_some() || camera_gps) {
-            kept += 1;
-            continue;
-        }
-        let captured = camera.and_then(|(_, m)| m.date_time_original).map(|t| {
-            let (d, rest) = t.split_once(' ').unwrap_or((&t, ""));
-            format!("{} {rest}", d.replace(':', "-"))
-        });
-        let Some((lat, lon)) =
-            captured.and_then(|c| track.place(&c, (hours * 60.0).round() as i64))
-        else {
-            unplaced += 1;
-            continue;
-        };
-        info.gps = Some(format!("{lat:.6},{lon:.6}"));
-        if !dry_run {
-            write_info(p, &info)?;
-        }
-        placed.push(serde_json::json!({ "path": p, "lat": lat, "lon": lon }));
-    }
+    let report = amb_library::gpx::place_photos(
+        &track,
+        &photos,
+        &amb_library::gpx::PlaceOptions {
+            offset_minutes: (hours * 60.0).round() as i64,
+            replace: options.contains_key("--replace"),
+            dry_run,
+        },
+    );
     if json {
-        return print_json(
-            &serde_json::json!({ "placed": placed, "kept": kept, "unplaced": unplaced }),
-        );
+        print_json(&serde_json::to_value(&report).map_err(|e| e.to_string())?)?;
+        return report_errors(&report.errors);
     }
-    for p in &placed {
-        println!(
-            "{}  {:.5},{:.5}",
-            p["path"].as_str().unwrap_or(""),
-            p["lat"],
-            p["lon"]
-        );
+    for p in &report.placed {
+        println!("{}  {:.5},{:.5}", p.path.display(), p.lat, p.lon);
     }
     eprintln!(
-        "{} {} · {kept} already had a place (--replace to redo) · {unplaced} taken while the track wasn't recording",
+        "{} {} · {} already had a place (--replace to redo) · {} taken while the track wasn't recording",
         if dry_run { "Would place" } else { "Placed" },
-        placed.len()
+        report.placed.len(),
+        report.kept,
+        report.unplaced
     );
-    Ok(())
+    report_errors(&report.errors)
 }
 
 /// `amb place --guess`: places from the photos that have one (by time, or
 /// by look for photos the search model indexed); see amb_library::places.
+/// A plan unless `--apply`.
 fn guess_places(
     photos: Vec<PathBuf>,
     options: &Options,
@@ -122,26 +101,47 @@ fn guess_places(
         .map(|((p, r), v)| (p, r, v))
         .collect();
     let guesses = amb_library::places::guess(&list, within, clock * 60.0);
-    if !dry_run {
-        for g in &guesses {
-            let mut info = read_info(&g.path);
-            info.gps = Some(format!("{:.6},{:.6}", g.lat, g.lon));
-            write_info(&g.path, &info)?;
-        }
-    }
+    // Guesses are not facts: they are written only with --apply (the editor
+    // shows them to confirm, too).
+    let write = options.contains_key("--apply") && !dry_run;
+    let errors = write_guesses(&guesses, write);
     if json {
-        return print_json(&serde_json::json!({ "guesses": guesses, "written": !dry_run }));
+        return print_json(&serde_json::json!({ "guesses": guesses, "written": write }));
     }
     for g in &guesses {
         println!("{}  {:.5},{:.5}  {}", g.path.display(), g.lat, g.lon, g.why);
     }
     let without = list.iter().filter(|(_, r, _)| r.place().is_none()).count();
     eprintln!(
-        "{} {} of {without} without a place",
-        if dry_run { "Would place" } else { "Placed" },
-        guesses.len()
+        "{} {} of {without} without a place{}",
+        if write { "Placed" } else { "Would place" },
+        guesses.len(),
+        if write {
+            ""
+        } else {
+            " (--apply to write them)"
+        }
     );
-    Ok(())
+    report_errors(&errors)
+}
+
+/// Write each guess into its photo's sidecar when `write`; the errors, one
+/// per photo that failed (the others are written).
+fn write_guesses(guesses: &[amb_library::places::Guess], write: bool) -> Vec<String> {
+    if !write {
+        return Vec::new();
+    }
+    let mut errors = Vec::new();
+    for g in guesses {
+        let change = amb_library::info::InfoChange {
+            gps: Some(format!("{:.6},{:.6}", g.lat, g.lon)),
+            ..Default::default()
+        };
+        if let Err(e) = amb_library::info::change_info(&g.path, &change) {
+            errors.push(format!("{}: {e}", g.path.display()));
+        }
+    }
+    errors
 }
 
 /// `amb place --names`: the city, state and country of each photo's place,
@@ -169,4 +169,34 @@ fn place_names(photos: &[PathBuf], replace: bool, json: bool) -> Result<(), Stri
         report.failed.len()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guesses_are_written_only_when_asked() {
+        let dir = std::env::temp_dir().join(format!("amb-place-guess-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("a.dng");
+        std::fs::write(&photo, b"x").unwrap();
+        let guess = amb_library::places::Guess {
+            path: photo.clone(),
+            lat: 52.37,
+            lon: 4.89,
+            by: "time",
+            from: dir.join("b.dng"),
+            why: "test".into(),
+        };
+        assert!(write_guesses(std::slice::from_ref(&guess), false).is_empty());
+        assert!(!dir.join("a.xmp").exists(), "a plan wrote a place");
+        assert!(write_guesses(std::slice::from_ref(&guess), true).is_empty());
+        assert_eq!(
+            crate::organise::read_info(&photo).gps.as_deref(),
+            Some("52.370000,4.890000")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -224,3 +224,65 @@ fn civil_dates() {
     assert_eq!(backup::civil_from_days(0), (1970, 1, 1));
     assert_eq!(backup::civil_from_days(20_648), (2026, 7, 14));
 }
+
+#[test]
+fn verify_also_checks_a_raw_s_jpeg_and_the_sidecars() {
+    let dir = temp_dir("twins");
+    let cat = Catalog::in_memory();
+    for f in [
+        "IMG_1.NEF",
+        "IMG_1.JPG",
+        "IMG_1.xmp",
+        "plain.jpg",
+        "plain.jpg.xmp",
+    ] {
+        std::fs::write(dir.join(f), f.as_bytes()).unwrap();
+    }
+    cat.scan(std::slice::from_ref(&dir)).unwrap();
+    let r = run(&cat, &dir);
+    assert_eq!((r.checked, r.new), (5, 5), "{r:?}");
+    // A flipped bit in the JPEG is found.
+    rewrite_keeping_time(&dir.join("IMG_1.JPG"), b"IMG_1.JPX");
+    let r = run(&cat, &dir);
+    assert_eq!(r.damaged, [dir.join("IMG_1.JPG")]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_backup_check_lists_a_missing_jpeg_and_sidecar() {
+    let dir = temp_dir("twins-backup");
+    let (lib, backup) = (dir.join("lib"), dir.join("backup"));
+    std::fs::create_dir_all(&lib).unwrap();
+    std::fs::create_dir_all(&backup).unwrap();
+    for f in ["IMG_1.NEF", "IMG_1.JPG", "IMG_1.xmp"] {
+        std::fs::write(lib.join(f), f.as_bytes()).unwrap();
+    }
+    std::fs::copy(lib.join("IMG_1.NEF"), backup.join("IMG_1.NEF")).unwrap();
+    let cat = Catalog::in_memory();
+    cat.scan(std::slice::from_ref(&lib)).unwrap();
+    let r = check_backup(&cat, std::slice::from_ref(&lib), &backup, &|_, _| {}, &go()).unwrap();
+    assert_eq!(r.found, 1, "{r:?}");
+    let mut missing = r.missing.clone();
+    missing.sort();
+    assert_eq!(missing, [lib.join("IMG_1.JPG"), lib.join("IMG_1.xmp")]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn verify_counts_a_folder_it_could_not_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp_dir("unreadable");
+    let locked = dir.join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::write(dir.join("a.jpg"), b"a").unwrap();
+    std::fs::write(locked.join("b.jpg"), b"b").unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let readable = std::fs::read_dir(&locked).is_ok();
+    let r = run(&Catalog::in_memory(), &dir);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if !readable {
+        assert_eq!((r.checked, r.unreadable), (1, 1), "{r:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

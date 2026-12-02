@@ -33,6 +33,8 @@ pub struct BackupReport {
     /// Not looked at: their folder can't be reached.
     pub offline: usize,
     pub stopped: bool,
+    /// Folders that couldn't be read: their photos were not checked.
+    pub unreadable: usize,
 }
 
 /// Check that every photo (of `folders`, or all catalogued) has an
@@ -51,9 +53,12 @@ pub fn check_backup(
     }
     let mut index: HashMap<(OsString, u64), Vec<PathBuf>> = HashMap::new();
     index_files(backup_root, &mut index);
-    let files = photo_files(cat, folders);
+    let (files, unreadable) = photo_files(cat, folders);
     let total = files.len();
-    let mut report = BackupReport::default();
+    let mut report = BackupReport {
+        unreadable,
+        ..BackupReport::default()
+    };
     progress(0, total);
     for (i, file) in files.iter().enumerate() {
         if stop.load(Ordering::Relaxed) {

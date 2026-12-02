@@ -58,9 +58,12 @@ fn now_secs() -> i64 {
 /// The photos to look at: those of the catalogue in `folders` (and their
 /// subfolders), plus what is on disk there; all of the catalogue when
 /// `folders` is empty. Each as the file that holds the pixels (a virtual
-/// copy is its original), sorted, once.
-fn photo_files(cat: &crate::catalog::Catalog, folders: &[PathBuf]) -> Vec<PathBuf> {
+/// copy is its original), with the JPEG shot beside a raw and each
+/// sidecar that exists (it holds the edit), sorted, once. And how many
+/// folders could not be read (their photos are not in the list).
+fn photo_files(cat: &crate::catalog::Catalog, folders: &[PathBuf]) -> (Vec<PathBuf>, usize) {
     let mut paths: Vec<String> = Vec::new();
+    let mut unreadable = 0;
     if folders.is_empty() {
         paths = cat.with_db(|db| {
             let Ok(mut q) = db.prepare("SELECT path FROM photos") else {
@@ -74,21 +77,30 @@ fn photo_files(cat: &crate::catalog::Catalog, folders: &[PathBuf]) -> Vec<PathBu
     for f in folders {
         paths.extend(cat.paths_under(f));
         if f.is_dir() {
-            paths.extend(
-                crate::folder::tree_paths(f)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|(p, _)| p.display().to_string()),
-            );
+            match crate::folder::tree_paths_checked(f) {
+                Ok((found, skipped)) => {
+                    unreadable += skipped.len();
+                    paths.extend(found.into_iter().map(|(p, _)| p.display().to_string()));
+                }
+                Err(_) => unreadable += 1,
+            }
         } else if f.is_file() {
             paths.push(f.display().to_string());
         }
     }
-    let files: std::collections::BTreeSet<PathBuf> = paths
+    let mut files: std::collections::BTreeSet<PathBuf> = paths
         .iter()
         .map(|p| amb_engine::source_path(Path::new(p)))
         .collect();
-    files.into_iter().collect()
+    let twins = crate::folder::raw_twins(&files.iter().cloned().collect::<Vec<_>>());
+    files.extend(twins);
+    files.extend(
+        paths
+            .iter()
+            .map(|p| amb_engine::sidecar_path(Path::new(p)))
+            .filter(|p| p.is_file()),
+    );
+    (files.into_iter().collect(), unreadable)
 }
 
 /// Whether the file's folder can be reached (a drive that is unplugged is not "missing").

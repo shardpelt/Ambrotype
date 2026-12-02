@@ -504,3 +504,57 @@ fn a_damaged_catalogue_file_is_moved_aside_and_a_new_one_started() {
     assert!(Catalog::open(&file).unwrap().damaged_copy().is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A folder nobody can list (a dropped network call, a card's system
+/// folder). `None` when this user can list it anyway (root).
+#[cfg(unix)]
+fn lock(dir: &Path) -> Option<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(dir).is_ok() {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        return None;
+    }
+    Some(())
+}
+
+#[cfg(unix)]
+fn unlock(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_subfolder_keeps_its_rows_and_the_folder_is_not_marked_whole() {
+    let dir = temp_dir("unreadable");
+    let wedding = dir.join("2024/Wedding");
+    std::fs::create_dir_all(&wedding).unwrap();
+    let files = [dir.join("a.jpg"), wedding.join("b.jpg")];
+    for p in &files {
+        std::fs::write(p, b"x").unwrap();
+        write(p, &info(3, "k"));
+    }
+    let cat = Catalog::in_memory();
+    let first = cat.index(&dir, &|_, _| {}).unwrap();
+    assert_eq!((first.photos, first.unreadable), (2, 0));
+    assert!(cat.is_indexed(&dir));
+    cat.unmark_indexed(&dir);
+
+    if lock(&wedding).is_none() {
+        let _ = std::fs::remove_dir_all(&dir);
+        return; // running as root: nothing is unreadable
+    }
+    let again = cat.index(&dir, &|_, _| {});
+    unlock(&wedding);
+    let again = again.unwrap();
+    assert_eq!(
+        (again.photos, again.forgotten, again.unreadable),
+        (1, 0, 1),
+        "{again:?}"
+    );
+    // Its photo is still catalogued, and nothing claims the folder is whole.
+    assert_eq!(cat.paths_under(&wedding).len(), 1);
+    assert!(!cat.is_indexed(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+}

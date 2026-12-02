@@ -122,9 +122,10 @@ fn shot_of(m: &amb_engine::raw::PhotoMetadata) -> Shot {
         camera: Some(camera).filter(|c| !c.is_empty()),
         lens: m.lens_model.clone().filter(|l| !l.trim().is_empty()),
         iso: m.iso,
-        aperture: ratio(m.fnumber),
+        // Adapted lenses write 0/1: not known, not f/0.
+        aperture: ratio(m.fnumber).filter(|v| *v > 0.0),
         shutter: ratio(m.exposure_time),
-        focal: ratio(m.focal_length),
+        focal: ratio(m.focal_length).filter(|v| *v > 0.0),
         camera_gps: m.gps.as_ref().and_then(|g| {
             let deg = |(r, dms): &(String, [(u32, u32); 3]), neg: &str| {
                 let [d, m, s] = dms.map(|v| ratio(Some(v)));
@@ -171,6 +172,9 @@ pub struct Indexed {
     pub forgotten: usize,
     /// The folder couldn't be reached; nothing was changed.
     pub offline: bool,
+    /// Subfolders that couldn't be read: their photos were left as they
+    /// were, and the folder is not marked as read whole.
+    pub unreadable: usize,
 }
 
 /// How many photos are indexed at a time between progress reports.
@@ -578,10 +582,8 @@ impl Catalog {
                 ..Default::default()
             });
         }
-        let paths: Vec<PathBuf> = crate::folder::tree_paths(root)?
-            .into_iter()
-            .map(|(p, _)| p)
-            .collect();
+        let (listed, unreadable) = crate::folder::tree_paths_checked(root)?;
+        let paths: Vec<PathBuf> = listed.into_iter().map(|(p, _)| p).collect();
         let mut read = 0;
         progress(0, paths.len());
         for (i, chunk) in paths.chunks(INDEX_CHUNK).enumerate() {
@@ -597,14 +599,19 @@ impl Catalog {
             .into_iter()
             .filter(|p| !seen.contains(p))
             .map(PathBuf::from)
+            // A folder that couldn't be read hasn't lost its photos.
+            .filter(|p| !unreadable.iter().any(|u| p.starts_with(u)))
             .collect();
         self.forget(&gone);
-        self.mark_indexed(root);
+        if unreadable.is_empty() {
+            self.mark_indexed(root);
+        }
         Ok(Indexed {
             photos: paths.len(),
             read,
             forgotten: gone.len(),
             offline: false,
+            unreadable: unreadable.len(),
         })
     }
 

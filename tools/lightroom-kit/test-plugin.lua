@@ -135,6 +135,9 @@ local function newPhoto(path)
     end
     LR.applies = LR.applies + 1
   end
+  function photo:getFormattedMetadata()
+    return path:match("([^/]*)$")
+  end
   function photo:getDevelopSettings()
     local copy = {}
     for k, v in pairs(self.settings) do
@@ -147,6 +150,7 @@ end
 
 local function resetLightroom(dialogFolder)
   LR.photos, LR.exports, LR.messages, LR.applies, LR.writing = {}, {}, {}, 0, false
+  LR.confirms, LR.answer = {}, "ok"
   LR.dialogFolder = dialogFolder
   LR.catalog = {}
   function LR.catalog:findPhotoByPath(path)
@@ -162,6 +166,9 @@ local function resetLightroom(dialogFolder)
     LR.writing = true
     fn()
     LR.writing = false
+  end
+  function LR.catalog:getPath()
+    return "/lr/Test Catalog.lrcat"
   end
   function LR.catalog:getTargetPhoto()
     return LR.target
@@ -180,6 +187,10 @@ mocks.LrDialogs = {
   runSavePanel = function() return LR.savePath end,
   presentModalDialog = function() return "ok" end,
   attachErrorDialogToFunctionContext = function() end,
+  confirm = function(title, text)
+    LR.confirms[#LR.confirms + 1] = title .. "\n" .. text
+    return LR.answer
+  end,
   message = function(title, text) LR.messages[#LR.messages + 1] = title .. ": " .. tostring(text) end,
 }
 mocks.LrProgressScope = function()
@@ -301,6 +312,15 @@ local function runSession(dir, label)
   check(#LR.messages == 1 and LR.messages[1]:find(#rows .. " exported, 0 already there, 0 with a problem", 1, true),
     label .. ": the closing message: " .. tostring(LR.messages[1]))
 
+  check(#LR.confirms == 1 and LR.confirms[1]:find("/lr/Test Catalog.lrcat", 1, true),
+    label .. ": it asks first, naming the catalogue: " .. tostring(LR.confirms[1]))
+
+  -- Saying no changes nothing.
+  resetLightroom(dir)
+  LR.answer = "cancel"
+  dofile(plugin .. "/RunSession.lua")
+  check(LR.applies == 0 and count(LR.photos) == 0 and count(LR.exports) == 0, label .. ": cancel touches nothing")
+
   -- Running it again skips what's there.
   resetLightroom(dir)
   dofile(plugin .. "/RunSession.lua")
@@ -365,6 +385,12 @@ do
     increment = function(n) photo.settings[n] = photo.settings[n] + ranges[n][4] end,
     getProcessVersion = function() return "6.7" end,
   }
+  LR.answer = "cancel"
+  dofile(plugin .. "/ReadSliders.lua")
+  check(#LR.confirms == 1 and LR.confirms[1]:find("x.ARW", 1, true) and LR.confirms[1]:find("Test Catalog.lrcat", 1, true),
+    "the sliders command asks first, naming the catalogue and the photo")
+  check(photo.settings.Exposure2012 == 0.5 and not io.open(LR.savePath), "cancel moves no slider and writes no table")
+  LR.answer = "ok"
   dofile(plugin .. "/ReadSliders.lua")
   local csv = readFile(LR.savePath) or ""
   check(csv:find("^# Lightroom test, process version 6.7\n"), "the table's first line")

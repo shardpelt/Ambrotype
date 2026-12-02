@@ -213,6 +213,7 @@ impl DevelopSettings {
         not_rendered.extend(mask_notes);
         not_rendered.extend(spot_notes);
         not_rendered.extend(unused_legacy);
+        not_rendered.extend(partly_set_groups(settings));
         if let Some(path) = text(settings, "amb:LUT") {
             let amount = num(settings, "amb:LUTAmount")
                 .unwrap_or(100.0)
@@ -344,21 +345,50 @@ pub(super) fn rgb_triple(settings: &BTreeMap<String, Value>, prefix: &str) -> Op
     Some([r, g, b])
 }
 
+/// Notes on the film base, density levels and crossover rows set only in
+/// part: each is read whole or not at all, so a lone `amb:FilmBaseRed`
+/// would otherwise be dropped without a word.
+fn partly_set_groups(settings: &BTreeMap<String, Value>) -> Vec<String> {
+    let mut notes = Vec::new();
+    for prefix in [
+        "amb:FilmBase",
+        "amb:NegativeDensityLow",
+        "amb:NegativeDensityHigh",
+    ] {
+        let set = ["Red", "Green", "Blue"]
+            .iter()
+            .filter(|c| settings.contains_key(&format!("{prefix}{c}")))
+            .count();
+        if set > 0 && rgb_triple(settings, prefix).is_none() {
+            notes.push(format!("{prefix} (needs Red, Green and Blue)"));
+        }
+    }
+    for name in ["amb:NegativeCrossoverRed", "amb:NegativeCrossoverBlue"] {
+        if settings.contains_key(name) && crossover_row(settings, name).is_none() {
+            notes.push(format!("{name} (needs three numbers)"));
+        }
+    }
+    notes
+}
+
+/// One crossover row: three numbers (at a shadow, a midtone and a highlight
+/// level of green).
+fn crossover_row(settings: &BTreeMap<String, Value>, name: &str) -> Option<[f64; 3]> {
+    let t = text(settings, name)?;
+    let v: Vec<f64> = t
+        .split([' ', ','])
+        .filter(|x| !x.is_empty())
+        .filter_map(|x| x.parse().ok())
+        .collect();
+    (v.len() == 3).then(|| [v[0], v[1], v[2]])
+}
+
 /// Expired film's stored crossover: `amb:NegativeCrossoverRed` and `Blue`,
 /// each three numbers (at a shadow, a midtone and a highlight level of green).
 fn crossover_tags(settings: &BTreeMap<String, Value>) -> Option<negative::Crossover> {
-    let row = |name: &str| -> Option<[f64; 3]> {
-        let t = text(settings, name)?;
-        let v: Vec<f64> = t
-            .split([' ', ','])
-            .filter(|x| !x.is_empty())
-            .filter_map(|x| x.parse().ok())
-            .collect();
-        (v.len() == 3).then(|| [v[0], v[1], v[2]])
-    };
     let (red, blue) = (
-        row("amb:NegativeCrossoverRed"),
-        row("amb:NegativeCrossoverBlue"),
+        crossover_row(settings, "amb:NegativeCrossoverRed"),
+        crossover_row(settings, "amb:NegativeCrossoverBlue"),
     );
     (red.is_some() || blue.is_some())
         .then(|| [red.unwrap_or([0.0; 3]), [0.0; 3], blue.unwrap_or([0.0; 3])])

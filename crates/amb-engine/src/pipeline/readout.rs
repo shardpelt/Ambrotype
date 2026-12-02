@@ -26,9 +26,13 @@ pub fn negative_readout(
     }
     let stage = camera_stage(img, s, &Pass::default());
     let a = stage.negative?;
-    let (rgb, width, height) = match &stage.lens_pass {
-        Some(p) => (&p.rgb, p.width, p.height),
-        None => (&img.rgb, img.width, img.height),
+    // The scan the analysis measured: past the lens pass, or flat-fielded
+    // when no pass made a copy.
+    let flat = flat_fielded(img, s);
+    let (rgb, width, height) = match (&stage.lens_pass, &flat) {
+        (Some(p), _) => (&p.rgb, p.width, p.height),
+        (None, Some(f)) => (&f.rgb, f.width, f.height),
+        (None, None) => (&img.rgb, img.width, img.height),
     };
     let scan = negative::Scan { rgb, width, height };
     let drawn = negative::sub_scan(scan, s.negative.meter);

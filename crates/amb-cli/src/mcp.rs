@@ -387,6 +387,7 @@ fn photo_stats(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("stats").arg(p);
     if let Some(preset) = args.get("preset").and_then(Value::as_str) {
+        existing_file(preset)?;
         cmd.args(["--preset", preset]);
     }
     if let Some(amount) = args.get("amount").and_then(Value::as_f64) {
@@ -476,7 +477,11 @@ fn render_preview(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos())
     ));
-    let mut a = render_args(p, args.get("preset").and_then(Value::as_str));
+    let preset = args.get("preset").and_then(Value::as_str);
+    if let Some(preset) = preset {
+        existing_file(preset)?;
+    }
+    let mut a = render_args(p, preset);
     a.insert(1, tmp.display().to_string());
     a.extend([
         "--long-edge".into(),
@@ -500,6 +505,12 @@ fn render_preview(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
 
 fn export(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
     let out = PathBuf::from(arg(args, "out")?);
+    // A file not written yet: its folder is what must be the agent's to use.
+    allowed(
+        out.parent()
+            .filter(|d| !d.as_os_str().is_empty())
+            .unwrap_or(Path::new(".")),
+    )?;
     crate::render::refuse_own_files(p, &out)?;
     if out.exists()
         && !args

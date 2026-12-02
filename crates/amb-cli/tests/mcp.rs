@@ -310,6 +310,28 @@ fn paths_outside_the_library_are_refused_and_the_setting_is_named() {
     .unwrap();
     let r = s.tool("describe_photo", json!({ "photo": inside }));
     assert!(r.get("isError").is_none(), "{r}");
+    // A file to write and a preset to read are paths too.
+    let outside = dir.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    for (tool, args) in [
+        (
+            "export_photo",
+            json!({ "photo": inside, "out": outside.join("x.jpg") }),
+        ),
+        (
+            "render_preview",
+            json!({ "photo": inside, "preset": "/etc/hostname" }),
+        ),
+        (
+            "photo_stats",
+            json!({ "photo": inside, "preset": "/etc/hostname" }),
+        ),
+    ] {
+        let r = s.tool(tool, args);
+        assert_eq!(r["isError"], true, "{tool}: {r}");
+        assert!(text(&r).contains("AMB_MCP_ANY_PATH"), "{tool}: {r}");
+    }
+    assert!(!outside.join("x.jpg").exists());
     drop(s.child.stdin.take());
     let _ = s.child.wait();
     let _ = std::fs::remove_dir_all(&dir);

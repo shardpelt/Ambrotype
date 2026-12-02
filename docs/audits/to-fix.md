@@ -18,11 +18,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A3 | Should | open | Two writers on one sidecar (editor, `amb`, agent) lose each other's changes; threads share one temp name | `crates/amb-protocol/src/sidecar/write.rs:569` | R1 |
 | A4 | Should | fixed (F1) | No `sync_all`: import Move deletes the card's original before its copy is on disk | `crates/amb-library/src/import/run.rs:48` | R1 |
 | A5 | Should | fixed (F1) | Seven library writers use a fixed temp name or plain `std::fs::write`; `Synonyms::load` turns bad JSON into an empty list | `crates/amb-library/src/collections.rs:155` and others | R1 |
-| A6 | Should | open | Rerunning a cut-off import never copies the sidecar that failed | `crates/amb-library/src/import/plan.rs:105` | R1 |
+| A6 | Should | fixed cfd1d96 | Rerunning a cut-off import never copies the sidecar that failed | `crates/amb-library/src/import/plan.rs:105` | R1 |
 | A7 | Should | open | Collection add and remove are O(n²) | `crates/amb-library/src/collections.rs:182` | R1 |
 | A8 | Should | open | Opening one folder parses the whole catalogue (`Catalog::all()`) | `crates/amb-gui/src/library.rs:85` | R1 |
 | A9 | Should | open | Deleting a snapshot adds no undo step | `crates/amb-protocol/src/state/snapshots.rs:56` | R1 |
-| A10 | Should | open | Trash stops half-way on an error, and trashes a symlink's target instead of the link | `crates/amb-library/src/files.rs:242` | R1 |
+| A10 | Should | fixed dbff9b9 | Trash stops half-way on an error, and trashes a symlink's target instead of the link | `crates/amb-library/src/files.rs:242` | R1 |
 | A11 | Should | fixed b277938 | A keyword rename stops at the first bad sidecar with no list of what changed; `relink` ignores write errors | `crates/amb-library/src/keywords/mod.rs:217` | R1 |
 | A12 | Should | partly fixed (F1): unreadable sidecar and failed write tested; apply rollback and two writers open | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
 | B6 | Should | open | Hub update of an interface or plugin deletes the old copy before the new one is in place | `crates/amb-gui/src/hub/kinds.rs:471`, `crates/amb-gui/src/plugins.rs:254` | R1 |
@@ -42,18 +42,18 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S1-6 | Should | open | Bursts are broken when two cameras shoot together | `crates/amb-library/src/duplicates.rs:196-207` | R2 |
 | S1-7 | Should | open | Grouping 100k photos is quadratic in two places | `crates/amb-library/src/duplicates.rs:213-227` | R2 |
 | S1-8 | Should | open | Hashing reads the whole library when raws have a fixed size | `crates/amb-library/src/duplicates.rs:83-91` | R2 |
-| S1-9 | Should | open | Eject may try to unmount a disk that is not removable | `crates/amb-library/src/import/eject.rs:88-91` | R2 |
-| S1-10 | Should | open | Windows eject reports success when nothing was ejected | `crates/amb-library/src/import/eject.rs:36-43` | R2 |
-| S1-11 | Should | open | Migration keeps an old sidecar and drops the catalogue's newer edits without saying which | `crates/amb-library/src/lrcat.rs:456-462` | R2 |
+| S1-9 | Should | fixed aa0b18c | Eject may try to unmount a disk that is not removable | `crates/amb-library/src/import/eject.rs:88-91` | R2 |
+| S1-10 | Should | fixed aa0b18c | Windows eject reports success when nothing was ejected | `crates/amb-library/src/import/eject.rs:36-43` | R2 |
+| S1-11 | Should | fixed 25795c5 | Migration keeps an old sidecar and drops the catalogue's newer edits without saying which | `crates/amb-library/src/lrcat.rs:456-462` | R2 |
 | S1-12 | Should | open | "Guess by look" compares every unplaced photo with every placed one | `crates/amb-library/src/places.rs:104-110` | R2 |
 | S1-13 | Should | fixed (F1) | Writing place names can replace a sidecar that could not be read | `crates/amb-library/src/places.rs:424-437` | R2 |
 | S1-14 | Should | open | One unreadable photo cancels the whole contact sheet | `crates/amb-library/src/contact.rs:83-91` | R2 |
 | S1-15 | Should | partly fixed (F1): the write; the name clash and delete path stay open | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
 | S1-16 | Should | open | The published command schema rejects commands the program accepts | `crates/amb-protocol/src/schema.rs:123-128` | R2 |
 | S1-17 | Should | fixed c1875b3 | Text from a command can hold characters XML 1.0 forbids | `crates/amb-protocol/src/convert.rs:159-166` | R2 |
-| S1-18 | Should | open | Zero f-number counts as "wide open" in Insights | `crates/amb-library/src/insights/advice.rs:338-352` | R2 |
-| S1-19 | Should | open | The GPX reader accepts positions that are not on Earth | `crates/amb-library/src/gpx.rs:38-44` | R2 |
-| S1-20 | Should | open | The lens database installer has no size limit on unpacking, and keeps stale files | `crates/amb-library/src/lensdb.rs:137-141` | R2 |
+| S1-18 | Should | fixed 25795c5 | Zero f-number counts as "wide open" in Insights | `crates/amb-library/src/insights/advice.rs:338-352` | R2 |
+| S1-19 | Should | fixed aa0b18c | The GPX reader accepts positions that are not on Earth | `crates/amb-library/src/gpx.rs:38-44` | R2 |
+| S1-20 | Should | fixed aa0b18c | The lens database installer has no size limit on unpacking, and keeps stale files | `crates/amb-library/src/lensdb.rs:137-141` | R2 |
 | S2-1 | Must | fixed 902525d | A bulk job stops at the first bad photo, and the page is told nothing changed | `crates/amb-gui/src/commands/library.rs:192-196` | R3 |
 | S2-2 | Must | fixed 0843809 | Another writer's snapshots are dropped at the next Save | `crates/amb-gui/src/session/mod.rs:483-500` | R3 |
 | S2-3 | Must | fixed 3c47a7f | A size preset or collage template can ask for a picture too big for memory, and the editor aborts | `crates/amb-gui/src/sizes.rs:13` | R3 |
@@ -286,21 +286,21 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A21-3 | Must | fixed 25c22e0 | A damaged catalogue file is never repaired; the editor loses its saved data each session and `amb` stops working | `crates/amb-library/src/catalog/mod.rs:206-215,228-238` | R17 |
 | A21-4 | Must | fixed faccfad | A list file that can't be read counts as empty, and the next add writes over it | `crates/amb-library/src/roots.rs:33-39,56-78` | R17 |
 | A21-5 | Must | fixed 866415d | Import "Move" deletes the card's originals after a check that checks nothing | `crates/amb-library/src/import/run.rs:48-52,138-151` | R17 |
-| A21-6 | Should | open | Protected or read-only originals can't be imported | `crates/amb-library/src/import/run.rs:48-63` | R17 |
-| A21-7 | Should | open | One unreadable folder on the card cancels the whole import plan | `crates/amb-library/src/import/source.rs:24-41` | R17 |
-| A21-8 | Should | open | An unreadable subfolder makes the index forget its photos and call the folder "whole" | `crates/amb-library/src/folder.rs:218-226` | R17 |
-| A21-9 | Should | open | A folder link that points up multiplies photos or hangs the index | `crates/amb-library/src/folder.rs:213` | R17 |
-| A21-10 | Should | open | Two imports at once damage each other | `crates/amb-library/src/import/run.rs:25-31,43-47,68-71` | R17 |
+| A21-6 | Should | fixed cfd1d96 | Protected or read-only originals can't be imported | `crates/amb-library/src/import/run.rs:48-63` | R17 |
+| A21-7 | Should | fixed cfd1d96 | One unreadable folder on the card cancels the whole import plan | `crates/amb-library/src/import/source.rs:24-41` | R17 |
+| A21-8 | Should | fixed 338690b | An unreadable subfolder makes the index forget its photos and call the folder "whole" | `crates/amb-library/src/folder.rs:218-226` | R17 |
+| A21-9 | Should | fixed cfd1d96, 338690b | A folder link that points up multiplies photos or hangs the index | `crates/amb-library/src/folder.rs:213` | R17 |
+| A21-10 | Should | fixed cfd1d96 | Two imports at once damage each other | `crates/amb-library/src/import/run.rs:25-31,43-47,68-71` | R17 |
 | A21-11 | Should | open | Search and smart collections answer from rows that may be old, and the header says they can't be | `crates/amb-library/src/catalog/mod.rs:7-10,441-447,451-481` | R17 |
 | A21-12 | Should | open | A change to the saved record's shape silently blanks old rows | `crates/amb-library/src/catalog/mod.rs:35,369,476` | R17 |
 | A21-13 | Should | open | The catalogue lock is held while files are stat-ed | `crates/amb-library/src/catalog/prints.rs:29-53,57-76,82-110,113-131` | R17 |
 | A21-14 | Should | open | Reopening a Lightroom catalogue blocks every sidecar read, and keeps all their text in memory | `crates/amb-library/src/lightroom.rs:105-107,250-271,274-285` | R17 |
 | A21-15 | Should | open | The catalogue backup is weaker than it looks | `crates/amb-library/src/safety/backup.rs:249-288` | R17 |
-| A21-16 | Should | open | Verify and backup checks skip the raw's JPEG and the sidecars | `crates/amb-library/src/safety/mod.rs:62-92` | R17 |
-| A21-17 | Should | open | Two different style names can overwrite each other | `crates/amb-library/src/styles.rs:563-575` | R17 |
-| A21-18 | Should | open | A keyword path with 100,000 parts overflows the stack | `crates/amb-library/src/keywords/mod.rs:26-32,292-300,305-337` | R17 |
+| A21-16 | Should | fixed 338690b | Verify and backup checks skip the raw's JPEG and the sidecars | `crates/amb-library/src/safety/mod.rs:62-92` | R17 |
+| A21-17 | Should | fixed fd5e887 (styles; a flat-field profile stores no name to compare, so its slug is its name and it is unchanged) | Two different style names can overwrite each other | `crates/amb-library/src/styles.rs:563-575` | R17 |
+| A21-18 | Should | fixed fd5e887 | A keyword path with 100,000 parts overflows the stack | `crates/amb-library/src/keywords/mod.rs:26-32,292-300,305-337` | R17 |
 | A21-19 | Should | open | A very long setting name hangs the error message | `crates/amb-protocol/src/catalog.rs:185-221,252-265` | R17 |
-| A21-20 | Should | open | AI-free mode reads "off" when there is no settings folder | `crates/amb-library/src/ai_free.rs:13-20` | R17 |
+| A21-20 | Should | fixed fd5e887 | AI-free mode reads "off" when there is no settings folder | `crates/amb-library/src/ai_free.rs:13-20` | R17 |
 | A22-1 | Must | fixed f8ca91c | `amb edit` and the MCP `edit` tool never save a snapshot-only change | `crates/amb-protocol/src/edit.rs:55-56` | R18 |
 | A22-2 | Must | fixed (F3b) | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
 | A22-3 | Must | fixed (F13b) | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |

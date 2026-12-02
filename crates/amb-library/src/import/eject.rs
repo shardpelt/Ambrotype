@@ -32,14 +32,16 @@ const TOOLS: &[Tool] = &[Tool {
     program: "diskutil",
     args: &["eject", "{mount}"],
 }];
+/// `InvokeVerb('Eject')` returns nothing and exits 0 whether or not the
+/// drive went (a file open on it, a fixed disk with no Eject verb), so the
+/// script waits up to 3 s (6 x 500 ms) for the drive letter to vanish and
+/// fails if it hasn't.
+#[cfg(any(windows, test))]
+const WINDOWS_EJECT: &str = "(New-Object -comObject Shell.Application).Namespace(17).ParseName('{mount}').InvokeVerb('Eject'); for ($i = 0; $i -lt 6 -and (Test-Path '{mount}\\'); $i++) { Start-Sleep -Milliseconds 500 }; if (Test-Path '{mount}\\') { [Console]::Error.WriteLine('{mount} is still in use, so it was not ejected.'); exit 1 }";
 #[cfg(windows)]
 const TOOLS: &[Tool] = &[Tool {
     program: "powershell",
-    args: &[
-        "-NoProfile",
-        "-Command",
-        "(New-Object -comObject Shell.Application).Namespace(17).ParseName('{mount}').InvokeVerb('Eject')",
-    ],
+    args: &["-NoProfile", "-Command", WINDOWS_EJECT],
 }];
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 const TOOLS: &[Tool] = &[];
@@ -76,11 +78,34 @@ fn unescape_mount(text: &str) -> String {
     out
 }
 
+/// Whether a block device (`/dev/sdb1`) is a removable disk's, by sysfs:
+/// the disk's `removable` file (a partition's is one level up).
+#[cfg(target_os = "linux")]
+fn sysfs_removable(device: &str) -> bool {
+    let Some(name) = device.strip_prefix("/dev/") else {
+        return false;
+    };
+    let base = Path::new("/sys/class/block").join(name);
+    ["removable", "../removable"]
+        .iter()
+        .any(|f| matches!(std::fs::read_to_string(base.join(f)), Ok(v) if v.trim() == "1"))
+}
+
 /// The mount `path` is on, from the text of `/proc/self/mounts`: the one with
 /// the longest mount point that is a prefix of `path`. `None` for the root
-/// filesystem and for anything that isn't a real device (tmpfs, proc, ...).
-#[cfg(any(target_os = "linux", test))]
+/// filesystem, for anything that isn't a real device (tmpfs, proc, ...) and
+/// for a disk that isn't a card or removable drive.
+#[cfg(target_os = "linux")]
 fn mount_of(path: &Path, mounts: &str) -> Option<Mount> {
+    mount_of_with(path, mounts, sysfs_removable)
+}
+
+/// `mount_of`, with `removable(device)` saying what sysfs would. A mount
+/// under `/media` or `/run/media` (where desktops put cards) counts as
+/// removable; `/home` on its own partition, `/mnt/photos` on an internal
+/// drive or an encrypted volume do not, unless the kernel says so.
+#[cfg(any(target_os = "linux", test))]
+fn mount_of_with(path: &Path, mounts: &str, removable: impl Fn(&str) -> bool) -> Option<Mount> {
     let best = mounts
         .lines()
         .filter_map(|line| {
@@ -90,7 +115,11 @@ fn mount_of(path: &Path, mounts: &str) -> Option<Mount> {
         .filter(|(_, point)| path.starts_with(point))
         .max_by_key(|(_, point)| Path::new(point).components().count())?;
     let (device, point) = best;
-    (point != "/" && device.starts_with("/dev/")).then_some(Mount { point, device })
+    let under_media = ["/media", "/run/media"]
+        .iter()
+        .any(|m| Path::new(&point).starts_with(m));
+    (point != "/" && device.starts_with("/dev/") && (under_media || removable(&device)))
+        .then_some(Mount { point, device })
 }
 
 /// The volume `path` is on under macOS: `/Volumes/<name>`.
@@ -185,7 +214,19 @@ sysfs /sys sysfs rw 0 0
 tmpfs /run/user/1000 tmpfs rw 0 0
 /dev/sdb1 /media/me/EOS_DIGITAL ext4 rw 0 0
 /dev/sdc1 /media/me/MY\\040CARD vfat rw 0 0
+/dev/nvme0n1p3 /home ext4 rw 0 0
+/dev/mapper/vault /mnt/photos ext4 rw 0 0
+/dev/sdd1 /mnt/reader vfat rw 0 0
 ";
+
+    /// What sysfs says: only the card reader at /mnt/reader is removable.
+    fn removable(device: &str) -> bool {
+        device == "/dev/sdd1"
+    }
+
+    fn mount_of(path: &Path, mounts: &str) -> Option<Mount> {
+        mount_of_with(path, mounts, removable)
+    }
 
     #[test]
     fn a_card_is_found_by_its_longest_mount_prefix() {
@@ -200,8 +241,20 @@ tmpfs /run/user/1000 tmpfs rw 0 0
     fn the_root_filesystem_and_virtual_mounts_are_not_ejectable() {
         assert_eq!(mount_of(Path::new("/home/me/photos"), MOUNTS), None);
         assert_eq!(mount_of(Path::new("/run/user/1000/x"), MOUNTS), None);
+        // Internal disks with their own mount point: not cards.
+        assert_eq!(mount_of(Path::new("/home/me/Pictures"), MOUNTS), None);
+        assert_eq!(mount_of(Path::new("/mnt/photos/2026"), MOUNTS), None);
+        // Unless the kernel says the disk is removable.
+        let m = mount_of(Path::new("/mnt/reader/DCIM"), MOUNTS).unwrap();
+        assert_eq!(m.device, "/dev/sdd1");
         // A folder merely named like a card's isn't on it.
         assert_eq!(mount_of(Path::new("/media/me/EOS_DIGITAL2"), MOUNTS), None);
+    }
+
+    #[test]
+    fn the_windows_eject_waits_for_the_drive_to_go_and_fails_if_it_stays() {
+        assert!(WINDOWS_EJECT.contains("Test-Path '{mount}\\'"));
+        assert!(WINDOWS_EJECT.contains("exit 1"));
     }
 
     #[test]

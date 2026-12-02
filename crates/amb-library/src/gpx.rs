@@ -41,7 +41,10 @@ pub fn parse(text: &str) -> Result<Track, String> {
                                 .find(|a| a.key.local_name().as_ref() == k)
                                 .and_then(|a| a.unescape_value().ok()?.trim().parse::<f64>().ok())
                         };
-                        at = attr(b"lat").zip(attr(b"lon"));
+                        // Only places on Earth: `NaN`, `inf` and `lat="999"` parse as numbers.
+                        at = attr(b"lat")
+                            .zip(attr(b"lon"))
+                            .filter(|(lat, lon)| lat.abs() <= 90.0 && lon.abs() <= 180.0);
                     }
                     b"time" if at.is_some() => in_time = true,
                     _ => {}
@@ -174,6 +177,25 @@ mod tests {
         // 13:00 at +02:00 is 11:00 UTC.
         assert_eq!(t.points[2].0 - t.points[0].0, 3600);
         assert!(parse("<gpx></gpx>").is_err());
+    }
+
+    #[test]
+    fn points_that_are_not_on_earth_are_left_out() {
+        let point = |lat: &str, lon: &str| {
+            format!(r#"<trkpt lat="{lat}" lon="{lon}"><time>2026-07-14T10:00:00Z</time></trkpt>"#)
+        };
+        let bad = ["NaN", "inf", "95", "-91"].map(|lat| point(lat, "4.0"));
+        let worse = ["NaN", "181", "-inf"].map(|lon| point("52.0", lon));
+        let text = format!(
+            "<gpx><trk><trkseg>{}{}{}</trkseg></trk></gpx>",
+            bad.concat(),
+            worse.concat(),
+            point("52.5", "4.5")
+        );
+        let t = parse(&text).unwrap();
+        assert_eq!(t.points, [(1_784_023_200, 52.5, 4.5)]);
+        // Only bad points: no track.
+        assert!(parse(&format!("<gpx>{}</gpx>", bad.concat())).is_err());
     }
 
     #[test]

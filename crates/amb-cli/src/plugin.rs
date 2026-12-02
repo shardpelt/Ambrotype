@@ -368,11 +368,7 @@ pub fn run(
     let is_sidecar = target
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
-    let sidecar = if is_sidecar {
-        target.to_path_buf()
-    } else {
-        amb_engine::sidecar_path(target)
-    };
+    let sidecar = crate::edit::edit_target(target)?;
     let state = amb_protocol::DevelopState::load_or_new(&sidecar)
         .map_err(|e| format!("{}: {e}", sidecar.display()))?;
     if plugin.manifest.is_effect() {

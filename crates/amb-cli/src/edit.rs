@@ -71,16 +71,19 @@ pub(crate) fn edit(
     Ok(())
 }
 
-/// The sidecar `amb do` edits: an `.xmp` itself, or the photo's.
-pub(crate) fn edit_target(target: &Path) -> PathBuf {
+/// The sidecar `amb do` edits: an `.xmp` itself, or the photo's, which must
+/// exist (a typo in a name would otherwise leave an orphan sidecar).
+pub(crate) fn edit_target(target: &Path) -> Result<PathBuf, String> {
     let is_xmp = target
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
     if is_xmp {
-        target.to_path_buf()
+        Ok(target.to_path_buf())
+    } else if target.is_file() {
+        Ok(amb_engine::sidecar_path(target))
     } else {
-        amb_engine::sidecar_path(target)
+        Err(format!("{}: no such photo", target.display()))
     }
 }
 
@@ -92,7 +95,7 @@ pub(crate) fn do_edits(
     ai_ok: bool,
     json: bool,
 ) -> Result<String, String> {
-    let sidecar = edit_target(target);
+    let sidecar = edit_target(target)?;
     let report = amb_protocol::edit::run_compact(&amb_protocol::edit::EditRequest {
         sidecar: &sidecar,
         commands: edits,

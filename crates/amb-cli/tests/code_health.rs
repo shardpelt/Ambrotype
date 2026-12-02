@@ -431,7 +431,7 @@ const LOOP_TRY_LIMIT: usize = 24;
 const JOIN_LIMIT: usize = 13;
 const LOCK_LIMIT: usize = 9;
 const SYNC_SESSION_LIMIT: usize = 0;
-const PROGRESS_LIMIT: usize = 13;
+const PROGRESS_LIMIT: usize = 7;
 
 /// `text` with comments and literals blanked, line breaks kept.
 fn quieted(text: &str) -> String {

@@ -193,6 +193,8 @@ pub struct Catalog {
     fts: bool,
     /// Where a damaged catalogue file was moved to when this one replaced it.
     damaged: Option<PathBuf>,
+    /// Counts the changes this process made to the photos' rows (see [`Catalog::changes`]).
+    changes: std::sync::atomic::AtomicU64,
 }
 
 /// Whether SQLite says the file is not a catalogue it can read at all.
@@ -359,6 +361,7 @@ impl Catalog {
             db: Mutex::new(db),
             fts,
             damaged: None,
+            changes: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -440,7 +443,21 @@ impl Catalog {
             .collect()
     }
 
+    /// How many times this process has stored, forgotten or replaced photos'
+    /// rows: a background job compares it with the last value it saw and
+    /// skips its pass when nothing changed. (Another process's changes
+    /// aren't counted; the job is then a pass late, not wrong.)
+    pub fn changes(&self) -> u64 {
+        self.changes.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn changed(&self) {
+        self.changes
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
     fn store<'a>(&self, rows: impl Iterator<Item = (&'a PathBuf, Stamp, &'a Record)>) {
+        self.changed();
         let mut db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(tx) = db.transaction() else { return };
         {
@@ -512,6 +529,22 @@ impl Catalog {
     /// a folder keep the records current.
     pub fn all(&self) -> Vec<Entry> {
         self.entries("", Vec::new()).unwrap_or_default()
+    }
+
+    /// The photos in `folder` (and its subfolders when `subfolders`), as
+    /// [`Catalog::all`] gives them, from one query on the folder column: a
+    /// caller that wants one folder doesn't parse the whole catalogue.
+    pub fn entries_in(&self, folder: &Path, subfolders: bool) -> Vec<Entry> {
+        let (f, prefix) = folder_and_prefix(folder);
+        let found = if subfolders {
+            self.entries(
+                "folder = ?1 OR substr(folder, 1, length(?2)) = ?2",
+                vec![f.into(), prefix.into()],
+            )
+        } else {
+            self.entries("folder = ?1", vec![f.into()])
+        };
+        found.unwrap_or_default()
     }
 
     /// The photos whose row meets the SQL `condition` (all when empty), in
@@ -666,6 +699,7 @@ impl Catalog {
         if photos.is_empty() {
             return;
         }
+        self.changed();
         let mut db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(tx) = db.transaction() else { return };
         for p in photos {
@@ -680,6 +714,7 @@ impl Catalog {
     /// Forget every photo in `folder` and its subfolders.
     pub fn forget_folder(&self, folder: &Path) -> usize {
         self.unmark_indexed(folder);
+        self.changed();
         let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let (f, prefix) = folder_and_prefix(folder);
         if self.fts {

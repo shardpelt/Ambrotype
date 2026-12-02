@@ -251,17 +251,48 @@ pub fn install(dir: &Path, src: &Path) -> Result<String, String> {
         return Ok(id); // already in place
     }
     let list = files(src)?;
-    if dest.exists() {
-        std::fs::remove_dir_all(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-    }
-    for (rel, path) in list {
-        let to = dest.join(&rel);
+    // Copied beside the old one first: a failed copy leaves the old plugin as it was.
+    let tmp = dir.join(format!(".{id}.installing"));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let copied = list.iter().try_for_each(|(rel, path)| {
+        let to = tmp.join(rel);
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
-        std::fs::copy(&path, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+        std::fs::copy(path, &to)
+            .map(|_| ())
+            .map_err(|e| format!("{}: {e}", to.display()))
+    });
+    let done = copied.and_then(|()| swap_dir(&tmp, &dest));
+    let _ = std::fs::remove_dir_all(&tmp);
+    done.map(|()| id)
+}
+
+/// Put the folder `new` at `target`, replacing what is there: the old one is
+/// moved aside, the new one renamed in, and the old one deleted only then;
+/// when the rename fails the old one is moved back.
+pub(crate) fn swap_dir(new: &Path, target: &Path) -> Result<(), String> {
+    let name = target
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let aside = target.with_file_name(format!(".{name}.replaced"));
+    let _ = std::fs::remove_dir_all(&aside);
+    let had = target.exists();
+    if had {
+        std::fs::rename(target, &aside).map_err(|e| format!("{}: {e}", target.display()))?;
     }
-    Ok(id)
+    match std::fs::rename(new, target) {
+        Ok(()) => {
+            let _ = std::fs::remove_dir_all(&aside);
+            Ok(())
+        }
+        Err(e) => {
+            if had {
+                let _ = std::fs::rename(&aside, target);
+            }
+            Err(format!("{}: {e}", target.display()))
+        }
+    }
 }
 
 pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
@@ -586,6 +617,28 @@ pub fn share(plan: &SharePlan) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_swap_that_fails_puts_the_old_folder_back() {
+        let dir = temp("swap");
+        let target = dir.join("plug");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("plugin.json"), "old").unwrap();
+        // The new folder isn't there: the rename fails after the old one moved aside.
+        assert!(swap_dir(&dir.join("missing"), &target).is_err());
+        assert_eq!(
+            std::fs::read_to_string(target.join("plugin.json")).unwrap(),
+            "old"
+        );
+        // And when it works, the old files are gone whole.
+        let new = dir.join("new");
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("other.json"), "new").unwrap();
+        swap_dir(&new, &target).unwrap();
+        assert!(target.join("other.json").is_file() && !target.join("plugin.json").exists());
+        assert!(!dir.join(".plug.replaced").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn temp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("amb-plugins-{name}-{}", std::process::id()));

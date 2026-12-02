@@ -16,7 +16,7 @@ use amb_library::duplicates::{self, Kind};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// What one photo looks like, for ranking it among its burst.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -320,16 +320,37 @@ pub fn best_in_bursts(
     thumb: &(dyn Fn(&Path, u32) -> Option<image::RgbImage> + Sync),
     progress: &(dyn Fn(usize, usize) + Sync),
 ) -> Bursts {
+    best_in_bursts_stoppable(catalog, photos, burst_seconds, None, thumb, progress)
+}
+
+/// As [`best_in_bursts`]; once `stop` is set (checked for each photo) the
+/// work ends and nothing is returned.
+pub fn best_in_bursts_stoppable(
+    catalog: &Catalog,
+    photos: &[PathBuf],
+    burst_seconds: f64,
+    stop: Option<&AtomicBool>,
+    thumb: &(dyn Fn(&Path, u32) -> Option<image::RgbImage> + Sync),
+    progress: &(dyn Fn(usize, usize) + Sync),
+) -> Bursts {
+    let stopped = || stop.is_some_and(|s| s.load(Ordering::Relaxed));
     let small = |p: &Path| thumb(p, 256);
     let options = duplicates::Options {
         burst_seconds: burst_seconds.max(0.1),
         max_bits: 0,
+        stop,
     };
     let groups: Vec<Vec<PathBuf>> = duplicates::find(catalog, photos, options, &small, &|_, _| {})
         .into_iter()
         .filter(|g| g.kind == Kind::Burst)
         .map(|g| g.photos)
         .collect();
+    if stopped() {
+        return Bursts {
+            bursts: Vec::new(),
+            faces: false,
+        };
+    }
     let faces = amb_engine::subject::faces(&[0.0; 8 * 8 * 3], 8, 8).is_ok();
     let total: usize = groups.iter().map(Vec::len).sum();
     let done = AtomicUsize::new(0);
@@ -339,6 +360,9 @@ pub fn best_in_bursts(
             let looks: Vec<Option<Look>> = g
                 .par_iter()
                 .map(|p| {
+                    if stopped() {
+                        return None;
+                    }
                     let look = thumb(p, 1600).map(|img| look(&img));
                     let n = done.fetch_add(1, Ordering::Relaxed) + 1;
                     progress(n, total);
@@ -348,6 +372,12 @@ pub fn best_in_bursts(
             ranked_with_unseen(&g, &looks)
         })
         .collect();
+    if stopped() {
+        return Bursts {
+            bursts: Vec::new(),
+            faces: false,
+        };
+    }
     Bursts { bursts, faces }
 }
 
@@ -447,6 +477,21 @@ mod tests {
         });
         let soft = image::imageops::blur(&sharp, 3.0);
         assert!(look(&sharp).sharp > look(&soft).sharp * 3.0);
+    }
+
+    #[test]
+    fn a_stopped_search_gives_nothing() {
+        let catalog = Catalog::in_memory();
+        let stop = AtomicBool::new(true);
+        let got = best_in_bursts_stoppable(
+            &catalog,
+            &[PathBuf::from("/none/a.jpg")],
+            2.0,
+            Some(&stop),
+            &|_, _| panic!("a stopped search looks at no photo"),
+            &|_, _| {},
+        );
+        assert!(got.bursts.is_empty());
     }
 
     #[test]

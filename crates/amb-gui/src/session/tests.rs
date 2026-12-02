@@ -206,7 +206,7 @@ fn a_point_and_the_negative_readout_follow_the_stored_orientation() {
         "no readout with the conversion off"
     );
     // Seen turned a quarter clockwise: the shown top-right corner is the stored top-left.
-    s.full.metadata.orientation = 6;
+    Arc::make_mut(&mut s.full).metadata.orientation = 6;
     assert_eq!(s.point_stored([1.0, 0.0]), Some([0.0, 0.0]));
     assert!(s.point_stored([f64::NAN, 0.0]).is_none());
     s.execute(
@@ -230,7 +230,7 @@ fn the_metering_box_is_kept_in_the_stored_orientation() {
     let mut s = Session::open(&path).unwrap();
     assert_eq!(s.meter_box_shown(), [0.0, 0.0, 1.0, 1.0], "the whole crop");
     // Seen turned a quarter clockwise: the top half as shown is the stored left half.
-    s.full.metadata.orientation = 6;
+    Arc::make_mut(&mut s.full).metadata.orientation = 6;
     let stored = s.meter_box_stored([1.0, 0.5, 0.0, 0.0]).expect("a big box");
     assert_eq!(stored, [0.0, 0.0, 0.5, 1.0]);
     let edit: Vec<_> = ["Left", "Top", "Right", "Bottom"]
@@ -282,7 +282,7 @@ fn region_tiles_match_the_full_render_in_any_orientation() {
     let lens = LensSources::default();
     for orientation in [1u16, 6, 3] {
         let mut s = Session::open(&path).unwrap();
-        s.full.metadata.orientation = orientation;
+        Arc::make_mut(&mut s.full).metadata.orientation = orientation;
         let set = |name: &str, v: f64| Command::SetParam {
             name: name.into(),
             value: v.into(),
@@ -448,7 +448,7 @@ fn saves_a_preset_without_the_crop() {
     settings.insert("GrainAmount".to_string(), Value::Text("25".into()));
     settings.insert("CropTop".to_string(), Value::Text("0.1".into()));
     settings.insert("HasCrop".to_string(), Value::Text("True".into()));
-    let path = save_preset(&dir, "Faded street", "", &settings, true).unwrap();
+    let path = save_preset(&dir, "Faded street", "", &settings, true, false).unwrap();
     assert!(
         path.ends_with("Yours/Faded street.xmp"),
         "{}",
@@ -464,7 +464,14 @@ fn saves_a_preset_without_the_crop() {
         (found[0].name.as_str(), found[0].group.as_str()),
         ("Faded street", "Yours")
     );
-    assert!(save_preset(&dir, " ", "", &settings, true).is_err());
+    assert!(save_preset(&dir, " ", "", &settings, true, false).is_err());
+    // The same name again is refused; the person can say replace.
+    let again = save_preset(&dir, "Faded street", "", &settings, true, false);
+    assert_eq!(
+        again.unwrap_err(),
+        format!("{EXISTS_START}Faded street{EXISTS_END}")
+    );
+    assert!(save_preset(&dir, "Faded street", "", &settings, true, true).is_ok());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -627,4 +634,62 @@ fn a_rating_save_adopts_a_develop_change_made_on_disk() {
     let on_disk = std::fs::read_to_string(&s.sidecar).unwrap();
     assert!(on_disk.contains("Exposure2012"), "not written over");
     assert_eq!(Session::open(&path).unwrap().info.rating, Some(2));
+}
+
+#[test]
+fn the_hundred_percent_view_of_a_tiny_photo_does_not_panic() {
+    let dir = std::env::temp_dir().join("amb-gui-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("tiny-{}.png", std::process::id()));
+    image::RgbImage::from_pixel(10, 10, image::Rgb([90, 120, 150]))
+        .save(&path)
+        .unwrap();
+    let lens = LensSources::default();
+    let mut s = Session::open(&path).unwrap();
+    let r = s.region(0.5, 0.5, 300, 200, false, false, &lens);
+    assert_eq!((r.width, r.height), (10, 10));
+    let d = s.region_draft(0.5, 0.5, 300, 200, &BTreeMap::new(), &lens);
+    assert_eq!((d.full_width, d.full_height), (10, 10));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn forgetting_the_lens_clears_what_a_download_makes_stale() {
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    s.lens_cache = Some((None, None));
+    s.upright_cache = Some((String::new(), None));
+    s.forget_lens();
+    assert!(s.lens_cache.is_none() && s.upright_cache.is_none());
+}
+
+#[test]
+fn a_preview_picture_beside_a_preset_does_not_hide_it() {
+    let dir = std::env::temp_dir().join(format!("amb-gui-preset-preview-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let packet = |name: &str| {
+        amb_presets::xmp_writer::write_packet(
+            &[
+                (
+                    "Name".to_string(),
+                    Value::Alt(vec![("x-default".into(), name.into())]),
+                ),
+                ("Exposure2012".to_string(), Value::Number(0.5)),
+            ]
+            .into_iter()
+            .collect(),
+            amb_presets::is_signed_tag,
+        )
+    };
+    std::fs::write(dir.join("Moody 1.xmp"), packet("Moody")).unwrap();
+    std::fs::write(dir.join("Moody 1.jpg"), b"x").unwrap();
+    // A picture's own sidecar has no preset name: still not a preset.
+    std::fs::write(dir.join("Beach.xmp"), packet("")).unwrap();
+    std::fs::write(dir.join("Beach.jpg"), b"x").unwrap();
+    let found: Vec<String> = scan_presets(std::slice::from_ref(&dir), None)
+        .into_iter()
+        .map(|p| p.name)
+        .collect();
+    assert_eq!(found, ["Moody"]);
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -5,8 +5,35 @@ use super::*;
 
 /// The switch of Film Negative's conversion.
 const NEGATIVE_CONVERT: &str = "amb:NegativeConvert";
+/// Smallest window of the 100% view, in pixels (a photo smaller than this is shown whole).
+const MIN_WINDOW: usize = 16;
 
 impl Session {
+    /// As `amb_ops::render::lens_profile`, but the pixels are copied (they
+    /// are shared with a running long job) only when the camera's crop
+    /// factor has to be written to the shot.
+    fn lens_profile(
+        &mut self,
+        develop: &DevelopSettings,
+        lens: &LensSources,
+    ) -> Option<amb_lens::Correction> {
+        let shot = &self.full.shot;
+        if shot.crop_factor.is_none() {
+            let crop = lens
+                .db
+                .as_ref()
+                .and_then(|db| db.camera_crop(&shot.camera_make, &shot.camera_model));
+            if crop.is_some() {
+                Arc::make_mut(&mut self.full).shot.crop_factor = crop;
+            }
+        }
+        let hint = amb_lens::ProfileHint {
+            name: develop.lens.profile_name.clone(),
+            filename: develop.lens.profile_filename.clone(),
+        };
+        amb_lens::resolve(&self.full.shot, &hint, lens.lcp.as_ref(), lens.db.as_ref())
+    }
+
     /// Develop settings for `settings`, with the lens profile, camera profile
     /// and Upright found as [`amb_ops::render::develop`] finds them (cached).
     pub(super) fn develop(
@@ -22,7 +49,7 @@ impl Session {
             let profile = match cached {
                 Some((_, p)) => p.clone(),
                 None => {
-                    let p = render::lens_profile(&mut self.full, &develop, lens);
+                    let p = self.lens_profile(&develop, lens);
                     self.lens_cache = Some((key, p.clone()));
                     p
                 }
@@ -225,8 +252,9 @@ impl Session {
             self.region_cache.as_mut()
         }
         .expect("set above");
-        let w = max_w.clamp(16, uw);
-        let h = max_h.clamp(16, uh);
+        // A photo under 16 px is shown whole (`clamp` panics when min > max).
+        let w = max_w.clamp(MIN_WINDOW.min(uw), uw.max(1));
+        let h = max_h.clamp(MIN_WINDOW.min(uh), uh.max(1));
         let x = ((cx * uw as f64) as isize - w as isize / 2).clamp(0, (uw - w) as isize) as usize;
         let y = ((cy * uh as f64) as isize - h as isize / 2).clamp(0, (uh - h) as isize) as usize;
 
@@ -317,8 +345,9 @@ impl Session {
         let orientation = self.full.metadata.orientation;
         let (sw, sh) = pipeline::output_size(&self.full, &develop);
         let (uw, uh) = amb_export::geometry::oriented_size(sw, sh, orientation);
-        let w = max_w.clamp(16, uw);
-        let h = max_h.clamp(16, uh);
+        // A photo under 16 px is shown whole (`clamp` panics when min > max).
+        let w = max_w.clamp(MIN_WINDOW.min(uw), uw.max(1));
+        let h = max_h.clamp(MIN_WINDOW.min(uh), uh.max(1));
         let x = ((cx * uw as f64) as isize - w as isize / 2).clamp(0, (uw - w) as isize) as usize;
         let y = ((cy * uh as f64) as isize - h as isize / 2).clamp(0, (uh - h) as isize) as usize;
         // About half a megapixel of draft, at least half size down.

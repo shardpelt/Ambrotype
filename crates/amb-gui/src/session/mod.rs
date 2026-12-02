@@ -8,6 +8,8 @@ mod render;
 mod retouch;
 mod tools;
 
+pub use retouch::PHOTO_CHANGED;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -25,7 +27,7 @@ pub use amb_ops::render::Sources as LensSources;
 
 pub struct Session {
     pub path: PathBuf,
-    full: CameraImage,
+    full: Arc<CameraImage>,
     /// Downscaled copy for interactive previews, with its long edge.
     preview_src: Option<(u32, Arc<CameraImage>)>,
     pub state: DevelopState,
@@ -287,7 +289,29 @@ fn ratio_text(r: Option<(u32, u32)>, f: impl Fn(f64) -> String) -> Option<String
         .map(|(n, d)| f(f64::from(n) / f64::from(d)))
 }
 
+/// What a long job needs of the open photo, taken under the session lock
+/// and used after it is let go: the pixels (shared, not copied) and the
+/// settings as they were. `Session::is_work_of` tells afterwards whether
+/// the photo is still the same one.
+pub struct Work {
+    pub full: Arc<CameraImage>,
+    pub settings: BTreeMap<String, Value>,
+}
+
 impl Session {
+    /// Take what a long job needs; see [`Work`].
+    pub fn work(&self) -> Work {
+        Work {
+            full: self.full.clone(),
+            settings: self.state.settings().clone(),
+        }
+    }
+
+    /// Whether `work` was taken from this very photo (not another one opened since).
+    pub fn is_work_of(&self, work: &Work) -> bool {
+        Arc::ptr_eq(&self.full, &work.full)
+    }
+
     pub fn open(path: &Path) -> Result<Session, String> {
         // A virtual copy is a sidecar; its photo is next to it.
         let source = amb_engine::source_path(path);
@@ -303,7 +327,7 @@ impl Session {
             saved,
             saved_snapshots,
             path: path.to_path_buf(),
-            full,
+            full: Arc::new(full),
             preview_src: None,
             state,
             info: base_xmp
@@ -329,6 +353,14 @@ impl Session {
     /// Drop the 100% view's kept pixels, after something outside the edit
     /// changed how it renders (another AI model chosen, say).
     pub fn forget_renders(&mut self) {
+        self.forget_regions();
+    }
+
+    /// Drop what depends on the lens database, after one is downloaded: the
+    /// resolved lens profile, Upright and the 100% view's tiles.
+    pub fn forget_lens(&mut self) {
+        self.lens_cache = None;
+        self.upright_cache = None;
         self.forget_regions();
     }
 
@@ -606,7 +638,7 @@ impl Session {
         else {
             return;
         };
-        self.full.metadata.orientation = o;
+        Arc::make_mut(&mut self.full).metadata.orientation = o;
         for img in [
             self.preview_src.as_mut().map(|(_, i)| Arc::make_mut(i)),
             self.globals_src.as_mut(),

@@ -44,6 +44,7 @@ pub(crate) fn cleanup(
         eyes: on("eyes"),
         exposure: on("exposure"),
         rejected: on("rejected"),
+        stop: None,
     };
     let small = |p: &Path| amb_library::contact::preview(p, 256);
     let big = |p: &Path| amb_library::contact::preview(p, 1280);

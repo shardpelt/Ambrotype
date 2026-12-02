@@ -378,6 +378,10 @@ pub(crate) async fn fetch_lens_db(state: tauri::State<'_, AppState>) -> Res<Lens
         Ok(())
     })
     .await??;
+    // The open photo's cached lens profile came from the old database.
+    if let Some(s) = state.session().as_mut() {
+        s.forget_lens();
+    }
     Ok(lens_db_state(state))
 }
 

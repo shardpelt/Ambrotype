@@ -59,7 +59,7 @@ function cleanStage(stage) {
 async function findCleanup() {
   const skip = [...$("clean-tests").querySelectorAll("input:not(:checked)")].map((b) => b.value);
   $("clean-status").textContent = t("Looking…");
-  const ok = await withBusy($("clean-find"), $("clean-status"), async () => {
+  const ok = await withStop($("clean-find"), $("clean-status"), "cleanup", async () => {
     clean.found = await invoke("library_cleanup", { paths: clean.scope, skip });
   });
   if (!ok) return;

@@ -30,7 +30,7 @@ function openDuplicates() {
 
 async function findDuplicates() {
   $("dupes-status").textContent = t("Looking…");
-  await withBusy($("dupes-find"), $("dupes-status"), async () => {
+  await withStop($("dupes-find"), $("dupes-status"), "duplicates", async () => {
     dupes.groups = await invoke("library_find_duplicates", {
       paths: dupes.scope,
       burstSeconds: Number($("dupes-burst").value) || 0,

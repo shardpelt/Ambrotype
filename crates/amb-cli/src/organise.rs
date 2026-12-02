@@ -297,6 +297,7 @@ pub(crate) fn duplicates(args: &[&str], options: &Options, json: bool) -> Result
             Some(s) => s.parse().map_err(|_| format!("--burst {s}: seconds"))?,
             None => Find::default().burst_seconds,
         },
+        stop: None,
     };
     let thumb = |p: &Path| amb_library::contact::preview(p, 256);
     let groups = duplicates::find(&cat, &photos, find, &thumb, &|_, _| {});

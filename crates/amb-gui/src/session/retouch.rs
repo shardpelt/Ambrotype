@@ -3,16 +3,20 @@
 
 use super::*;
 
-impl Session {
+/// Why a long job's answer is refused: another photo was opened while it ran.
+pub const PHOTO_CHANGED: &str = "The photo changed while this was running; try again.";
+
+/// The searches that take seconds: they work on a [`Work`], with the session unlocked.
+impl Work {
     /// Dust and hairs on the whole scan, as heal spots to add
     /// (`amb_ops::dust`), leaving out what the edit's spots cover.
     pub fn find_dust(&self) -> amb_ops::dust::Found {
-        amb_ops::dust::find_image(&self.full, self.state.settings())
+        amb_ops::dust::find_image(&self.full, &self.settings)
     }
 
     /// Dust looked for harder in a box (fractions of the photo).
     pub fn find_dust_in(&self, area: [f64; 4]) -> amb_ops::dust::Found {
-        amb_ops::dust::area_image(&self.full, self.state.settings(), area)
+        amb_ops::dust::area_image(&self.full, &self.settings, area)
     }
 
     /// Dust looked for harder along a stroke (fractions of the photo);
@@ -20,29 +24,28 @@ impl Session {
     pub fn find_dust_along(&self, stroke: &[[f64; 2]], radius: f64) -> amb_ops::dust::Found {
         let (w, h) = (self.full.width as f64, self.full.height as f64);
         let long = radius * w / w.max(h);
-        amb_ops::dust::along_image(&self.full, self.state.settings(), stroke, long)
+        amb_ops::dust::along_image(&self.full, &self.settings, stroke, long)
     }
 
     /// Select Object: the object `target` points at, with its shadow if
-    /// `shadow` (and one was found), kept for its actions.
+    /// `shadow` (and one was found).
     pub fn select_object(
-        &mut self,
+        &self,
         target: &amb_ops::object::Target,
         shadow: bool,
-    ) -> Result<&amb_ops::object::Selection, String> {
-        let mut sel = amb_ops::object::select(&self.full, self.state.settings(), target)?;
+    ) -> Result<amb_ops::object::Selection, String> {
+        let mut sel = amb_ops::object::select(&self.full, &self.settings, target)?;
         sel.set_shadow(shadow);
-        Ok(self.selection.insert(sel))
+        Ok(sel)
     }
 
-    /// Select Object by words: the thing `like` scores best, kept for its
-    /// actions (amb_ops::object::select_words).
+    /// Select Object by words: the thing `like` scores best
+    /// (amb_ops::object::select_words).
     pub fn select_words(
-        &mut self,
+        &self,
         like: &amb_ops::object::Like<'_>,
-    ) -> Result<&amb_ops::object::Selection, String> {
-        let sel = amb_ops::object::select_words(&self.full, self.state.settings(), like)?;
-        Ok(self.selection.insert(sel))
+    ) -> Result<amb_ops::object::Selection, String> {
+        amb_ops::object::select_words(&self.full, &self.settings, like)
     }
 
     /// Remove object: the spot covering the object clicked or boxed
@@ -51,7 +54,22 @@ impl Session {
         &self,
         target: amb_ops::object::Target,
     ) -> Result<amb_ops::object::Object, String> {
-        amb_ops::object::find(&self.full, self.state.settings(), target)
+        amb_ops::object::find(&self.full, &self.settings, target)
+    }
+}
+
+impl Session {
+    /// Keep the object a long job selected for `selection_apply`, unless the
+    /// photo is not the one the job started on.
+    pub fn keep_selection(
+        &mut self,
+        work: &Work,
+        sel: amb_ops::object::Selection,
+    ) -> Result<&amb_ops::object::Selection, String> {
+        if !self.is_work_of(work) {
+            return Err(PHOTO_CHANGED.into());
+        }
+        Ok(self.selection.insert(sel))
     }
 
     /// Heal spots along a straight scratch drawn from `from` to `to`

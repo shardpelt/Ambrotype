@@ -6,8 +6,6 @@
 
 const lrc = { wired: false, plan: null, timer: null, seq: 0 };
 
-const LRCAT_SHOWN = 300;
-
 function lrcatArgs() {
   const f = $("lrcat-form").elements;
   return { catalog: f.catalog.value, from: f.from.value, to: f.to.value };
@@ -56,10 +54,10 @@ async function runLrcatPlan() {
       text += ` ${t("Smart collections aren't moved (make them again here): {names}.", { names: plan.smart_collections.join(", ") })}`;
     }
     for (const w of plan.warnings) text += ` ${w}.`;
-    if (plan.photos.length > LRCAT_SHOWN) text += ` ${t("The first {n} photos are listed.", { n: LRCAT_SHOWN })}`;
+    if (plan.photos_total > plan.photos.length) text += ` ${t("The first {n} photos are listed.", { n: plan.photos.length })}`;
     $("lrcat-summary").textContent = text;
     const label = { write: "→", keep: tKey("kept"), missing: tKey("not found") };
-    $("lrcat-list").replaceChildren(...plan.photos.slice(0, LRCAT_SHOWN).map((p) => {
+    $("lrcat-list").replaceChildren(...plan.photos.map((p) => {
       const li = el("li");
       li.classList.toggle("skip", p.action !== "write");
       li.title = `${p.photo}\n${p.sidecar}${p.problem ? `\n${p.problem}` : ""}`;

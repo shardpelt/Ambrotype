@@ -558,3 +558,51 @@ fn an_unreadable_subfolder_keeps_its_rows_and_the_folder_is_not_marked_whole() {
     assert!(!cat.is_indexed(&dir));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn entries_in_gives_one_folder_with_or_without_its_subfolders() {
+    let dir = temp_dir("entries-in");
+    let (sub, other) = (dir.join("a/sub"), dir.join("ab"));
+    for d in [&sub, &other] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let files = [dir.join("a/1.jpg"), sub.join("2.jpg"), other.join("3.jpg")];
+    for p in &files {
+        std::fs::write(p, b"x").unwrap();
+        write(p, &info(3, "k"));
+    }
+    let cat = Catalog::in_memory();
+    cat.index(&dir, &|_, _| {}).unwrap();
+    let names = |subfolders| -> Vec<String> {
+        let mut v: Vec<String> = cat
+            .entries_in(&dir.join("a"), subfolders)
+            .iter()
+            .map(|e| e.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    };
+    // "ab" is not under "a": the prefix match needs the separator.
+    assert_eq!(names(false), ["1.jpg"]);
+    assert_eq!(names(true), ["1.jpg", "2.jpg"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_change_counter_moves_only_when_rows_change() {
+    let dir = temp_dir("changes");
+    let photo = dir.join("a.jpg");
+    std::fs::write(&photo, b"x").unwrap();
+    write(&photo, &info(3, "k"));
+    let cat = Catalog::in_memory();
+    let start = cat.changes();
+    cat.index(&dir, &|_, _| {}).unwrap();
+    let after_index = cat.changes();
+    assert!(after_index > start);
+    // Looking again at unchanged files stores nothing.
+    cat.index(&dir, &|_, _| {}).unwrap();
+    assert_eq!(cat.changes(), after_index);
+    cat.forget(std::slice::from_ref(&photo));
+    assert!(cat.changes() > after_index);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -24,56 +24,62 @@ pub(crate) struct KeywordsDone {
     pub(crate) errors: Vec<String>,
 }
 
-/// Make `edit` on every photo that has the keyword and can be reached (the
-/// open photo through its session), and carry the synonyms along.
-fn edit_everywhere(slot: &Mutex<Option<Session>>, edit: Edit) -> Res<KeywordsDone> {
-    let change = library::InfoChange {
-        keyword_edit: Some(edit.clone()),
-        ..Default::default()
+/// Make `edits` on every photo that has the keyword and can be reached (the
+/// open photo through its session), with one read of the catalogue, and
+/// carry the synonyms along. A photo or keyword that fails is listed; the
+/// rest are still changed.
+fn edit_everywhere(
+    slot: &Mutex<Option<Session>>,
+    edits: &[Edit],
+    progress: &(dyn Fn(usize, usize) + Sync),
+) -> KeywordsDone {
+    let write = |path: &Path, edit: &Edit| {
+        let change = library::InfoChange {
+            keyword_edit: Some(edit.clone()),
+            ..Default::default()
+        };
+        change_one(slot, &path.display().to_string(), &change)
+            .map(|_| ())
+            .map_err(|e| e.text().to_string())
     };
     let mut out = KeywordsDone::default();
-    for (path, info) in kw::current(folder::catalog()) {
-        if kw::edit_info(&info, &edit).is_some() {
-            let path = path.display().to_string();
-            match change_one(slot, &path, &change) {
-                Ok(_) => out.changed += 1,
-                Err(e) => out.errors.push(format!("{path}: {}", e.text())),
-            }
+    match kw::apply_edits(folder::catalog(), edits, false, &write, progress) {
+        Ok(report) => {
+            out.changed = report.changed.len();
+            out.errors = report.errors;
+        }
+        Err(e) => out.errors.push(e),
+    }
+    for edit in edits {
+        if let Err(e) = kw::follow_synonyms(edit) {
+            out.errors.push(e);
         }
     }
-    kw::follow_synonyms(&edit)?;
-    Ok(out)
+    out
 }
 
 /// Rename or merge keywords (`from`, names or paths, become `to`).
+/// "keywords-progress" says [photos done, photos].
 #[tauri::command]
 pub(crate) async fn keywords_rename(
     from: Vec<String>,
     to: String,
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Res<KeywordsDone> {
     let slot = state.session.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut n = KeywordsDone::default();
-        for f in from {
-            // A failed keyword is reported and the rest still go through.
-            match edit_everywhere(
-                &slot,
-                Edit::Rename {
-                    from: f.clone(),
-                    to: to.clone(),
-                },
-            ) {
-                Ok(one) => {
-                    n.changed += one.changed;
-                    n.errors.extend(one.errors);
-                }
-                Err(e) => n.errors.push(format!("{f}: {}", e.text())),
-            }
-        }
-        Ok(n)
-    })
-    .await?
+    let edits: Vec<Edit> = from
+        .into_iter()
+        .map(|from| Edit::Rename {
+            from,
+            to: to.clone(),
+        })
+        .collect();
+    let progress = crate::progress::throttled(&app, "keywords-progress");
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || edit_everywhere(&slot, &edits, &progress))
+            .await?,
+    )
 }
 
 /// Put a keyword and what is under it under `under` (empty: the top).
@@ -81,34 +87,34 @@ pub(crate) async fn keywords_rename(
 pub(crate) async fn keywords_move(
     path: String,
     under: String,
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Res<KeywordsDone> {
     let slot = state.session.clone();
-    tauri::async_runtime::spawn_blocking(move || edit_everywhere(&slot, Edit::Move { path, under }))
-        .await?
+    let progress = crate::progress::throttled(&app, "keywords-progress");
+    Ok(tauri::async_runtime::spawn_blocking(move || {
+        edit_everywhere(&slot, &[Edit::Move { path, under }], &progress)
+    })
+    .await?)
 }
 
 /// Remove keywords and what is under them from every photo.
 #[tauri::command]
 pub(crate) async fn keywords_remove(
     paths: Vec<String>,
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Res<KeywordsDone> {
     let slot = state.session.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut n = KeywordsDone::default();
-        for path in paths {
-            match edit_everywhere(&slot, Edit::Remove { path }) {
-                Ok(one) => {
-                    n.changed += one.changed;
-                    n.errors.extend(one.errors);
-                }
-                Err(e) => n.errors.push(e.text().to_string()),
-            }
-        }
-        Ok(n)
-    })
-    .await?
+    let edits: Vec<Edit> = paths
+        .into_iter()
+        .map(|path| Edit::Remove { path })
+        .collect();
+    let progress = crate::progress::throttled(&app, "keywords-progress");
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || edit_everywhere(&slot, &edits, &progress))
+            .await?,
+    )
 }
 
 /// Set the other words a keyword is found by (none: remove them).

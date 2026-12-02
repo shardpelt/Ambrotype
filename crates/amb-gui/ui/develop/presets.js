@@ -150,6 +150,16 @@ async function sharePresetToHub(p) {
 // effects (amb:Effects) included; `group` fills the dialog's Group. Returns the
 // saved preset's entry, when it went into the app's presets folder.
 async function savePresetFlow(name = "", group = null) {
+  // A preset of that name is there: ask, then save again with `replace`. Null when they say no.
+  const call = async (cmd, args) => {
+    try {
+      return await invoke(cmd, { ...args, replace: false });
+    } catch (e) {
+      if (!/^a preset called “.*” already exists$/.test(String(e))) throw e;
+      if (!(await askYes(t("{error}. Replace it?", { error: String(e) })))) return null;
+      return invoke(cmd, { ...args, replace: true });
+    }
+  };
   if (!ui.info) return toast(t("Open a photo first."), true);
   const dlg = $("save-preset-dialog");
   const f = dlg.querySelector("form");
@@ -164,7 +174,7 @@ async function savePresetFlow(name = "", group = null) {
       // Into a folder of the user's (a synced one): it joins the preset folders.
       let last = null;
       last = store.text("amb.presetSaveDir");
-      const list = await invoke("save_preset_to", { name: f.preset_name.value, group: f.preset_group.value, dir: last });
+      const list = await call("save_preset_to", { name: f.preset_name.value, group: f.preset_group.value, dir: last });
       if (!list) return;
       ui.presets = list;
       const saved = ui.presets.find((p) => p.name === f.preset_name.value.trim());
@@ -174,7 +184,9 @@ async function savePresetFlow(name = "", group = null) {
       toast(saved ? t("Saved the preset “{name}” in {dir}", { name, dir: dirOf(saved.path) }) : t("Saved the preset “{name}”", { name }));
       return;
     }
-    ui.presets = await invoke("save_preset", { name: f.preset_name.value, group: f.preset_group.value });
+    const saved = await call("save_preset", { name: f.preset_name.value, group: f.preset_group.value });
+    if (!saved) return null;
+    ui.presets = saved;
     renderPresets();
     toast(t("Saved the preset “{name}” (in {group})", { name: f.preset_name.value.trim(), group: f.preset_group.value.trim() || t("Yours") }));
     const group = f.preset_group.value.trim() || "Yours";

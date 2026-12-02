@@ -118,6 +118,19 @@ fn commands_that_printed_text_print_json() {
     assert_eq!(checked["ok"], true);
     assert_eq!(checked["id"], "duotone");
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn commands_that_change_things_say_so() {
+    let dir = std::env::temp_dir().join(format!("amb-cli-json-did-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let amb = |args: &[&str]| amb(&dir, args);
+    run(&dir, &["testimage", "colorchecker", "a.dng"]);
+    run(&dir, &["testimage", "ramp", "b.dng"]);
+    run(&dir, &["lrcat", "sample", "s.lrcat", "a.dng"]);
+    std::fs::create_dir_all(dir.join("kit")).unwrap();
     // Commands that change something say so, in JSON too.
     let tagged = amb(&["tag", "a.dng", "--rating", "3", "--dry-run", "--json"]);
     assert_eq!(tagged[0]["dry_run"], true);
@@ -183,6 +196,4 @@ fn commands_that_printed_text_print_json() {
     );
     let report: serde_json::Value = serde_json::from_slice(&bad.stdout).unwrap();
     assert!(!report["errors"].as_array().unwrap().is_empty(), "{report}");
-
-    let _ = std::fs::remove_dir_all(&dir);
 }

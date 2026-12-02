@@ -121,10 +121,11 @@ pub fn command_schema() -> Value {
                 "exclude_groups": { "type": "array", "items": groups, "description": "Never apply settings of these groups." }
             }), &["path"]),
             variant("cmd", "add_mask", "Add a mask: a linear or radial gradient, a luminance or colour range, or a polygon (values: points, feather). With `mask`, add it as a new part of that mask instead, joined by `mode`. Masks are stored in Lightroom's MaskGroupBasedCorrections. Positions are fractions of the uncropped photo in its stored (sensor) orientation.", json!({
-                "kind": { "type": "string", "enum": ["linear", "radial", "luminance", "color", "polygon"] },
+                "kind": { "type": "string", "enum": crate::masks::ADD_KINDS },
                 "mask": mask_index(),
                 "mode": mode_prop(),
-                "values": part_values()
+                "values": part_values(),
+                "adjust": { "type": "object", "description": "For a new mask (without `mask`): its local sliders, as set_mask takes them (\"Exposure\": EV; the others -100..100)." }
             }), &["kind"]),
             variant("cmd", "set_mask", "Change a mask. Without `part`: its local sliders in UI units (\"LocalExposure2012\" or \"Exposure\": EV -4..4; the others -100..100), \"name\", \"active\", \"amount\" (0-100). With `part`: that part's geometry and its mode, invert, active, name.", json!({
                 "mask": mask_index(),
@@ -174,7 +175,7 @@ pub fn command_schema() -> Value {
             variant("cmd", "remove_spot", "Remove a spot.", json!({
                 "spot": { "type": "integer", "minimum": 0 }
             }), &["spot"]),
-            variant("cmd", "save_snapshot", "Keep the current settings as a named snapshot, kept with the photo (replaces a snapshot of that name). Not an edit: no history step.", json!({
+            variant("cmd", "save_snapshot", "Keep the current settings as a named snapshot, kept with the photo (replaces a snapshot of that name; at most 50 snapshots, names up to 200 characters). One undoable step, as are rename_snapshot and delete_snapshot.", json!({
                 "name": snapshot_name()
             }), &["name"]),
             variant("cmd", "apply_snapshot", "Set every setting to a snapshot's (one undoable step).", json!({
@@ -194,7 +195,7 @@ pub fn command_schema() -> Value {
 }
 
 fn snapshot_name() -> Value {
-    json!({ "type": "string", "minLength": 1, "description": "Snapshot name, as list_snapshots shows it." })
+    json!({ "type": "string", "minLength": 1, "description": "Snapshot name, as list_snapshots shows it (at most 200 characters)." })
 }
 
 /// Schema for one query object.
@@ -436,6 +437,13 @@ mod tests {
                     .cloned(),
                 adjust: None,
             },
+            Command::AddMask {
+                kind: "subject".into(),
+                mask: None,
+                mode: None,
+                values: None,
+                adjust: json!({"Exposure": 0.5}).as_object().cloned(),
+            },
             Command::SetMask {
                 mask: 0,
                 part: None,
@@ -499,6 +507,47 @@ mod tests {
             Command::Undo,
             Command::Redo,
         ]
+    }
+
+    /// The command's name; no `_` arm, so a new variant fails to build here.
+    fn variant_name(c: &Command) -> &'static str {
+        match c {
+            Command::SetParam { .. } => "set_param",
+            Command::SetFilmStock { .. } => "set_film_stock",
+            Command::AdjustParam { .. } => "adjust_param",
+            Command::ResetParam { .. } => "reset_param",
+            Command::ResetGroup { .. } => "reset_group",
+            Command::ApplyPreset { .. } => "apply_preset",
+            Command::AddMask { .. } => "add_mask",
+            Command::SetMask { .. } => "set_mask",
+            Command::PaintMask { .. } => "paint_mask",
+            Command::RemoveMask { .. } => "remove_mask",
+            Command::DuplicateMask { .. } => "duplicate_mask",
+            Command::MoveMask { .. } => "move_mask",
+            Command::AddSpot { .. } => "add_spot",
+            Command::SetSpot { .. } => "set_spot",
+            Command::RemoveSpot { .. } => "remove_spot",
+            Command::SaveSnapshot { .. } => "save_snapshot",
+            Command::ApplySnapshot { .. } => "apply_snapshot",
+            Command::RenameSnapshot { .. } => "rename_snapshot",
+            Command::DeleteSnapshot { .. } => "delete_snapshot",
+            Command::Undo => "undo",
+            Command::Redo => "redo",
+        }
+    }
+
+    #[test]
+    fn every_command_has_an_example_and_a_schema_entry() {
+        let examples: std::collections::BTreeSet<&str> =
+            all_commands().iter().map(variant_name).collect();
+        let cs = command_schema();
+        let in_schema: std::collections::BTreeSet<&str> = cs["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["title"].as_str().unwrap())
+            .collect();
+        assert_eq!(examples, in_schema);
     }
 
     #[test]

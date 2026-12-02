@@ -59,7 +59,7 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         exclude_groups: Option<Vec<String>>,
     },
-    /// Add a mask of `kind` (linear, radial, luminance, color) with optional
+    /// Add a mask of `kind` (see `masks::ADD_KINDS`) with optional
     /// part `values`; with `mask`, add it as a new part of that mask, joined
     /// by `mode` (add, subtract, intersect).
     AddMask {

@@ -146,27 +146,47 @@ pub fn source_path(photo: &std::path::Path) -> std::path::PathBuf {
     virtual_copy_of(photo).map_or_else(|| photo.to_path_buf(), |(p, _)| p)
 }
 
-/// Where a new virtual copy of `photo` (or of the photo a copy belongs
-/// to) goes: the next free `.copy-N.xmp`, from 2.
-pub fn new_virtual_copy_path(photo: &std::path::Path) -> std::path::PathBuf {
+/// The `.copy-N.xmp` names `photo`'s next virtual copy may take, from 2.
+fn copy_candidates(photo: &std::path::Path) -> impl Iterator<Item = std::path::PathBuf> {
     let source = source_path(photo);
     let base = if raster::is_raster(&source) {
-        source
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned()
+        source.file_name()
     } else {
-        source
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned()
-    };
-    let dir = source.parent().unwrap_or(std::path::Path::new("."));
-    (2..)
-        .map(|n| dir.join(format!("{base}.copy-{n}.xmp")))
+        source.file_stem()
+    }
+    .unwrap_or_default()
+    .to_string_lossy()
+    .into_owned();
+    let dir = source
+        .parent()
+        .unwrap_or(std::path::Path::new("."))
+        .to_path_buf();
+    (2..).map(move |n| dir.join(format!("{base}.copy-{n}.xmp")))
+}
+
+/// Where a new virtual copy of `photo` (or of the photo a copy belongs
+/// to) would go: the next free `.copy-N.xmp`, from 2. Reserves nothing: for
+/// a dry run. [`new_virtual_copy_path`] is the one that makes a copy.
+pub fn next_virtual_copy_path(photo: &std::path::Path) -> std::path::PathBuf {
+    copy_candidates(photo)
         .find(|p| !p.exists())
+        .expect("some copy number is free")
+}
+
+/// Where a new virtual copy of `photo` goes, reserved: the next free
+/// `.copy-N.xmp` is created empty, so two callers at once get two names; the
+/// caller's atomic write replaces it.
+pub fn new_virtual_copy_path(photo: &std::path::Path) -> std::path::PathBuf {
+    copy_candidates(photo)
+        .find(|p| {
+            let made = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(p);
+            // Any other error (a read-only folder) ends the search here: the
+            // caller's own write then says what is wrong.
+            !matches!(&made, Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists)
+        })
         .expect("some copy number is free")
 }
 
@@ -183,6 +203,19 @@ pub enum Error {
 #[cfg(test)]
 mod copy_tests {
     use super::*;
+
+    #[test]
+    fn two_new_copies_never_share_a_name() {
+        let dir = std::env::temp_dir().join(format!("amb-copies-race-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = dir.join("IMG_9.NEF");
+        std::fs::write(&raw, b"raw").unwrap();
+        // Nothing is written between the calls: the name itself is reserved.
+        let (a, b) = (new_virtual_copy_path(&raw), new_virtual_copy_path(&raw));
+        assert_ne!(a, b);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn virtual_copies_point_at_their_photo() {

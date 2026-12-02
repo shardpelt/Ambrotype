@@ -231,13 +231,16 @@ pub fn find(
                 }
             }
             Kind::Burst => {
-                let looks: Vec<Look> = at
-                    .iter()
-                    .map(|&i| seen[i].map_or(NO_LOOK, |s| s.look))
-                    .collect();
+                // A frame that could not be looked at is not ranked, so it is
+                // never offered for the trash on a guess.
                 for &i in &at {
                     in_burst[i] = true;
                 }
+                let at: Vec<usize> = at.into_iter().filter(|&i| seen[i].is_some()).collect();
+                if at.len() < 2 {
+                    continue;
+                }
+                let looks: Vec<Look> = at.iter().filter_map(|&i| seen[i].map(|s| s.look)).collect();
                 let ranked = burst::rank(&looks);
                 let keep = photos[at[ranked[0].index]].clone();
                 for r in &ranked[1..] {
@@ -252,10 +255,9 @@ pub fn find(
             }
         }
     }
-    // The shoot's middle sharpness, for "blurrier than the rest".
-    let mut sharps: Vec<f32> = seen.iter().flatten().map(|s| s.look.sharp).collect();
-    sharps.sort_by(f32::total_cmp);
-    let middle = (sharps.len() >= SHOOT).then(|| sharps[sharps.len() / 2]);
+    // The middle sharpness of each shoot, for "blurrier than the rest": a
+    // year of photos has no one middle, as scenes differ in contrast.
+    let middles = shoot_middles(&records, &seen);
     for (i, s) in seen.iter().enumerate() {
         let Some(s) = s else { continue };
         let mine = reasons.entry(&photos[i]).or_default();
@@ -266,7 +268,8 @@ pub fn find(
         } else if options.exposure && bright {
             mine.push(Reason::Bright);
         }
-        let soft = s.look.sharp < BLURRY || middle.is_some_and(|m| s.look.sharp < m * SOFT_SHARE);
+        let soft =
+            s.look.sharp < BLURRY || middles[i].is_some_and(|m| s.look.sharp < m * SOFT_SHARE);
         if options.blurry && soft && !dark && !bright {
             mine.push(Reason::Blurry);
         }
@@ -291,11 +294,56 @@ pub fn find(
         .collect()
 }
 
-const NO_LOOK: Look = Look {
-    sharp: 0.0,
-    eyes: None,
-    faces: 0,
-};
+/// Photos more than this many seconds apart are different shoots (3 hours).
+const SHOOT_GAP: i64 = 3 * 3600;
+
+/// For each photo, the median sharpness of its shoot (`None`: too few photos
+/// in it, or it was not looked at). Photos are split on a capture-time gap
+/// over [`SHOOT_GAP`]; those with no capture time form one group.
+fn shoot_middles(
+    records: &[amb_library::catalog::Record],
+    seen: &[Option<Seen>],
+) -> Vec<Option<f32>> {
+    let time = |i: usize| {
+        records[i]
+            .shot
+            .captured
+            .as_deref()
+            .and_then(amb_library::gpx::local_seconds)
+    };
+    let mut order: Vec<usize> = (0..seen.len()).filter(|&i| seen[i].is_some()).collect();
+    order.sort_by_key(|&i| (time(i).is_none(), time(i), i));
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut last: Option<i64> = None;
+    for i in order {
+        let t = time(i);
+        let same = match (last, t) {
+            (Some(a), Some(b)) => b - a <= SHOOT_GAP,
+            (None, None) => !groups.is_empty(),
+            _ => false,
+        };
+        if same {
+            groups.last_mut().expect("a group is open").push(i);
+        } else {
+            groups.push(vec![i]);
+        }
+        last = t;
+    }
+    let mut middles = vec![None; seen.len()];
+    for g in groups.iter().filter(|g| g.len() >= SHOOT) {
+        let mut sharps: Vec<f32> = g
+            .iter()
+            .filter_map(|&i| seen[i])
+            .map(|s| s.look.sharp)
+            .collect();
+        sharps.sort_by(f32::total_cmp);
+        let middle = sharps[sharps.len() / 2];
+        for &i in g {
+            middles[i] = Some(middle);
+        }
+    }
+    middles
+}
 
 #[cfg(test)]
 mod tests {
@@ -390,6 +438,44 @@ mod tests {
             "{why:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn blurry_is_measured_inside_each_shoot() {
+        let rec = |t: &str| amb_library::catalog::Record {
+            shot: amb_library::catalog::Shot {
+                captured: Some(t.into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let see_sharp = |sharp: f32| {
+            Some(Seen {
+                look: Look {
+                    sharp,
+                    eyes: None,
+                    faces: 0,
+                },
+                black: 0.0,
+                white: 0.0,
+            })
+        };
+        // A sharp morning shoot and a foggy evening one, a day apart.
+        let mut records = Vec::new();
+        let mut seen = Vec::new();
+        for i in 0..6 {
+            records.push(rec(&format!("2024-05-01 09:0{i}:00")));
+            seen.push(see_sharp(1.0));
+        }
+        for i in 0..6 {
+            records.push(rec(&format!("2024-05-02 20:0{i}:00")));
+            seen.push(see_sharp(0.1));
+        }
+        let m = shoot_middles(&records, &seen);
+        assert_eq!((m[0], m[11]), (Some(1.0), Some(0.1)));
+        // Too few in a shoot: no middle.
+        let m = shoot_middles(&records[..8], &seen[..8]);
+        assert_eq!((m[0], m[7]), (Some(1.0), None));
     }
 
     /// Run with AMB_CLEANUP_CAL=photo.jpg to see a real photo's numbers.

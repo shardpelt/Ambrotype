@@ -182,7 +182,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E1-4 | Should | fixed (F3a) | A white balance of 0 K, a negative value or a tiny one gives a NaN or absurd white point | `crates/amb-color/src/temperature.rs:537-553` | R10 |
 | E1-5 | Should | fixed (F3a) | One NaN or infinite curve point turns the whole tone curve into NaN | `crates/amb-engine/src/curve.rs:280-317` | R10 |
 | E1-6 | Should | fixed (F13a) | DNG opcode numbers are never checked for sense | `crates/amb-engine/src/dng_opcodes.rs:62-83` | R10 |
-| E1-7 | Should | open | A brush stroke from a file has no dab cap and a slow inner loop | `crates/amb-engine/src/brush.rs:97-132` | R10 |
+| E1-7 | Should | fixed 727babc (cap was already in place from F3b; test added) | A brush stroke from a file has no dab cap and a slow inner loop | `crates/amb-engine/src/brush.rs:97-132` | R10 |
 | E1-8 | Should | open | The same plane helpers are written three times | `crates/amb-engine/src/dehaze/filters.rs:10-36` | R10 |
 | E1-9 | Nice | open | A typo in a calibration file is silently ignored | `crates/amb-engine/src/calibration.rs:213-240` | R10 |
 | E1-10 | Nice | open | Dehaze's blur radius is not capped like Detail's | `crates/amb-engine/src/dehaze/mod.rs:298-300` | R10 |
@@ -194,8 +194,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-3 | Must | fixed (F3a) | A crop in a sidecar can ask for a picture of any size | `crates/amb-engine/src/lens/camera.rs:231` | R11 |
 | E2-4 | Must | fixed 892201b | A flat-field profile with sizes that overflow passes the check, then panics when used | `crates/amb-engine/src/flat_field.rs:157-165` | R11 |
 | E2-5 | Must | fixed (F3a) | Lens and Defringe numbers from a sidecar are not clamped, so one number can hang a render or fill it with infinity | `crates/amb-engine/src/lens/defringe.rs:7-17` | R11 |
-| E2-6 | Should | open | Highlight rebuild gives up quietly when a ring pixel has a channel at or below zero | `crates/amb-engine/src/highlights.rs:94-96` | R11 |
-| E2-7 | Should | open | Two copies made at the same moment get the same file name | `crates/amb-engine/src/lib.rs:154-157` | R11 |
+| E2-6 | Should | fixed 727babc | Highlight rebuild gives up quietly when a ring pixel has a channel at or below zero | `crates/amb-engine/src/highlights.rs:94-96` | R11 |
+| E2-7 | Should | fixed b8e941d | Two copies made at the same moment get the same file name | `crates/amb-engine/src/lib.rs:154-157` | R11 |
 | E2-8 | Should | open | Finding the virtual copies of a folder reads the folder again for each copy | `crates/amb-engine/src/lib.rs:100-128` | R11 |
 | E2-9 | Should | open | The dust search keeps about 44 bytes of working data per pixel alive | `crates/amb-engine/src/dust.rs:149-176` | R11 |
 | E2-10 | Nice | open | Tests missing for the edge cases above. | `dust::line` | R11 |
@@ -209,10 +209,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E3-2 | Must | fixed (F3b) | A strip's frame count has no limit | `negative/frames.rs:161-172` | R12 |
 | E3-3 | Should | open | Empty masks still cost a full-frame pass each, and the effect code is written five times | `mask/apply.rs:121-136` | R12 |
 | E3-4 | Should | fixed (F3b) | A LUT file can carry NaN or infinity, and it ends up in the picture | `lut.rs:41-51` | R12 |
-| E3-5 | Should | open | Colour masks lose their colour when the crop removes the sample point | `mask/geometry.rs:288-309` | R12 |
-| E3-6 | Should | open | Subject and Sky maps can swap places after a model error | `mask/geometry.rs:190-250` | R12 |
+| E3-5 | Should | fixed c5a3e1c | Colour masks lose their colour when the crop removes the sample point | `mask/geometry.rs:288-309` | R12 |
+| E3-6 | Should | fixed c5a3e1c (error in `Globals.notes`; no program shows it yet) | Subject and Sky maps can swap places after a model error | `mask/geometry.rs:190-250` | R12 |
 | E3-7 | Should | open | Colour cast removal is quadratic in the number of colours and written twice | `negative/cast.rs:107-121` | R12 |
-| E3-8 | Should | open | An HDR merge has no frame limit | `merge.rs:114-133` | R12 |
+| E3-8 | Should | fixed 8f5bd7e (checked after decode; amb-ops decodes first) | An HDR merge has no frame limit | `merge.rs:114-133` | R12 |
 | E3-9 | Should | open | The parsers and edge cases of this slice have almost no tests | `lut.rs:316-338` | R12 |
 | E3-10 | Nice | open | The reference's alignment pictures are rebuilt for every other frame | `merge.rs:148-156` | R12 |
 | E3-11 | Nice | open | One non-finite pixel makes a whole look NaN | `matching/stats.rs:109-144` | R12 |
@@ -224,12 +224,12 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E5-2 | Must | fixed (F13a) | A panic inside a decoder library is never caught | `raw/mod.rs:88` | R13 |
 | E5-3 | Must | fixed (F13a) | A picture's size is checked nowhere before it is decoded | `raster.rs:31-50` | R13 |
 | E5-4 | Must | fixed (F13b) | A sidecar with many spots hangs the render; every spot copies the whole photo | `retouch/mod.rs:88-126` | R13 |
-| E5-5 | Should | open | A white level that is not above the black level gives a NaN or all-black picture | `raw/mod.rs:97-115` | R13 |
-| E5-6 | Should | open | A damaged camera profile can put NaN or infinity into every pixel | `profile.rs:330` | R13 |
+| E5-5 | Should | fixed b85d5af | A white level that is not above the black level gives a NaN or all-black picture | `raw/mod.rs:97-115` | R13 |
+| E5-6 | Should | fixed b85d5af | A damaged camera profile can put NaN or infinity into every pixel | `profile.rs:330` | R13 |
 | E5-7 | Should | open | The first profile lookup reads and parses every `.dcp` under a lock | `profile.rs:719-726` | R13 |
 | E5-8 | Should | open | Effect plugins allocate for every pixel and run on one thread | `plugin_effects.rs:236-279` | R13 |
-| E5-9 | Should | open | The effects list has no cap, and a misspelt `where` quietly applies the effect everywhere | `plugin_effects.rs:115-120` | R13 |
-| E5-10 | Should | open | A very thin picture gives a zero-size copy or a panic, and the code exists twice | `raw/mod.rs:373-398` | R13 |
+| E5-9 | Should | fixed b85d5af (cap already existed as MAX_EFFECTS = 64; unknown `where` now a note) | The effects list has no cap, and a misspelt `where` quietly applies the effect everywhere | `plugin_effects.rs:115-120` | R13 |
+| E5-10 | Should | fixed b85d5af | A very thin picture gives a zero-size copy or a panic, and the code exists twice | `raw/mod.rs:373-398` | R13 |
 | E5-11 | Should | open | Retouch edges and the decoders have no tests | `retouch/tests.rs` | R13 |
 | E5-12 | Nice | open | `rolloff::apply` turns the picture to NaN for a NaN amount | `rolloff.rs:286-290` | R13 |
 | E5-13 | Nice | open | Locks that panic or give up when poisoned | `plan.rs:337` | R13 |
@@ -237,23 +237,23 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E5-15 | Nice | open | `stats::measure` repeats `stats::lab` | `stats.rs:56-65` | R13 |
 | E5-16 | Nice | open | The heal's correction samples the donor three times per band pixel | `retouch/heal.rs:240-250` | R13 |
 | E4-1 | Must | fixed (F13b) | A sidecar or preset can make the editor read an endless file, or run any number of effects | `crates/amb-engine/src/pipeline/settings/from_settings.rs:213-234` | R14 |
-| E4-2 | Should | open | Negative readouts read the scan without its flat-field when the photo is not cropped or lens-corrected | `crates/amb-engine/src/pipeline/readout.rs:29-32` | R14 |
+| E4-2 | Should | fixed d0cc3a1 | Negative readouts read the scan without its flat-field when the photo is not cropped or lens-corrected | `crates/amb-engine/src/pipeline/readout.rs:29-32` | R14 |
 | E4-3 | Should | open | A flat-field copies the whole scan three times per render, and again for every colour-range sample | `crates/amb-engine/src/pipeline/camera.rs:232-236` | R14 |
 | E4-4 | Should | open | `write_srgb` is dead code that would write badly, and `srgb_oetf` copies a function that exists | `crates/amb-engine/src/output.rs:13-20, 36-68` | R14 |
-| E4-5 | Should | open | A partly set group of settings is dropped without a word | `crates/amb-engine/src/pipeline/settings/from_settings.rs:337-362, 385-387` | R14 |
+| E4-5 | Should | fixed d0cc3a1 | A partly set group of settings is dropped without a word | `crates/amb-engine/src/pipeline/settings/from_settings.rs:337-362, 385-387` | R14 |
 | E4-6 | Should | open | The panorama writes the whole cropped canvas in one array, and its cap counts pixels, not bytes | `crates/amb-engine/src/pano/render.rs:91, 262-265, 507` | R14 |
 | E4-7 | Should | open | Tests are missing for the paths above and for the readouts | `crates/amb-engine/src/negative/tests.rs` | R14 |
 | E4-8 | Nice | open | Three per-pixel stages do many `powf`, `log10` and `exp` calls | `crates/amb-engine/src/negative/mod.rs:654-666` | R14 |
 | E4-9 | Nice | open | Panorama cost grows with the square of the frame count, and nothing checks the frame set | `crates/amb-engine/src/pano/align.rs:176-179, 443-449` | R14 |
 | E6-1 | Must | fixed 4f7278d | A GPU error in the editor preview freezes the photo for good | `crates/amb-gui/src/session/render.rs:112` | R15 |
-| E6-2 | Should | open | Big convolutions and matrix products overflow the dispatch size | `crates/amb-gpu/src/nn/session.rs:319-327` | R15 |
-| E6-3 | Should | open | The memory estimate misses stages, and one failure turns the GPU off for the session | `crates/amb-gpu/src/full.rs:19-26` | R15 |
-| E6-4 | Should | open | One NaN or infinite pixel disables the GPU for the whole session | `crates/amb-gpu/src/full.rs:96-100` | R15 |
-| E6-5 | Should | open | GPU smoothstep differs from the CPU's when the edges meet or cross | `crates/amb-gpu/src/shaders/common.wgsl:9-12` | R15 |
+| E6-2 | Should | fixed ed1e574 | Big convolutions and matrix products overflow the dispatch size | `crates/amb-gpu/src/nn/session.rs:319-327` | R15 |
+| E6-3 | Should | fixed 7c93c5d | The memory estimate misses stages, and one failure turns the GPU off for the session | `crates/amb-gpu/src/full.rs:19-26` | R15 |
+| E6-4 | Should | fixed 7c93c5d | One NaN or infinite pixel disables the GPU for the whole session | `crates/amb-gpu/src/full.rs:96-100` | R15 |
+| E6-5 | Should | fixed a1430ef | GPU smoothstep differs from the CPU's when the edges meet or cross | `crates/amb-gpu/src/shaders/common.wgsl:9-12` | R15 |
 | E6-6 | Should | open | Two of the engine tests write the same file at the same time | `crates/amb-engine/tests/synthetic_roundtrip.rs:9-20` | R15 |
 | E6-7 | Should | open | The GPU tests pass when there is no GPU | `crates/amb-gpu/src/device.rs:297-305` | R15 |
-| E6-8 | Should | open | Tiled exports measure the noise per tile | `crates/amb-gpu/src/full.rs:143-154` | R15 |
-| E6-9 | Should | open | Some AI layers give wrong answers silently | `crates/amb-gpu/src/shaders/nn.wgsl:84,121,517-519` | R15 |
+| E6-8 | Should | open: needs noise tables measured on the small copy and passed into both noise stages (engine detail, plan, GPU kernels); its own card | Tiled exports measure the noise per tile | `crates/amb-gpu/src/full.rs:143-154` | R15 |
+| E6-9 | Should | fixed ed1e574 | Some AI layers give wrong answers silently | `crates/amb-gpu/src/shaders/nn.wgsl:84,121,517-519` | R15 |
 | E6-10 | Nice | open | X-Trans: negative remainders in the first tile | `crates/amb-engine/src/xtrans.rs:259` | R15 |
 | E6-11 | Nice | open | X-Trans: images 12 and 13 pixels wide or high | `xtrans.rs:59-61` | R15 |
 | E6-12 | Nice | open | Every render allocates and clears all its buffers again | `crates/amb-gpu/src/device.rs:111-144` | R15 |
@@ -264,10 +264,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E7-1 | Must | fixed (F13b) | A deeply nested profile file kills the program | `crates/amb-lens/src/xml.rs:116-173` | R16 |
 | E7-2 | Must | fixed (F13b) | Profile files have no size or count limit | `crates/amb-lens/src/lcp.rs:141` | R16 |
 | E7-3 | Must | fixed 7bd99df, 57129db | A profile can hold numbers that blank, mirror or fold the photo, and nothing checks them | `crates/amb-lens/src/lcp.rs:105-129` | R16 |
-| E7-4 | Should | open | A different generation of a lens gets the old one's profile | `crates/amb-lens/src/names.rs:552-575` | R16 |
+| E7-4 | Should | fixed db2f327 | A different generation of a lens gets the old one's profile | `crates/amb-lens/src/names.rs:552-575` | R16 |
 | E7-5 | Should | open | Every photo can re-read the whole Adobe profile folder | `crates/amb-lens/src/lcp.rs:641-650` | R16 |
-| E7-6 | Should | open | The crop factor is the camera's, not the picture's | `crates/amb-lens/src/lensfun.rs:299-303` | R16 |
-| E7-7 | Should | open | A zoom outside its calibrated range gets the nearest entry, at any distance | `crates/amb-lens/src/interp.rs:292-297` | R16 |
+| E7-6 | Should | open: needs the camera body's full sensor size in pixels, which neither the raw metadata nor lensfun gives | The crop factor is the camera's, not the picture's | `crates/amb-lens/src/lensfun.rs:299-303` | R16 |
+| E7-7 | Should | fixed db2f327 | A zoom outside its calibrated range gets the nearest entry, at any distance | `crates/amb-lens/src/interp.rs:292-297` | R16 |
 | E7-8 | Should | open | The GPU warp's "beyond the horizon" branch is never compared with the CPU, and the GPU tests can pass without a GPU | `crates/amb-gpu/src/warp.rs:396-526` | R16 |
 | E7-9 | Should | open | The synthetic dust "curved hair" is half straight | `crates/amb-testkit/src/patterns.rs:286` | R16 |
 | E7-10 | Nice | open | A named profile that is broken silently falls back to another | `crates/amb-lens/src/lib.rs:88-96` | R16 |

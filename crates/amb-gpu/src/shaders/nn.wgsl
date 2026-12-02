@@ -24,6 +24,19 @@ fn flat(id: vec3<u32>, n: vec3<u32>) -> i32 {
     return i32(id.x + id.y * n.x * 256u);
 }
 
+// x^y as ONNX has it: WGSL's pow is undefined for x < 0, so a whole-number
+// y uses |x| (negative for odd y), and any other y gives NaN.
+fn pow_(x: f32, y: f32) -> f32 {
+    if (x >= 0.0) { return pow(x, y); }
+    let yi = round(y);
+    if (yi != y) {
+        var bits = 0x7fc00000u;
+        return bitcast<f32>(bits);
+    }
+    let m = pow(-x, y);
+    return select(m, -m, fract(yi * 0.5) != 0.0);
+}
+
 // out[dst + Σ i·dst_stride] = a[src + Σ ((i / div) % mod)·src_stride] over
 // six axes: a slice, a transpose, a broadcast, a tile or a nearest upsample.
 // P: 0 count, 1 src offset, 2 dst offset, 4..10 shape, 10..16 src strides,
@@ -81,7 +94,7 @@ fn binary(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups)
         case 3: { v = x / y; }
         case 4: { v = max(x, y); }
         case 5: { v = min(x, y); }
-        case 6: { v = pow(x, y); }
+        case 6: { v = pow_(x, y); }
         case 7: { v = y - x; }
         default: { v = x; }
     }
@@ -118,7 +131,7 @@ fn unary(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) 
         case 11: { v = select(alpha * x, x, x >= 0.0); }
         case 12: { v = x * x; }
         case 13: { v = round(x); }
-        case 14: { v = pow(x, alpha); }
+        case 14: { v = pow_(x, alpha); }
         case 15: { v = floor(x); }
         case 16: { v = ceil(x); }
         case 17: { v = sin(x); }

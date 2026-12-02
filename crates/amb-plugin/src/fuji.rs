@@ -255,6 +255,26 @@ fn strength(v: &str, auto: bool) -> Option<&'static str> {
     }
 }
 
+/// "DR200 (ISO 400+)" is DR200: the DR word first, the ISO is no range.
+fn dynamic_range(v: &str, notes: &mut Vec<String>) -> &'static str {
+    if v.contains("dr400") {
+        "DR400"
+    } else if v.contains("dr200") {
+        "DR200"
+    } else if v.contains("dr100") {
+        "DR100"
+    } else if v.contains("auto") {
+        notes.push("DR-Auto: used DR200".into());
+        "DR200"
+    } else if v.contains("400") {
+        "DR400"
+    } else if v.contains("200") {
+        "DR200"
+    } else {
+        "DR100"
+    }
+}
+
 /// Read a pasted recipe. `sensor` is used when the text doesn't name one;
 /// with neither, X-Trans V.
 pub fn parse(text: &str, sensor: Option<Sensor>) -> Recipe {
@@ -319,23 +339,7 @@ pub fn parse(text: &str, sensor: Option<Sensor>) -> Recipe {
                 None => r.notes.push(format!("Couldn't read “{}”", raw.trim())),
             }
         } else if has("dynamic range") || key == "dr" {
-            // "DR200 (ISO 400+)": the DR word first, the ISO is no range.
-            let dr = if v.contains("dr400") {
-                "DR400"
-            } else if v.contains("dr200") {
-                "DR200"
-            } else if v.contains("dr100") {
-                "DR100"
-            } else if v.contains("auto") {
-                r.notes.push("DR-Auto: used DR200".into());
-                "DR200"
-            } else if v.contains("400") {
-                "DR400"
-            } else if v.contains("200") {
-                "DR200"
-            } else {
-                "DR100"
-            };
+            let dr = dynamic_range(v, &mut r.notes);
             set(&mut r, "dynamic_range", dr.into());
         } else if has("tone curve") {
             // "H -1 S +1", "+1H & -2S", "Highlight -1, Shadow +1".

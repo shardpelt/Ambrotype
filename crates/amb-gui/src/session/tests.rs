@@ -206,7 +206,7 @@ fn a_point_and_the_negative_readout_follow_the_stored_orientation() {
         "no readout with the conversion off"
     );
     // Seen turned a quarter clockwise: the shown top-right corner is the stored top-left.
-    s.full.metadata.orientation = 6;
+    Arc::make_mut(&mut s.full).metadata.orientation = 6;
     assert_eq!(s.point_stored([1.0, 0.0]), Some([0.0, 0.0]));
     assert!(s.point_stored([f64::NAN, 0.0]).is_none());
     s.execute(
@@ -230,7 +230,7 @@ fn the_metering_box_is_kept_in_the_stored_orientation() {
     let mut s = Session::open(&path).unwrap();
     assert_eq!(s.meter_box_shown(), [0.0, 0.0, 1.0, 1.0], "the whole crop");
     // Seen turned a quarter clockwise: the top half as shown is the stored left half.
-    s.full.metadata.orientation = 6;
+    Arc::make_mut(&mut s.full).metadata.orientation = 6;
     let stored = s.meter_box_stored([1.0, 0.5, 0.0, 0.0]).expect("a big box");
     assert_eq!(stored, [0.0, 0.0, 0.5, 1.0]);
     let edit: Vec<_> = ["Left", "Top", "Right", "Bottom"]
@@ -282,7 +282,7 @@ fn region_tiles_match_the_full_render_in_any_orientation() {
     let lens = LensSources::default();
     for orientation in [1u16, 6, 3] {
         let mut s = Session::open(&path).unwrap();
-        s.full.metadata.orientation = orientation;
+        Arc::make_mut(&mut s.full).metadata.orientation = orientation;
         let set = |name: &str, v: f64| Command::SetParam {
             name: name.into(),
             value: v.into(),
@@ -627,4 +627,31 @@ fn a_rating_save_adopts_a_develop_change_made_on_disk() {
     let on_disk = std::fs::read_to_string(&s.sidecar).unwrap();
     assert!(on_disk.contains("Exposure2012"), "not written over");
     assert_eq!(Session::open(&path).unwrap().info.rating, Some(2));
+}
+
+#[test]
+fn the_hundred_percent_view_of_a_tiny_photo_does_not_panic() {
+    let dir = std::env::temp_dir().join("amb-gui-tests");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("tiny-{}.png", std::process::id()));
+    image::RgbImage::from_pixel(10, 10, image::Rgb([90, 120, 150]))
+        .save(&path)
+        .unwrap();
+    let lens = LensSources::default();
+    let mut s = Session::open(&path).unwrap();
+    let r = s.region(0.5, 0.5, 300, 200, false, false, &lens);
+    assert_eq!((r.width, r.height), (10, 10));
+    let d = s.region_draft(0.5, 0.5, 300, 200, &BTreeMap::new(), &lens);
+    assert_eq!((d.full_width, d.full_height), (10, 10));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn forgetting_the_lens_clears_what_a_download_makes_stale() {
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    s.lens_cache = Some((None, None));
+    s.upright_cache = Some((String::new(), None));
+    s.forget_lens();
+    assert!(s.lens_cache.is_none() && s.upright_cache.is_none());
 }

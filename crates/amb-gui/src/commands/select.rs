@@ -28,14 +28,30 @@ pub(crate) async fn spot_source(
     .await?
 }
 
+/// Run a long job on a copy of the open photo's pixels and settings (`job`),
+/// with the session unlocked so previews and saves go on, then lock again and
+/// give its answer to `done`. Refused when another photo was opened meanwhile.
+fn long_job<J, R>(
+    slot: &Mutex<Option<Session>>,
+    job: impl FnOnce(&session::Work) -> Res<J>,
+    done: impl FnOnce(&mut Session, &session::Work, J) -> Res<R>,
+) -> Res<R> {
+    let work = locked(slot).as_ref().ok_or("no photo open")?.work();
+    let made = job(&work)?;
+    let mut guard = locked(slot);
+    let s = guard.as_mut().ok_or("no photo open")?;
+    if !s.is_work_of(&work) {
+        return Err(session::PHOTO_CHANGED.into());
+    }
+    done(s, &work, made)
+}
+
 /// Find dust and hairs on the scan and heal them, as one undoable step.
 #[tauri::command]
 pub(crate) async fn find_dust(state: tauri::State<'_, AppState>) -> Res<Executed> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
-        let found = s.find_dust();
+        long_job(&slot, |w| Ok(w.find_dust()), |s, _, found| {
         if !found.commands.is_empty() {
             s.execute(&found.commands, Some("dust and hairs"))?;
         }
@@ -51,6 +67,7 @@ pub(crate) async fn find_dust(state: tauri::State<'_, AppState>) -> Res<Executed
         Ok(Executed {
             state: s.state_info(),
             notes: vec![note],
+        })
         })
     })
     .await
@@ -89,10 +106,11 @@ pub(crate) async fn find_dust_in(
 ) -> Res<Executed> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
-        let found = s.find_dust_in(area);
-        heal_found(s, found, "dust in an area")
+        long_job(
+            &slot,
+            |w| Ok(w.find_dust_in(area)),
+            |s, _, found| heal_found(s, found, "dust in an area"),
+        )
     })
     .await?
 }
@@ -107,10 +125,11 @@ pub(crate) async fn find_dust_along(
 ) -> Res<Executed> {
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
-        let found = s.find_dust_along(&points, radius);
-        heal_found(s, found, "dust along a stroke")
+        long_job(
+            &slot,
+            |w| Ok(w.find_dust_along(&points, radius)),
+            |s, _, found| heal_found(s, found, "dust along a stroke"),
+        )
     })
     .await?
 }
@@ -135,9 +154,7 @@ pub(crate) async fn remove_object(
     };
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
-        let found = s.remove_object(target.clone())?;
+        long_job(&slot, |w| Ok(w.remove_object(target.clone())?), |s, _, found| {
         // The model has run by now; a "yes" after the question runs it again (accepted).
         s.execute_asking(&[found.command], Some("remove object"), ai_ok.unwrap_or(false))?;
         let what = match target {
@@ -154,6 +171,7 @@ pub(crate) async fn remove_object(
         Ok(Executed {
             state: s.state_info(),
             notes: vec![format!("Found the object ({what}) and removed it in one spot. {tip}")],
+        })
         })
     })
     .await
@@ -208,11 +226,11 @@ pub(crate) async fn select_object(
     };
     let slot = state.session.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
-        Ok(Selected::of(
-            s.select_object(&target, shadow == Some(true))?,
-        ))
+        long_job(
+            &slot,
+            |w| Ok(w.select_object(&target, shadow == Some(true))?),
+            |s, w, sel| Ok(Selected::of(s.keep_selection(w, sel)?)),
+        )
     })
     .await?
 }
@@ -235,9 +253,11 @@ pub(crate) async fn select_words(
         let found = model.words(&words)?;
         let like =
             |rgb: &[f32], w: usize, h: usize| model.image(rgb, w, h).map(|v| found.score(&v));
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
-        Ok(Selected::of(s.select_words(&like)?))
+        long_job(
+            &slot,
+            |w| Ok(w.select_words(&like)?),
+            |s, w, sel| Ok(Selected::of(s.keep_selection(w, sel)?)),
+        )
     })
     .await?
 }
@@ -394,4 +414,45 @@ pub(crate) async fn heal_line(
         })
     })
     .await?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_job_runs_with_the_session_unlocked_and_is_refused_for_another_photo() {
+        let dir = std::env::temp_dir().join(format!("amb-long-job-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = |name: &str| {
+            let p = dir.join(name);
+            image::RgbImage::from_pixel(32, 32, image::Rgb([90, 120, 150]))
+                .save(&p)
+                .unwrap();
+            p
+        };
+        let (a, b) = (png("a.png"), png("b.png"));
+        let slot = Mutex::new(Some(Session::open(&a).unwrap()));
+        // The job can take the lock itself: it isn't held while the job runs.
+        let ok = long_job(
+            &slot,
+            |_| Ok(slot.try_lock().is_ok()),
+            |_, _, free| Ok(free),
+        );
+        assert!(ok.ok().unwrap_or(false), "the lock is free during the job");
+        // A photo opened meanwhile: the answer is refused, not applied to it.
+        let refused = long_job(
+            &slot,
+            |_| {
+                *locked(&slot) = Some(Session::open(&b).unwrap());
+                Ok(())
+            },
+            |_, _, ()| Ok(()),
+        );
+        assert_eq!(
+            refused.err().map(|e| e.text().to_string()).as_deref(),
+            Some(session::PHOTO_CHANGED)
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

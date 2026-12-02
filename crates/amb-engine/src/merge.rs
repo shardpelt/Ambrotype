@@ -112,9 +112,9 @@ pub const MAX_HDR_FRAMES: usize = 15;
 /// Largest shift alignment finds: 2^levels − 1 pixels.
 const ALIGN_LEVELS: usize = 6;
 
-/// Merge bracketed frames of one scene. They must be the same size (the same
-/// camera, unrotated).
-pub fn hdr(frames: &[CameraImage], opts: &HdrOptions) -> Result<Merged, crate::Error> {
+/// The first frame, once the frames are fit to merge: between two and
+/// [`MAX_HDR_FRAMES`], one size, raw.
+fn check_frames(frames: &[CameraImage]) -> Result<&CameraImage, crate::Error> {
     let unsupported = |m: String| crate::Error::Unsupported(m);
     let first = frames
         .first()
@@ -140,6 +140,15 @@ pub fn hdr(frames: &[CameraImage], opts: &HdrOptions) -> Result<Merged, crate::E
                 .into(),
         ));
     }
+    Ok(first)
+}
+
+/// Merge bracketed frames of one scene. They must be the same size (the same
+/// camera, unrotated).
+pub fn hdr(frames: &[CameraImage], opts: &HdrOptions) -> Result<Merged, crate::Error> {
+    let unsupported = |m: String| crate::Error::Unsupported(m);
+    let first = check_frames(frames)?;
+    let (w, h) = (first.width, first.height);
 
     // 1. Order by exposure (EXIF, else mean brightness) and take the middle.
     let nominal: Vec<Option<f64>> = frames.iter().map(nominal_exposure).collect();

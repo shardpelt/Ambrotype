@@ -148,6 +148,47 @@ pub(crate) fn tag(
     json: bool,
 ) -> Result<(), String> {
     let photos = photos(args)?;
+    let change = tag_change(options)?;
+    // A turn is checked on every photo first, so a refusal changes none.
+    if change.turns() {
+        for p in &photos {
+            if amb_engine::virtual_copy_of(p).is_some() {
+                return Err(format!(
+                    "{}: a virtual copy turns with its photo: turn the photo itself",
+                    p.display()
+                ));
+            }
+        }
+    }
+    let (mut out, mut errors) = (Vec::new(), Vec::new());
+    for p in &photos {
+        let written = if dry_run {
+            change.base(read_info(p), p).map(|base| change.apply(&base))
+        } else {
+            amb_library::info::change_info(p, &change)
+        };
+        match written {
+            Ok(info) => {
+                out.push(serde_json::json!({ "path": p, "info": info, "dry_run": dry_run }))
+            }
+            Err(e) => errors.push(format!("{}: {e}", p.display())),
+        }
+    }
+    if json {
+        print_json(&serde_json::Value::Array(out))?;
+    } else {
+        eprintln!(
+            "{} {}",
+            if dry_run { "Would change" } else { "Changed" },
+            photos_n(photos.len() - errors.len())
+        );
+    }
+    report_errors(&errors)
+}
+
+/// The change `amb tag`'s flags ask for (one `InfoChange`, as the editor and
+/// the MCP server use).
+fn tag_change(options: &Options) -> Result<amb_library::info::InfoChange, String> {
     let rating = options
         .get("--rating")
         .map(|r| {
@@ -160,19 +201,19 @@ pub(crate) fn tag(
     let label = options
         .get("--label")
         .map(|l| match l.to_lowercase().as_str() {
-            "none" | "" => None,
-            _ => Some(l.to_string()),
+            "none" => String::new(),
+            _ => l.to_string(),
         });
     let flag = options
         .get("--flag")
         .map(|f| match *f {
-            "none" | "" => Ok(None),
+            "none" | "" => Ok(String::new()),
             f => Flag::parse(f)
-                .map(Some)
+                .map(|_| f.to_string())
                 .ok_or(format!("--flag {f}: pick, reject or none")),
         })
         .transpose()?;
-    let place = options
+    let gps = options
         .get("--place")
         .map(|p| match *p {
             "none" | "" => Ok(String::new()),
@@ -199,88 +240,37 @@ pub(crate) fn tag(
         })
         .transpose()?
         .unwrap_or(false);
-    let add = options.get("--add").map(|v| list(v)).unwrap_or_default();
-    let remove: Vec<String> = options.get("--remove").map(|v| list(v)).unwrap_or_default();
-    let changes = [
-        rating.is_some(),
-        label.is_some(),
-        flag.is_some(),
-        place.is_some(),
-        rotate.is_some(),
+    let text = |key: &str| options.get(key).map(|v| v.to_string());
+    let change = amb_library::info::InfoChange {
+        rating,
+        label,
+        flag,
+        add_keywords: options.get("--add").map(|v| list(v)).unwrap_or_default(),
+        remove_keywords: options.get("--remove").map(|v| list(v)).unwrap_or_default(),
+        title: text("--title"),
+        caption: text("--caption"),
+        creator: text("--creator"),
+        copyright: text("--copyright"),
+        gps,
+        rotate,
         flip,
-        !add.is_empty(),
-        !remove.is_empty(),
-    ]
-    .iter()
-    .any(|c| *c)
-        || ["--title", "--caption", "--creator", "--copyright"]
-            .iter()
-            .any(|k| options.contains_key(k));
-    if !changes {
+        ..Default::default()
+    };
+    if change.rating.is_none()
+        && change.label.is_none()
+        && change.flag.is_none()
+        && change.gps.is_none()
+        && !change.turns()
+        && change.add_keywords.is_empty()
+        && change.remove_keywords.is_empty()
+        && change.title.is_none()
+        && change.caption.is_none()
+        && change.creator.is_none()
+        && change.copyright.is_none()
+    {
         return Err("nothing to change: give --rating, --label, --flag, --add, --remove, --title, --caption, --creator, --copyright, --place, --rotate or --flip".into());
     }
-    let mut out = Vec::new();
-    for p in &photos {
-        let mut i = read_info(p);
-        if let Some(r) = rating {
-            i.rating = (r > 0).then_some(r);
-        }
-        if let Some(l) = &label {
-            i.label = l.clone();
-        }
-        if let Some(f) = flag {
-            i.flag = f;
-        }
-        if place.is_some() {
-            i.gps = place.clone();
-        }
-        if rotate.is_some() || flip {
-            if amb_engine::virtual_copy_of(p).is_some() {
-                return Err(format!(
-                    "{}: a virtual copy turns with its photo: turn the photo itself",
-                    p.display()
-                ));
-            }
-            let base = i
-                .orientation
-                .unwrap_or_else(|| amb_engine::orientation::camera(p));
-            i.orientation = Some(amb_engine::orientation::turned(
-                base,
-                rotate.unwrap_or(0),
-                flip,
-            ));
-        }
-        let lower: Vec<String> = remove.iter().map(|k| k.to_lowercase()).collect();
-        i.keywords.retain(|k| !lower.contains(&k.to_lowercase()));
-        for k in &add {
-            amb_library::keywords::add_entry(&mut i, k);
-        }
-        for (key, field) in [
-            ("--title", &mut i.title),
-            ("--caption", &mut i.caption),
-            ("--creator", &mut i.creator),
-            ("--copyright", &mut i.copyright),
-        ] {
-            if let Some(v) = options.get(key) {
-                *field = Some(v.to_string());
-            }
-        }
-        let written = if dry_run {
-            i.cleaned()
-        } else {
-            write_info(p, &i)?
-        };
-        out.push(serde_json::json!({ "path": p, "info": written }));
-    }
-    if json {
-        return print_json(&serde_json::Value::Array(out));
-    }
-    eprintln!(
-        "{} {}",
-        if dry_run { "Would change" } else { "Changed" },
-        photos_n(photos.len())
-    );
-    Ok(())
+    Ok(change)
 }
 
 /// `amb duplicates`: same files, alike pictures and bursts; best first.
@@ -305,28 +295,24 @@ pub(crate) fn duplicates(args: &[&str], options: &Options, json: bool) -> Result
         options.contains_key("--stack"),
         options.contains_key("--reject"),
     );
-    for (i, g) in groups.iter().enumerate() {
+    let mut errors = Vec::new();
+    for g in &groups {
         if stack {
-            let id = format!("d{}{i}", std::process::id());
-            for (k, p) in g.photos.iter().enumerate() {
-                let mut info = read_info(p);
-                info.stack = Some(sidecar::StackRef {
-                    id: id.clone(),
-                    top: k == 0,
-                });
-                write_info(p, &info)?;
-            }
+            errors.extend(stack_group(&g.photos).err());
         }
         if reject {
-            for (k, p) in g.photos.iter().enumerate() {
-                let mut info = read_info(p);
-                info.flag = Some(if k == 0 { Flag::Pick } else { Flag::Reject });
-                write_info(p, &info)?;
-            }
+            errors.extend(reject_group(&g.photos));
         }
     }
     if json {
-        return print_json(&serde_json::to_value(&groups).map_err(|e| e.to_string())?);
+        // What was done, so a script needn't guess from the flags it passed.
+        let mut v = serde_json::to_value(&groups).map_err(|e| e.to_string())?;
+        for group in v.as_array_mut().into_iter().flatten() {
+            group["stacked"] = stack.into();
+            group["rejected"] = reject.into();
+        }
+        print_json(&v)?;
+        return report_errors(&errors);
     }
     for g in &groups {
         println!("{:?}:", g.kind);
@@ -347,7 +333,52 @@ pub(crate) fn duplicates(args: &[&str], options: &Options, json: bool) -> Result
             _ => "",
         }
     );
+    report_errors(&errors)
+}
+
+/// Put a group's photos in one stack, the best on top. The id is the
+/// library's (`stack_with`), so two runs never share one.
+fn stack_group(photos: &[PathBuf]) -> Result<(), String> {
+    let Some((top, rest)) = photos.split_first() else {
+        return Ok(());
+    };
+    let mut original = read_info(top);
+    for p in rest {
+        if let Some(joined) = amb_library::info::stack_with(&original, p)? {
+            original = write_info(top, &joined)?;
+        }
+    }
     Ok(())
+}
+
+/// Pick the best of a group and reject the rest, on photos with no flag yet:
+/// the user's own picks and rejects stay. Returns the errors, one per photo.
+fn reject_group(photos: &[PathBuf]) -> Vec<String> {
+    let mut errors = Vec::new();
+    for (k, p) in photos.iter().enumerate() {
+        if read_info(p).flag.is_some() {
+            continue;
+        }
+        let change = amb_library::info::InfoChange {
+            flag: Some(if k == 0 { "pick" } else { "reject" }.into()),
+            ..Default::default()
+        };
+        if let Err(e) = amb_library::info::change_info(p, &change) {
+            errors.push(format!("{}: {e}", p.display()));
+        }
+    }
+    errors
+}
+
+/// Print each error and fail when there are any; the other photos were done.
+pub(crate) fn report_errors(errors: &[String]) -> Result<(), String> {
+    for e in errors {
+        eprintln!("amb: {e}");
+    }
+    match errors.len() {
+        0 => Ok(()),
+        n => Err(format!("{n} photo(s) couldn't be changed; the others were")),
+    }
 }
 
 /// `amb move`, `amb rename`, `amb sort`: plan, show, then move each photo
@@ -523,6 +554,9 @@ pub(crate) fn collection(args: &[&str], options: &Options, json: bool) -> Result
         }
         ["add", name, rest @ ..] if !rest.is_empty() => {
             let c = collections::add(&dir, name, &photos(rest)?)?;
+            if json {
+                return print_json(&serde_json::json!({ "name": c.name, "photos": c.photos.len() }));
+            }
             eprintln!("{} in {:?}", photos_n(c.photos.len()), c.name);
             Ok(())
         }
@@ -533,10 +567,19 @@ pub(crate) fn collection(args: &[&str], options: &Options, json: bool) -> Result
                 .map(|p| std::path::absolute(p).unwrap_or_else(|_| PathBuf::from(p)))
                 .collect();
             let c = collections::remove(&dir, name, &paths)?;
+            if json {
+                return print_json(&serde_json::json!({ "name": c.name, "photos": c.photos.len() }));
+            }
             eprintln!("{} in {:?}", photos_n(c.photos.len()), c.name);
             Ok(())
         }
-        ["delete", name] => collections::delete(&dir, name),
+        ["delete", name] => {
+            collections::delete(&dir, name)?;
+            if json {
+                return print_json(&serde_json::json!({ "deleted": name }));
+            }
+            Ok(())
+        }
         _ => Err("collection [list] | show <NAME> | add <NAME> <PHOTO>... | remove <NAME> <PHOTO>... | delete <NAME>".into()),
     }
 }
@@ -621,4 +664,55 @@ fn editor_path() -> PathBuf {
         }
     }
     PathBuf::from("ambrotype")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn photos_in(name: &str, n: usize) -> (PathBuf, Vec<PathBuf>) {
+        let dir = std::env::temp_dir().join(format!("amb-organise-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let photos = (0..n)
+            .map(|i| {
+                let p = dir.join(format!("IMG_{i}.dng"));
+                std::fs::write(&p, b"x").unwrap();
+                p
+            })
+            .collect();
+        (dir, photos)
+    }
+
+    #[test]
+    fn reject_keeps_a_flag_the_user_set() {
+        let (dir, p) = photos_in("reject", 3);
+        let mut info = read_info(&p[1]);
+        info.flag = Some(Flag::Pick);
+        write_info(&p[1], &info).unwrap();
+        let mut info = read_info(&p[0]);
+        info.flag = Some(Flag::Reject);
+        write_info(&p[0], &info).unwrap();
+        assert!(reject_group(&p).is_empty());
+        let flags: Vec<_> = p.iter().map(|p| read_info(p).flag).collect();
+        // The user's Reject on the best and Pick on the second stay.
+        assert_eq!(
+            flags,
+            [Some(Flag::Reject), Some(Flag::Pick), Some(Flag::Reject)]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_groups_never_share_a_stack() {
+        let (dir, p) = photos_in("stack", 4);
+        stack_group(&p[..2]).unwrap();
+        stack_group(&p[2..]).unwrap();
+        let stack = |i: usize| read_info(&p[i]).stack.unwrap();
+        assert_eq!(stack(0).id, stack(1).id);
+        assert_eq!(stack(2).id, stack(3).id);
+        assert_ne!(stack(0).id, stack(2).id);
+        assert!(stack(0).top && !stack(1).top);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

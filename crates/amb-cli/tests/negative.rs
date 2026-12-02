@@ -7,6 +7,11 @@ use std::process::Command;
 
 fn amb(dir: &std::path::Path, args: &[&str]) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        .env("HOME", std::env::temp_dir().join("amb-test-home"))
+        .env(
+            "XDG_CONFIG_HOME",
+            std::env::temp_dir().join("amb-test-home"),
+        )
         .args(args)
         .current_dir(dir)
         .output()
@@ -152,6 +157,11 @@ fn probe_reads_range_clipping_and_zone() {
     assert_eq!(json["probe"]["density"].as_array().unwrap().len(), 3);
     // Without the conversion on there is nothing to read.
     let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        .env("HOME", std::env::temp_dir().join("amb-test-home"))
+        .env(
+            "XDG_CONFIG_HOME",
+            std::env::temp_dir().join("amb-test-home"),
+        )
         .args(["negative", "probe", "neg.dng", "--at", "0.5,0.5"])
         .current_dir(&dir)
         .output()
@@ -257,6 +267,11 @@ fn strip_and_ring_write_a_sheet_and_name_each_cell() {
     // Without the conversion on there is nothing to go round.
     std::fs::remove_file(dir.join("neg.xmp")).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        .env("HOME", std::env::temp_dir().join("amb-test-home"))
+        .env(
+            "XDG_CONFIG_HOME",
+            std::env::temp_dir().join("amb-test-home"),
+        )
         .args(["negative", "ring", "neg.dng", "--out", "x.png"])
         .current_dir(&dir)
         .output()
@@ -291,6 +306,11 @@ fn place_finds_the_exposure_for_a_zone_and_writes_nothing() {
     );
     assert!(!dir.join("ramp.xmp").exists());
     let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        .env("HOME", std::env::temp_dir().join("amb-test-home"))
+        .env(
+            "XDG_CONFIG_HOME",
+            std::env::temp_dir().join("amb-test-home"),
+        )
         .args(args("12"))
         .current_dir(&dir)
         .output()
@@ -337,6 +357,11 @@ fn a_strip_is_split_into_frames() {
     assert!(dir.join("strip.png.copy-4.xmp").exists());
     // A second split is refused.
     let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        .env("HOME", std::env::temp_dir().join("amb-test-home"))
+        .env(
+            "XDG_CONFIG_HOME",
+            std::env::temp_dir().join("amb-test-home"),
+        )
         .args(args)
         .current_dir(&dir)
         .output()

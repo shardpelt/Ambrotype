@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use amb_library::keywords::{self as kw, Edit, Node, Report};
 
-use crate::organise::{Options, open_catalog};
+use crate::organise::{Options, open_catalog, report_errors};
 use crate::print_json;
 
 const USAGE: &str = "keywords [list | tree] | rename <PATH>... --to <NEWPATH> | move <PATH> --under <PARENT> | remove <PATH>... | synonyms <PATH> [--set \"a, b\"]";
@@ -106,26 +106,37 @@ fn run(
 ) -> Result<(), String> {
     let cat = open_catalog(options)?;
     let mut changed = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut errors = Vec::new();
     for edit in edits {
-        let Report {
-            changed: done,
-            errors: failed,
-            ..
-        } = kw::apply(&cat, &edit, dry_run)?;
-        errors.extend(failed);
-        if !dry_run {
-            kw::follow_synonyms(&edit)?;
+        // An edit that fails is reported with the rest: the ones before it are written.
+        match kw::apply(&cat, &edit, dry_run) {
+            Ok(Report {
+                changed: done,
+                errors: failed,
+                ..
+            }) => {
+                errors.extend(failed);
+                for p in done {
+                    if seen.insert(p.clone()) {
+                        changed.push(p);
+                    }
+                }
+            }
+            Err(e) => {
+                errors.push(e);
+                continue;
+            }
         }
-        for p in done {
-            if !changed.contains(&p) {
-                changed.push(p);
+        if !dry_run {
+            if let Err(e) = kw::follow_synonyms(&edit) {
+                errors.push(e);
             }
         }
     }
     if json {
         print_json(&serde_json::json!({ "changed": changed, "errors": errors }))?;
-        return failed(&errors);
+        return report_errors(&errors);
     }
     eprintln!(
         "{} {} photo{}",
@@ -133,18 +144,7 @@ fn run(
         changed.len(),
         if changed.len() == 1 { "" } else { "s" }
     );
-    failed(&errors)
-}
-
-/// Say which photos couldn't be written, and fail when there are any.
-fn failed(errors: &[String]) -> Result<(), String> {
-    for e in errors {
-        eprintln!("amb: {e}");
-    }
-    match errors.len() {
-        0 => Ok(()),
-        n => Err(format!("{n} photo(s) couldn't be changed; the others were")),
-    }
+    report_errors(&errors)
 }
 
 fn synonyms(path: &str, set: Option<&str>, json: bool) -> Result<(), String> {

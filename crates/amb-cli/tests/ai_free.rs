@@ -11,6 +11,7 @@ fn amb(dir: &Path, config: &Path, args: &[&str]) -> Output {
         .args(args)
         .current_dir(dir)
         .env("XDG_CONFIG_HOME", config)
+        .env("HOME", config)
         .env("AMB_MODELS", dir.join("models"))
         .output()
         .unwrap()

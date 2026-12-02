@@ -200,8 +200,8 @@ One change to many photos at once, in their sidecars, as the library does it (a 
 .B amb place <PHOTO|DIR>... \-\-gpx TRACK.gpx [\-\-offset HOURS] [\-\-replace] [\-\-dry\-run] [\-\-json]
 Where photos were taken, from a GPS track: \-\-offset is how many hours the camera's clock was ahead of UTC; photos with a place (or the camera's GPS) keep it unless \-\-replace
 .TP
-.B amb place <PHOTO|DIR>... \-\-guess [\-\-within MINUTES] [\-\-clock HOURS] [\-\-dry\-run] [\-\-json]
-Guess places for photos without one from the photos that have one: taken within MINUTES (default 30; between two placed photos, on the line between them), or looking the same (photos Smart search has indexed). \-\-clock: hours the unplaced photos' clock was behind the placed ones'
+.B amb place <PHOTO|DIR>... \-\-guess [\-\-within MINUTES] [\-\-clock HOURS] [\-\-apply] [\-\-dry\-run] [\-\-json]
+Guess places for photos without one from the photos that have one: taken within MINUTES (default 30; between two placed photos, on the line between them), or looking the same (photos Smart search has indexed). \-\-clock: hours the unplaced photos' clock was behind the placed ones'. Prints the guesses; writes them only with \-\-apply
 .TP
 .B amb place <PHOTO|DIR>... \-\-names [\-\-replace] [\-\-json]
 Add the city, state and country of each photo's place to its sidecar (photoshop:City, ...), looked up on OpenStreetMap (one request a second; only when you run this). Photos with a City or Country keep them unless \-\-replace; Smart search finds them
@@ -294,7 +294,7 @@ Stitch overlapping raws (camera turned about the lens) into a panorama DNG (defa
 Stack raws of one scene focused at different distances into one DNG sharp throughout (default: <first>\-Focus.dng next to them); aligns the change of scale refocusing brings unless \-\-no\-align
 .TP
 .B amb mcp
-Serve the Model Context Protocol over stdio, so your own AI app (Claude Desktop, Claude Code, ...) can edit, preview and export photos with Ambrotype's commands (docs/ai/mcp.md)
+Serve the Model Context Protocol over stdio, so your own AI app (Claude Desktop, Claude Code, ...) can edit, preview and export photos with Ambrotype's commands (docs/ai/mcp.md); paths outside the library are refused unless AMB_MCP_ANY_PATH=1
 .TP
 .B amb profile list <RAW> [\-\-dcp\-dir DIR] [\-\-json]
 List the camera profiles (.dcp) on this computer for a raw's camera (Camera Raw's profile folders, AMB_DCP_DIRS, \-\-dcp\-dir); a preset's or sidecar's CameraProfile picks one by name
@@ -314,8 +314,8 @@ Print this help as a manual page (man amb; docs/man/amb.1)
 .B amb plugin new <DIR> [\-\-name \(dqMy plugin\(dq]
 Start a plugin project (Rust, built to WebAssembly; docs/ai/plugins.md)
 .TP
-.B amb plugin build <DIR>
-Build it (needs: rustup target add wasm32\-unknown\-unknown), then check it
+.B amb plugin build <DIR> [\-\-trust]
+Build it (needs: rustup target add wasm32\-unknown\-unknown), then check it. Building runs the project's build scripts with your rights: a build.rs or proc\-macro needs \-\-trust
 .TP
 .B amb plugin check <DIR> [\-\-json]
 Validate plugin.json and the module, and run it on a sample

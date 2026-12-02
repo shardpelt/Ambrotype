@@ -72,12 +72,20 @@ pub(crate) fn watermark(args: &[&str], options: &Options, json: bool) -> Result<
             let (path, _) = watermarks::find(&dir, name)?;
             let text =
                 std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if json {
+                let mark: serde_json::Value =
+                    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+                return print_json(&mark);
+            }
             println!("{text}");
             Ok(())
         }
         ["save", name, from] => save(&dir, name, from, options, json),
         ["delete", name] => {
             watermarks::delete(&dir, name)?;
+            if json {
+                return print_json(&serde_json::json!({ "deleted": name }));
+            }
             println!("Deleted the watermark “{name}”.");
             Ok(())
         }

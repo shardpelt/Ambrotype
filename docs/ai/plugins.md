@@ -22,6 +22,7 @@ amb plugin new my-plugins/warm-it-up      # from the repo: cargo run -p amb-cli 
 # edit warm-it-up/src/lib.rs and warm-it-up/plugin.json
 cd my-plugins/warm-it-up && cargo test    # the plugin's own tests run natively
 amb plugin build my-plugins/warm-it-up    # builds plugin.wasm, then checks it on a sample photo
+# Building runs the project's build scripts with your rights (outside the sandbox): a build.rs or proc-macro is refused unless you add --trust.
 amb plugin run my-plugins/warm-it-up photo.nef --dry-run --params amount=70
 ```
 

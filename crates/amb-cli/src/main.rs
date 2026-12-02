@@ -9,6 +9,7 @@ mod ai_free;
 mod ai_label;
 mod child;
 mod cleanup;
+mod collage;
 mod contact;
 mod convert;
 mod docs;
@@ -25,6 +26,8 @@ mod library;
 mod look;
 mod man;
 mod mcp;
+mod mcp_paths;
+mod mcp_tools;
 mod models;
 mod negative;
 mod organise;
@@ -46,6 +49,7 @@ use amb_presets::Preset;
 use amb_presets::registry::Registry;
 use amb_presets::report::{self, Report};
 
+use collage::*;
 use dust::*;
 use edit::*;
 use lens::*;
@@ -138,7 +142,7 @@ fn main() -> ExitCode {
             | "--own-midtone" | "--landscape" | "--no-edits" | "--best-of-bursts"
             | "--no-captions" | "--trash" | "--recursive" | "--flat" | "--skip-existing"
             | "--move" | "--eject" | "--fill" | "--captions" | "--list" | "--no-rotate"
-            | "--half" => {
+            | "--half" | "--trust" => {
                 options.insert(arg.as_str(), "true");
             }
             "--out"
@@ -264,10 +268,11 @@ fn main() -> ExitCode {
             | "--clock"
             | "--seconds"
             | "--effect" => match iter.next() {
-                Some(value) => {
+                // A value that is the next flag means the value was left out.
+                Some(value) if !value.starts_with("--") => {
                     options.insert(arg.as_str(), value.as_str());
                 }
-                None => {
+                _ => {
                     eprintln!("error: {arg} needs a value\n\n{USAGE}");
                     return ExitCode::from(2);
                 }
@@ -484,7 +489,7 @@ fn main() -> ExitCode {
             None => Err("replay needs --out FILE.mp4".into()),
         },
         ["convert", photos @ ..] if !photos.is_empty() => {
-            convert::convert(photos, &options, json).map(|t| println!("{t}"))
+            convert::convert(photos, &options, json)
         }
         ["contact", photos @ ..] if !photos.is_empty() => match options.get("--out") {
             Some(out) => {
@@ -561,7 +566,7 @@ fn main() -> ExitCode {
         ["protocol", "schema", "command"] => print_json(&amb_protocol::schema::command_schema()),
         ["protocol", "schema", "query"] => print_json(&amb_protocol::schema::query_schema()),
         ["plugin", "new", dir] => plugin::new(Path::new(dir), options.get("--name").copied()),
-        ["plugin", "build", dir] => plugin::build(Path::new(dir)),
+        ["plugin", "build", dir] => plugin::build(Path::new(dir), options.contains_key("--trust")),
         ["plugin", "check", dir] => plugin::check(Path::new(dir), json),
         ["plugin", "run", dir, target] => plugin::run(
             Path::new(dir),
@@ -678,6 +683,10 @@ mod tests {
 
         // `amb do` on the photo finds its sidecar, and reports briefly.
         let photo = dir.join("photo.nef");
+        // A photo that isn't there is a typo, not a place for a new sidecar.
+        let err = do_edits(&photo, "exp+=0.25", false, false, false).unwrap_err();
+        assert!(err.contains("no such photo"), "{err}");
+        std::fs::write(&photo, b"x").unwrap();
         let text = do_edits(&photo, "exp+=0.25 vib=10", false, false, false).unwrap();
         assert_eq!(
             text,

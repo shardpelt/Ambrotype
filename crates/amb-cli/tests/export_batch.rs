@@ -7,6 +7,11 @@ use std::process::{Command, Output};
 
 fn amb(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_amb"))
+        .env("HOME", std::env::temp_dir().join("amb-test-home"))
+        .env(
+            "XDG_CONFIG_HOME",
+            std::env::temp_dir().join("amb-test-home"),
+        )
         .args(args)
         .output()
         .unwrap()

@@ -33,6 +33,11 @@ fn merge_focus_writes_a_stack_beside_the_photos() {
         photos.push(path);
     }
     let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        .env("HOME", std::env::temp_dir().join("amb-test-home"))
+        .env(
+            "XDG_CONFIG_HOME",
+            std::env::temp_dir().join("amb-test-home"),
+        )
         .args(["merge", "focus"])
         .args(&photos)
         .args(["--no-align", "--json"])

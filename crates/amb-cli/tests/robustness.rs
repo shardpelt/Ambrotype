@@ -40,6 +40,12 @@ const INTERESTING: &[&[u8]] = &[
     b"\xff\xff",
     b"\x00\x00\x00\x09",
     b"\x7f\xff\xff\xff",
+    // Huge numbers, as an agent's JSON could carry them (a brush stroke with
+    // enormous coordinates once hung the editor).
+    b"1e300",
+    b"9999999999999",
+    b"-9223372036854775808",
+    b"18446744073709551615",
 ];
 
 fn mutate(seed: &[u8], rng: &mut Rng) -> Vec<u8> {
@@ -228,4 +234,43 @@ fn dng_opcode_lists() {
         let rggb = |r: usize, c: usize| [[0, 1], [1, 2]][r % 2][c % 2];
         dng_opcodes::apply_gain_maps(&mut rgb, 6, 4, &maps, at, Some(&rggb));
     });
+}
+
+/// The sidecar the edit and query tests start from.
+fn edit_target() -> (std::path::PathBuf, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("amb-fuzz-edit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let seed = fixture("crates/amb-presets/tests/fixtures/sidecar.xmp");
+    let sidecar = dir.join("photo.xmp");
+    std::fs::write(&sidecar, seed).unwrap();
+    (dir, sidecar)
+}
+
+/// The JSON commands an agent sends through `edit_photo` (a dry run: nothing
+/// is written, but every command is carried out on the state).
+#[test]
+fn edit_commands() {
+    let (dir, sidecar) = edit_target();
+    let seed = br#"[{"cmd":"set_param","name":"Exposure2012","value":0.5},{"cmd":"adjust_param","name":"Contrast2012","delta":10},{"cmd":"add_mask","kind":"radial","params":{"cx":0.5,"cy":0.5,"rx":0.3,"ry":0.2}},{"cmd":"add_spot","x":0.5,"y":0.5,"radius":0.02,"dx":0.1,"dy":0.1},{"cmd":"save_snapshot","name":"a"},{"cmd":"reset_group","group":"tone"},{"cmd":"undo"}]"#;
+    survives("edit commands", seed, 3000, |b| {
+        let _ = amb_protocol::edit::run(&amb_protocol::edit::EditRequest {
+            sidecar: &sidecar,
+            commands: &text(b),
+            out: None,
+            dry_run: true,
+            ai_ok: false,
+        });
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The JSON queries of `query_photo`.
+#[test]
+fn queries() {
+    let (dir, sidecar) = edit_target();
+    let seed = br#"[{"query":"get_param","name":"Exposure2012"},{"query":"list_params","group":"tone"},{"query":"describe","name":"Contrast2012"},{"query":"list_groups"},{"query":"list_masks"},{"query":"list_spots"},{"query":"list_snapshots"}]"#;
+    survives("queries", seed, 3000, |b| {
+        let _ = amb_protocol::edit::run_queries(&sidecar, &text(b));
+    });
+    let _ = std::fs::remove_dir_all(&dir);
 }

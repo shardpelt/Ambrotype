@@ -390,6 +390,29 @@ fn raws_without_a_preview_are_compared_by_their_picture() {
     let found = lib.json(&["cleanup", "p"]);
     assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
     assert_eq!(found[0]["reasons"][0]["kind"], "alike");
+    // --reject flags what it found; --trash then moves the rejected ones.
+    let done = lib.json(&["cleanup", "p", "--reject"]);
+    assert_eq!(done[0]["rejected"], true, "{done}");
+    let flags = lib.json(&["info", "p"]);
+    let rejected = flags
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["info"]["flag"] == "reject")
+        .count();
+    assert_eq!(rejected, 1, "{flags}");
+    if cfg!(target_os = "linux") {
+        let trashed = lib.json(&["cleanup", "p", "--trash"]);
+        assert_eq!(trashed[0]["trashed"], true, "{trashed}");
+        assert_eq!(
+            std::fs::read_dir(lib.dir.join("p"))
+                .unwrap()
+                .flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == "dng"))
+                .count(),
+            1
+        );
+    }
 }
 
 #[test]

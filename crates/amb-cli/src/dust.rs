@@ -65,7 +65,7 @@ pub(crate) fn dust(
     } else {
         (amb_ops::dust::find_file(photo)?, "Dust and hairs")
     };
-    let sidecar = edit_target(photo);
+    let sidecar = edit_target(photo)?;
     let created = !sidecar.exists();
     let mut state = amb_protocol::DevelopState::load_or_new(&sidecar).map_err(|e| e.to_string())?;
     let results = if found.commands.is_empty() {

@@ -144,7 +144,7 @@ pub(crate) fn apply_result(
         preset.execute_all(&commands).map_err(|e| e.to_string())?;
         preset.save(Path::new(out)).map_err(|e| e.to_string())?;
     }
-    let sidecar = edit_target(photo);
+    let sidecar = edit_target(photo)?;
     let created = !sidecar.exists();
     let mut state = amb_protocol::DevelopState::load_or_new(&sidecar).map_err(|e| e.to_string())?;
     let results = state

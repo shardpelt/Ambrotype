@@ -4,10 +4,9 @@
 //! rejects them.
 
 use amb_ops::cleanup::{self, Options as Find};
-use amb_protocol::sidecar::Flag;
 use std::path::Path;
 
-use crate::organise::{Options, open_catalog, photos, read_info, write_info};
+use crate::organise::{Options, open_catalog, photos, report_errors};
 use crate::print_json;
 
 const TESTS: [&str; 6] = ["dupes", "bursts", "blurry", "eyes", "exposure", "rejected"];
@@ -62,11 +61,16 @@ pub(crate) fn cleanup(
     if trash && reject {
         return Err("--trash or --reject, not both".into());
     }
+    let mut errors = Vec::new();
     if !dry_run && reject {
+        let change = amb_library::info::InfoChange {
+            flag: Some("reject".into()),
+            ..Default::default()
+        };
         for p in &paths {
-            let mut info = read_info(p);
-            info.flag = Some(Flag::Reject);
-            write_info(p, &info)?;
+            if let Err(e) = amb_library::info::change_info(p, &change) {
+                errors.push(format!("{}: {e}", p.display()));
+            }
         }
     }
     if !dry_run && trash && !paths.is_empty() {
@@ -74,7 +78,14 @@ pub(crate) fn cleanup(
         cat.forget(&paths);
     }
     if json {
-        return print_json(&serde_json::to_value(&found).map_err(|e| e.to_string())?);
+        // What was done, so a script needn't guess from the flags it passed.
+        let mut v = serde_json::to_value(&found).map_err(|e| e.to_string())?;
+        for item in v.as_array_mut().into_iter().flatten() {
+            item["trashed"] = (trash && !dry_run).into();
+            item["rejected"] = (reject && !dry_run).into();
+        }
+        print_json(&v)?;
+        return report_errors(&errors);
     }
     for s in &found {
         let why: Vec<String> = s.reasons.iter().map(|r| r.text()).collect();
@@ -103,5 +114,5 @@ pub(crate) fn cleanup(
             _ => " (photos you picked or rated are left out)",
         }
     );
-    Ok(())
+    report_errors(&errors)
 }

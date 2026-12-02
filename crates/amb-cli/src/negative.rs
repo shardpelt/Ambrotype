@@ -197,7 +197,7 @@ pub(crate) fn negative_sync(
     let mut written = Vec::new();
     if apply {
         for (photo, frame) in paths.iter().zip(&plan) {
-            let sidecar = crate::edit::edit_target(photo);
+            let sidecar = crate::edit::edit_target(photo)?;
             let mut state =
                 amb_protocol::DevelopState::load_or_new(&sidecar).map_err(|e| e.to_string())?;
             state

@@ -17,6 +17,8 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::editor_control;
+use crate::mcp_paths::allowed;
+use crate::mcp_tools::tools;
 
 const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -30,13 +32,25 @@ resource ambrotype://core-card first (the compact syntax and common settings); \
 ambrotype://ai-guide and the settings_reference tool have the rest, with intent-to-settings \
 recipes.";
 
+/// A line for the server log (stderr). A closed stderr (some clients don't
+/// read it) must not stop the server, which `eprintln!` would.
+fn log(line: &str) {
+    let _ = writeln!(std::io::stderr(), "{line}");
+}
+
 /// Run the server until stdin closes.
 pub fn serve() -> Result<(), String> {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
-    eprintln!("[amb mcp] ready (Ambrotype {})", env!("CARGO_PKG_VERSION"));
-    for line in stdin.lock().lines() {
-        let line = line.map_err(|e| e.to_string())?;
+    crate::mcp_paths::init();
+    log(&format!(
+        "[amb mcp] ready (Ambrotype {})",
+        env!("CARGO_PKG_VERSION")
+    ));
+    // Bytes, not `lines()`: a line that isn't UTF-8 is a parse error to answer,
+    // not the end of the server.
+    for line in stdin.lock().split(b'\n') {
+        let line = String::from_utf8_lossy(&line.map_err(|e| e.to_string())?).into_owned();
         if line.trim().is_empty() {
             continue;
         }
@@ -54,6 +68,13 @@ pub fn serve() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Run a tool; a panic in it is an error reply, not the end of the server.
+fn guarded(run: impl FnOnce() -> Result<Vec<Value>, String>) -> Result<Vec<Value>, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| {
+        Err("the tool failed unexpectedly (a bug in Ambrotype); nothing else was changed".into())
+    })
 }
 
 fn error(id: Value, code: i64, message: &str) -> Value {
@@ -97,11 +118,11 @@ pub fn handle(msg: &Value) -> Option<Value> {
             // AI-free mode read fresh: it may have been switched on since the
             // server started (`amb ai-free on`, or the editor's setting).
             amb_presets::ai_free::set(amb_library::ai_free::load());
-            eprintln!("[amb mcp] {name} {}", short(&args));
-            let result = match call(name, &args) {
+            log(&format!("[amb mcp] {name} {}", short(&args)));
+            let result = match guarded(|| call(name, &args)) {
                 Ok(content) => json!({ "content": content }),
                 Err(e) => {
-                    eprintln!("[amb mcp]   error: {e}");
+                    log(&format!("[amb mcp]   error: {e}"));
                     json!({ "content": [text(&e)], "isError": true })
                 }
             };
@@ -169,155 +190,6 @@ fn text(s: &str) -> Value {
     json!({ "type": "text", "text": s })
 }
 
-fn tools() -> Value {
-    let photo = json!({ "type": "string", "description": "Path of the photo (raw, JPEG, ...) or of a virtual copy's .xmp" });
-    let mut list = json!([
-        {
-            "name": "describe_photo",
-            "description": "Camera, lens, exposure and capture time of a photo, its rating, flag, label and keywords, and its current edit: the settings that differ from the defaults, masks, spots, and settings that don't render yet.",
-            "inputSchema": { "type": "object", "properties": { "photo": photo }, "required": ["photo"] },
-        },
-        {
-            "name": "edit_photo",
-            "description": "Apply edit commands to a photo's XMP sidecar as one undoable step: set_param, adjust_param, reset_param, reset_group, apply_preset, add_mask, set_mask, paint_mask, remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot, save_snapshot, apply_snapshot, rename_snapshot, delete_snapshot, undo, redo. Values outside a setting's range are clamped and reported. Give either commands (JSON) or do, a compact line such as \"exp=+0.5 con+=10 hl=-40 reset:hsl\" (Name=v, Name+=d, Name-=d, reset:X, preset:PATH[@amount], sky:Name=v,… for a sky mask with those sliders (subject:, background:, people: likewise), snap:N, load:N, undo, redo; short names temp tint exp con hl sh wh bl tex cla deh vib sat sharp nr cnr vig grain). With do (or brief) the reply lists only the net changes. Use dry_run first and show the user the diff. An edit that adds the photo's first AI part is refused until you ask the user and send it again with ai_ok.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "photo": photo,
-                    "commands": { "type": "array", "items": { "type": "object" }, "description": "Commands, e.g. [{\"cmd\":\"set_param\",\"name\":\"Exposure2012\",\"value\":0.5}]. Schema: `amb protocol schema command`." },
-                    "do": { "type": "string", "description": "The edits as one compact line instead of commands, e.g. \"exp=+0.5 con+=10\"." },
-                    "dry_run": { "type": "boolean", "description": "Report the changes without writing (default false)." },
-                    "brief": { "type": "boolean", "description": "Reply with the net changes only (default: true with do, false with commands)." },
-                    "ai_ok": { "type": "boolean", "description": "The person said yes to the photo's first AI part (an AI mask, AI Denoise…). Without it such an edit is refused: ask them first (default false)." },
-                },
-                "required": ["photo"],
-            },
-        },
-        {
-            "name": "query_photo",
-            "description": "Read-only questions about a photo's edit: get_param, list_params (optionally by group), describe (a setting's documentation and value), list_groups, list_masks, list_spots, list_snapshots.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "photo": photo,
-                    "queries": { "type": "array", "items": { "type": "object" }, "description": "Queries, e.g. [{\"query\":\"list_params\",\"group\":\"tone\"}]." },
-                },
-                "required": ["photo", "queries"],
-            },
-        },
-        {
-            "name": "render_preview",
-            "description": "Render the photo with its current edit (or with a preset instead) and return a JPEG to look at, with the as-shot white balance and any settings that don't render yet.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "photo": photo,
-                    "long_edge": { "type": "integer", "minimum": 256, "maximum": 2048, "description": "Size of the preview's long edge in pixels (default 1024)." },
-                    "preset": { "type": "string", "description": "Render with this preset or sidecar file instead of the photo's own edit (nothing is written)." },
-                    "amount": { "type": "number", "minimum": 0, "maximum": 200, "description": "The preset's Amount in percent (default 100)." },
-                },
-                "required": ["photo"],
-            },
-        },
-        {
-            "name": "photo_stats",
-            "description": "The photo developed small (with its edit, or a preset instead) as a few numbers, a cheap check before or instead of render_preview: CIE L* percentiles (p1..p99) and mean, clipped shadows and highlights (% of pixels, per channel), the midtone colour cast (a*, b*: + is magenta, + is warm) and mean chroma.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "photo": photo,
-                    "preset": { "type": "string", "description": "Measure with this preset or sidecar file instead of the photo's own edit (nothing is written)." },
-                    "amount": { "type": "number", "minimum": 0, "maximum": 200, "description": "The preset's Amount in percent (default 100)." },
-                },
-                "required": ["photo"],
-            },
-        },
-        {
-            "name": "match_look",
-            "description": "Find the settings that make the photo look like reference images (JPEGs, or raws with their edits): white balance, tone, the parametric tone curve, Clarity/Texture, Vibrance/Saturation, Color Grading shadow/highlight tints and the Color Mixer (HSL per colour), solved by measuring small renders (no AI involved). Returns the changes; with apply they are written as one undoable step. Show the user the changes before applying.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "photo": photo,
-                    "references": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "Paths of the reference images." },
-                    "parts": { "type": "array", "items": { "type": "string", "enum": ["wb", "tone", "curve", "detail", "color", "grading", "hsl"] }, "description": "What may change (default: all)." },
-                    "apply": { "type": "boolean", "description": "Write the changes to the photo's edit (default false)." },
-                },
-                "required": ["photo", "references"],
-            },
-        },
-        {
-            "name": "export_photo",
-            "description": "Export the photo with its edit to a file (JPEG, PNG, TIFF, WebP, AVIF or EXR, from the extension). Refuses to overwrite an existing file unless overwrite is true.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "photo": photo,
-                    "out": { "type": "string", "description": "The file to write, e.g. /photos/out/IMG_1.jpg" },
-                    "long_edge": { "type": "integer", "minimum": 16, "maximum": 65535, "description": "Resize so the long edge is at most this many pixels." },
-                    "quality": { "type": "integer", "minimum": 1, "maximum": 100, "description": "JPEG/AVIF quality (default 100)." },
-                    "color_space": { "type": "string", "enum": ["srgb", "p3", "adobergb", "prophoto", "rec2020"] },
-                    "overwrite": { "type": "boolean" },
-                },
-                "required": ["photo", "out"],
-            },
-        },
-        {
-            "name": "list_photos",
-            "description": "A page of the photos in a folder (raws and rendered images; a raw's same-name JPEG is left out), in path order, with virtual copies, ratings, flags, labels, keywords and whether they are edited. Reply: total, offset, photos; ask again with offset for the next page.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "folder": { "type": "string" },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": LIST_LIMIT_MAX, "description": "Photos to return (default 200). The reply's total says how many there are." },
-                    "offset": { "type": "integer", "minimum": 0, "description": "Photos to skip, in path order (default 0)." },
-                },
-                "required": ["folder"],
-            },
-        },
-        {
-            "name": "set_photo_info",
-            "description": "Set a photo's rating (0-5, 0 clears), colour label (Red, Yellow, Green, Blue, Purple, or \"\" to clear), flag (pick, reject, or \"\" to clear), keywords, title, caption, creator and copyright (\"\" clears), written to its sidecar where Lightroom reads them and embedded in exports.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "photo": photo,
-                    "rating": { "type": "integer", "minimum": 0, "maximum": 5 },
-                    "label": { "type": "string" },
-                    "flag": { "type": "string", "enum": ["pick", "reject", ""] },
-                    "add_keywords": { "type": "array", "items": { "type": "string" } },
-                    "remove_keywords": { "type": "array", "items": { "type": "string" } },
-                    "title": { "type": "string", "description": "\"\" clears it." },
-                    "caption": { "type": "string" },
-                    "creator": { "type": "string", "description": "Several separated by \"; \"." },
-                    "copyright": { "type": "string" },
-                },
-                "required": ["photo"],
-            },
-        },
-        {
-            "name": "ai_models",
-            "description": "The local AI models behind the subject, background and people masks. action list (default): each task's models (only freely licensed ones), their licence, size, speed, and which is installed and in use. install: download one (tell the user its size first). use: make an installed one its task's model. remove: delete one. Bigger models give finer edges but are slower.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "action": { "type": "string", "enum": ["list", "install", "use", "remove"] },
-                    "id": { "type": "string", "description": "The model's id, from list" },
-                },
-            },
-        },
-        {
-            "name": "settings_reference",
-            "description": "The settings an edit can use: without a group, the list of groups; with a group (e.g. tone, color_grading, hsl, local), each setting's name, range, default, status and meaning.",
-            "inputSchema": { "type": "object", "properties": { "group": { "type": "string" } } },
-        },
-    ]);
-    if let Some(tools) = list.as_array_mut() {
-        tools.extend(editor_control::tools());
-    }
-    list
-}
-
 fn arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args.get(key)
         .and_then(Value::as_str)
@@ -325,12 +197,27 @@ fn arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("{key} is required"))
 }
 
-/// The photo's file, which must exist.
+/// The photo's file, which must exist and be one the agent may use.
 fn photo(args: &Value) -> Result<PathBuf, String> {
-    let p = PathBuf::from(arg(args, "photo")?);
+    existing_file(arg(args, "photo")?)
+}
+
+fn existing_file(path: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(path);
     if !p.is_file() {
         return Err(format!("{}: no such file", p.display()));
     }
+    allowed(&p)?;
+    Ok(p)
+}
+
+/// The `folder` argument: an existing folder the agent may use.
+fn folder(args: &Value) -> Result<PathBuf, String> {
+    let p = PathBuf::from(arg(args, "folder")?);
+    if !p.is_dir() {
+        return Err(format!("{}: no such folder", p.display()));
+    }
+    allowed(&p)?;
     Ok(p)
 }
 
@@ -391,9 +278,7 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
         "photo_stats" => photo_stats(&photo(args)?, args),
         "match_look" => match_look(&photo(args)?, args),
         "export_photo" => export(&photo(args)?, args),
-        "list_photos" => {
-            list_photos(Path::new(arg(args, "folder")?), args).map(|v| vec![json_text(&v)])
-        }
+        "list_photos" => list_photos(&folder(args)?, args).map(|v| vec![json_text(&v)]),
         "set_photo_info" => set_info(&photo(args)?, args).map(|v| vec![json_text(&v)]),
         "ai_models" => {
             let dir = amb_ai::default_dir().ok_or("no home folder; set AMB_MODELS")?;
@@ -526,9 +411,7 @@ fn match_look(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
         return Err("references is required: one or more image paths".into());
     }
     for r in &refs {
-        if !Path::new(r).is_file() {
-            return Err(format!("{r}: no such file"));
-        }
+        existing_file(r)?;
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
@@ -645,7 +528,7 @@ fn export(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
 
 /// Photos `list_photos` returns by default, and at most (a page, not the folder).
 const LIST_LIMIT_DEFAULT: usize = 200;
-const LIST_LIMIT_MAX: usize = 1000;
+pub(crate) const LIST_LIMIT_MAX: usize = 1000;
 
 fn list_photos(dir: &Path, args: &Value) -> Result<Value, String> {
     let number = |key: &str| args.get(key).and_then(Value::as_u64).map(|n| n as usize);
@@ -714,48 +597,49 @@ fn list_photos(dir: &Path, args: &Value) -> Result<Value, String> {
 
 fn set_info(p: &Path, args: &Value) -> Result<Value, String> {
     use amb_protocol::sidecar::Flag;
-    let mut info = amb_library::info::read_info(p);
-    if let Some(r) = args.get("rating").and_then(Value::as_u64) {
-        info.rating = (1..=5).contains(&r).then_some(r as u8);
-    }
-    if let Some(l) = args.get("label").and_then(Value::as_str) {
-        info.label = Some(l.trim().to_string()).filter(|l| !l.is_empty());
-    }
-    if let Some(f) = args.get("flag").and_then(Value::as_str) {
-        info.flag = Flag::parse(f);
-        if info.flag.is_none() && !f.trim().is_empty() {
+    let rating = match args.get("rating") {
+        None => None,
+        Some(r) => Some(
+            r.as_u64()
+                .filter(|r| *r <= 5)
+                .ok_or_else(|| format!("rating {r}: 0 to 5 (0 clears)"))? as u8,
+        ),
+    };
+    let flag = match args.get("flag").and_then(Value::as_str).map(str::trim) {
+        Some(f) if !f.is_empty() && Flag::parse(f).is_none() => {
             return Err(format!("flag {f:?}: use pick, reject or \"\""));
         }
-    }
+        other => other.map(str::to_string),
+    };
+    let text = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .map(|s| s.trim().to_string())
+    };
     let list = |k: &str| -> Vec<String> {
         args.get(k)
             .and_then(Value::as_array)
             .map(|a| {
                 a.iter()
                     .filter_map(Value::as_str)
-                    .map(|s| s.trim().to_string())
+                    .map(str::to_string)
                     .collect()
             })
             .unwrap_or_default()
     };
-    let remove: Vec<String> = list("remove_keywords")
-        .iter()
-        .map(|k| k.to_lowercase())
-        .collect();
-    info.keywords
-        .retain(|k| !remove.contains(&k.to_lowercase()));
-    info.keywords.extend(list("add_keywords"));
-    for (key, field) in [
-        ("title", &mut info.title),
-        ("caption", &mut info.caption),
-        ("creator", &mut info.creator),
-        ("copyright", &mut info.copyright),
-    ] {
-        if let Some(v) = args.get(key).and_then(Value::as_str) {
-            *field = Some(v.trim().to_string());
-        }
-    }
-    let back = amb_library::info::write_info(p, &info)?;
+    let change = amb_library::info::InfoChange {
+        rating,
+        label: text("label"),
+        flag,
+        add_keywords: list("add_keywords"),
+        remove_keywords: list("remove_keywords"),
+        title: text("title"),
+        caption: text("caption"),
+        creator: text("creator"),
+        copyright: text("copyright"),
+        ..Default::default()
+    };
+    let back = amb_library::info::change_info(p, &change)?;
     Ok(
         json!({ "sidecar": amb_engine::sidecar_path(p).display().to_string(), "rating": back.rating, "label": back.label,
                "flag": back.flag, "keywords": back.keywords }),
@@ -882,6 +766,13 @@ mod tests {
     }
 
     #[test]
+    fn a_panicking_tool_is_an_error_reply() {
+        let r = guarded(|| panic!("boom"));
+        assert!(r.unwrap_err().contains("unexpectedly"));
+        assert_eq!(guarded(|| Ok(vec![text("fine")])).unwrap().len(), 1);
+    }
+
+    #[test]
     fn base64_matches_the_rfc() {
         assert_eq!(base64(b""), "");
         assert_eq!(base64(b"f"), "Zg==");
@@ -891,6 +782,7 @@ mod tests {
 
     #[test]
     fn edit_photo_refuses_a_first_ai_part_without_ai_ok() {
+        crate::mcp_paths::set_any_path(true);
         let dir = std::env::temp_dir().join(format!("amb-mcp-aiok-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let photo = dir.join("a.nef");

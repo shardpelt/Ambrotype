@@ -88,7 +88,7 @@ Each recipe lists the places a change touches, in order. A test (`crates/amb-cli
 3. `crates/amb-protocol/src/schema.rs`: its JSON Schema in `command_schema`.
 4. `crates/amb-protocol/src/compact.rs`: a compact form, if it needs one (parsed in `one`).
 5. `crates/amb-protocol/src/card.rs`: the core card in `core`, then regenerate `docs/ai/core.md` (step 6 of "Add a develop setting").
-6. `crates/amb-cli/src/mcp.rs`: the list of commands in the MCP tool's description.
+6. `crates/amb-cli/src/mcp_tools.rs`: the list of commands in the MCP tool's description.
    - Also the `amb edit` line in `USAGE` in `crates/amb-cli/src/main.rs`.
 7. `docs/ai/README.md`: what it does, for AI clients.
 8. `crates/amb-protocol/tests/protocol.rs`: a test.

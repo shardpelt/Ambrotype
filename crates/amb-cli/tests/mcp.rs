@@ -18,8 +18,18 @@ impl Server {
     }
 
     /// With its own config folder (where AI-free mode is saved), if given.
+    /// Any path is allowed (the tests' photos are in a temp folder).
     fn start_in(config: Option<&std::path::Path>) -> Server {
+        Server::spawn(config, true)
+    }
+
+    fn spawn(config: Option<&std::path::Path>, any_path: bool) -> Server {
         let mut command = Command::new(env!("CARGO_BIN_EXE_amb"));
+        if any_path {
+            command.env("AMB_MCP_ANY_PATH", "1");
+        } else {
+            command.env_remove("AMB_MCP_ANY_PATH");
+        }
         if let Some(config) = config {
             command.env("XDG_CONFIG_HOME", config).env("HOME", config);
         }
@@ -252,6 +262,111 @@ fn ai_free_switched_on_after_the_server_started_is_seen() {
     assert_eq!(after["isError"], true, "{after}");
     assert!(text(&after).contains("AI-free mode is on"), "{after}");
 
+    drop(s.child.stdin.take());
+    let _ = s.child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn photo_in(dir: &std::path::Path) -> String {
+    let photo = dir.join("a.dng");
+    amb_testkit::dng::write(
+        &photo,
+        &amb_testkit::patterns::generate("ramp").unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    photo.display().to_string()
+}
+
+#[test]
+fn paths_outside_the_library_are_refused_and_the_setting_is_named() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-paths-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let config = dir.join("config");
+    let lib = dir.join("lib");
+    std::fs::create_dir_all(&lib).unwrap();
+    let inside = photo_in(&lib);
+    let mut s = Server::spawn(Some(&config), false);
+    for (tool, args) in [
+        ("describe_photo", json!({ "photo": "/etc/hostname" })),
+        ("list_photos", json!({ "folder": "/etc" })),
+        ("describe_photo", json!({ "photo": inside })),
+        (
+            "match_look",
+            json!({ "photo": inside, "references": ["/etc/hostname"] }),
+        ),
+    ] {
+        let r = s.tool(tool, args);
+        assert_eq!(r["isError"], true, "{tool}: {r}");
+        assert!(text(&r).contains("AMB_MCP_ANY_PATH"), "{r}");
+    }
+    // Once the folder is a library folder, its photos are there to use.
+    let file = config.join("org.ambrotype.editor/library-folders.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(
+        &file,
+        json!({ "format": "ambrotype-library-folders/1", "folders": [lib] }).to_string(),
+    )
+    .unwrap();
+    let r = s.tool("describe_photo", json!({ "photo": inside }));
+    assert!(r.get("isError").is_none(), "{r}");
+    drop(s.child.stdin.take());
+    let _ = s.child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn bad_input_gets_an_error_and_the_server_goes_on() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-bad-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = photo_in(&dir);
+    let mut s = Server::start();
+    // A line with bytes that are not UTF-8, then a request.
+    s.child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"\xff\xfe{\n")
+        .unwrap();
+    let mut line = String::new();
+    s.out.read_line(&mut line).unwrap();
+    let reply: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(reply["error"]["code"], -32700, "{reply}");
+    assert!(s.request("ping", json!({}))["result"].is_object());
+    // A batch is answered as a batch.
+    s.send(json!([
+        { "jsonrpc": "2.0", "id": 90, "method": "ping" },
+        { "jsonrpc": "2.0", "id": 91, "method": "ping" },
+    ]));
+    line.clear();
+    s.out.read_line(&mut line).unwrap();
+    let batch: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(batch.as_array().map(Vec::len), Some(2), "{batch}");
+    // A rating out of range is an error, not a cleared rating.
+    s.tool("set_photo_info", json!({ "photo": p, "rating": 4 }));
+    let r = s.tool("set_photo_info", json!({ "photo": p, "rating": 9 }));
+    assert_eq!(r["isError"], true, "{r}");
+    let d: Value =
+        serde_json::from_str(&text(&s.tool("describe_photo", json!({ "photo": p })))).unwrap();
+    assert_eq!(d["rating"], 4);
+    // A keyword path is a path, as `amb tag --add` makes it.
+    s.tool(
+        "set_photo_info",
+        json!({ "photo": p, "add_keywords": ["Places > Europe"] }),
+    );
+    let d: Value =
+        serde_json::from_str(&text(&s.tool("describe_photo", json!({ "photo": p })))).unwrap();
+    assert!(d["keywords"].to_string().contains("Europe"), "{d}");
+    let sidecar = std::fs::read_to_string(dir.join("a.xmp")).unwrap();
+    assert!(sidecar.contains("Places|Europe"), "{sidecar}");
+    // The AI model tool: the list works, a wrong action is an error.
+    let list = s.tool("ai_models", json!({}));
+    assert!(text(&list).contains("tasks"), "{list}");
+    assert_eq!(
+        s.tool("ai_models", json!({ "action": "bake" }))["isError"],
+        true
+    );
     drop(s.child.stdin.take());
     let _ = s.child.wait();
     let _ = std::fs::remove_dir_all(&dir);

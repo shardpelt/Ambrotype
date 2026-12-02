@@ -45,7 +45,7 @@ pub(crate) fn fuji(
     }
     let apply = photo.filter(|_| options.contains_key("--apply"));
     if let Some(photo) = apply {
-        let sidecar = edit_target(photo);
+        let sidecar = edit_target(photo)?;
         let mut state =
             amb_protocol::DevelopState::load_or_new(&sidecar).map_err(|e| e.to_string())?;
         state
@@ -61,6 +61,7 @@ pub(crate) fn fuji(
             "params": made.recipe.params,
             "notes": made.recipe.notes,
             "settings": settings,
+            "applied": apply.is_some(),
         }))
         .map_err(|e| e.to_string());
     }

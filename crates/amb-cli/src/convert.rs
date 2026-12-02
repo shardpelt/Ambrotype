@@ -32,7 +32,7 @@ pub(crate) fn convert(
     args: &[&str],
     options: &BTreeMap<&str, &str>,
     json: bool,
-) -> Result<String, String> {
+) -> Result<(), String> {
     use amb_ops::convert::{self, Look};
     let to = PathBuf::from(
         options
@@ -72,7 +72,11 @@ pub(crate) fn convert(
     );
     done.left_out = left_out;
     if json {
-        return serde_json::to_string_pretty(&done).map_err(|e| e.to_string());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&done).map_err(|e| e.to_string())?
+        );
+        return failed(done.errors.len());
     }
     let mut out = format!(
         "{} written to {}{}{}",
@@ -101,5 +105,14 @@ pub(crate) fn convert(
     for e in &done.errors {
         out += &format!("\nfailed: {e}");
     }
-    Ok(out)
+    println!("{out}");
+    failed(done.errors.len())
+}
+
+/// The exit status says whether any photo failed, as `render --out-dir` does.
+fn failed(n: usize) -> Result<(), String> {
+    match n {
+        0 => Ok(()),
+        n => Err(format!("{n} photo(s) failed; the others were converted")),
+    }
 }

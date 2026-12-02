@@ -104,37 +104,7 @@ pub fn read_info(xmp: &str) -> PhotoInfo {
                         items.push(String::new());
                     }
                 }
-                for a in e.attributes().flatten() {
-                    let (ans, alocal) = reader.resolve_attribute(a.key);
-                    let bound =
-                        matches!(ans, ResolveResult::Bound(n) if n.as_ref() == XMP_NS.as_bytes());
-                    if bound && alocal.as_ref() == b"Label" {
-                        info.label = a.unescape_value().ok().map(|v| v.to_string());
-                    }
-                    if bound && alocal.as_ref() == b"Rating" {
-                        let v = a
-                            .unescape_value()
-                            .map(|v| v.to_string())
-                            .unwrap_or_default();
-                        (info.rating, rated_reject) = parse_rating(&v);
-                    }
-                    let exif =
-                        matches!(ans, ResolveResult::Bound(n) if n.as_ref() == EXIF_NS.as_bytes());
-                    if exif && matches!(alocal.as_ref(), b"GPSLatitude" | b"GPSLongitude") {
-                        let i = usize::from(alocal.as_ref() == b"GPSLongitude");
-                        gps[i] = a
-                            .unescape_value()
-                            .ok()
-                            .and_then(|v| parse_xmp_coordinate(&v));
-                    }
-                    let library = matches!(ans, ResolveResult::Bound(n) if n.as_ref() == LIBRARY_NS.as_bytes());
-                    if library && alocal.as_ref() == b"Flag" {
-                        info.flag = a.unescape_value().ok().and_then(|v| Flag::parse(&v));
-                    }
-                    if library {
-                        read_stack_attribute(&mut info, alocal.as_ref(), &a);
-                    }
-                }
+                read_attributes(&reader, &e, &mut info, &mut gps, &mut rated_reject);
             }
             Ok((_, Event::Text(t))) => {
                 let v = t.unescape().map(|v| v.to_string()).unwrap_or_default();
@@ -201,6 +171,46 @@ pub fn read_info(xmp: &str) -> PhotoInfo {
         info.flag = Some(Flag::Reject);
     }
     info.cleaned_keeping_keywords()
+}
+
+/// The values an element carries as attributes (rating, label, place, flag,
+/// stack), as they sit on `rdf:Description`.
+fn read_attributes(
+    reader: &NsReader<&[u8]>,
+    e: &quick_xml::events::BytesStart,
+    info: &mut PhotoInfo,
+    gps: &mut [Option<f64>; 2],
+    rated_reject: &mut bool,
+) {
+    for a in e.attributes().flatten() {
+        let (ans, alocal) = reader.resolve_attribute(a.key);
+        let bound = matches!(ans, ResolveResult::Bound(n) if n.as_ref() == XMP_NS.as_bytes());
+        if bound && alocal.as_ref() == b"Label" {
+            info.label = a.unescape_value().ok().map(|v| v.to_string());
+        }
+        if bound && alocal.as_ref() == b"Rating" {
+            let v = a
+                .unescape_value()
+                .map(|v| v.to_string())
+                .unwrap_or_default();
+            (info.rating, *rated_reject) = parse_rating(&v);
+        }
+        let exif = matches!(ans, ResolveResult::Bound(n) if n.as_ref() == EXIF_NS.as_bytes());
+        if exif && matches!(alocal.as_ref(), b"GPSLatitude" | b"GPSLongitude") {
+            let i = usize::from(alocal.as_ref() == b"GPSLongitude");
+            gps[i] = a
+                .unescape_value()
+                .ok()
+                .and_then(|v| parse_xmp_coordinate(&v));
+        }
+        let library = matches!(ans, ResolveResult::Bound(n) if n.as_ref() == LIBRARY_NS.as_bytes());
+        if library && alocal.as_ref() == b"Flag" {
+            info.flag = a.unescape_value().ok().and_then(|v| Flag::parse(&v));
+        }
+        if library {
+            read_stack_attribute(info, alocal.as_ref(), &a);
+        }
+    }
 }
 
 /// `amblib:Stack` and `amblib:StackTop`, written as attributes.

@@ -199,10 +199,10 @@ Every command returns a diff: a list of `{name, before, after}` where `null` mea
 | `add_spot` | `at`, `radius`?, `kind`?, `source`?, `feather`?, `opacity`?, `points`? | A round heal (default) or clone spot; with `points` ([x, y] list) a brushed spot along them (`radius` is the brush's, `source` is where the stroke's bounding-box centre copies from); see [Spot removal](#spot-removal). |
 | `set_spot` | `spot`, `values` | `at`, `radius`, `source` (null to search again), `kind`, `feather`, `opacity`, `active`. |
 | `remove_spot` | `spot` | |
-| `save_snapshot` | `name` | Keeps the current settings as a named snapshot, stored with the photo (replaces one of that name). Not an edit: no undo step. Save one before trying a different direction. |
+| `save_snapshot` | `name` | Keeps the current settings as a named snapshot, stored with the photo (replaces one of that name, undoably; at most 50 snapshots). One undo step. Save one before trying a different direction. |
 | `apply_snapshot` | `name` | Sets every setting to the snapshot's, as one undoable step. |
-| `rename_snapshot` | `name`, `to` | |
-| `delete_snapshot` | `name` | |
+| `rename_snapshot` | `name`, `to` | One undo step. |
+| `delete_snapshot` | `name` | One undo step. |
 | `undo`, `redo` | | One step = one command. The history is kept in the sidecar, so `undo` also reaches steps from earlier sessions (unless another app changed the edit since). |
 
 Validation:

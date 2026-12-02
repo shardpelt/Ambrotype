@@ -434,16 +434,76 @@ fn stroke_of(points: &[[f64; 2]]) -> Stroke<'_> {
     }
 }
 
+/// Every dab of the first brush part, as (x, y).
+fn brush_dabs(s: &BTreeMap<String, Value>) -> Vec<(f64, f64)> {
+    let Some(Value::Seq(masks)) = s.get(MASK_TAG) else {
+        panic!("no masks")
+    };
+    let mut out = Vec::new();
+    let mut stack: Vec<&Value> = masks.iter().collect();
+    while let Some(v) = stack.pop() {
+        match v {
+            Value::Struct(m) => {
+                if let Some(Value::Seq(d)) = m.get("Dabs") {
+                    out.extend(
+                        d.iter()
+                            .filter_map(Value::as_str)
+                            .filter_map(masks::parse_dab),
+                    );
+                }
+                stack.extend(m.values());
+            }
+            Value::Seq(items) => stack.extend(items.iter()),
+            _ => {}
+        }
+    }
+    out
+}
+
 #[test]
-fn a_stroke_far_outside_the_frame_is_refused_at_once() {
-    let mut s = BTreeMap::new();
-    let far = [[0.0, 0.0], [1e9, 1e9]];
+fn a_stroke_past_the_photo_is_clipped_and_a_long_one_thinned() {
     let started = std::time::Instant::now();
-    let e = paint(&mut s, None, None, None, &stroke_of(&far), &mut Vec::new()).unwrap_err();
-    assert!(e.to_string().contains("fractions of the frame"), "{e}");
-    // A point inside the margin but a huge gap in dabs hits the dab cap.
-    assert!(dabs_along(&[[0.0, 0.0], [1.4, 1.4]], 1e-9).is_err());
-    assert!(started.elapsed().as_secs() < 5);
+    // Off the edge: painted up to it, in one go.
+    let mut s = BTreeMap::new();
+    let far = [[0.5, 0.5], [1e9, -1e9]];
+    paint(&mut s, None, None, None, &stroke_of(&far), &mut Vec::new()).unwrap();
+    let dabs = brush_dabs(&s);
+    assert!(dabs.len() > 2);
+    assert!(
+        dabs.iter()
+            .all(|&(x, y)| (0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y))
+    );
+    // Very long: thinned to the cap, not refused.
+    let mut zigzag: Vec<[f64; 2]> = Vec::new();
+    for i in 0..400 {
+        zigzag.push([if i % 2 == 0 { 0.0 } else { 1.0 }, f64::from(i) / 400.0]);
+    }
+    let mut stroke = stroke_of(&zigzag);
+    stroke.size = 0.001;
+    let mut s = BTreeMap::new();
+    paint(&mut s, None, None, None, &stroke, &mut Vec::new()).unwrap();
+    let n = brush_dabs(&s).len();
+    assert!(n > 1000 && n <= MAX_DABS, "{n}");
+    // A million points are thinned too.
+    let many: Vec<[f64; 2]> = (0..1_000_000)
+        .map(|i| [f64::from(i % 100) / 100.0, 0.5])
+        .collect();
+    assert!(dabs_along(&many, 0.001).unwrap().len() <= MAX_DABS);
+    // Dabs given as they are stay capped, and the message says what to do.
+    let too_many = vec![[0.5, 0.5, 0.01]; MAX_DABS + 1];
+    let mut stroke = stroke_of(&[]);
+    stroke.dabs = Some(&too_many);
+    let e = paint(
+        &mut BTreeMap::new(),
+        None,
+        None,
+        None,
+        &stroke,
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(e.to_string().contains("several paint_mask"), "{e}");
+    assert!(started.elapsed().as_secs() < 10);
 }
 
 #[test]

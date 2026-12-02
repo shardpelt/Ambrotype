@@ -201,6 +201,8 @@ impl Catalog {
                     1 + key.len().abs_diff(wanted.len()).min(20) / 4
                 } else if key.contains(&wanted) {
                     3 + key.len().abs_diff(wanted.len()).min(20) / 4
+                } else if wanted.len() > MAX_EDIT_NAME {
+                    usize::MAX
                 } else {
                     let d = levenshtein(key, &wanted);
                     let limit = (wanted.len().max(key.len()) / 3).max(2);
@@ -231,6 +233,8 @@ impl Catalog {
                 let label = normalise(&g.label);
                 let d = if key.contains(&wanted) || label.contains(&wanted) {
                     0
+                } else if wanted.len() > MAX_EDIT_NAME {
+                    return None;
                 } else {
                     levenshtein(&key, &wanted)
                 };
@@ -241,6 +245,11 @@ impl Catalog {
         scored.into_iter().take(3).map(|(_, n)| n.into()).collect()
     }
 }
+
+/// Longest wanted name (characters kept by `normalise`) that is compared by
+/// edit distance. The cost grows with the product of both lengths, and an
+/// agent can send a name of any length; no setting name is near this long.
+const MAX_EDIT_NAME: usize = 64;
 
 fn normalise(s: &str) -> String {
     s.chars()
@@ -267,6 +276,21 @@ fn levenshtein(a: &str, b: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_very_long_name_is_not_compared_by_edit_distance() {
+        let c = Catalog::builtin();
+        let long = "x".repeat(2_000_000);
+        let start = std::time::Instant::now();
+        assert!(c.suggest(&long).is_empty());
+        assert!(c.suggest_group(&long).is_empty());
+        assert!(start.elapsed().as_secs() < 2);
+        // A normal misspelling is still helped.
+        assert!(
+            c.suggest("Exposur2012")
+                .contains(&"Exposure2012".to_string())
+        );
+    }
 
     #[test]
     fn groups_follow_registry_order() {

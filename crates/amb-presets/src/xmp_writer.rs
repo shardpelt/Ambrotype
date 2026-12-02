@@ -10,26 +10,8 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use crate::value::Value;
+use crate::xml::escape;
 use crate::xmp::{AMB_NS, AMB_PREFIX, CRS_NS, RDF_NS};
-
-/// Text as XML holds it. Characters XML 1.0 forbids (control characters
-/// other than tab, newline and return; U+FFFE, U+FFFF) are left out: one of
-/// them makes Lightroom and exiftool refuse the whole file.
-fn escape(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\t' | '\n' | '\r' => out.push(c),
-            c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
 
 /// Whether `name` can be an XML element or attribute name as we write it:
 /// a letter or `_`, then letters, digits, `_`, `.` or `-` (ASCII only).
@@ -86,10 +68,38 @@ impl Writer {
     fn scalar(&self, key: &str, value: &Value) -> Option<String> {
         match value {
             Value::Text(s) => Some(s.clone()),
-            Value::Number(n) => Some(format_number(*n, (self.signed)(key))),
+            Value::Number(n) if n.is_finite() => Some(format_number(*n, (self.signed)(key))),
+            Value::Number(_) => None,
             Value::Bool(b) => Some(if *b { "True" } else { "False" }.to_string()),
             _ => None,
         }
+    }
+
+    /// An `rdf:Seq` of `items`; a list inside a list is a nested `rdf:Seq`.
+    fn seq(&self, out: &mut String, key: &str, items: &[Value], indent: usize) {
+        let pad = " ".repeat(indent);
+        let _ = writeln!(out, "{pad}<rdf:Seq>");
+        for item in items {
+            match item {
+                Value::Struct(map) => {
+                    let _ = writeln!(out, "{pad} <rdf:li>");
+                    self.description(out, map, indent + 2);
+                    let _ = writeln!(out, "{pad} </rdf:li>");
+                }
+                Value::Seq(inner) => {
+                    let _ = writeln!(out, "{pad} <rdf:li>");
+                    self.seq(out, key, inner, indent + 2);
+                    let _ = writeln!(out, "{pad} </rdf:li>");
+                }
+                other => {
+                    // A number that is not finite has no XML form: left out.
+                    if let Some(text) = self.scalar(key, other) {
+                        let _ = writeln!(out, "{pad} <rdf:li>{}</rdf:li>", escape(&text, false));
+                    }
+                }
+            }
+        }
+        let _ = writeln!(out, "{pad}</rdf:Seq>");
     }
 
     fn element(&self, out: &mut String, key: &str, value: &Value, indent: usize) {
@@ -97,21 +107,9 @@ impl Writer {
         let name = self.qname(key);
         match value {
             Value::Seq(items) => {
-                let _ = writeln!(out, "{pad}<{name}>\n{pad} <rdf:Seq>");
-                for item in items {
-                    match item {
-                        Value::Struct(map) => {
-                            let _ = writeln!(out, "{pad}  <rdf:li>");
-                            self.description(out, map, indent + 3);
-                            let _ = writeln!(out, "{pad}  </rdf:li>");
-                        }
-                        other => {
-                            let text = self.scalar(key, other).unwrap_or_default();
-                            let _ = writeln!(out, "{pad}  <rdf:li>{}</rdf:li>", escape(&text));
-                        }
-                    }
-                }
-                let _ = writeln!(out, "{pad} </rdf:Seq>\n{pad}</{name}>");
+                let _ = writeln!(out, "{pad}<{name}>");
+                self.seq(out, key, items, indent + 1);
+                let _ = writeln!(out, "{pad}</{name}>");
             }
             Value::Alt(items) => {
                 let _ = writeln!(out, "{pad}<{name}>\n{pad} <rdf:Alt>");
@@ -119,8 +117,8 @@ impl Writer {
                     let _ = writeln!(
                         out,
                         "{pad}  <rdf:li xml:lang=\"{}\">{}</rdf:li>",
-                        escape(lang),
-                        escape(text)
+                        escape(lang, true),
+                        escape(text, false)
                     );
                 }
                 let _ = writeln!(out, "{pad} </rdf:Alt>\n{pad}</{name}>");
@@ -132,7 +130,7 @@ impl Writer {
             }
             scalar => {
                 let text = self.scalar(key, scalar).unwrap_or_default();
-                let _ = writeln!(out, "{pad}<{name}>{}</{name}>", escape(&text));
+                let _ = writeln!(out, "{pad}<{name}>{}</{name}>", escape(&text, false));
             }
         }
     }
@@ -141,12 +139,17 @@ impl Writer {
         let pad = " ".repeat(indent);
         let (simple, complex): (Vec<_>, Vec<_>) = map
             .iter()
-            .filter(|(k, _)| writable_key(k))
+            .filter(|(k, v)| writable_key(k) && !matches!(v, Value::Number(n) if !n.is_finite()))
             .partition(|(k, v)| self.scalar(k, v).is_some());
         let _ = write!(out, "{pad}<rdf:Description");
         for (k, v) in &simple {
             let text = self.scalar(k, v).unwrap_or_default();
-            let _ = write!(out, "\n{pad}   {}=\"{}\"", self.qname(k), escape(&text));
+            let _ = write!(
+                out,
+                "\n{pad}   {}=\"{}\"",
+                self.qname(k),
+                escape(&text, true)
+            );
         }
         if complex.is_empty() {
             let _ = writeln!(out, "/>");
@@ -209,7 +212,7 @@ pub fn write_packet(settings: &BTreeMap<String, Value>, signed: fn(&str) -> bool
         let _ = write!(decls, "\n    xmlns:amb=\"{AMB_NS}\"");
     }
     for (uri, prefix) in &writer.prefixes {
-        let _ = write!(decls, "\n    xmlns:{prefix}=\"{}\"", escape(uri));
+        let _ = write!(decls, "\n    xmlns:{prefix}=\"{}\"", escape(uri, true));
     }
     let body = body.replacen("<rdf:Description", &format!("<rdf:Description{decls}"), 1);
 
@@ -325,5 +328,33 @@ mod tests {
             never_signed,
         );
         assert!(!plain.contains("xmlns:amb"));
+    }
+
+    #[test]
+    fn odd_text_numbers_keys_and_nested_lists_are_written_safely() {
+        let mut settings = BTreeMap::new();
+        settings.insert("Title".to_string(), Value::Text("a\nb\tc\u{0C}".into()));
+        settings.insert("Bad".to_string(), Value::Number(f64::NAN));
+        settings.insert("Worse".to_string(), Value::Number(f64::INFINITY));
+        settings.insert("a b<c".to_string(), Value::Number(1.0));
+        settings.insert(
+            "Nested".to_string(),
+            Value::Seq(vec![
+                Value::Seq(vec![Value::Text("x".into()), Value::Number(f64::NAN)]),
+                Value::Text("y".into()),
+            ]),
+        );
+        let out = write_packet(&settings, never_signed);
+        // A conforming parser turns a raw newline in an attribute into a space.
+        assert!(out.contains("crs:Title=\"a&#xA;b&#x9;c\""), "{out}");
+        assert!(!out.contains('\u{0C}') && !out.contains("NaN") && !out.contains("inf"));
+        assert!(!out.contains("a b<c"), "{out}");
+        // The inner list is written, not an empty item.
+        assert!(!out.contains("<rdf:li></rdf:li>"), "{out}");
+        assert_eq!(out.matches("<rdf:Seq>").count(), 2, "{out}");
+        assert!(out.contains("<rdf:li>x</rdf:li>"), "{out}");
+        let back = parse_crs(&out).unwrap();
+        assert_eq!(back["Title"], Value::Text("a\nb\tc".into()));
+        assert!(!back.contains_key("Bad"));
     }
 }

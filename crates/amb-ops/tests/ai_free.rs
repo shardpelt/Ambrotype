@@ -61,6 +61,7 @@ const AI_COMMANDS: &[&str] = &[
     r#"{"cmd":"add_mask","kind":"background"}"#,
     r#"{"cmd":"add_mask","kind":"people"}"#,
     r#"{"cmd":"add_spot","at":[0.5,0.5],"kind":"remove"}"#,
+    r#"{"cmd":"add_spot","at":[0.5,0.5],"kind":"remove","source":[0.2,0.2]}"#,
     r#"{"cmd":"add_spot","at":[0.5,0.5],"kind":"content-aware"}"#,
     r#"{"cmd":"set_param","name":"EnhanceDenoiseVersion","value":"1"}"#,
 ];

@@ -911,7 +911,7 @@ fn snapshots_save_apply_and_travel_in_the_sidecar() {
     let steps = s.undo_stack().len();
     let snap = |name: &str| Command::SaveSnapshot { name: name.into() };
     s.execute(&snap("  Before  ")).unwrap();
-    assert_eq!(s.undo_stack().len(), steps, "saving isn't an edit");
+    assert_eq!(s.undo_stack().len(), steps + 1, "saving is an undo step");
     s.execute(&set("Exposure2012", json!(1.5))).unwrap();
     s.execute(&set("Vibrance", json!(30))).unwrap();
     s.execute(&snap("Bright")).unwrap();

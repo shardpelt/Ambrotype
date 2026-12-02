@@ -3,6 +3,12 @@
 
 use super::*;
 
+/// Most snapshots a photo keeps (each is a full copy of the settings, and all
+/// go into the sidecar).
+pub const MAX_SNAPSHOTS: usize = 50;
+/// Longest snapshot name, in characters.
+pub const MAX_SNAPSHOT_NAME: usize = 200;
+
 impl DevelopState {
     /// The snapshots, in the order they were made.
     pub fn snapshots(&self) -> &[Snapshot] {
@@ -25,7 +31,7 @@ impl DevelopState {
             })
     }
 
-    /// Save, rename or delete a snapshot: not an edit, so no history step.
+    /// Save, rename or delete a snapshot (the caller makes the undo step).
     pub(super) fn manage_snapshot(&mut self, cmd: &Command) -> Result<String, Error> {
         let clean = |name: &str| -> Result<String, Error> {
             let name = name.trim();
@@ -33,6 +39,12 @@ impl DevelopState {
                 return Err(Error::InvalidValue {
                     name: "snapshot".into(),
                     reason: "a snapshot needs a name".into(),
+                });
+            }
+            if name.chars().count() > MAX_SNAPSHOT_NAME {
+                return Err(Error::InvalidValue {
+                    name: "snapshot".into(),
+                    reason: format!("a snapshot name is at most {MAX_SNAPSHOT_NAME} characters"),
                 });
             }
             Ok(name.to_string())
@@ -47,6 +59,14 @@ impl DevelopState {
                         format!("updated snapshot {name:?}")
                     }
                     None => {
+                        if self.snapshots.len() >= MAX_SNAPSHOTS {
+                            return Err(Error::InvalidValue {
+                                name: "snapshot".into(),
+                                reason: format!(
+                                    "a photo keeps at most {MAX_SNAPSHOTS} snapshots; delete one first"
+                                ),
+                            });
+                        }
                         self.snapshots.push(Snapshot {
                             name: name.clone(),
                             settings,
@@ -83,29 +103,42 @@ impl DevelopState {
             .then(|| serde_json::json!({ "version": 1, "snapshots": self.snapshots }).to_string())
     }
 
-    /// Read stored snapshots (a bad one is skipped).
+    /// Read stored snapshots (a bad one is skipped; past [`MAX_SNAPSHOTS`] the
+    /// rest are left out, and a long name is cut).
     pub(super) fn restore_snapshots(&mut self, json: &serde_json::Value) {
         let Some(items) = json.get("snapshots").and_then(|v| v.as_array()) else {
             return;
         };
-        for item in items {
-            let name = item.get("name").and_then(|n| n.as_str());
-            let settings = item.get("settings").and_then(|s| s.as_object());
-            let (Some(name), Some(settings)) = (name, settings) else {
-                continue;
-            };
-            let settings: Option<BTreeMap<String, Value>> = settings
-                .iter()
-                .map(|(k, v)| convert::value_from_saved(k, v).ok().map(|v| (k.clone(), v)))
-                .collect();
-            if let Some(settings) = settings {
-                if !self.snapshots.iter().any(|s| s.name == name) {
-                    self.snapshots.push(Snapshot {
-                        name: name.to_string(),
-                        settings,
-                    });
-                }
+        for snap in parse_snapshots(items) {
+            if self.snapshots.len() < MAX_SNAPSHOTS
+                && !self.snapshots.iter().any(|s| s.name == snap.name)
+            {
+                self.snapshots.push(snap);
             }
         }
     }
+}
+
+/// Snapshots from stored JSON items: the first [`MAX_SNAPSHOTS`], a bad one
+/// skipped, a long name cut.
+pub(super) fn parse_snapshots(items: &[serde_json::Value]) -> Vec<Snapshot> {
+    let mut out = Vec::new();
+    for item in items.iter().take(MAX_SNAPSHOTS) {
+        let name = item.get("name").and_then(|n| n.as_str());
+        let settings = item.get("settings").and_then(|s| s.as_object());
+        let (Some(name), Some(settings)) = (name, settings) else {
+            continue;
+        };
+        let settings: Option<BTreeMap<String, Value>> = settings
+            .iter()
+            .map(|(k, v)| convert::value_from_saved(k, v).ok().map(|v| (k.clone(), v)))
+            .collect();
+        if let Some(settings) = settings {
+            out.push(Snapshot {
+                name: name.chars().take(MAX_SNAPSHOT_NAME).collect(),
+                settings,
+            });
+        }
+    }
+    out
 }

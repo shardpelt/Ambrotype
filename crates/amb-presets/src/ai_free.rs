@@ -182,9 +182,9 @@ pub fn ai_parts(settings: &BTreeMap<String, Value>) -> Vec<String> {
     if spots_on {
         for area in retouch::areas(settings) {
             let Value::Struct(a) = area else { continue };
-            let ai =
-                SpotKind::of(a).is_some_and(|k| k.synthesised()) && retouch::source(a).is_none();
-            if ai {
+            // The engine ignores a Remove spot's source and fills it from the
+            // model (`retouch/mod.rs`), so it is AI whatever it stores.
+            if SpotKind::of(a).is_some_and(|k| k.synthesised()) {
                 add("AI Remove spot".to_string());
             }
         }

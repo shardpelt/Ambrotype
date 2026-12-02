@@ -21,7 +21,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A6 | Should | fixed cfd1d96 | Rerunning a cut-off import never copies the sidecar that failed | `crates/amb-library/src/import/plan.rs:105` | R1 |
 | A7 | Should | open | Collection add and remove are O(n²) | `crates/amb-library/src/collections.rs:182` | R1 |
 | A8 | Should | open | Opening one folder parses the whole catalogue (`Catalog::all()`) | `crates/amb-gui/src/library.rs:85` | R1 |
-| A9 | Should | open | Deleting a snapshot adds no undo step | `crates/amb-protocol/src/state/snapshots.rs:56` | R1 |
+| A9 | Should | fixed 1a2b690 | Deleting a snapshot adds no undo step | `crates/amb-protocol/src/state/snapshots.rs:56` | R1 |
 | A10 | Should | fixed dbff9b9 | Trash stops half-way on an error, and trashes a symlink's target instead of the link | `crates/amb-library/src/files.rs:242` | R1 |
 | A11 | Should | fixed b277938 | A keyword rename stops at the first bad sidecar with no list of what changed; `relink` ignores write errors | `crates/amb-library/src/keywords/mod.rs:217` | R1 |
 | A12 | Should | partly fixed (F1): unreadable sidecar and failed write tested; apply rollback and two writers open | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
@@ -49,7 +49,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S1-13 | Should | fixed (F1) | Writing place names can replace a sidecar that could not be read | `crates/amb-library/src/places.rs:424-437` | R2 |
 | S1-14 | Should | open | One unreadable photo cancels the whole contact sheet | `crates/amb-library/src/contact.rs:83-91` | R2 |
 | S1-15 | Should | partly fixed (F1): the write; the name clash and delete path stay open | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
-| S1-16 | Should | open | The published command schema rejects commands the program accepts | `crates/amb-protocol/src/schema.rs:123-128` | R2 |
+| S1-16 | Should | fixed 18e6090 | The published command schema rejects commands the program accepts | `crates/amb-protocol/src/schema.rs:123-128` | R2 |
 | S1-17 | Should | fixed c1875b3 | Text from a command can hold characters XML 1.0 forbids | `crates/amb-protocol/src/convert.rs:159-166` | R2 |
 | S1-18 | Should | fixed 25795c5 | Zero f-number counts as "wide open" in Insights | `crates/amb-library/src/insights/advice.rs:338-352` | R2 |
 | S1-19 | Should | fixed aa0b18c | The GPX reader accepts positions that are not on Earth | `crates/amb-library/src/gpx.rs:38-44` | R2 |
@@ -152,7 +152,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-6 | Should | open | After a failed model load, "install it first" stays for 5 minutes even after it is installed | `crates/amb-ai/src/model.rs:617-650` | R8 |
 | S7-7 | Should | open | AI Remove and Select Object keep results from the model you switched away from | `crates/amb-ai/src/remove.rs:336-345` | R8 |
 | S7-8 | Should | open | A model counts as installed by its file size only, and two programs share one temp name | `crates/amb-ai/src/store.rs:27-36` | R8 |
-| S7-9 | Should | open | The XMP writer still writes files other readers reject or change, beyond S1-1 and S1-17 | `crates/amb-presets/src/xmp_writer.rs:15-27` | R8 |
+| S7-9 | Should | fixed 0180c68 | The XMP writer still writes files other readers reject or change, beyond S1-1 and S1-17 | `crates/amb-presets/src/xmp_writer.rs:15-27` | R8 |
 | S7-10 | Should | fixed (F3a) | A setting written as `nan` or `inf` reaches the render | `crates/amb-presets/src/value.rs:34` | R8 |
 | S7-11 | Should | open | Install and unpack have no tests for the paths that matter | `crates/amb-ai/src/tests.rs` | R8 |
 | S7-12 | Nice | open | The zip reader allocates and inflates by the header's size | `crates/amb-ai/src/archive.rs:140-142` | R8 |
@@ -299,20 +299,20 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A21-16 | Should | fixed 338690b | Verify and backup checks skip the raw's JPEG and the sidecars | `crates/amb-library/src/safety/mod.rs:62-92` | R17 |
 | A21-17 | Should | fixed fd5e887 (styles; a flat-field profile stores no name to compare, so its slug is its name and it is unchanged) | Two different style names can overwrite each other | `crates/amb-library/src/styles.rs:563-575` | R17 |
 | A21-18 | Should | fixed fd5e887 | A keyword path with 100,000 parts overflows the stack | `crates/amb-library/src/keywords/mod.rs:26-32,292-300,305-337` | R17 |
-| A21-19 | Should | open | A very long setting name hangs the error message | `crates/amb-protocol/src/catalog.rs:185-221,252-265` | R17 |
+| A21-19 | Should | fixed 93830cd | A very long setting name hangs the error message | `crates/amb-protocol/src/catalog.rs:185-221,252-265` | R17 |
 | A21-20 | Should | fixed fd5e887 | AI-free mode reads "off" when there is no settings folder | `crates/amb-library/src/ai_free.rs:13-20` | R17 |
 | A22-1 | Must | fixed f8ca91c | `amb edit` and the MCP `edit` tool never save a snapshot-only change | `crates/amb-protocol/src/edit.rs:55-56` | R18 |
 | A22-2 | Must | fixed (F3b) | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
 | A22-3 | Must | fixed (F13b) | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
-| A22-4 | Should | open | An AI Remove spot that has a source point is not counted as AI | `crates/amb-presets/src/ai_free.rs:159-160` | R18 |
+| A22-4 | Should | fixed aa092ee | An AI Remove spot that has a source point is not counted as AI | `crates/amb-presets/src/ai_free.rs:159-160` | R18 |
 | A22-5 | Should | open | A3, worse than written: the editor saves foreign metadata from a stale copy, and nobody checks the file before the write | `crates/amb-gui/src/session/mod.rs:469-476` | R18 |
-| A22-6 | Should | open | The undo history in memory has no cap, and every command copies all of it | `state/mod.rs:67` | R18 |
-| A22-7 | Should | open | `save_snapshot` over an existing name destroys the old snapshot with no undo | `state/snapshots.rs:38-42` | R18 |
-| A22-8 | Should | open | Snapshots have no count or size limit and sit outside the history budget | `state/snapshots.rs:23-50` | R18 |
-| A22-9 | Should | open | XML-illegal characters go into the sidecar unchanged: S1-17 is wider than written | `crates/amb-presets/src/xmp_writer.rs:15-27` | R18 |
-| A22-10 | Should | open | Undo and redo apply the stored history without checking it | `state/files.rs:27-48` | R18 |
-| A22-11 | Should | open | `read_info` treats an empty element as an open one | `sidecar/read.rs:66-90` | R18 |
-| A22-12 | Should | open | The data-loss and untrusted-input paths of this crate have no tests | `tests/protocol.rs` | R18 |
+| A22-6 | Should | fixed 1a2b690 | The undo history in memory has no cap, and every command copies all of it | `state/mod.rs:67` | R18 |
+| A22-7 | Should | fixed 1a2b690 | `save_snapshot` over an existing name destroys the old snapshot with no undo | `state/snapshots.rs:38-42` | R18 |
+| A22-8 | Should | fixed 1a2b690 | Snapshots have no count or size limit and sit outside the history budget | `state/snapshots.rs:23-50` | R18 |
+| A22-9 | Should | fixed 0180c68 | XML-illegal characters go into the sidecar unchanged: S1-17 is wider than written | `crates/amb-presets/src/xmp_writer.rs:15-27` | R18 |
+| A22-10 | Should | fixed 1a2b690 | Undo and redo apply the stored history without checking it | `state/files.rs:27-48` | R18 |
+| A22-11 | Should | fixed b234fb2, 93d988c | `read_info` treats an empty element as an open one | `sidecar/read.rs:66-90` | R18 |
+| A22-12 | Should | fixed aa092ee, 74c590b (the two-writers test is F26) | The data-loss and untrusted-input paths of this crate have no tests | `tests/protocol.rs` | R18 |
 | A22-13 | Nice | open | A foreign attribute with an unknown entity makes every save of that sidecar fail | `sidecar/write.rs:377` | R18 |
 | A22-14 | Nice | open | The undo history stores the full local path of a preset in the sidecar | `command.rs` | R18 |
 | A22-15 | Nice | open | `write_atomic` drops the sidecar's permissions and replaces a symlinked sidecar | `crates/amb-presets/src/files.rs:28-38` | R18 |
@@ -390,7 +390,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U4-17 | Nice | open | Lightroom move: the Write button keeps an old plan for 400 ms after a field changes | `ui/library/lrcat.js:181-189` | R22 |
 | U4-18 | Nice | open | Place search shows an old answer | `ui/library/place-picker.js:296-316` | R22 |
 | U5-1 | Must | fixed 11c2b7c | Select object and Guided Upright stay open on the next photo, with the last photo's data | `ui/develop/photo.js:46-48` | R23 |
-| U5-2 | Should | open | A brush stroke or spot that leaves the photo, or is long, is refused whole, with a message nobody can act on | `crates/amb-protocol/src/masks/mod.rs:48` | R23 |
+| U5-2 | Should | fixed 6bc1186 | A brush stroke or spot that leaves the photo, or is long, is refused whole, with a message nobody can act on | `crates/amb-protocol/src/masks/mod.rs:48` | R23 |
 | U5-3 | Should | open | Escape does not cancel a drag in progress; releasing the button then adds the mask or part | `ui/tools/masks.js:168-176` | R23 |
 | U5-4 | Should | open | A drag can be left stuck: three tools have no cancel and none checks the buttons | `ui/tools/spots.js:395-482` | R23 |
 | U5-5 | Should | open | Two quick brush strokes can make two masks | `ui/tools/masks.js:358-396` | R23 |

@@ -106,18 +106,27 @@ pub struct Merged {
 const CLIP_SOFT: f32 = 0.80;
 /// ... to this one.
 const CLIP_HARD: f32 = 0.96;
+/// Most frames one HDR merge takes: each is held decoded (12 bytes a pixel),
+/// so a whole folder picked by mistake would fill the memory.
+pub const MAX_HDR_FRAMES: usize = 15;
 /// Largest shift alignment finds: 2^levels − 1 pixels.
 const ALIGN_LEVELS: usize = 6;
 
-/// Merge bracketed frames of one scene. They must be the same size (the same
-/// camera, unrotated).
-pub fn hdr(frames: &[CameraImage], opts: &HdrOptions) -> Result<Merged, crate::Error> {
+/// The first frame, once the frames are fit to merge: between two and
+/// [`MAX_HDR_FRAMES`], one size, raw.
+fn check_frames(frames: &[CameraImage]) -> Result<&CameraImage, crate::Error> {
     let unsupported = |m: String| crate::Error::Unsupported(m);
     let first = frames
         .first()
         .ok_or_else(|| unsupported("HDR merge needs photos".into()))?;
     if frames.len() < 2 {
         return Err(unsupported("HDR merge needs at least two photos".into()));
+    }
+    if frames.len() > MAX_HDR_FRAMES {
+        return Err(unsupported(format!(
+            "HDR merge takes at most {MAX_HDR_FRAMES} photos (this is {}); pick the bracketed ones",
+            frames.len()
+        )));
     }
     let (w, h) = (first.width, first.height);
     if frames.iter().any(|f| (f.width, f.height) != (w, h)) {
@@ -131,6 +140,15 @@ pub fn hdr(frames: &[CameraImage], opts: &HdrOptions) -> Result<Merged, crate::E
                 .into(),
         ));
     }
+    Ok(first)
+}
+
+/// Merge bracketed frames of one scene. They must be the same size (the same
+/// camera, unrotated).
+pub fn hdr(frames: &[CameraImage], opts: &HdrOptions) -> Result<Merged, crate::Error> {
+    let unsupported = |m: String| crate::Error::Unsupported(m);
+    let first = check_frames(frames)?;
+    let (w, h) = (first.width, first.height);
 
     // 1. Order by exposure (EXIF, else mean brightness) and take the middle.
     let nominal: Vec<Option<f64>> = frames.iter().map(nominal_exposure).collect();
@@ -673,5 +691,16 @@ mod tests {
             .is_err()
         );
         assert!(hdr(&[a, b], &HdrOptions::default()).is_err());
+    }
+
+    #[test]
+    fn too_many_frames_are_refused_first() {
+        let a = frame(1.0, (1, 60), (0.0, 0.0), 8, 8);
+        let many = vec![a; MAX_HDR_FRAMES + 1];
+        let e = hdr(&many, &HdrOptions::default())
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(e.contains(&MAX_HDR_FRAMES.to_string()), "{e}");
     }
 }

@@ -251,7 +251,7 @@ fn with_crop(settings: &BTreeMap<String, Value>, crop: [f64; 4]) -> BTreeMap<Str
 
 /// The sidecars `n` new copies of `photo` will have, for a dry run.
 fn copy_paths(photo: &Path, n: usize) -> Vec<PathBuf> {
-    let first = amb_engine::new_virtual_copy_path(photo);
+    let first = amb_engine::next_virtual_copy_path(photo);
     let name = first
         .file_name()
         .unwrap_or_default()

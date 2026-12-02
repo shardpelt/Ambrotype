@@ -1415,6 +1415,69 @@ fn a_flat_field_evens_out_a_vignetted_scan() {
 }
 
 #[test]
+fn a_partly_set_group_of_settings_is_reported() {
+    for (pairs, name) in [
+        (vec![("amb:FilmBaseRed", "0.8")], "amb:FilmBase"),
+        (
+            vec![
+                ("amb:NegativeDensityLowRed", "0.1"),
+                ("amb:NegativeDensityLowBlue", "0.1"),
+            ],
+            "amb:NegativeDensityLow",
+        ),
+        (
+            vec![("amb:NegativeDensityHighGreen", "1.1")],
+            "amb:NegativeDensityHigh",
+        ),
+        (
+            vec![("amb:NegativeCrossoverRed", "0.1 0.2 x")],
+            "amb:NegativeCrossoverRed",
+        ),
+    ] {
+        let (_, notes) = DevelopSettings::from_settings(&map(&pairs));
+        let hit: Vec<_> = notes.iter().filter(|n| n.starts_with(name)).collect();
+        assert_eq!(hit.len(), 1, "{pairs:?}: {notes:?}");
+    }
+    let whole = [
+        ("amb:FilmBaseRed", "0.8"),
+        ("amb:FilmBaseGreen", "0.6"),
+        ("amb:FilmBaseBlue", "0.4"),
+        ("amb:NegativeCrossoverRed", "0.1 0.2 0.3"),
+    ];
+    let (_, notes) = DevelopSettings::from_settings(&map(&whole));
+    assert!(
+        !notes
+            .iter()
+            .any(|n| n.starts_with("amb:FilmBase") || n.starts_with("amb:NegativeCross")),
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn a_negative_readout_reads_the_flat_fielded_scan() {
+    let (img, f) = vignetted_scan(300, 200);
+    let mut s = DevelopSettings {
+        flat_field: Some(f),
+        ..Default::default()
+    };
+    s.negative.enabled = true;
+    let at = |p: [f64; 2]| {
+        negative_readout(&img, &s, Some(p))
+            .and_then(|r| r.probe)
+            .expect("a probe")
+            .density
+    };
+    // An even scene once its light is divided out: corner and centre agree.
+    let (corner, centre) = (at([0.02, 0.02]), at([0.5, 0.5]));
+    for c in 0..3 {
+        assert!(
+            (corner[c] - centre[c]).abs() < 0.02,
+            "{corner:?} {centre:?}"
+        );
+    }
+}
+
+#[test]
 fn region_with_a_flat_field_matches() {
     let (mut img, f) = vignetted_scan(640, 480);
     // Texture on top, so a wrong offset would show.

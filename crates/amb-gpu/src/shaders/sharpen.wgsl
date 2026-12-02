@@ -57,15 +57,6 @@ fn sharpen_level(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_work
     lvl[i] = encode(clamp(y, -MAX_LINEAR, MAX_LINEAR));
 }
 
-// detail/util.rs `smoothstep`: a step when the edges meet.
-fn step_edges(e0: f32, e1: f32, x: f32) -> f32 {
-    if (e1 <= e0) {
-        return select(0.0, 1.0, x >= e0);
-    }
-    let t = clamp((x - e0) / (e1 - e0), 0.0, 1.0);
-    return t * t * (3.0 - 2.0 * t);
-}
-
 // The edge mask before its final blur, from the blurred level in `blur`.
 @compute @workgroup_size(256)
 fn edge_mask(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
@@ -78,7 +69,7 @@ fn edge_mask(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgrou
     let up = select(y - 1u, 0u, y == 0u) * sp.w;
     let down = min(y + 1u, sp.h - 1u) * sp.w;
     let gy = 0.5 * (blur[down + x] - blur[up + x]);
-    raw[i] = step_edges(sp.e0, sp.e1, sqrt(gx * gx + gy * gy));
+    raw[i] = smoothstep_(sp.e0, sp.e1, sqrt(gx * gx + gy * gy));
 }
 
 fn soft_limit(v: f32, lo: f32, hi: f32, margin: f32) -> f32 {

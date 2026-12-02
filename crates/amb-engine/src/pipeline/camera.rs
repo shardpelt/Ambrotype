@@ -227,16 +227,21 @@ impl CameraStage {
     }
 }
 
+/// `img` with `s`'s flat-field profile applied, when it has one.
+pub(super) fn flat_fielded(img: &CameraImage, s: &DevelopSettings) -> Option<CameraImage> {
+    s.flat_field.as_ref().map(|f| {
+        let mut rgb = img.rgb.clone();
+        f.apply(&mut rgb, img.width, img.height);
+        CameraImage { rgb, ..img.clone() }
+    })
+}
+
 /// Stage 0 for `img` developed with `s`.
 pub(crate) fn camera_stage(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> CameraStage {
     // 0a. Flat-field: the light's unevenness out of the whole sensor image
     // (so a crop, a region and a preview copy agree), then the rest of the
     // stage runs on the corrected copy.
-    let flat = s.flat_field.as_ref().map(|f| {
-        let mut rgb = img.rgb.clone();
-        f.apply(&mut rgb, img.width, img.height);
-        CameraImage { rgb, ..img.clone() }
-    });
+    let flat = flat_fielded(img, s);
     let mut stage = camera_stage_on(flat.as_ref().unwrap_or(img), s, pass);
     // The stage's RGB would otherwise be the uncorrected image.
     if let Some(f) = flat {

@@ -666,3 +666,55 @@ fn a_crafted_sidecar_is_cut_to_the_caps() {
     let (m, _) = Masks::from_settings(&settings(vec![correction(parts)]));
     assert_eq!(m.corrections[0].parts.len(), MAX_MASK_PARTS);
 }
+
+#[test]
+fn colour_samples_outside_the_picture_are_dropped_not_clamped() {
+    let (w, h) = (20, 20);
+    // Left half one colour, right half another.
+    let lab: Vec<[f32; 3]> = (0..w * h)
+        .map(|i| {
+            if i % w < w / 2 {
+                [0.2, 0.0, 0.0]
+            } else {
+                [0.8, 0.0, 0.0]
+            }
+        })
+        .collect();
+    let frame = Frame::new((w, h), None);
+    // A sample the crop cut out (u = 1.5) is not the edge's colour.
+    let got = geometry::sample_colours(&lab, w, h, &frame, &[(0.25, 0.5), (1.5, 0.5), (0.5, -0.4)]);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!((got[0][0] - 0.2).abs() < 1e-4);
+    // No samples left: the mask selects nothing.
+    let mut plane = vec![1.0f32; w * h];
+    let none = geometry::sample_colours(&lab, w, h, &frame, &[(1.5, 0.5)]);
+    geometry::draw_color_range(&mut plane, &lab, &none, 0.5, &MaskStrengths::default());
+    assert!(plane.iter().all(|v| *v == 0.0));
+}
+
+#[test]
+fn a_failed_model_still_takes_its_place_in_the_map_list() {
+    use crate::subject::MapKind;
+    let _finder = FinderTest::hold();
+    crate::subject::set_finder(std::sync::Arc::new(
+        |_: MapKind, _: &[f32], _: usize, _: usize| Err("no model".to_string()),
+    ));
+    let (w, h) = (16, 16);
+    let srgb = vec![0.5f32; w * h * 3];
+    let ai = st(&[("What", text("Mask/Image")), ("MaskSubType", text("1"))]);
+    let (m, _) = Masks::from_settings(&settings(vec![correction(vec![ai])]));
+    let r = Reference {
+        srgb: Some(&srgb),
+        ..reference(w, h)
+    };
+    let mut targets = Targets::default();
+    draw_correction(
+        &m.corrections[0],
+        &Frame::new((w, h), None),
+        &r,
+        &mut targets,
+    );
+    assert_eq!(targets.sky_measured.len(), 1);
+    assert!(targets.sky_measured[0].data.iter().all(|v| *v == 0.0));
+    assert_eq!(targets.notes.len(), 1, "{:?}", targets.notes);
+}

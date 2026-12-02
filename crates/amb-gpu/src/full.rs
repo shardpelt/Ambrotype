@@ -17,12 +17,27 @@ use crate::Gpu;
 /// with Clarity, Shadows, Dehaze and the raw defaults; a lens warp adds the
 /// source photo).
 const COPIES: usize = 13;
+/// Extra photo-sized buffers (3 floats a pixel each) a stage holds on top of
+/// [`COPIES`], counted from its allocations: luminance noise reduction
+/// (24 planes) and Defringe Auto (12 floats a pixel).
+const LUMINANCE_NR_COPIES: usize = 8;
+const DEFRINGE_AUTO_COPIES: usize = 4;
+
+/// The photo-sized buffers a render of `plan` may hold at once.
+fn copies(plan: &amb_engine::plan::Plan) -> usize {
+    use amb_engine::plan::Step;
+    COPIES
+        + plan.steps.iter().fold(0, |n, s| match s {
+            Step::LuminanceNr(_) => n + LUMINANCE_NR_COPIES,
+            Step::Defringe(d) if d.auto => n + DEFRINGE_AUTO_COPIES,
+            _ => n,
+        })
+}
 
 /// One full-size render at a time: two would need twice the memory.
 static TURN: Mutex<()> = Mutex::new(());
 
-/// Set once a full-size render failed on this GPU: later ones go straight
-/// to the CPU.
+/// Set once this GPU's device was lost: later renders go straight to the CPU.
 static FAILED: AtomicBool = AtomicBool::new(false);
 
 /// Where the last full-size render was made.
@@ -78,19 +93,26 @@ fn on_gpu(
     // A whole photo at once when it fits; else in tiles that do.
     let fits = (gpu.memory_budget() / (12 * COPIES)).min(gpu.max_pixels());
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let out = if img.width * img.height <= fits {
+    let pixels = img.width * img.height;
+    // The stages that are on decide how many copies it holds: a photo that
+    // fits plain may not with luminance noise reduction.
+    let whole = if pixels <= fits {
         let plan = amb_engine::plan::plan(img, develop)?;
-        safely(gpu, &plan)?
+        (pixels * copies(&plan) <= fits * COPIES).then_some(plan)
     } else {
-        tiled(gpu, img, develop, fits)?
+        None
+    };
+    let out = match whole {
+        Some(plan) => safely(gpu, &plan)?,
+        None => tiled(gpu, img, develop, fits)?,
     };
     Ok((out, gpu.name()))
 }
 
 /// `plan` rendered on `gpu` for the editor's preview, or why not (the caller
 /// then renders on the CPU). Refuses after any GPU failure, and a plan past
-/// what one render takes; a panic or an error from the render turns the GPU
-/// off the same way a failed full-size render does.
+/// what one render takes; a lost device turns the GPU off the same way it
+/// does for a full-size render.
 pub fn preview(gpu: &Gpu, plan: &amb_engine::plan::Plan) -> Result<Image, String> {
     if FAILED.load(Ordering::Relaxed) {
         return Err("the GPU failed an earlier render".into());
@@ -102,19 +124,34 @@ pub fn preview(gpu: &Gpu, plan: &amb_engine::plan::Plan) -> Result<Image, String
 }
 
 /// `plan` rendered on `gpu`, or why not. wgpu reports running out of
-/// memory, or a lost device, by panicking; either turns the GPU off for
-/// full-size renders.
+/// memory, or a lost device, by panicking. Only a lost device turns the GPU
+/// off for the session; running out of memory, or a picture with a NaN or
+/// infinite pixel, sends this one render to the CPU.
 fn safely(gpu: &Gpu, plan: &amb_engine::plan::Plan) -> Result<Image, String> {
-    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| gpu.render(plan)));
+    let (out, device_lost) = judge(std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+        || gpu.render(plan),
+    )));
+    if device_lost {
+        FAILED.store(true, Ordering::Relaxed);
+    }
+    out
+}
+
+/// A render's outcome as `safely` sees it: the image or why not, and whether
+/// the device itself is gone.
+fn judge(out: std::thread::Result<Image>) -> (Result<Image, String>, bool) {
     match out {
-        Ok(out) if out.rgb.iter().all(|v| v.is_finite()) => Ok(out),
-        Ok(_) => {
-            FAILED.store(true, Ordering::Relaxed);
-            Err("the GPU's render had invalid pixels".into())
-        }
-        Err(_) => {
-            FAILED.store(true, Ordering::Relaxed);
-            Err("the GPU failed (out of memory?)".into())
+        Ok(out) if out.rgb.iter().all(|v| v.is_finite()) => (Ok(out), false),
+        Ok(_) => (Err("the GPU's render had invalid pixels".into()), false),
+        Err(payload) => {
+            let said = payload
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| payload.downcast_ref::<&str>().copied())
+                .unwrap_or_default()
+                .to_lowercase();
+            let lost = said.contains("lost") || said.contains("destroyed");
+            (Err("the GPU failed (out of memory?)".into()), lost)
         }
     }
 }
@@ -157,7 +194,9 @@ fn tiled(
             let r = amb_engine::plan::plan_region(img, develop, window, &globals)?;
             // A lens warp reads the part of the photo the tile maps to.
             let source = r.plan.warp.as_ref().map_or(0, |w| w.source.len() / 3);
-            if (r.plan.width * r.plan.height).max(source) > fits && side > MIN_TILE {
+            if (r.plan.width * r.plan.height).max(source) * copies(&r.plan) > fits * COPIES
+                && side > MIN_TILE
+            {
                 // The margins (or the warp's source) are wider than
                 // guessed: smaller tiles, and this row again.
                 side = (side * 7 / 10).max(MIN_TILE);
@@ -186,6 +225,41 @@ mod tests {
     use super::*;
     use crate::develop::tests::{compare, photo, settings};
     use crate::device::tests::gpu;
+
+    #[test]
+    fn only_a_lost_device_turns_the_gpu_off() {
+        let img = Image {
+            width: 1,
+            height: 1,
+            rgb: vec![f32::NAN; 3],
+        };
+        let (out, lost) = judge(Ok(img));
+        assert!(
+            out.is_err() && !lost,
+            "a NaN pixel is this render's problem"
+        );
+        let (out, lost) = judge(Err(Box::new("Out of memory".to_string())));
+        assert!(out.is_err() && !lost);
+        let (out, lost) = judge(Err(Box::new("Parent device is lost")));
+        assert!(out.is_err() && lost);
+    }
+
+    #[test]
+    fn heavy_stages_count_more_copies() {
+        let img = photo(64, 48);
+        let n = amb_presets::Value::Number;
+        let plain =
+            amb_engine::plan::plan(&img, &settings(&[("ColorNoiseReduction", n(0.0))])).unwrap();
+        let heavy = amb_engine::plan::plan(
+            &img,
+            &settings(&[
+                ("ColorNoiseReduction", n(0.0)),
+                ("LuminanceSmoothing", n(50.0)),
+            ]),
+        )
+        .unwrap();
+        assert!(copies(&heavy) >= copies(&plain) + LUMINANCE_NR_COPIES);
+    }
 
     #[test]
     fn a_large_photo_renders_in_tiles_like_the_cpu() {

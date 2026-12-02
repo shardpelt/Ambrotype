@@ -158,3 +158,49 @@ fn copies_broadcasts_pads_and_reductions() {
     let e = s.unary(Unary::GeluExact, &t);
     assert!((s.download(&e)[1] - 0.841_344_7).abs() < 1e-5);
 }
+
+#[test]
+fn a_conv_or_matmul_past_the_dispatch_limit_does_not_fit() {
+    let big = Conv {
+        n: 1,
+        o: 8,
+        oh: 2048,
+        ow: 2048,
+        group: 1,
+        ..Conv::default()
+    };
+    assert!(!big.fits_dispatch());
+    let small = Conv {
+        oh: 64,
+        ow: 64,
+        ..big
+    };
+    assert!(small.fits_dispatch());
+    let mm = |m, n| MatMul {
+        m,
+        n,
+        batch: [1; 3],
+        ..MatMul::default()
+    };
+    assert!(mm(100, 100).fits_dispatch());
+    assert!(!mm(100, 65_535 * 64 + 1).fits_dispatch());
+    assert!(!mm(65_535 * 64 + 1, 100).fits_dispatch());
+}
+
+#[test]
+fn pow_of_a_negative_number_follows_onnx() {
+    let Some(gpu) = gpu() else { return };
+    let mut s = gpu.nn();
+    let x = [-2.0f32, -0.5, 0.0, 1.5, -3.0];
+    let t = s.upload(&x, &[5]);
+    // The tanh GELU's cube: a real number for a negative input.
+    let cube = s.unary(Unary::PowConst(3.0), &t);
+    let got = s.download(&cube);
+    close(&got, &x.map(|v| v.powi(3)), 1e-5);
+    let even = s.unary(Unary::PowConst(2.0), &t);
+    close(&s.download(&even), &x.map(|v| v * v), 1e-5);
+    // A fraction of a negative number is NaN, as in ONNX.
+    let root = s.unary(Unary::PowConst(0.5), &t);
+    let got = s.download(&root);
+    assert!(got[0].is_nan() && got[3].is_finite());
+}

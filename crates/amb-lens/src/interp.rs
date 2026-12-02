@@ -16,6 +16,28 @@ pub(crate) fn pick_key(keys: impl IntoIterator<Item = f64>, at: Option<f64>) -> 
     keys.all(|k| (k - first).abs() < 1e-6).then_some(first)
 }
 
+/// How far past its nearest calibrated focal length a shot may be (as a
+/// fraction of that focal length) and still take that end's numbers. Lensfun
+/// clamps at any distance; a zoom measured at 18 and 24 mm says nothing about
+/// 70 mm, so past this the correction is left out.
+pub(crate) const MAX_ZOOM_GAP: f64 = 0.25;
+
+/// The shot's focal length is known and further outside the calibrated
+/// `keys` than [`MAX_ZOOM_GAP`].
+pub(crate) fn outside_range(keys: impl IntoIterator<Item = f64>, at: Option<f64>) -> bool {
+    let Some(at) = at.filter(|x| x.is_finite() && *x > 0.0) else {
+        return false;
+    };
+    let (lo, hi) = keys
+        .into_iter()
+        .filter(|k| k.is_finite() && *k > 0.0)
+        .fold((f64::MAX, 0.0f64), |(lo, hi), k| (lo.min(k), hi.max(k)));
+    if hi == 0.0 {
+        return false;
+    }
+    at < lo * (1.0 - MAX_ZOOM_GAP) || at > hi * (1.0 + MAX_ZOOM_GAP)
+}
+
 /// Linear interpolation over samples sorted by key, clamped to the ends.
 /// When `lerp` cannot blend two samples (different model kinds) the nearer
 /// one is taken.

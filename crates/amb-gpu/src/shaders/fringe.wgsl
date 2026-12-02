@@ -66,14 +66,6 @@ fn to_working(l: vec3<f32>) -> vec3<f32> {
     );
 }
 
-// The CPU's smoothstep: a step when the edges meet or cross.
-fn ss(e0: f32, e1: f32, x: f32) -> f32 {
-    if (e1 <= e0) {
-        return select(0.0, 1.0, x >= e0);
-    }
-    return smoothstep_(e0, e1, x);
-}
-
 fn hue_deg(a: f32, b: f32) -> f32 {
     let d = degrees(atan2(b, a));
     return d - 360.0 * floor(d / 360.0);
@@ -88,7 +80,7 @@ fn hue_weight(hue: f32, lo: f32, hi: f32) -> f32 {
     let centre = 0.5 * (lo + hi);
     let half = 0.5 * (hi - lo);
     let dist = abs(rem360(hue - centre + 540.0) - 180.0);
-    return 1.0 - ss(half, half + 8.0, dist);
+    return 1.0 - smoothstep_(half, half + 8.0, dist);
 }
 
 fn load_lab(i: u32) -> vec3<f32> {
@@ -159,7 +151,7 @@ fn df_manual(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgrou
     if (i >= fp.n) {
         return;
     }
-    let e = ss(fp.contrast[0], fp.contrast[1], window_range(i));
+    let e = smoothstep_(fp.contrast[0], fp.contrast[1], window_range(i));
     if (e <= 0.0) {
         return;
     }
@@ -185,7 +177,7 @@ fn df_edge(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups
     if (i >= fp.n) {
         return;
     }
-    let e = ss(fp.contrast[0], fp.contrast[1], window_range(i));
+    let e = smoothstep_(fp.contrast[0], fp.contrast[1], window_range(i));
     let flat_ = 1.0 - e;
     let l = load_lab(i);
     edge[i] = e;
@@ -225,7 +217,7 @@ fn in_hues(hue: f32) -> f32 {
     for (var k = 0u; k < 2u; k++) {
         let lo = fp.hues[2u * k];
         let hi = fp.hues[2u * k + 1u];
-        best = max(best, ss(lo - 10.0, lo, hue) * (1.0 - ss(hi, hi + 10.0, hue)));
+        best = max(best, smoothstep_(lo - 10.0, lo, hue) * (1.0 - smoothstep_(hi, hi + 10.0, hue)));
     }
     return best;
 }

@@ -204,7 +204,20 @@ pub fn active(text: &str) -> (Vec<ActiveEffect>, Vec<String>) {
     }
     for e in entries.into_iter().take(MAX_EFFECTS) {
         let amount = (e.amount.clamp(0.0, 200.0) / 100.0) as f32;
-        let place = e.place.as_deref().and_then(Place::parse);
+        let place = match e.place.as_deref() {
+            None => None,
+            Some(name) => match Place::parse(name) {
+                Some(p) => Some(p),
+                // Not "everywhere": a typo would change the whole photo.
+                None => {
+                    notes.push(format!(
+                        "amb:Effects {} (unknown place '{name}', so the effect is left out)",
+                        e.plugin
+                    ));
+                    continue;
+                }
+            },
+        };
         if amount <= 0.0 {
             continue;
         }
@@ -298,6 +311,29 @@ mod tests {
         assert_eq!((e[0].amount, e[0].seed), (100.0, 0));
         assert!(parse("").unwrap().is_empty());
         assert!(parse("{").is_err());
+    }
+
+    #[test]
+    fn an_unknown_place_is_a_note_not_everywhere() {
+        let (out, notes) = active(r#"[{"plugin":"duotone","where":"shadow"}]"#);
+        assert!(out.is_empty());
+        assert!(
+            notes.iter().any(|n| n.contains("unknown place 'shadow'")),
+            "{notes:?}"
+        );
+    }
+
+    #[test]
+    fn too_many_effects_are_cut_with_a_note() {
+        let one = r#"{"plugin":"duotone","where":"nowhere"}"#;
+        let text = format!("[{}]", vec![one; MAX_EFFECTS + 5].join(","));
+        let (_, notes) = active(&text);
+        assert!(
+            notes.iter().any(|n| n.contains("only the first")),
+            "{notes:?}"
+        );
+        // One note for the cut, one for each effect that was looked at.
+        assert_eq!(notes.len(), MAX_EFFECTS + 1);
     }
 
     #[test]

@@ -15,6 +15,8 @@ pub struct Drawn {
     pub colour_targets: Vec<Vec<[f32; 3]>>,
     /// Where Select Sky found the sky.
     pub sky_maps: Vec<SkyMap>,
+    /// What went wrong while drawing (a model that failed), for the person.
+    pub notes: Vec<String>,
 }
 
 /// Draw every mask for an image at the end of the scene-linear stage.
@@ -117,6 +119,7 @@ pub fn draw_in(
         measured: Vec::new(),
         sky_given: sky_maps,
         sky_measured: Vec::new(),
+        notes: Vec::new(),
     };
     for c in &masks.corrections {
         let shown = masks.overlay.is_some() && masks.overlay == c.index;
@@ -141,6 +144,7 @@ pub fn draw_in(
         tile: *tile,
         colour_targets: targets.measured,
         sky_maps: targets.sky_measured,
+        notes: targets.notes,
     }
 }
 

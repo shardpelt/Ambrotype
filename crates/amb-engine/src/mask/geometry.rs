@@ -103,6 +103,8 @@ pub(super) struct Targets<'a> {
     /// a whole one.
     pub(super) sky_given: Option<&'a [SkyMap]>,
     pub(super) sky_measured: Vec<SkyMap>,
+    /// What went wrong while drawing, for the person (a model that failed).
+    pub(super) notes: Vec<String>,
 }
 
 /// Draw one shape into a plane of the output's size.
@@ -208,48 +210,68 @@ pub(super) fn draw_shape(
                 targets.sky_measured.push(map);
             }
         }
-        Shape::Model(kind) => {
-            {
-                let i = targets.sky_measured.len();
-                // Maps are listed in drawing order, sky and subject alike, so
-                // a tile of the 1:1 view uses the whole photo's.
-                let map = match (targets.sky_given.and_then(|g| g.get(i)), r.srgb) {
-                    (Some(m), _) => Some(m.clone()),
-                    // Only the whole photo shows what the subject is.
-                    (None, Some(_)) if !r.tile.is_whole(w, h) => None,
-                    (None, None) => None,
-                    (None, Some(rgb)) => match crate::subject::find(*kind, rgb, w, h) {
-                        Ok(m) => Some(SkyMap {
-                            width: m.width,
-                            height: m.height,
-                            data: m.data,
-                        }),
-                        Err(e) => {
-                            eprintln!("{} mask: {e}", kind.task());
-                            None
-                        }
-                    },
-                };
-                if let Some(map) = map {
-                    let t = &r.tile;
-                    let (fw, fh) = (t.full_width.max(1) as f64, t.full_height.max(1) as f64);
-                    plane.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
-                        let v = (t.y + y) as f64 / fh;
-                        for (x, out) in row.iter_mut().enumerate() {
-                            *out = map.at((t.x + x) as f64 / fw, v);
-                        }
-                    });
-                    // The model sees a shrunk photo, so its edge is soft;
-                    // the photo's own edges sharpen it (a guided filter over
-                    // about a cell and a half of the model's grid).
-                    if let Some(rgb) = r.srgb {
-                        plane = refine_edges(&plane, rgb, w, h, t, map.width.max(map.height));
-                    }
-                    targets.sky_measured.push(map);
-                }
-            }
-        }
+        Shape::Model(kind) => plane = draw_model(*kind, plane, r, targets),
         Shape::Unsupported => {}
+    }
+    plane
+}
+
+/// A Subject, Background or People mask: the model's map (or the whole
+/// photo's, for a tile) drawn into `plane`, whose place in the list of maps
+/// is kept even when there is no map.
+fn draw_model(
+    kind: crate::subject::MapKind,
+    mut plane: Vec<f32>,
+    r: &Reference,
+    targets: &mut Targets,
+) -> Vec<f32> {
+    let (w, h) = (r.width, r.height);
+    let i = targets.sky_measured.len();
+    // Maps are listed in drawing order, sky and subject alike, so
+    // a tile of the 1:1 view uses the whole photo's.
+    let map = match (targets.sky_given.and_then(|g| g.get(i)), r.srgb) {
+        (Some(m), _) => Some(m.clone()),
+        // Only the whole photo shows what the subject is.
+        (None, Some(_)) if !r.tile.is_whole(w, h) => None,
+        (None, None) => None,
+        (None, Some(rgb)) => match crate::subject::find(kind, rgb, w, h) {
+            Ok(m) => Some(SkyMap {
+                width: m.width,
+                height: m.height,
+                data: m.data,
+            }),
+            Err(e) => {
+                eprintln!("{} mask: {e}", kind.task());
+                targets.notes.push(format!("{} mask ({e})", kind.task()));
+                None
+            }
+        },
+    };
+    if let Some(map) = map {
+        let t = &r.tile;
+        let (fw, fh) = (t.full_width.max(1) as f64, t.full_height.max(1) as f64);
+        plane.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+            let v = (t.y + y) as f64 / fh;
+            for (x, out) in row.iter_mut().enumerate() {
+                *out = map.at((t.x + x) as f64 / fw, v);
+            }
+        });
+        // The model sees a shrunk photo, so its edge is soft;
+        // the photo's own edges sharpen it (a guided filter over
+        // about a cell and a half of the model's grid).
+        if let Some(rgb) = r.srgb {
+            plane = refine_edges(&plane, rgb, w, h, t, map.width.max(map.height));
+        }
+        targets.sky_measured.push(map);
+    } else {
+        // No map (a failed model, a tile without the whole
+        // photo): an empty one keeps every later mask's place
+        // in the list.
+        targets.sky_measured.push(SkyMap {
+            width: 1,
+            height: 1,
+            data: vec![0.0],
+        });
     }
     plane
 }
@@ -274,7 +296,9 @@ fn draw_luminance(plane: &mut [f32], l: &[f32], range: [f64; 4]) {
     });
 }
 
-/// The mean colour around each sample (5×5 pixels).
+/// The mean colour around each sample (5×5 pixels). A sample the crop cut
+/// out of the picture is left out: its colour is no longer on the picture,
+/// and the nearest edge's would be a different one.
 pub(super) fn sample_colours(
     lab: &[[f32; 3]],
     w: usize,
@@ -287,11 +311,14 @@ pub(super) fn sample_colours(
     }
     samples
         .iter()
-        .map(|&(u, v)| {
+        .filter_map(|&(u, v)| {
             let (fx, fy) = frame.pixel(u, v);
             let (x, y) = frame.target(fx, fy);
-            let x = x.round().clamp(0.0, (w - 1) as f64) as usize;
-            let y = y.round().clamp(0.0, (h - 1) as f64) as usize;
+            let (x, y) = (x.round(), y.round());
+            if !(0.0..w as f64).contains(&x) || !(0.0..h as f64).contains(&y) {
+                return None;
+            }
+            let (x, y) = (x as usize, y as usize);
             let mut sum = [0.0f32; 3];
             let mut n = 0.0f32;
             for yy in y.saturating_sub(2)..(y + 3).min(h) {
@@ -303,7 +330,7 @@ pub(super) fn sample_colours(
                     n += 1.0;
                 }
             }
-            sum.map(|s| s / n)
+            Some(sum.map(|s| s / n))
         })
         .collect()
 }

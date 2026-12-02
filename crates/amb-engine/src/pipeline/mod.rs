@@ -136,6 +136,9 @@ pub struct Globals {
     pub(crate) mask_dehaze: Vec<dehaze::Estimate>,
     pub(crate) colour_targets: Vec<Vec<[f32; 3]>>,
     pub(crate) sky_maps: Vec<mask::SkyMap>,
+    /// What went wrong in the masks of the last render (a model that
+    /// failed), for the person; the render itself went on without it.
+    pub notes: Vec<String>,
 }
 
 /// How one run of [`develop`] goes.
@@ -580,6 +583,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     if let Some(m) = &masks {
         globals.colour_targets = m.colour_targets.clone();
         globals.sky_maps = m.sky_maps.clone();
+        globals.notes = m.notes.clone();
     }
     match &masks {
         Some(m) => m.apply_defringe(&mut out, &s.lens.defringe, cal),

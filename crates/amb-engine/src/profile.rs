@@ -66,6 +66,9 @@ pub struct ToneCurve {
 
 // ---------------------------------------------------------------- reading
 
+/// Largest baseline exposure offset taken from a profile, in stops (either way).
+const MAX_EXPOSURE_OFFSET: f64 = 10.0;
+
 const UNIQUE_CAMERA_MODEL: u16 = 50708;
 const COLOR_MATRIX_1: u16 = 50721;
 const COLOR_MATRIX_2: u16 = 50722;
@@ -231,6 +234,9 @@ fn mat(v: &[f64]) -> Option<Mat3> {
 }
 
 fn table(dims: &[f64], data: &[f64], srgb: bool) -> Option<HsvTable> {
+    if dims.iter().chain(data).any(|v| !v.is_finite()) {
+        return None;
+    }
     let (h, s, v) = match dims {
         [h, s] => (*h as usize, *s as usize, 1),
         [h, s, v, ..] => (*h as usize, *s as usize, (*v as usize).max(1)),
@@ -327,7 +333,9 @@ impl Dcp {
                 .zip(nums(LOOK_TABLE_DATA))
                 .and_then(|(d, v)| table(d, v, look_srgb)),
             tone_curve,
-            exposure_offset: first(BASELINE_EXPOSURE_OFFSET).unwrap_or(0.0),
+            exposure_offset: first(BASELINE_EXPOSURE_OFFSET)
+                .filter(|v| v.is_finite())
+                .map_or(0.0, |v| v.clamp(-MAX_EXPOSURE_OFFSET, MAX_EXPOSURE_OFFSET)),
             copyright: text(PROFILE_COPYRIGHT),
         })
     }
@@ -552,7 +560,11 @@ impl ToneCurve {
     /// From `ProfileToneCurve`'s (input, output) pairs, linear 0..1.
     pub fn from_points(v: &[f64]) -> Option<ToneCurve> {
         let pts: Vec<(f64, f64)> = v.chunks_exact(2).map(|p| (p[0], p[1])).collect();
-        if pts.len() < 2 || pts.windows(2).any(|w| w[1].0 <= w[0].0) {
+        let in_unit = |v: f64| (0.0..=1.0).contains(&v);
+        if pts.len() < 2
+            || pts.iter().any(|p| !in_unit(p.0) || !in_unit(p.1))
+            || pts.windows(2).any(|w| w[1].0 <= w[0].0)
+        {
             return None;
         }
         let lut = (0..Self::SIZE)
@@ -874,6 +886,19 @@ pub(crate) mod tests {
             }
             let parsed = std::panic::catch_unwind(|| {
                 if let Ok(d) = Dcp::parse(&b) {
+                    assert!(d.exposure_offset.abs() <= MAX_EXPOSURE_OFFSET);
+                    assert!(
+                        d.hue_sat_maps.iter().all(|(_, t)| t
+                            .data
+                            .iter()
+                            .flatten()
+                            .all(|v| v.is_finite()))
+                    );
+                    assert!(
+                        d.tone_curve
+                            .as_ref()
+                            .is_none_or(|t| t.eval(0.5).is_finite())
+                    );
                     let mut px = [0.6f32, 0.3, 0.1];
                     if let Some(m) = d.hue_sat_map(5000.0) {
                         m.apply(&mut px);
@@ -883,6 +908,36 @@ pub(crate) mod tests {
             });
             assert!(parsed.is_ok(), "round {round}: {b:?}");
         }
+    }
+
+    #[test]
+    fn absurd_numbers_in_a_profile_do_not_reach_the_picture() {
+        let with =
+            |tag: u16, vals: Vec<f64>| Dcp::parse(&sample(vec![(tag, 11, vals, None)])).unwrap();
+        assert_eq!(
+            with(BASELINE_EXPOSURE_OFFSET, vec![1000.0]).exposure_offset,
+            10.0
+        );
+        assert_eq!(
+            with(BASELINE_EXPOSURE_OFFSET, vec![f64::NAN]).exposure_offset,
+            0.0
+        );
+        let nan_table = |data: Vec<f64>| {
+            Dcp::parse(&sample(vec![
+                (HUE_SAT_MAP_DIMS, 4, vec![2.0, 2.0, 1.0], None),
+                (HUE_SAT_MAP_DATA_1, 11, data, None),
+            ]))
+            .unwrap()
+            .hue_sat_maps
+            .len()
+        };
+        let good: Vec<f64> = (0..4).flat_map(|_| [30.0, 0.5, 1.0]).collect();
+        let mut bad = good.clone();
+        bad[4] = f64::NAN;
+        assert_eq!(nan_table(good), 1);
+        assert_eq!(nan_table(bad), 0);
+        assert!(ToneCurve::from_points(&[0.0, 0.0, f64::NAN, 0.5, 1.0, 1.0]).is_none());
+        assert!(ToneCurve::from_points(&[0.0, 0.0, 0.5, 9.0, 1.0, 1.0]).is_none());
     }
 
     #[test]

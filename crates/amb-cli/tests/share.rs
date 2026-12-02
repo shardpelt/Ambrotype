@@ -10,6 +10,11 @@ fn a_page_holds_before_and_after() {
     std::fs::create_dir_all(&dir).unwrap();
     let amb = |args: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+            .env("HOME", std::env::temp_dir().join("amb-test-home"))
+            .env(
+                "XDG_CONFIG_HOME",
+                std::env::temp_dir().join("amb-test-home"),
+            )
             .args(args)
             .current_dir(&dir)
             .output()
@@ -36,6 +41,11 @@ fn a_contact_sheet_pages_a_roll() {
     std::fs::create_dir_all(&dir).unwrap();
     let amb = |args: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+            .env("HOME", std::env::temp_dir().join("amb-test-home"))
+            .env(
+                "XDG_CONFIG_HOME",
+                std::env::temp_dir().join("amb-test-home"),
+            )
             .args(args)
             .current_dir(&dir)
             .output()
@@ -80,6 +90,11 @@ fn raws_convert_to_jpegs_and_a_second_run_carries_on() {
     std::fs::create_dir_all(dir.join("card")).unwrap();
     let amb = |args: &[&str]| {
         let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+            .env("HOME", std::env::temp_dir().join("amb-test-home"))
+            .env(
+                "XDG_CONFIG_HOME",
+                std::env::temp_dir().join("amb-test-home"),
+            )
             .args(args)
             .current_dir(&dir)
             .output()

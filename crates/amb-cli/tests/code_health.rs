@@ -624,3 +624,22 @@ fn safety_counts_may_only_fall() {
             .collect(),
     );
 }
+
+/// A test that starts `amb` gives it its own home and config folder, so it
+/// never reads or writes the developer's AI-free setting, catalogue or
+/// Lightroom list.
+#[test]
+fn every_test_that_runs_amb_sets_home() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut bad = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("code_health.rs") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            if text.contains("CARGO_BIN_EXE_amb") && !text.contains("\"HOME\"") {
+                bad.push(path.file_name().unwrap().to_string_lossy().to_string());
+            }
+        }
+    }
+    assert!(bad.is_empty(), "set HOME and XDG_CONFIG_HOME in: {bad:?}");
+}

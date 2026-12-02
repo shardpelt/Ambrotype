@@ -335,16 +335,26 @@ function previewSpotDrag(d) {
   requestPreview(true);
 }
 
+// The kind new spots get: a Remove spot needs a model, so with AI-free mode
+// on it is a heal (the kind buttons are off, but sp.kind may still be Remove).
+function spotNewKind() {
+  if (aiFree.on && aiFreeUses(sp.kind)) sp.kind = "heal";
+  return sp.kind;
+}
+
+const spotBusyNote = () => status(t("Busy: wait for the last spot"));
+
 async function addSpotAt(pt) {
-  if (sp.busy) return;
+  if (sp.busy) return spotBusyNote();
   sp.busy = true;
   try {
     const radius = sp.size / 100;
+    const kind = spotNewKind();
     // A Remove spot has no source.
-    const source = sp.kind === "remove" ? undefined : await invoke("spot_source", { x: pt[0], y: pt[1], radius });
+    const source = kind === "remove" ? undefined : await invoke("spot_source", { x: pt[0], y: pt[1], radius });
     const before = spotList().length;
     await run([{
-      cmd: "add_spot", at: pt, radius, kind: sp.kind, source, source_auto: true,
+      cmd: "add_spot", at: pt, radius, kind, source, source_auto: true,
       feather: sp.feather, opacity: sp.opacity,
     }]);
     if (spotList().length > before) sp.selected = spotList()[spotList().length - 1].index;
@@ -359,17 +369,19 @@ async function addSpotAt(pt) {
 // A brushed spot along `points` (frame fractions): the donor is searched for
 // the stroke's own shape, and the stroke's centre copies from there.
 async function addBrushedSpot(points) {
-  if (sp.busy || points.length < 2) return;
+  if (points.length < 2) return;
+  if (sp.busy) return spotBusyNote();
   sp.busy = true;
   try {
     const radius = sp.size / 100;
+    const kind = spotNewKind();
     const xs = points.map((p) => p[0]);
     const ys = points.map((p) => p[1]);
     const centre = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
-    const source = sp.kind === "remove" ? undefined : await invoke("spot_source", { x: centre[0], y: centre[1], radius, points, feather: sp.feather });
+    const source = kind === "remove" ? undefined : await invoke("spot_source", { x: centre[0], y: centre[1], radius, points, feather: sp.feather });
     const before = spotList().length;
     await run([{
-      cmd: "add_spot", at: centre, radius, kind: sp.kind, source, source_auto: true,
+      cmd: "add_spot", at: centre, radius, kind, source, source_auto: true,
       feather: sp.feather, opacity: sp.opacity, points,
     }]);
     if (spotList().length > before) sp.selected = spotList()[spotList().length - 1].index;
@@ -379,6 +391,15 @@ async function addBrushedSpot(points) {
   } finally {
     sp.busy = false;
   }
+}
+
+// The system took the pointer (a touch or pen gesture): drop the drag, add and move nothing.
+function spotCancelDrag() {
+  if (!sp.drag) return;
+  sp.drag = null;
+  delete ui.overrides[SPOT_TAG];
+  requestPreview(false);
+  drawSpots();
 }
 
 function wireSpots() {
@@ -440,6 +461,8 @@ function wireSpots() {
     sp.hover = null;
     drawSpots();
   });
+  c.addEventListener("pointercancel", spotCancelDrag);
+  c.addEventListener("lostpointercapture", spotCancelDrag);
   c.addEventListener("pointerup", (e) => {
     const d = sp.drag;
     sp.drag = null;
@@ -537,6 +560,8 @@ async function healLine(from, to) {
 
 // Remove object: the next drag draws a box; Esc or the button again cancels.
 function setObjectMode(on) {
+  // A key reaches it though its button is off.
+  if (on && aiFree.on) return toast(t("AI-free mode is on: this tool is off."), true);
   sp.object = on;
   $("spot-object").classList.toggle("active", on);
   $("spot-canvas").classList.toggle("boxing", on);

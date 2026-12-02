@@ -448,7 +448,7 @@ fn saves_a_preset_without_the_crop() {
     settings.insert("GrainAmount".to_string(), Value::Text("25".into()));
     settings.insert("CropTop".to_string(), Value::Text("0.1".into()));
     settings.insert("HasCrop".to_string(), Value::Text("True".into()));
-    let path = save_preset(&dir, "Faded street", "", &settings, true).unwrap();
+    let path = save_preset(&dir, "Faded street", "", &settings, true, false).unwrap();
     assert!(
         path.ends_with("Yours/Faded street.xmp"),
         "{}",
@@ -464,7 +464,14 @@ fn saves_a_preset_without_the_crop() {
         (found[0].name.as_str(), found[0].group.as_str()),
         ("Faded street", "Yours")
     );
-    assert!(save_preset(&dir, " ", "", &settings, true).is_err());
+    assert!(save_preset(&dir, " ", "", &settings, true, false).is_err());
+    // The same name again is refused; the person can say replace.
+    let again = save_preset(&dir, "Faded street", "", &settings, true, false);
+    assert_eq!(
+        again.unwrap_err(),
+        format!("{EXISTS_START}Faded street{EXISTS_END}")
+    );
+    assert!(save_preset(&dir, "Faded street", "", &settings, true, true).is_ok());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -654,4 +661,35 @@ fn forgetting_the_lens_clears_what_a_download_makes_stale() {
     s.upright_cache = Some((String::new(), None));
     s.forget_lens();
     assert!(s.lens_cache.is_none() && s.upright_cache.is_none());
+}
+
+#[test]
+fn a_preview_picture_beside_a_preset_does_not_hide_it() {
+    let dir = std::env::temp_dir().join(format!("amb-gui-preset-preview-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let packet = |name: &str| {
+        amb_presets::xmp_writer::write_packet(
+            &[
+                (
+                    "Name".to_string(),
+                    Value::Alt(vec![("x-default".into(), name.into())]),
+                ),
+                ("Exposure2012".to_string(), Value::Number(0.5)),
+            ]
+            .into_iter()
+            .collect(),
+            amb_presets::is_signed_tag,
+        )
+    };
+    std::fs::write(dir.join("Moody 1.xmp"), packet("Moody")).unwrap();
+    std::fs::write(dir.join("Moody 1.jpg"), b"x").unwrap();
+    // A picture's own sidecar has no preset name: still not a preset.
+    std::fs::write(dir.join("Beach.xmp"), packet("")).unwrap();
+    std::fs::write(dir.join("Beach.jpg"), b"x").unwrap();
+    let found: Vec<String> = scan_presets(std::slice::from_ref(&dir), None)
+        .into_iter()
+        .map(|p| p.name)
+        .collect();
+    assert_eq!(found, ["Moody"]);
+    let _ = std::fs::remove_dir_all(&dir);
 }

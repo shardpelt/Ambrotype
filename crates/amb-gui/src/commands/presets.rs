@@ -313,6 +313,7 @@ pub(crate) fn own_presets_dir(state: &AppState) -> Option<PathBuf> {
 pub(crate) async fn save_preset(
     name: String,
     group: String,
+    replace: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Vec<PresetEntry>> {
     let dir = own_presets_dir(state.inner()).ok_or("the settings folder isn't available")?;
@@ -326,7 +327,7 @@ pub(crate) async fn save_preset(
             .clone()
     };
     tauri::async_runtime::spawn_blocking(move || {
-        preset_files::save_preset(&dir, &name, &group, &settings, true)
+        preset_files::save_preset(&dir, &name, &group, &settings, true, replace == Some(true))
     })
     .await??;
     presets(state).await
@@ -362,7 +363,7 @@ pub(crate) async fn fuji_recipe(
             .filter(|n| !n.is_empty())
             .or(made.recipe.name.clone())
             .unwrap_or_else(|| "Fuji recipe".into());
-        let path = preset_files::save_preset(&dir, &name, "Fuji", &made.settings, true)?;
+        let path = preset_files::save_preset(&dir, &name, "Fuji", &made.settings, true, true)?;
         Ok::<_, String>((
             name,
             made.recipe.sensor.name().to_string(),
@@ -389,6 +390,7 @@ pub(crate) async fn save_preset_to(
     name: String,
     group: String,
     dir: Option<String>,
+    replace: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Option<Vec<PresetEntry>>> {
     let settings = {
@@ -417,7 +419,14 @@ pub(crate) async fn save_preset_to(
     };
     let target = folder.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        preset_files::save_preset(&target, &name, &group, &settings, false)
+        preset_files::save_preset(
+            &target,
+            &name,
+            &group,
+            &settings,
+            false,
+            replace == Some(true),
+        )
     })
     .await??;
     // Listed from now on, unless a preset folder already holds it. The

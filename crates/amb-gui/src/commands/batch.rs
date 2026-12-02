@@ -513,9 +513,13 @@ pub(crate) async fn contact_sheet(
     let photos: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     tauri::async_runtime::spawn_blocking(move || {
         let export = amb_export::ExportSettings::new(format);
-        let pages = amb_library::contact::write(&photos, &sheet, &export, &out)?;
+        let written = amb_library::contact::write(&photos, &sheet, &export, &out)?;
         Ok(Some(
-            pages.iter().map(|p| p.display().to_string()).collect(),
+            written
+                .pages
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect(),
         ))
     })
     .await?
@@ -706,7 +710,11 @@ pub(crate) async fn batch_export(
             export,
         };
         let to = PathBuf::from(&options.to);
-        let jobs = amb_ops::export_batch::plan(&[PathBuf::from(&options.from)], &to, &batch)?;
+        let (jobs, unread) = amb_ops::export_batch::plan_with_warnings(
+            &[PathBuf::from(&options.from)],
+            &to,
+            &batch,
+        )?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let o = amb_ops::render::PhotoOptions {
             include_tags: options.export.include_tags,
@@ -717,13 +725,9 @@ pub(crate) async fn batch_export(
         let progress = |done: usize, total: usize| {
             let _ = app.emit("batch-export-progress", [done, total]);
         };
-        Ok(amb_ops::export_batch::run(
-            &jobs,
-            &batch,
-            &render,
-            &progress,
-            &BATCH_STOP,
-        ))
+        let mut report = amb_ops::export_batch::run(&jobs, &batch, &render, &progress, &BATCH_STOP);
+        report.warnings.splice(0..0, unread);
+        Ok(report)
     })
     .await?
 }

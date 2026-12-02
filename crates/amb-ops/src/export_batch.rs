@@ -16,7 +16,7 @@
 //! own lens and profile sources; both call [`crate::render::photo`], so a
 //! photo and its sidecar give the same file from `amb` and the editor.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -24,6 +24,8 @@ use std::time::{Instant, SystemTime};
 
 use amb_export::ExportSettings;
 use amb_library::folder;
+
+use crate::export_marker::{Made, Marker, fnv_hex, settings_hash};
 
 /// Photos exported at once: enough to keep reading, developing and encoding
 /// busy, few enough for the memory (as [`crate::convert::AT_ONCE`]).
@@ -40,8 +42,10 @@ pub struct Options {
     /// Keep a folder's subfolders under the output folder; off puts every
     /// file straight in it.
     pub keep_structure: bool,
-    /// Leave alone an output that exists and is newer than its photo and
-    /// the photo's sidecar.
+    /// Leave alone an output that is newer than its photo and the photo's
+    /// sidecar and that `.amb-export.json` says was made from this photo
+    /// with these settings. Any other file in the way is never written
+    /// over: the new export takes another name.
     pub skip_existing: bool,
     /// How every photo is exported. A smaller copy beside each file
     /// (`small_copy`) is not made: the files are the smaller copies.
@@ -96,10 +100,21 @@ pub type Render<'a> = dyn Fn(&Path, &Path, &ExportSettings) -> Result<(), String
 /// with `keep_structure` off) get `-2`, `-3`… as in the editor's export,
 /// the same on every run so `skip_existing` finds them.
 pub fn plan(sources: &[PathBuf], out_dir: &Path, options: &Options) -> Result<Vec<Job>, String> {
+    plan_with_warnings(sources, out_dir, options).map(|(jobs, _)| jobs)
+}
+
+/// [`plan`], and the subfolders that could not be read (so were left out),
+/// for the run's report ([`Report::warnings`]).
+pub fn plan_with_warnings(
+    sources: &[PathBuf],
+    out_dir: &Path,
+    options: &Options,
+) -> Result<(Vec<Job>, Vec<String>), String> {
     let ext = options.export.format.extension();
     let skip = canonical(out_dir);
     let mut jobs = Vec::new();
     let mut seen_dirs = HashSet::new();
+    let mut warnings = Vec::new();
     for source in sources {
         if source.is_dir() {
             if skip.is_some() && canonical(source) == skip {
@@ -116,6 +131,7 @@ pub fn plan(sources: &[PathBuf], out_dir: &Path, options: &Options) -> Result<Ve
                 skip.as_deref(),
                 &mut seen_dirs,
                 &mut found,
+                &mut warnings,
             )?;
             for (photo, rel) in found {
                 let dir = if options.keep_structure {
@@ -139,6 +155,12 @@ pub fn plan(sources: &[PathBuf], out_dir: &Path, options: &Options) -> Result<Ve
             return Err(format!("{}: no such file or folder", source.display()));
         }
     }
+    // Two photos that share a name in one folder both take a short hash of
+    // their full path, so a name never depends on what else is in the run.
+    let mut stems: HashMap<String, usize> = HashMap::new();
+    for j in &jobs {
+        *stems.entry(clash_key(&j.out)).or_default() += 1;
+    }
     let mut taken = HashSet::new();
     for j in &mut jobs {
         if same_file(&j.source, &j.out) {
@@ -148,10 +170,38 @@ pub fn plan(sources: &[PathBuf], out_dir: &Path, options: &Options) -> Result<Ve
             ));
         }
         let dir = j.out.parent().unwrap_or(Path::new("")).to_path_buf();
-        let stem = j.out.file_stem().unwrap_or_default().to_string_lossy();
+        let mut stem = j
+            .out
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        if stems[&clash_key(&j.out)] > 1 {
+            stem = format!(
+                "{stem}-{}",
+                &fnv_hex(&full_path(&j.source))[..SOURCE_HASH_LEN]
+            );
+        }
         j.out = unique_name(&dir, &stem, ext, &mut taken, false);
     }
-    Ok(jobs)
+    Ok((jobs, warnings))
+}
+
+/// Characters of a source's path hash in the name of a photo that shares
+/// its name with another (6 hex digits: 16 million values).
+const SOURCE_HASH_LEN: usize = 6;
+
+/// An output's folder and name without case: two with one key would clash.
+fn clash_key(out: &Path) -> String {
+    out.to_string_lossy().to_lowercase()
+}
+
+/// The photo's full path as text, however it was spelled.
+fn full_path(p: &Path) -> String {
+    canonical(p)
+        .unwrap_or_else(|| p.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// `dir/<stem>.<ext>`, or `<stem>-2.<ext>`, `-3`, … when that name is
@@ -201,6 +251,7 @@ fn walk(
     skip: Option<&Path>,
     seen: &mut HashSet<PathBuf>,
     out: &mut Vec<(PathBuf, String)>,
+    warnings: &mut Vec<String>,
 ) -> Result<(), String> {
     let here = canonical(dir).unwrap_or_else(|| dir.to_path_buf());
     if skip.is_some_and(|s| here == s) || !seen.insert(here) {
@@ -216,8 +267,11 @@ fn walk(
             } else {
                 format!("{rel}/{}", sub.name)
             };
-            // A folder that can't be read is skipped, not the whole tree.
-            let _ = walk(&sub.path, &inner, options, skip, seen, out);
+            // A folder that can't be read is skipped, not the whole tree,
+            // and the report says so.
+            if let Err(e) = walk(&sub.path, &inner, options, skip, seen, out, warnings) {
+                warnings.push(format!("not looked at, can't be read: {e}"));
+            }
         }
     }
     Ok(())
@@ -250,6 +304,7 @@ pub fn run(
     let next = AtomicUsize::new(0);
     let finished = AtomicUsize::new(0);
     let report = Mutex::new(Report::default());
+    let batch = Batch::new(jobs, &export, options.skip_existing);
     std::thread::scope(|scope| {
         for _ in 0..AT_ONCE.min(jobs.len()) {
             scope.spawn(|| {
@@ -259,7 +314,8 @@ pub fn run(
                     }
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(job) = jobs.get(i) else { break };
-                    let result = one(job, options.skip_existing, &export, render);
+                    let result = crate::guard::catch(|| one(job, &batch, &export, render))
+                        .unwrap_or_else(Outcome::Failed);
                     {
                         let mut r = report.lock().unwrap_or_else(|e| e.into_inner());
                         match result {
@@ -285,6 +341,7 @@ pub fn run(
     // In the photos' order, whichever finished first.
     report.failed.sort_by(|a, b| a.0.cmp(&b.0));
     report.warnings.sort();
+    report.warnings.extend(batch.save());
     report.stopped = finished.load(Ordering::Relaxed) < jobs.len();
     report.seconds = start.elapsed().as_secs_f64();
     report
@@ -297,24 +354,108 @@ enum Outcome {
     Failed(String),
 }
 
-fn one(job: &Job, skip_existing: bool, export: &ExportSettings, render: &Render) -> Outcome {
-    if skip_existing && up_to_date(job) {
-        return Outcome::Skipped;
+/// What a run shares between its workers: the markers of the folders it
+/// writes into, and the names it has planned or taken.
+struct Batch {
+    skip_existing: bool,
+    /// [`settings_hash`] of the export.
+    settings: String,
+    markers: Mutex<HashMap<PathBuf, (Marker, bool)>>,
+    taken: Mutex<HashSet<String>>,
+}
+
+impl Batch {
+    fn new(jobs: &[Job], export: &ExportSettings, skip_existing: bool) -> Batch {
+        let mut markers = HashMap::new();
+        for dir in jobs.iter().filter_map(|j| j.out.parent()) {
+            markers
+                .entry(dir.to_path_buf())
+                .or_insert_with(|| (Marker::load(dir), false));
+        }
+        Batch {
+            skip_existing,
+            settings: settings_hash(export),
+            markers: Mutex::new(markers),
+            taken: Mutex::new(jobs.iter().map(|j| clash_key(&j.out)).collect()),
+        }
     }
-    let Some(dir) = job.out.parent() else {
+
+    /// Whether `out` was made from `source` with this run's settings.
+    fn made_here(&self, out: &Path, source: &Path) -> bool {
+        let markers = self.markers.lock().unwrap_or_else(|e| e.into_inner());
+        let (dir, name) = (out.parent().unwrap_or(Path::new("")), file_name(out));
+        markers
+            .get(dir)
+            .is_some_and(|(m, _)| m.knows(&name, &full_path(source), &self.settings))
+    }
+
+    fn record(&self, out: &Path, source: &Path) {
+        let mut markers = self.markers.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((m, dirty)) = markers.get_mut(out.parent().unwrap_or(Path::new(""))) {
+            let made = Made {
+                source: full_path(source),
+                settings: self.settings.clone(),
+            };
+            m.record(file_name(out), made);
+            *dirty = true;
+        }
+    }
+
+    /// Write the markers that changed; what could not be written.
+    fn save(&self) -> Vec<String> {
+        let markers = self.markers.lock().unwrap_or_else(|e| e.into_inner());
+        (markers.iter())
+            .filter(|(_, (_, dirty))| *dirty)
+            .filter_map(|(dir, (m, _))| m.save(dir).err())
+            .map(|e| format!("could not note what was exported (skip existing won't know): {e}"))
+            .collect()
+    }
+
+    /// A name beside `out` that nothing is on and no job of the run is for.
+    fn other_name(&self, out: &Path) -> PathBuf {
+        let dir = out.parent().unwrap_or(Path::new(""));
+        let stem = out.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = out.extension().unwrap_or_default().to_string_lossy();
+        let mut taken = self.taken.lock().unwrap_or_else(|e| e.into_inner());
+        unique_name(dir, &stem, &ext, &mut taken, true)
+    }
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn one(job: &Job, batch: &Batch, export: &ExportSettings, render: &Render) -> Outcome {
+    // With skip_existing, a file is trusted only when this photo made it
+    // with these settings; any other file there is left alone.
+    let mut out = job.out.clone();
+    if batch.skip_existing && out.exists() {
+        if batch.made_here(&out, &job.source) {
+            if up_to_date(job) {
+                return Outcome::Skipped;
+            }
+        } else {
+            out = batch.other_name(&out);
+        }
+    }
+    let Some(dir) = out.parent() else {
         return Outcome::Failed("no folder to write in".into());
     };
     if let Err(e) = std::fs::create_dir_all(dir) {
         return Outcome::Failed(format!("{}: {e}", dir.display()));
     }
-    let partial = partial_path(&job.out);
+    let partial = partial_path(&out);
     let written = render(&job.source, &partial, export).and_then(|()| {
-        std::fs::rename(&partial, &job.out).map_err(|e| format!("{}: {e}", job.out.display()))
+        std::fs::rename(&partial, &out).map_err(|e| format!("{}: {e}", out.display()))
     });
     match written {
         Ok(()) => {
+            batch.record(&out, &job.source);
             let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
-            Outcome::Written(size(&amb_engine::source_path(&job.source)), size(&job.out))
+            Outcome::Written(size(&amb_engine::source_path(&job.source)), size(&out))
         }
         Err(e) => {
             let _ = std::fs::remove_file(&partial);
@@ -461,10 +602,15 @@ mod tests {
             keep_structure: false,
             ..Options::default()
         };
-        let jobs = plan(&[root], &out, &options).unwrap();
+        let jobs = plan(&[root.clone()], &out, &options).unwrap();
+        // Three photos share the name `photo`: each takes a short hash of
+        // its path, so the names do not depend on the rest of the run.
+        let names = outs(&jobs, &out);
+        assert_eq!(names.len(), 3);
+        assert!(names.iter().all(|n| n.to_lowercase().starts_with("photo-")));
         assert_eq!(
-            outs(&jobs, &out),
-            ["Photo-3.jpg", "photo-2.jpg", "photo.jpg"]
+            names,
+            outs(&plan(&[root.clone()], &out, &options).unwrap(), &out)
         );
         // The same plan twice, so a second run finds the same names.
         assert_eq!(
@@ -594,5 +740,80 @@ mod tests {
         );
         assert!(report.stopped);
         assert!(report.done >= 4 && report.done < 20, "{}", report.done);
+    }
+
+    #[test]
+    fn a_panic_in_one_photo_fails_that_photo_only() {
+        let (root, out) = (temp("panic"), temp("panic-out"));
+        for f in ["a.jpg", "boom.jpg", "c.jpg"] {
+            touch(&root.join(f));
+        }
+        let options = Options::default();
+        let jobs = plan(&[root], &out, &options).unwrap();
+        let render = |src: &Path, out: &Path, e: &ExportSettings| {
+            if src.ends_with("boom.jpg") {
+                panic!("bad raw");
+            }
+            fake(src, out, e)
+        };
+        let report = run(
+            &jobs,
+            &options,
+            &render,
+            &|_, _| {},
+            &AtomicBool::new(false),
+        );
+        assert_eq!((report.done, report.failed.len()), (2, 1));
+        assert!(report.failed[0].1.contains("crashed"));
+    }
+
+    #[test]
+    fn skip_existing_trusts_only_files_made_with_these_settings() {
+        let (root, out) = (temp("marker"), temp("marker-out"));
+        touch(&root.join("a.jpg"));
+        touch(&root.join("b.jpg"));
+        std::fs::write(out.join("b.jpg"), b"someone else's").unwrap();
+        let mut options = Options {
+            skip_existing: true,
+            ..Options::default()
+        };
+        let jobs = plan(std::slice::from_ref(&root), &out, &options).unwrap();
+        let stop = AtomicBool::new(false);
+        // b.jpg was not made by us: it stays and the export takes another name.
+        let first = run(&jobs, &options, &fake, &|_, _| {}, &stop);
+        assert_eq!((first.done, first.skipped), (2, 0));
+        assert_eq!(std::fs::read(out.join("b.jpg")).unwrap(), b"someone else's");
+        assert!(out.join("b-2.jpg").is_file());
+        // Same settings again: a.jpg is skipped.
+        assert_eq!(run(&jobs, &options, &fake, &|_, _| {}, &stop).skipped, 1);
+        // Other settings: a.jpg is not skipped and the old file stays.
+        options.export.quality = 40;
+        let again = run(&jobs, &options, &fake, &|_, _| {}, &stop);
+        assert_eq!((again.done, again.skipped), (2, 0));
+        assert!(out.join("a-2.jpg").is_file() && out.join("a.jpg").is_file());
+    }
+
+    #[test]
+    fn flat_names_do_not_depend_on_the_other_photos_of_the_run() {
+        let (root, out) = (temp("flatname"), temp("flatname-out"));
+        touch(&root.join("x/photo.jpg"));
+        touch(&root.join("y/photo.jpg"));
+        let options = Options {
+            keep_structure: false,
+            recursive: true,
+            ..Options::default()
+        };
+        let both = plan(std::slice::from_ref(&root), &out, &options).unwrap();
+        let names: Vec<_> = both.iter().map(|j| j.out.clone()).collect();
+        assert_ne!(names[0], names[1]);
+        assert!(names.iter().all(|n| n.file_name().unwrap() != "photo.jpg"));
+        // Run 2 has only y: its name is not run 1's name for x, and not
+        // the one it had for y either (no clash now, so it is plain).
+        let only_y = plan(&[root.join("y")], &out, &options).unwrap();
+        assert!(!names.contains(&only_y[0].out));
+        // Run 1 again: the same names.
+        let again = plan(std::slice::from_ref(&root), &out, &options).unwrap();
+        let again: Vec<_> = again.iter().map(|j| j.out.clone()).collect();
+        assert_eq!(names, again);
     }
 }

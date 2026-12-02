@@ -144,7 +144,7 @@ pub fn convert(
                     let result = if out.exists() {
                         Outcome::Skipped
                     } else {
-                        match job.one(photo, &out) {
+                        match crate::guard::run(|| job.one(photo, &out)) {
                             Ok(camera_jpeg) => Outcome::Written(out, camera_jpeg),
                             Err(e) => Outcome::Failed(format!("{}: {e}", photo.display())),
                         }

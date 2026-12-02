@@ -360,13 +360,13 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-4 | Must | fixed dbfe6b8 | The Map view dies on a big library | see the report | R21 |
 | U3-5 | Should | open | Removing an AI model asks nothing, and the delete guard cannot see it | see the report | R21 |
 | U3-6 | Should | open | "Save" under an existing name replaces it without a word | see the report | R21 |
-| U3-7 | Should | open | A right-click on the Map moves the selected photos at once | see the report | R21 |
+| U3-7 | Should | fixed ef4d80d | A right-click on the Map moves the selected photos at once | see the report | R21 |
 | U3-8 | Should | open | Enter in some text boxes closes the dialog instead of doing what the box is for | see the report | R21 |
 | U3-9 | Should | open | Pinch or Ctrl+wheel zoom on the grid scans the whole library for every thumbnail | see the report | R21 |
 | U3-10 | Should | open | Duplicates and Guess places build every row at once | see the report | R21 |
 | U3-11 | Should | open | A late answer lands in a dialog that was closed and opened again | see the report | R21 |
 | U3-12 | Should | open | Escape closes Batch export in the middle of a run | see the report | R21 |
-| U3-13 | Should | open | "Stack all" and "Best, reject the rest" loop with no error handling and no progress | see the report | R21 |
+| U3-13 | Should | fixed d5bb64c | "Stack all" and "Best, reject the rest" loop with no error handling and no progress | see the report | R21 |
 | U3-14 | Should | open | A failed single export shows only a 6-second toast, after its dialog has gone | see the report | R21 |
 | U3-15 | Should | open | Installing a model twice, and a failed start that never recovers | see the report | R21 |
 | U3-16 | Nice | open | Copied command text can be wrong for a path with `$` in it | `dialogs/connect.js:22` | R21 |
@@ -374,15 +374,15 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U4-1 | Must | fixed 3a51e64 | In the viewer, a rating, reject or turn can land on a photo that is not the one on screen | `ui/library/slideshow.js:173-204` | R22 |
 | U4-2 | Must | fixed 9390616 | Rating, labelling or keywording a big selection freezes the editor (quadratic work) | `ui/core/core.js:145-148` | R22 |
 | U4-3 | Must | fixed 6c197b1 | A theme's own CSS can make the editor unusable, and nothing brings it back | `crates/amb-gui/src/looks/check.rs:502-518` | R22 |
-| U4-4 | Should | open | Auto-advance: two quick rating keys both land on the first photo | `ui/library/library.js:340-383` | R22 |
-| U4-5 | Should | open | "Move", "Rename" and "Sort into dated folders" can run an out-of-date plan | `ui/library/organise.js:98-130` | R22 |
-| U4-6 | Should | open | A metadata template is deleted, or overwritten, with no question | `ui/library/organise.js:286-297` | R22 |
-| U4-7 | Should | open | "Show" in Check library does not bring the photo into view | `ui/library/safety.js:125-135` | R22 |
-| U4-8 | Should | open | A Lightroom collection in the grid is replaced by the old folder on Reload, and keeps the old folder's subfolder tiles | `ui/library/library.js:491-495` | R22 |
+| U4-4 | Should | fixed d5bb64c | Auto-advance: two quick rating keys both land on the first photo | `ui/library/library.js:340-383` | R22 |
+| U4-5 | Should | fixed d5bb64c | "Move", "Rename" and "Sort into dated folders" can run an out-of-date plan | `ui/library/organise.js:98-130` | R22 |
+| U4-6 | Should | fixed d5bb64c | A metadata template is deleted, or overwritten, with no question | `ui/library/organise.js:286-297` | R22 |
+| U4-7 | Should | fixed d5bb64c | "Show" in Check library does not bring the photo into view | `ui/library/safety.js:125-135` | R22 |
+| U4-8 | Should | fixed d5bb64c (the collection loaders are not chained through `lib.loadChain`) | A Lightroom collection in the grid is replaced by the old folder on Reload, and keeps the old folder's subfolder tiles | `ui/library/library.js:491-495` | R22 |
 | U4-9 | Should | open | The Keywords dialog re-reads the whole catalogue on every key, and the search box scans all synonyms for every photo | `ui/library/keyword-tree.js:23-43` | R22 |
-| U4-10 | Should | open | Bulk loops with no progress, no stop, and errors that are dropped or repeated | `ui/library/library-grid.js:139-152` | R22 |
-| U4-11 | Should | open | A drag of a pin that stands for many photos rewrites all their places, with no question and no undo | `ui/library/map-pins.js:11-53` | R22 |
-| U4-12 | Should | open | Insights loses its advice box when the view is drawn again while it is loading | `ui/library/insights.js:253-283` | R22 |
+| U4-10 | Should | fixed d5bb64c | Bulk loops with no progress, no stop, and errors that are dropped or repeated | `ui/library/library-grid.js:139-152` | R22 |
+| U4-11 | Should | fixed ef4d80d | A drag of a pin that stands for many photos rewrites all their places, with no question and no undo | `ui/library/map-pins.js:11-53` | R22 |
+| U4-12 | Should | fixed d5bb64c | Insights loses its advice box when the view is drawn again while it is loading | `ui/library/insights.js:253-283` | R22 |
 | U4-13 | Should | open | Thumbnails: object URLs are dropped without being freed | `ui/library/library-grid.js:453-463` | R22 |
 | U4-14 | Nice | open | Shift+arrow never shrinks the selection | `ui/library/library.js:219-229` | R22 |
 | U4-15 | Nice | open | CSS: one variable that does not exist, and colours that ignore the theme | `ui/style.css:391` | R22 |
@@ -391,14 +391,14 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U4-18 | Nice | open | Place search shows an old answer | `ui/library/place-picker.js:296-316` | R22 |
 | U5-1 | Must | fixed 11c2b7c | Select object and Guided Upright stay open on the next photo, with the last photo's data | `ui/develop/photo.js:46-48` | R23 |
 | U5-2 | Should | fixed 6bc1186 | A brush stroke or spot that leaves the photo, or is long, is refused whole, with a message nobody can act on | `crates/amb-protocol/src/masks/mod.rs:48` | R23 |
-| U5-3 | Should | open | Escape does not cancel a drag in progress; releasing the button then adds the mask or part | `ui/tools/masks.js:168-176` | R23 |
-| U5-4 | Should | open | A drag can be left stuck: three tools have no cancel and none checks the buttons | `ui/tools/spots.js:395-482` | R23 |
-| U5-5 | Should | open | Two quick brush strokes can make two masks | `ui/tools/masks.js:358-396` | R23 |
-| U5-6 | Should | open | AI-free mode: the buttons are off, but the keys and the saved spot kind still reach AI tools | `ui/tools/select.js:272-290` | R23 |
-| U5-7 | Should | open | Renaming a mask: Escape can still save, and Enter can save twice | `ui/tools/mask-panel.js:78-95` | R23 |
-| U5-8 | Should | open | Double-click "reset" in the mask panel does nothing for most sliders | `ui/tools/mask-panel.js:31-36` | R23 |
-| U5-9 | Should | open | "Add brush part" can paint into an old part | `ui/tools/masks.js:375` | R23 |
-| U5-10 | Should | open | A click is dropped without a word while the tool is busy | `ui/tools/spots.js:338-340` | R23 |
+| U5-3 | Should | fixed 0029714 | Escape does not cancel a drag in progress; releasing the button then adds the mask or part | `ui/tools/masks.js:168-176` | R23 |
+| U5-4 | Should | fixed 55f3441 (no `buttons === 0` check: synthetic test pointers send none) | A drag can be left stuck: three tools have no cancel and none checks the buttons | `ui/tools/spots.js:395-482` | R23 |
+| U5-5 | Should | fixed 0029714 (strokes are queued one at a time, not flagged early) | Two quick brush strokes can make two masks | `ui/tools/masks.js:358-396` | R23 |
+| U5-6 | Should | fixed 55f3441 | AI-free mode: the buttons are off, but the keys and the saved spot kind still reach AI tools | `ui/tools/select.js:272-290` | R23 |
+| U5-7 | Should | fixed 0029714 | Renaming a mask: Escape can still save, and Enter can save twice | `ui/tools/mask-panel.js:78-95` | R23 |
+| U5-8 | Should | fixed 0029714 | Double-click "reset" in the mask panel does nothing for most sliders | `ui/tools/mask-panel.js:31-36` | R23 |
+| U5-9 | Should | fixed 0029714 | "Add brush part" can paint into an old part | `ui/tools/masks.js:375` | R23 |
+| U5-10 | Should | fixed 55f3441 | A click is dropped without a word while the tool is busy | `ui/tools/spots.js:338-340` | R23 |
 | U5-11 | Should | open | The widgets demo page is broken, and the style it carries is a copy | `ui/widgets-demo.html:56-58` | R23 |
 | U5-12 | Should | open | The example interface teaches an edit loop that goes out of order and hides refusals | `examples/interfaces/minimal/app.js:28-29` | R23 |
 | U5-13 | Nice | open | The second window keeps an old photo under an error, and an old error under "no photo" | `ui/viewer/viewer.js:52-76` | R23 |

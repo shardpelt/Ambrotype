@@ -103,6 +103,8 @@ pub(super) struct Targets<'a> {
     /// a whole one.
     pub(super) sky_given: Option<&'a [SkyMap]>,
     pub(super) sky_measured: Vec<SkyMap>,
+    /// What went wrong while drawing, for the person (a model that failed).
+    pub(super) notes: Vec<String>,
 }
 
 /// Draw one shape into a plane of the output's size.
@@ -226,6 +228,7 @@ pub(super) fn draw_shape(
                         }),
                         Err(e) => {
                             eprintln!("{} mask: {e}", kind.task());
+                            targets.notes.push(format!("{} mask ({e})", kind.task()));
                             None
                         }
                     },
@@ -246,6 +249,15 @@ pub(super) fn draw_shape(
                         plane = refine_edges(&plane, rgb, w, h, t, map.width.max(map.height));
                     }
                     targets.sky_measured.push(map);
+                } else {
+                    // No map (a failed model, a tile without the whole
+                    // photo): an empty one keeps every later mask's place
+                    // in the list.
+                    targets.sky_measured.push(SkyMap {
+                        width: 1,
+                        height: 1,
+                        data: vec![0.0],
+                    });
                 }
             }
         }
@@ -274,7 +286,9 @@ fn draw_luminance(plane: &mut [f32], l: &[f32], range: [f64; 4]) {
     });
 }
 
-/// The mean colour around each sample (5×5 pixels).
+/// The mean colour around each sample (5×5 pixels). A sample the crop cut
+/// out of the picture is left out: its colour is no longer on the picture,
+/// and the nearest edge's would be a different one.
 pub(super) fn sample_colours(
     lab: &[[f32; 3]],
     w: usize,
@@ -287,11 +301,14 @@ pub(super) fn sample_colours(
     }
     samples
         .iter()
-        .map(|&(u, v)| {
+        .filter_map(|&(u, v)| {
             let (fx, fy) = frame.pixel(u, v);
             let (x, y) = frame.target(fx, fy);
-            let x = x.round().clamp(0.0, (w - 1) as f64) as usize;
-            let y = y.round().clamp(0.0, (h - 1) as f64) as usize;
+            let (x, y) = (x.round(), y.round());
+            if !(0.0..w as f64).contains(&x) || !(0.0..h as f64).contains(&y) {
+                return None;
+            }
+            let (x, y) = (x as usize, y as usize);
             let mut sum = [0.0f32; 3];
             let mut n = 0.0f32;
             for yy in y.saturating_sub(2)..(y + 3).min(h) {
@@ -303,7 +320,7 @@ pub(super) fn sample_colours(
                     n += 1.0;
                 }
             }
-            sum.map(|s| s / n)
+            Some(sum.map(|s| s / n))
         })
         .collect()
 }

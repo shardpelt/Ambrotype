@@ -43,6 +43,18 @@ pub(crate) fn profile_list(
     Ok(())
 }
 
+/// Where `input`'s own edit is, to read as a preset at 100 %: its sidecar (or
+/// a linked catalogue's copy), else the photo itself when it carries its edit
+/// inside, as Lightroom keeps a DNG's ([`amb_ops::render::read_edit`]).
+fn own_edit(input: &Path, img: &amb_engine::raw::CameraImage) -> Option<String> {
+    let sidecar = amb_engine::sidecar_path(input);
+    if sidecar.is_file() || amb_presets::linked::get(&sidecar).is_some() {
+        return Some(sidecar.display().to_string());
+    }
+    let edit = amb_ops::render::read_edit(input, img).ok()?;
+    edit.xmp.map(|_| input.display().to_string())
+}
+
 /// `amb_ops::output::refuse_own_files` for one photo.
 pub(crate) fn refuse_own_files(photo: &Path, out: &Path) -> Result<(), String> {
     amb_ops::output::refuse_own_files(&[photo], out)
@@ -85,9 +97,7 @@ pub(crate) fn render(
         img.make, img.model, img.width, img.height
     );
     // The photo's own edit, as Lightroom exports it, unless a preset is given.
-    let sidecar = amb_engine::sidecar_path(input);
-    let known = sidecar.is_file() || amb_presets::linked::get(&sidecar).is_some();
-    let own = (preset.is_none() && known).then(|| sidecar.display().to_string());
+    let own = preset.is_none().then(|| own_edit(input, &img)).flatten();
     let own_edit = own.is_some();
     let preset = preset.or(own.as_deref());
     let (develop, not_rendered, notes) =
@@ -183,10 +193,8 @@ pub(crate) fn render_quiet(
     let source = amb_engine::source_path(input);
     let mut img =
         amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
-    let sidecar = amb_engine::sidecar_path(input);
-    let known = sidecar.is_file() || amb_presets::linked::get(&sidecar).is_some();
     let preset = options.get("--preset").map(|p| p.to_string());
-    let own = (preset.is_none() && known).then(|| sidecar.display().to_string());
+    let own = preset.is_none().then(|| own_edit(input, &img)).flatten();
     let (develop, _, _) = develop_settings(
         &mut img,
         preset.as_deref().or(own.as_deref()),
@@ -603,4 +611,35 @@ fn file_size(key: &str, size: &str) -> Result<u64, String> {
         .filter(|v| v.is_finite() && *v > 0.0)
         .map(|v| (v * mult) as u64)
         .ok_or_else(|| format!("bad {key} {size:?} (e.g. 500k, 2M)"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dng_without_a_sidecar_renders_its_own_edit() {
+        // Lightroom keeps a DNG's edit inside it (the trial kit's DNGs too).
+        let dir = std::env::temp_dir().join(format!("amb-cli-own-edit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = amb_testkit::patterns::generate("ramp").unwrap();
+        let plain = dir.join("plain.dng");
+        amb_testkit::dng::write(&plain, &img, &Default::default()).unwrap();
+        let settings = std::collections::BTreeMap::from([(
+            "Exposure2012".to_string(),
+            amb_presets::Value::Number(1.0),
+        )]);
+        let xmp = amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag);
+        let edited = dir.join("edited.dng");
+        let opts = amb_testkit::dng::DngOptions {
+            xmp: Some(&xmp),
+            ..Default::default()
+        };
+        amb_testkit::dng::write(&edited, &img, &opts).unwrap();
+        let own = |p: &Path| own_edit(p, &amb_engine::raw::load(p).unwrap());
+        assert_eq!(own(&plain), None);
+        assert_eq!(own(&edited), Some(edited.display().to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

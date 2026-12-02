@@ -572,27 +572,6 @@ fn jpeg_within(
     })
 }
 
-/// The most bytes of a caption in the EXIF: its block is one JPEG segment
-/// of 65,533 bytes, and the rest of the block needs room.
-const MAX_EXIF_CAPTION: usize = 60_000;
-
-/// `s.tags` with the caption cut to [`MAX_EXIF_CAPTION`] bytes (on a
-/// character), and a warning when it was.
-fn exif_tags(s: &ExportSettings, warnings: &mut Vec<String>) -> exif::Tags {
-    let mut tags = s.tags.clone();
-    if let Some(c) = tags.caption.as_mut().filter(|c| c.len() > MAX_EXIF_CAPTION) {
-        let mut end = MAX_EXIF_CAPTION;
-        while !c.is_char_boundary(end) {
-            end -= 1;
-        }
-        c.truncate(end);
-        warnings.push(format!(
-            "caption cut to {MAX_EXIF_CAPTION} bytes in the file's EXIF"
-        ));
-    }
-    tags
-}
-
 /// [`export_bytes`], written to `path`.
 fn export_one(
     img: &Image,
@@ -671,7 +650,7 @@ fn export_bytes(
     let exif = exif::build_export(
         meta,
         s.metadata,
-        &exif_tags(s, &mut warnings),
+        &exif::capped_caption(&s.tags, &mut warnings),
         Some(exif::Output {
             width: w,
             height: h,

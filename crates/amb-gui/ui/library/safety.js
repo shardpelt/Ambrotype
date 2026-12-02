@@ -128,7 +128,7 @@ async function safeShow(path) {
     await loadLibrary(dirOf(path));
     if (!libPhoto(path)) return toast(t("This photo is not in its folder any more."), true);
     select(path, "only");
-    lib.cells.get(path)?.scrollIntoView({ block: "center" });
+    revealPhoto(path, "center");
   } catch (e) {
     showError(e);
   }

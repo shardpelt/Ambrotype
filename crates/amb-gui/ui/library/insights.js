@@ -20,7 +20,7 @@
 // - The buckets come from amb_library::insights, so `amb insights` agrees.
 "use strict";
 
-const insights = { fields: null, camera: null, split: null, notes: null, notesOf: null, big: null };
+const insights = { fields: null, camera: null, split: null, notes: null, notesOf: null, pending: null, big: null };
 
 // Split by: a group's name for a photo.
 const INSIGHT_SPLITS = { camera: (p) => p.camera, lens: (p) => p.lens, year: (p) => p.captured?.slice(0, 4) };
@@ -256,13 +256,14 @@ async function insightNotes(photos, box) {
     insights.notesOf = key;
     insights.notes = null;
     const send = photos.map((p) => ({ captured: p.captured, camera: p.camera, lens: p.lens, iso: p.iso, aperture: p.aperture, shutter: p.shutter, focal: p.focal, rating: p.rating ?? null, flag: p.flag ?? null }));
-    try {
-      insights.notes = await invoke("insights_advice", { photos: send });
-    } catch (e) {
-      insights.notes = { summary: null, advice: [], gear: [], challenges: [], error: String(e) };
-    }
-    if (insights.notesOf !== key) return;
+    insights.pending = invoke("insights_advice", { photos: send }).then(
+      (n) => { if (insights.notesOf === key) insights.notes = n; },
+      (e) => { if (insights.notesOf === key) insights.notes = { summary: null, advice: [], gear: [], challenges: [], error: String(e) }; },
+    );
   }
+  // A second draw of the same set waits for the call in flight and fills its own box.
+  await insights.pending;
+  if (insights.notesOf !== key) return;
   const n = insights.notes;
   if (!n) return;
   const part = (title, list, cls) => {

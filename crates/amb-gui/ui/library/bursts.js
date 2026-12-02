@@ -95,26 +95,16 @@ function cullChoose(path) {
 async function cullReject() {
   const keep = bcull.bursts.map((b) => b[0]);
   const rest = bcull.bursts.flatMap((b) => b.slice(1));
-  for (const [paths, flag] of [[keep, "pick"], [rest, "reject"]]) {
-    try {
-      const updates = await setInfo(paths, { flag });
-      for (const u of updates) {
-        photoChanged(u.path, { flag: u.info.flag ?? null });
-      }
-    } catch (e) {
-      return showError(e);
-    }
-  }
+  if (!await askYes(t("Pick {picked} and reject {rejected}? A flag you set on those photos is replaced.", { picked: plural(keep.length, "photo"), rejected: plural(rest.length, "photo") }))) return;
+  if (!await flagPickReject(keep, rest)) return;
   status(t("Picked {picked}, rejected {rejected} (Filter → Rejected shows them; X and U change a flag)", { picked: keep.length, rejected: rest.length }));
   setCull(false);
   renderLibrary();
 }
 
 async function cullStack() {
-  for (const [i, b] of bcull.bursts.entries()) {
-    const id = libPhoto(b[0])?.stack?.id ?? `s${Date.now().toString(36)}b${i}`;
-    await setStacks([[b[0]], b.slice(1)], id);
-  }
+  const done = await stackGroups(bcull.bursts.map((b, i) => [[[b[0]], b.slice(1)], libPhoto(b[0])?.stack?.id ?? `s${Date.now().toString(36)}b${i}`]));
+  if (done < bcull.bursts.length) return;
   status(t("Stacked {bursts}, the best on top", { bursts: plural(bcull.bursts.length, "burst") }));
   setCull(false);
   renderLibrary();

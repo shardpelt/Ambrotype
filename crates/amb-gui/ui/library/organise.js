@@ -7,7 +7,7 @@
 // trash. The catalogue and collections follow every move.
 "use strict";
 
-const org = { mode: null, plan: [], last: null, timer: 0, templates: [] };
+const org = { mode: null, plan: [], last: null, timer: 0, templates: [], seq: 0 };
 
 // What the file operations act on: the selection, or for sorting into
 // folders every photo shown when none is selected.
@@ -97,11 +97,16 @@ function filesTarget() {
 
 async function planFiles() {
   const target = filesTarget();
+  // An older, slower answer must not replace a newer plan (Move applies org.plan).
+  const seq = ++org.seq;
   $("files-go").disabled = true;
   if (!target) return;
   try {
-    org.plan = await invoke("files_plan", { paths: org.paths, target });
+    const plan = await invoke("files_plan", { paths: org.paths, target });
+    if (seq !== org.seq) return;
+    org.plan = plan;
   } catch (e) {
+    if (seq !== org.seq) return;
     org.plan = [];
     $("files-summary").textContent = String(e);
     $("files-list").replaceChildren();
@@ -173,6 +178,7 @@ async function applyFiles(plan, undo = false) {
 
 // Show what the library showed again, after files changed.
 async function reloadLibraryView() {
+  if (lib.lightroom) return showLightroomCollection(lib.lightroom, lib.lightroom.name);
   if (lib.smart) return showSmartCollection(lib.smart);
   if (lib.collection) return showCollection(lib.collection);
   if (lib.dir) return loadLibrary(lib.dir);
@@ -306,6 +312,9 @@ function metaTemplateFromForm() {
 async function saveMetaTemplate(remove = false) {
   const tpl = metaTemplateFromForm();
   if (!tpl.name) return toast(t("Give the template a name."), true);
+  const exists = org.templates.some((x) => x.name === tpl.name);
+  if (remove && !(await askYes(t("Delete the template “{name}”?", { name: tpl.name })))) return;
+  if (!remove && exists && !(await askYes(t("Replace the template “{name}”?", { name: tpl.name })))) return;
   try {
     org.templates = await invoke("save_metadata_template", { template: tpl, delete: remove });
     $("meta-choose").value = remove ? "" : tpl.name;

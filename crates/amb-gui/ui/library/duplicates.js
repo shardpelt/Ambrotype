@@ -105,13 +105,13 @@ function renderDupes() {
 }
 
 async function dupesStack(indices) {
-  for (const gi of indices) {
+  // A group already one stack keeps its id.
+  const done = await stackGroups(indices.map((gi) => {
     const g = dupes.groups[gi];
-    // A group already one stack keeps its id.
-    const id = libPhoto(g.photos[0])?.stack?.id ?? `s${Date.now().toString(36)}${gi}`;
-    await setStacks([[g.photos[0]], g.photos.slice(1)], id);
-    g.done = tKey("stacked");
-  }
+    return [[[g.photos[0]], g.photos.slice(1)], libPhoto(g.photos[0])?.stack?.id ?? `s${Date.now().toString(36)}${gi}`];
+  }));
+  for (const gi of indices.slice(0, done)) dupes.groups[gi].done = tKey("stacked");
+  if (done < indices.length) return renderDupes();
   status(t("Stacked {groups}", { groups: plural(indices.length, "group") }));
   renderLibrary();
   renderDupes();
@@ -120,17 +120,8 @@ async function dupesStack(indices) {
 async function dupesReject(indices) {
   const keep = indices.map((gi) => dupes.groups[gi].photos[0]);
   const rest = indices.flatMap((gi) => dupes.groups[gi].photos.slice(1));
-  for (const [paths, flag] of [[keep, "pick"], [rest, "reject"]]) {
-    try {
-      const updates = await setInfo(paths, { flag });
-      for (const u of updates) {
-        photoChanged(u.path, { flag: u.info.flag ?? null });
-      }
-    } catch (e) {
-      showError(e);
-      return;
-    }
-  }
+  if (!await askYes(t("Pick {picked} and reject {rejected}? A flag you set on those photos is replaced.", { picked: plural(keep.length, "photo"), rejected: plural(rest.length, "photo") }))) return;
+  if (!await flagPickReject(keep, rest)) return;
   for (const gi of indices) dupes.groups[gi].done = tKey("best picked, rest rejected");
   status(t("Picked {picked}, rejected {rejected} (Filter → Rejected shows them; X and U change a flag)", { picked: keep.length, rejected: rest.length }));
   renderLibrary();

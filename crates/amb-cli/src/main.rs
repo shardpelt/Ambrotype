@@ -26,6 +26,7 @@ mod look;
 mod man;
 mod mcp;
 mod mcp_paths;
+mod mcp_tools;
 mod models;
 mod negative;
 mod organise;

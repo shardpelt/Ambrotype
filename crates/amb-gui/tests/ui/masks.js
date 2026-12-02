@@ -205,6 +205,111 @@ await t.step("A ticks Auto mask, and a brush stroke carries it", async () => {
   if (mk.brush.auto !== was) maskAutoToggle();
 });
 
+// A pointer event on the mask canvas, at fractions of its size.
+const maskEv = (type, [fx, fy], buttons) => {
+  const canvas = $("mask-canvas");
+  canvas.setPointerCapture = () => {};
+  const c = canvas.getBoundingClientRect();
+  canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, clientX: c.left + c.width * fx, clientY: c.top + c.height * fy, pointerId: 7, button: 0, buttons, pointerType: "mouse" }));
+};
+
+// Undo back to the history length `steps`.
+const undoTo = async (steps) => {
+  while (t.historyLength() > steps) {
+    const len = t.historyLength();
+    t.key("Ctrl+Z");
+    await t.until("one more undo", () => t.historyLength() < len);
+  }
+};
+
+await t.step("Esc in the middle of a drag cancels it: releasing adds no mask", async () => {
+  const n = maskList().length;
+  const steps = t.historyLength();
+  document.activeElement?.blur();
+  t.key("Shift+R");
+  await t.until("the radial tool", () => mk.tool === "radial");
+  maskEv("pointerdown", [0.5, 0.5], 1);
+  maskEv("pointermove", [0.7, 0.7], 1);
+  t.key("Escape");
+  await t.until("the tool stopped", () => !mk.tool && !mk.drag);
+  maskEv("pointerup", [0.7, 0.7], 0);
+  await t.sleep(600);
+  t.expect(maskList().length === n && t.historyLength() === steps, "nothing was added");
+});
+
+await t.step("two quick brush strokes make one mask with both strokes", async () => {
+  const n = maskList().length;
+  const steps = t.historyLength();
+  document.activeElement?.blur();
+  t.key("B");
+  await t.until("the brush tool", () => mk.tool === "brush");
+  for (const y of [0.3, 0.5]) {
+    maskEv("pointerdown", [0.3, y], 1);
+    maskEv("pointermove", [0.6, y], 1);
+    maskEv("pointerup", [0.6, y], 0);
+  }
+  await t.until("both strokes in", () => maskList().length >= n + 1 && maskList()[n].parts[0].strokes >= 2, 30000);
+  await t.sleep(300);
+  t.expect(maskList().length === n + 1, `one mask, not ${maskList().length - n}`);
+  t.key("Escape");
+  await undoTo(steps);
+});
+
+await t.step("Add brush part on another mask starts a new part, not the one painted before", async () => {
+  const n = maskList().length;
+  const steps = t.historyLength();
+  await drawMask("B", [0.3, 0.3], [0.6, 0.3], "brush");
+  t.key("Escape");
+  await drawMask("B", [0.3, 0.6], [0.6, 0.6], "brush");
+  t.key("Escape");
+  await t.until("both brush masks", () => maskList().length === n + 2 && !mk.tool);
+  selectMask(n);
+  startTool("brush", false);
+  await maskDrag([0.3, 0.45], [0.6, 0.45]);
+  await t.until("a new part on the first mask", () => maskList()[n].parts.length === 2, 30000);
+  t.expect(maskList()[n + 1].parts.length === 1, "the other mask untouched");
+  t.key("Escape");
+  await undoTo(steps);
+});
+
+await t.step("renaming a mask: Escape keeps the name even when the box blurs, Enter saves once", async () => {
+  await drawMask("L", [0.3, 0.5], [0.7, 0.5], "linear");
+  const i = maskList().length - 1;
+  const steps = t.historyLength();
+  const row = () => $("mask-list").querySelectorAll(".mask-row")[i];
+  const rename = (text) => {
+    row().querySelector(".mask-name").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const box = row().querySelector('input[type="text"]');
+    box.value = text;
+    return box;
+  };
+  const was = maskList()[i].name;
+  let box = rename("Cancelled");
+  box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  box.dispatchEvent(new Event("blur"));
+  await t.sleep(400);
+  t.expect(maskList()[i].name === was && t.historyLength() === steps, "Escape then blur saves nothing");
+  box = rename("Saved once");
+  box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  box.dispatchEvent(new Event("blur"));
+  await t.until("renamed", () => maskList()[i].name === "Saved once");
+  await t.sleep(400);
+  t.expect(t.historyLength() === steps + 1, `one history step, not ${t.historyLength() - steps}`);
+  await undoTo(steps - 1);
+});
+
+await t.step("double-clicking a mask slider puts the setting's default back", async () => {
+  await drawMask("Shift+R", [0.5, 0.5], [0.7, 0.7], "radial");
+  const feather = () => [...$("mask-panel").querySelectorAll(".mask-slider")].find((r) => r.querySelector("label").textContent === "Feather");
+  const input = feather().querySelector('input[type="range"]');
+  input.value = "80";
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await t.until("feather 80", () => selectedPart().Feather === 80);
+  feather().querySelector('input[type="range"]').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  await t.until("feather back to its default", () => selectedPart().Feather === maskDefault("Feather"));
+  await undoTo(steps0);
+});
+
 await t.step("Esc leaves the Masking panel", async () => {
   t.key("Escape");
   await t.until("closed", () => !mk.on && !t.visible("#mask-panel"));

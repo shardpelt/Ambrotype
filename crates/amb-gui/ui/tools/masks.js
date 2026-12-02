@@ -43,6 +43,8 @@ const mk = {
   // auto: keep each stroke to the colour it starts on (Lightroom's Auto Mask).
   brush: { size: 5, feather: 50, flow: 100, density: 100, erase: false, auto: store.get("amb.maskAutoMask", false) },
   draft: null,          // edited copy of the corrections being previewed
+  strokes: Promise.resolve(), // brush strokes wait here, one at a time
+  paintedPart: null,    // { mask, part } of the brush part last painted into
 };
 
 // ---------------------------------------------------------------- state
@@ -148,6 +150,7 @@ function selectPart(i) {
 // `continuePart` adds to the selected brush or colour part instead.
 function startTool(kind, fresh, continuePart = false) {
   if (!mk.on) return;
+  if (aiFree.on && aiFreeUses(kind)) return toast(t("AI-free mode is on: this tool is off."), true);
   if (!fresh && mk.selected == null) fresh = true;
   if (["luminance", "sky", "subject", "background", "people"].includes(kind)) {
     // Nothing to draw: make it (then set a luminance range in the panel).
@@ -166,6 +169,11 @@ function startTool(kind, fresh, continuePart = false) {
 }
 
 function stopTool(redraw = true) {
+  // Escape mid-drag cancels it: the release must not add the mask or part.
+  if (mk.drag) {
+    mk.drag = null;
+    endDraft();
+  }
   mk.tool = null;
   mk.creatingNew = false;
   mk.continuePart = false;
@@ -181,7 +189,7 @@ async function created(cmd, fresh) {
   const parts = selectedMask()?.parts.length ?? 0;
   mk.overlay = true;
   $("mask-overlay").checked = true;
-  await run([cmd]);
+  if (!await run([cmd])) return false;
   if (fresh) {
     if (maskList().length > before) {
       mk.selected = maskList().length - 1;
@@ -193,6 +201,7 @@ async function created(cmd, fresh) {
   }
   renderMaskPanel();
   requestPreview(false);
+  return true;
 }
 
 function hitHandle(px, py) {
@@ -354,10 +363,16 @@ function maskDragHandle(d, pt) {
   }
 }
 
-// A brush stroke ends: paint it into a new mask, or the brush part being painted.
+// A brush stroke ends: paint it into a new mask, or the brush part being
+// painted. Strokes go one at a time, so a quick second one is built after the
+// first made its mask (else it would make a second mask).
 function maskEndStroke() {
   const s = mk.stroke;
   mk.stroke = null;
+  mk.strokes = mk.strokes.then(() => maskPaint(s)).catch(showError);
+}
+
+async function maskPaint(s) {
   const p = selectedPart();
   const cmd = {
     cmd: "paint_mask",
@@ -372,7 +387,7 @@ function maskEndStroke() {
   if (!mk.creatingNew && mk.selected != null) {
     cmd.mask = mk.selected;
     // Keep painting into the brush part being painted.
-    if (p?.kind === "brush" && (mk.continuePart || mk.paintedPart === p.index)) cmd.part = p.index;
+    if (p?.kind === "brush" && (mk.continuePart || (mk.paintedPart?.mask === mk.selected && mk.paintedPart.part === p.index))) cmd.part = p.index;
     else if (s.erase) {
       toast(t("Pick a brush part to erase from"), true);
       drawMasks();
@@ -385,13 +400,12 @@ function maskEndStroke() {
   }
   const fresh = mk.creatingNew || mk.selected == null;
   const hadPart = cmd.part != null;
-  created(cmd, fresh).then(() => {
-    // Later strokes go into the same brush part.
-    mk.creatingNew = false;
-    mk.continuePart = true;
-    if (!hadPart) mk.paintedPart = mk.part;
-    renderMaskPanel();
-  });
+  if (!await created(cmd, fresh)) return;
+  // Later strokes go into the same brush part.
+  mk.creatingNew = false;
+  mk.continuePart = true;
+  if (!hadPart) mk.paintedPart = { mask: mk.selected, part: mk.part };
+  renderMaskPanel();
 }
 
 // A drag ends: add the linear or radial part it drew, or set the moved handle.

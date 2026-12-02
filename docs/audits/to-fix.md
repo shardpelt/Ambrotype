@@ -127,21 +127,21 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S6-3 | Must | fixed 5494bbd | A slow tool call blocks the whole server, and a call the client gave up on still writes later | `crates/amb-cli/src/mcp.rs:34-57` | R7 |
 | S6-4 | Must | fixed 2026-12-01 (d5d3704, 12accda) | `--dry-run` is accepted by every command, and many that write ignore it | `crates/amb-cli/src/main.rs:117-129` | R7 |
 | S6-5 | Must | fixed 2026-12-01 (346413f) | AI-free switched on after `amb mcp` started is not seen | `crates/amb-cli/src/main.rs:104` | R7 |
-| S6-6 | Should | open | MCP can read or write any path on the disk | `crates/amb-cli/src/mcp.rs:317-323` | R7 |
-| S6-7 | Should | open | Three copies of "change a photo's info", and they disagree | `crates/amb-cli/src/mcp.rs:687-735` | R7 |
-| S6-8 | Should | open | `duplicates --stack` can join unrelated photos, and `--reject` overwrites the user's flags | `crates/amb-cli/src/organise.rs:307-326` | R7 |
-| S6-9 | Should | open | A typo in a photo name creates an orphan sidecar | `crates/amb-cli/src/edit.rs:69-97` | R7 |
-| S6-10 | Should | open | `amb place --guess` writes guessed places as facts | `crates/amb-cli/src/places.rs:125-131` | R7 |
-| S6-11 | Should | open | A flag's value can be the next flag | `crates/amb-cli/src/main.rs:264-271` | R7 |
-| S6-12 | Should | open | One panic, one bad byte or a closed stderr ends the MCP server | `crates/amb-cli/src/mcp.rs:37` | R7 |
-| S6-13 | Should | open | Renaming a keyword over 100k photos is quadratic, and stops half-way | `crates/amb-cli/src/keywords.rs:109-119` | R7 |
-| S6-14 | Should | open | `--json` output differs from the text, and the guard doesn't see it | `crates/amb-cli/src/library.rs:201-217` | R7 |
+| S6-6 | Should | fixed 1cfd6ed | MCP can read or write any path on the disk | `crates/amb-cli/src/mcp.rs:317-323` | R7 |
+| S6-7 | Should | fixed 6d0d9dc, 1cfd6ed | Three copies of "change a photo's info", and they disagree | `crates/amb-cli/src/mcp.rs:687-735` | R7 |
+| S6-8 | Should | fixed 6d0d9dc | `duplicates --stack` can join unrelated photos, and `--reject` overwrites the user's flags | `crates/amb-cli/src/organise.rs:307-326` | R7 |
+| S6-9 | Should | fixed 6de6d0d | A typo in a photo name creates an orphan sidecar | `crates/amb-cli/src/edit.rs:69-97` | R7 |
+| S6-10 | Should | fixed 36a87b1 | `amb place --guess` writes guessed places as facts | `crates/amb-cli/src/places.rs:125-131` | R7 |
+| S6-11 | Should | fixed d4cc5ba | A flag's value can be the next flag | `crates/amb-cli/src/main.rs:264-271` | R7 |
+| S6-12 | Should | fixed 1cfd6ed | One panic, one bad byte or a closed stderr ends the MCP server | `crates/amb-cli/src/mcp.rs:37` | R7 |
+| S6-13 | Should | fixed 913dc29 | Renaming a keyword over 100k photos is quadratic, and stops half-way | `crates/amb-cli/src/keywords.rs:109-119` | R7 |
+| S6-14 | Should | fixed d56267d (the full table guard of the report is not written: only the changed commands are run) | `--json` output differs from the text, and the guard doesn't see it | `crates/amb-cli/src/library.rs:201-217` | R7 |
 | S6-15 | Should | fixed 2026-11-30 (common::production_lines) | The size and "may only fall" guards stop reading at the first `#[cfg(test)]`, so big files pass | `crates/amb-cli/tests/code_size.rs:56-67` | R7 |
 | S6-15b | Should | open | Split `crates/amb-engine/src/effects.rs`: about 984 production lines, past 800, hidden by the old count (on `OVER_BUDGET`) | `crates/amb-engine/src/effects.rs` | R7 |
 | S6-15c | Should | open | `main` in `crates/amb-gui/src/main.rs` is 173 lines, past 150, hidden by the old count (on `LONG_FUNCTIONS`): split it into helpers | `crates/amb-gui/src/main.rs` | R7 |
-| S6-16 | Should | open | Missing tests on the paths an agent can reach | `crates/amb-cli/tests/mcp.rs` | R7 |
-| S6-17 | Should | open | Logic that lives in the CLI but belongs in a library | `crates/amb-cli/src/library.rs:9-131` | R7 |
-| S6-18 | Should | open | `amb plugin build` runs the plugin's own code, outside the sandbox | `crates/amb-cli/src/plugin.rs:155-180` | R7 |
+| S6-16 | Should | fixed a20bbab, 1cfd6ed | Missing tests on the paths an agent can reach | `crates/amb-cli/tests/mcp.rs` | R7 |
+| S6-17 | Should | partly fixed 36a87b1 (GPX match in amb-library; collage move left for later; denoise/replay/sample stay in main.rs, not near budget) | Logic that lives in the CLI but belongs in a library | `crates/amb-cli/src/library.rs:9-131` | R7 |
+| S6-18 | Should | fixed 165d089 | `amb plugin build` runs the plugin's own code, outside the sandbox | `crates/amb-cli/src/plugin.rs:155-180` | R7 |
 | S6-19 | Nice | open | Near-copies to merge | `crates/amb-cli/src/mcp.rs:485-558` | R7 |
 | S6-20 | Nice | open | Two small ones. | `crates/amb-cli/src/share.rs:27-42` | R7 |
 | S7-1 | Must | fixed (F3b) | A deeply nested XMP file crashes the editor every time it is read | `crates/amb-presets/src/xmp.rs:160-242` | R8 |

@@ -189,7 +189,7 @@ The `amb` commands, by kind:
 - Editing: `do` (the compact edit syntax), `edit`, `query`, `auto`, `match` (look matching, `amb_engine::matching`), `fuji`, `dust`, `negative`.
 - The library and files: `import`, `catalog`, `info`, `tag`, `place`, `duplicates`, `search`, `lrcat` (`import`, `open`, `close`, `list`, `sample`), and `move`, `rename`, `sort`, `trash`, `keywords`, `collection` (`src/organise.rs`).
 - Files out: `render`, `convert`, `merge` (`hdr`, `pano`, `focus`), `collage`, `contact`, `replay`, `share`, `slideshow` (opens the editor).
-- AI, MCP and plugins: `mcp` (the MCP server, `src/mcp.rs`), `ref` (the AI core card), `protocol schema`, `settings reference`, `models`, `plugin` (makes, builds, checks and runs plugins), `editor` (drives the open editor over its agent control port, `src/editor_control.rs`).
+- AI, MCP and plugins: `mcp` (the MCP server, `src/mcp.rs`; its tool list `src/mcp_tools.rs`; paths limited to the library by `src/mcp_paths.rs`), `ref` (the AI core card), `protocol schema`, `settings reference`, `models`, `plugin` (makes, builds, checks and runs plugins), `editor` (drives the open editor over its agent control port, `src/editor_control.rs`).
 - Measuring and tooling: `preset`, `stats`, `lens`, `profile`, `sweep`, `testimage`, `calibration`.
 
 ## Data flow of `amb render photo.nef out.jpg --preset look.xmp`

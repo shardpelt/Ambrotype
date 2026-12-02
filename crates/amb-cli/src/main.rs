@@ -9,6 +9,7 @@ mod ai_free;
 mod ai_label;
 mod child;
 mod cleanup;
+mod collage;
 mod contact;
 mod convert;
 mod docs;
@@ -48,6 +49,7 @@ use amb_presets::Preset;
 use amb_presets::registry::Registry;
 use amb_presets::report::{self, Report};
 
+use collage::*;
 use dust::*;
 use edit::*;
 use lens::*;

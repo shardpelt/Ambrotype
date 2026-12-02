@@ -65,10 +65,10 @@ pub fn read_edit(path: &Path, img: &CameraImage) -> Result<Edit, String> {
             })?;
             (state, Some(text))
         }
-        // No sidecar yet: a JPEG or TIFF may carry Lightroom's edits
-        // inside; metadata there that isn't readable is left alone.
-        None => img
-            .rendered
+        // No sidecar yet: a DNG, JPEG or TIFF may carry Lightroom's edits
+        // inside (Lightroom keeps a DNG's edit in the file, not beside it);
+        // metadata there that isn't readable is left alone.
+        None => (img.rendered || is_dng(path))
             .then(|| std::fs::read(path).ok())
             .flatten()
             .and_then(|b| amb_presets::find_embedded_xmp(&b).map(str::to_string))
@@ -76,6 +76,11 @@ pub fn read_edit(path: &Path, img: &CameraImage) -> Result<Edit, String> {
             .unwrap_or_else(|| (DevelopState::new(), None)),
     };
     Ok(Edit { state, xmp })
+}
+
+fn is_dng(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("dng"))
 }
 
 /// The lens profile for `img`'s shot under `develop`'s profile choice. The
@@ -256,6 +261,33 @@ mod tests {
             i.as_raw().iter().map(|&v| f64::from(v)).sum::<f64>() / i.as_raw().len() as f64
         };
         assert!(mean(&b) > mean(&a), "Exposure +1 brightens");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dngs_own_edit_is_read_without_a_sidecar() {
+        // Lightroom keeps a DNG's edit inside the file (the trial kit's
+        // synthetic DNGs too), so it must open with that edit.
+        let dir = std::env::temp_dir().join(format!("amb-ops-dng-edit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = dir.join("ramp.dng");
+        let settings = BTreeMap::from([("Exposure2012".to_string(), Value::Number(1.0))]);
+        let xmp = amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag);
+        let img = amb_testkit::patterns::generate("ramp").unwrap();
+        let opts = amb_testkit::dng::DngOptions {
+            xmp: Some(&xmp),
+            ..Default::default()
+        };
+        amb_testkit::dng::write(&raw, &img, &opts).unwrap();
+        let loaded = amb_engine::raw::load(&raw).unwrap();
+        let edit = read_edit(&raw, &loaded).unwrap();
+        let exposure = edit
+            .state
+            .settings()
+            .get("Exposure2012")
+            .and_then(|v| v.as_f64());
+        assert_eq!(exposure, Some(1.0));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

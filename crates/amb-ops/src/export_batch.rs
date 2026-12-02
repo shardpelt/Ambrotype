@@ -602,7 +602,7 @@ mod tests {
             keep_structure: false,
             ..Options::default()
         };
-        let jobs = plan(&[root.clone()], &out, &options).unwrap();
+        let jobs = plan(std::slice::from_ref(&root), &out, &options).unwrap();
         // Three photos share the name `photo`: each takes a short hash of
         // its path, so the names do not depend on the rest of the run.
         let names = outs(&jobs, &out);
@@ -610,7 +610,10 @@ mod tests {
         assert!(names.iter().all(|n| n.to_lowercase().starts_with("photo-")));
         assert_eq!(
             names,
-            outs(&plan(&[root.clone()], &out, &options).unwrap(), &out)
+            outs(
+                &plan(std::slice::from_ref(&root), &out, &options).unwrap(),
+                &out
+            )
         );
         // The same plan twice, so a second run finds the same names.
         assert_eq!(

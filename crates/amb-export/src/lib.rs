@@ -244,6 +244,9 @@ pub struct ExportReport {
     pub quality: u8,
     /// The smaller copy, when one was asked for.
     pub small: Option<SmallCopy>,
+    /// Things cut or left out so the file fits (keywords a JPEG can't hold,
+    /// a caption cut in the EXIF): for the person, not errors.
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -569,12 +572,53 @@ fn jpeg_within(
     })
 }
 
+/// The most bytes of a caption in the EXIF: its block is one JPEG segment
+/// of 65,533 bytes, and the rest of the block needs room.
+const MAX_EXIF_CAPTION: usize = 60_000;
+
+/// `s.tags` with the caption cut to [`MAX_EXIF_CAPTION`] bytes (on a
+/// character), and a warning when it was.
+fn exif_tags(s: &ExportSettings, warnings: &mut Vec<String>) -> exif::Tags {
+    let mut tags = s.tags.clone();
+    if let Some(c) = tags.caption.as_mut().filter(|c| c.len() > MAX_EXIF_CAPTION) {
+        let mut end = MAX_EXIF_CAPTION;
+        while !c.is_char_boundary(end) {
+            end -= 1;
+        }
+        c.truncate(end);
+        warnings.push(format!(
+            "caption cut to {MAX_EXIF_CAPTION} bytes in the file's EXIF"
+        ));
+    }
+    tags
+}
+
+/// [`export_bytes`], written to `path`.
 fn export_one(
     img: &Image,
     meta: &PhotoMetadata,
     s: &ExportSettings,
     path: &Path,
 ) -> Result<ExportReport, Error> {
+    let (bytes, report) = export_bytes(img, meta, s)?;
+    write_file(path, &bytes)?;
+    Ok(report)
+}
+
+fn write_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    amb_presets::files::write_atomic(path, bytes).map_err(|source| Error::Io {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+/// The file `s` makes of `img`, and its report, without writing it.
+fn export_bytes(
+    img: &Image,
+    meta: &PhotoMetadata,
+    s: &ExportSettings,
+) -> Result<(Vec<u8>, ExportReport), Error> {
+    let mut warnings = Vec::new();
     let depth = s.bit_depth.unwrap_or(s.format.default_bit_depth());
     check_supported(s, depth)?;
     let mut upright = geometry::orient(img, meta.orientation);
@@ -627,7 +671,7 @@ fn export_one(
     let exif = exif::build_export(
         meta,
         s.metadata,
-        &s.tags,
+        &exif_tags(s, &mut warnings),
         Some(exif::Output {
             width: w,
             height: h,
@@ -641,15 +685,13 @@ fn export_one(
         s.metadata,
         MetadataPolicy::All | MetadataPolicy::AllExceptLocation
     ) {
-        embed::embed(s.format, bytes, &s.tags)
+        let e = embed::embed(s.format, bytes, &s.tags)?;
+        warnings.extend(e.warnings);
+        e.bytes
     } else {
         bytes
     };
-    amb_presets::files::write_atomic(path, &bytes).map_err(|source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    Ok(ExportReport {
+    let report = ExportReport {
         width: out.width,
         height: out.height,
         bytes: bytes.len() as u64,
@@ -658,7 +700,9 @@ fn export_one(
         color_space: s.color_space,
         quality,
         small: None,
-    })
+        warnings,
+    };
+    Ok((bytes, report))
 }
 
 fn to_u8(rgb: &[f32]) -> Vec<u8> {
@@ -1121,6 +1165,18 @@ mod tests {
         s.small_copy = Some(50_000_000);
         let r = export(&img, &PhotoMetadata::default(), &s, &path).unwrap();
         assert_eq!(r.small.unwrap().width, 1200);
+    }
+
+    #[test]
+    fn a_limit_under_the_minimum_is_refused_and_leaves_no_file() {
+        let img = Image::from_fn(64, 64, |x, y| [x as f32 / 64.0, y as f32 / 64.0, 0.5]);
+        let mut s = ExportSettings::new(Format::Tiff);
+        s.small_copy = Some(5_000);
+        let path = tmp("tiny-limit.tif");
+        let _ = std::fs::remove_file(small_path(&path));
+        let e = export(&img, &PhotoMetadata::default(), &s, &path).unwrap_err();
+        assert!(e.to_string().contains("at least 10000"), "{e}");
+        assert!(!small_path(&path).exists());
     }
 
     #[test]

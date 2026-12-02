@@ -160,6 +160,7 @@ impl Watermark {
 }
 
 /// A mark to lay over the photo: colour (output values) and coverage per pixel.
+#[derive(Clone)]
 struct Layer {
     width: usize,
     height: usize,
@@ -170,12 +171,10 @@ struct Layer {
 /// The text set at `px` pixels: coverage, and its size.
 pub(crate) fn set_text(font: &str, text: &str, px: f32) -> (Vec<f32>, usize, usize) {
     use fontdue::layout::{CoordinateSystem, Layout, LayoutSettings, TextStyle};
-    let font =
-        fontdue::Font::from_bytes(crate::fonts::bytes(font), fontdue::FontSettings::default())
-            .expect("the bundled fonts read");
+    let font = crate::fonts::parsed(font);
     let mut layout = Layout::new(CoordinateSystem::PositiveYDown);
     layout.reset(&LayoutSettings::default());
-    layout.append(&[&font], &TextStyle::new(text, px, 0));
+    layout.append(&[font], &TextStyle::new(text, px, 0));
     let glyphs = layout.glyphs();
     let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for g in glyphs.iter().filter(|g| g.width > 0 && g.height > 0) {
@@ -286,11 +285,47 @@ fn text_layer(w: &Watermark, target_width: usize, colour: [f32; 3]) -> Option<La
     })
 }
 
+/// The logo layer last made, for the next photo of a batch: the same file
+/// at the same width in the same colours is not decoded and scaled again.
+/// One entry: a batch uses one logo.
+type LogoKey = (
+    std::path::PathBuf,
+    usize,
+    Option<std::time::SystemTime>,
+    [u32; 3],
+);
+static LOGO: std::sync::Mutex<Option<(LogoKey, Layer)>> = std::sync::Mutex::new(None);
+
+#[cfg(test)]
+static DECODES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 fn image_layer(
     path: &std::path::Path,
     target_width: usize,
     to_output: &dyn Fn([f64; 3]) -> [f32; 3],
 ) -> Result<Layer, String> {
+    // The colour space shows in what a probe colour becomes.
+    let probe = to_output([0.8, 0.4, 0.2]).map(f32::to_bits);
+    let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    let key: LogoKey = (path.to_path_buf(), target_width, modified, probe);
+    if let Some((k, layer)) = LOGO.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if *k == key {
+            return Ok(layer.clone());
+        }
+    }
+    let layer = make_image_layer(path, target_width, to_output)?;
+    *LOGO.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, layer.clone()));
+    Ok(layer)
+}
+
+/// Decode `path` and scale it to `target_width` (see [`image_layer`]).
+fn make_image_layer(
+    path: &std::path::Path,
+    target_width: usize,
+    to_output: &dyn Fn([f64; 3]) -> [f32; 3],
+) -> Result<Layer, String> {
+    #[cfg(test)]
+    DECODES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let logo = image::open(path)
         .map_err(|e| format!("{}: {e}", path.display()))?
         .to_rgba32f();
@@ -621,5 +656,30 @@ mod tests {
         );
         assert_eq!(Anchor::from_name("Top-Left"), Some(Anchor::TopLeft));
         assert_eq!(Anchor::from_name("middle"), None);
+    }
+
+    #[test]
+    fn a_logo_is_decoded_once_per_width_and_colour_and_fonts_are_parsed_once() {
+        use std::sync::atomic::Ordering;
+        let path = std::env::temp_dir().join(format!("amb-logo-{}.png", std::process::id()));
+        image::RgbaImage::from_pixel(40, 20, image::Rgba([200, 100, 50, 255]))
+            .save(&path)
+            .unwrap();
+        let srgb = |c: [f64; 3]| c.map(|v| v as f32);
+        let dark = |c: [f64; 3]| c.map(|v| (v * 0.5) as f32);
+        let before = DECODES.load(Ordering::Relaxed);
+        for _ in 0..3 {
+            image_layer(&path, 20, &srgb).unwrap();
+        }
+        assert_eq!(DECODES.load(Ordering::Relaxed) - before, 1);
+        // Another width, or another colour space, is made again.
+        image_layer(&path, 30, &srgb).unwrap();
+        image_layer(&path, 30, &dark).unwrap();
+        assert_eq!(DECODES.load(Ordering::Relaxed) - before, 3);
+        let _ = std::fs::remove_file(&path);
+        assert!(std::ptr::eq(
+            crate::fonts::parsed("sans"),
+            crate::fonts::parsed("sans")
+        ));
     }
 }

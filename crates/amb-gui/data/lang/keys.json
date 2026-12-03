@@ -5907,6 +5907,12 @@
  "Remove {name}? Its folder is deleted.": [
   "dialogs/plugins.js"
  ],
+ "Remove “{name}”? It can be downloaded again.": [
+  "dialogs/models.js"
+ ],
+ "Remove “{name}”? Your own model is deleted from Ambrotype's folder.": [
+  "dialogs/models.js"
+ ],
  "Remove “{path}” from the library folders? Its photos leave the catalogue; the files stay where they are.": [
   "library/folders.js"
  ],
@@ -5957,6 +5963,11 @@
  ],
  "Replace the template “{name}”?": [
   "library/organise.js"
+ ],
+ "Replace “{name}”?": [
+  "dialogs/export.js",
+  "dialogs/plugins.js",
+  "dialogs/watermark-maker.js"
  ],
  "Report a bug, an idea, or a photo that looks different from Lightroom": [
   "index.html"
@@ -7462,6 +7473,9 @@
  ],
  "The effect {plugin} isn't installed.": [
   "tools/trip.js"
+ ],
+ "The export did not finish": [
+  "index.html"
  ],
  "The exposure stops at the end of its range, short of zone {zone}.": [
   "develop/print-aids.js"

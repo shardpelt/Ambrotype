@@ -598,6 +598,8 @@ async function settingsFlow(tab = "keys") {
   dlg.removeEventListener("cancel", onCancel);
   tabs.forEach((t) => t.removeEventListener("click", onTab));
   $("keys-reset-all").removeEventListener("click", resetAll);
+  $("keys-save").removeEventListener("click", saveSet);
+  $("keys-load").removeEventListener("click", loadSet);
   $("keys-filter").removeEventListener("input", onFilter);
   $("settings-folder").removeEventListener("click", openFolder);
   $("settings-looks").removeEventListener("click", openLooks);
@@ -607,6 +609,7 @@ async function settingsFlow(tab = "keys") {
   $("settings-edit-default").removeEventListener("click", editDefault);
   $("settings-edit-space").removeEventListener("change", onEditFormat);
   $("settings-edit-bits").removeEventListener("change", onEditFormat);
+  $("settings-edit-stack").removeEventListener("change", onEditFormat);
   $("about-licence").removeEventListener("click", onLicence);
   $("about-notice").removeEventListener("click", onNotice);
   $("about-source").removeEventListener("click", onSource);

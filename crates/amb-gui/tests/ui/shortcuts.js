@@ -16,3 +16,19 @@ await t.step("a shortcuts file with one known and one unknown action: the known 
   await saveKeybindings();
   t.expect(!("auto-edit" in (await invoke("keybindings"))), "back to the default");
 });
+
+await t.step("opening Settings twice still runs Save shortcuts once per click", async () => {
+  const real = keysSave;
+  let saved = 0;
+  keysSave = async () => { saved++; };
+  try {
+    for (let i = 0; i < 2; i++) {
+      const done = settingsFlow();
+      await t.until("the settings dialog", () => $("settings-dialog").open);
+      if (i === 1) $("keys-save").click();
+      $("settings-dialog").close();
+      await done;
+    }
+  } finally { keysSave = real; }
+  t.expect(saved === 1, `Save shortcuts ran ${saved} times for one click (two opens)`);
+});

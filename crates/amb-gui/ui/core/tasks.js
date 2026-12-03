@@ -216,7 +216,7 @@ function taskSketch(task) {
   const column = (side) => {
     const col = el("div", { class: `task-sketch-col ${side}` });
     for (const item of data?.[side]?.items ?? []) {
-      const name = t(typeof item === "string" ? BLOCK_TITLES[item] ?? item : panelTitle(item));
+      const name = t(typeof item === "string" ? (Object.hasOwn(BLOCK_TITLES, item) ? BLOCK_TITLES[item] : item) : panelTitle(item));
       col.append(el("span", { class: item.open ? "open" : "" }, name));
     }
     return col;

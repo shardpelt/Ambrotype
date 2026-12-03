@@ -365,7 +365,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-9 | Should | open | Pinch or Ctrl+wheel zoom on the grid scans the whole library for every thumbnail | see the report | R21 |
 | U3-10 | Should | open | Duplicates and Guess places build every row at once | see the report | R21 |
 | U3-11 | Should | partly fixed 60a89d1 (Hub); cleanup, duplicates and guess-places in `ui/library/` stay open | A late answer lands in a dialog that was closed and opened again | see the report | R21 |
-| U3-12 | Should | open (the fix is one line in `ui/library/batch-export.js`, outside this card's files) | Escape closes Batch export in the middle of a run | see the report | R21 |
+| U3-12 | Should | fixed 2f440db | Escape closes Batch export in the middle of a run | see the report | R21 |
 | U3-13 | Should | fixed d5bb64c | "Stack all" and "Best, reject the rest" loop with no error handling and no progress | see the report | R21 |
 | U3-14 | Should | fixed 60a89d1 (single export; the library export in `ui/library/library-actions.js` stays) | A failed single export shows only a 6-second toast, after its dialog has gone | see the report | R21 |
 | U3-15 | Should | fixed 60a89d1 | Installing a model twice, and a failed start that never recovers | see the report | R21 |

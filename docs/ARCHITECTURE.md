@@ -34,6 +34,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 - XMP (`crs:` Adobe tags plus our `amb:` tags), `.lrtemplate`, and XMP embedded in DNG and JPEG.
 - The tag registry (`data/tags.json`).
 - `color_grading.rs`: Color Grading's setting names as Lightroom keeps them (the shadow and highlight wheels' hue and saturation are its `SplitToning*` settings), the old `ColorGradeShadowHue`-style names Ambrotype once wrote (read as Lightroom's, by the parsers, the registry and the protocol), and Lightroom's Blending (100 for old split toning).
+- `process.rs`: which process version an edit is from (`is_old`: the engine reads an old edit's Basic sliders as today's), and the version a sidecar names when its edit names none (`with_current`: 15.4, as Lightroom Classic 16 writes, so Lightroom reads the edit as we do).
 - `files.rs` (`amb_presets::files`): where app-owned files are written atomically (synced temp file, rename) and read for rewriting (only "not found" means no file).
 - Preset Amount scaling.
 - AI-free mode (`ai_free.rs`): the process-wide switch, `check()` and `check_use()` (a model that only looks, `Use::Looks`, passes), `GATED_HOOKS` and `LOOKING_HOOKS`, and `left_out()` naming the AI parts an edit holds. The registry marks AI settings (`"ai": true`) and AI mask and spot kinds (`ai_mask_kinds`, `ai_mask_subtypes`, `ai_spot_kinds`) in `data/tags.json`. Design and rules: [design/ai-free.md](design/ai-free.md).

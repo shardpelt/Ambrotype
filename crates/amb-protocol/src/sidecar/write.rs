@@ -499,6 +499,8 @@ fn merge_parts(
         apply_library_text(&mut foreign, "History", stored.history);
         apply_library_text(&mut foreign, "Snapshots", stored.snapshots);
     }
+    let named = amb_presets::process::with_current(settings);
+    let settings = named.as_ref().unwrap_or(settings);
     let mut packet = amb_presets::xmp_writer::write_packet(settings, amb_presets::is_signed_tag);
     if foreign.attributes.is_empty() && foreign.elements.is_empty() {
         return Ok(packet);

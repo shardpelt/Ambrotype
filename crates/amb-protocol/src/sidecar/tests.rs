@@ -351,9 +351,11 @@ fn plain_crs_file_is_rewritten_cleanly() {
     let mut settings = BTreeMap::new();
     settings.insert("Sharpness".to_string(), Value::Number(50.0));
     let out = merge(src, &settings).unwrap();
+    // The edit names no process version, so the sidecar names the current one.
+    let named = amb_presets::process::with_current(&settings).expect("named");
     assert_eq!(
         out,
-        amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag)
+        amb_presets::xmp_writer::write_packet(&named, amb_presets::is_signed_tag)
     );
 }
 
@@ -398,4 +400,22 @@ fn keyword_paths_round_trip_in_lightroom_form() {
     };
     let out = with_info(Some(&out), &gone).unwrap();
     assert!(read_info(&out).keyword_paths.is_empty(), "{out}");
+}
+
+#[test]
+fn a_current_edit_names_its_process_version() {
+    // Without one, Lightroom took an edit with Sharpness as a 2003 edit and
+    // dropped its Exposure2012 (measured in the trial).
+    let settings = BTreeMap::from([
+        ("Sharpness".to_string(), Value::Number(40.0)),
+        ("Exposure2012".to_string(), Value::Number(1.0)),
+    ]);
+    let out = merge("", &settings).unwrap();
+    assert!(out.contains(r#"crs:ProcessVersion="15.4""#), "{out}");
+    // An edit that names one keeps it.
+    let mut named = settings.clone();
+    named.insert("ProcessVersion".into(), Value::Text("11.0".into()));
+    let out = merge("", &named).unwrap();
+    assert!(out.contains(r#"crs:ProcessVersion="11.0""#), "{out}");
+    assert_eq!(out.matches("ProcessVersion").count(), 1, "{out}");
 }

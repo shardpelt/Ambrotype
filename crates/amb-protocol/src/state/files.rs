@@ -88,9 +88,13 @@ impl DevelopState {
         Some(json.to_string())
     }
 
-    /// The settings as a standalone XMP packet.
+    /// The settings as a standalone XMP packet, naming the current process
+    /// version when they name none, as a sidecar does (so the history's
+    /// fingerprint matches what the sidecar reads back as).
     pub fn to_xmp(&self) -> String {
-        amb_presets::xmp_writer::write_packet(&self.settings, amb_presets::is_signed_tag)
+        let named = amb_presets::process::with_current(&self.settings);
+        let settings = named.as_ref().unwrap_or(&self.settings);
+        amb_presets::xmp_writer::write_packet(settings, amb_presets::is_signed_tag)
     }
 
     /// JSON form: `{"format": "ambrotype-develop-state", "version": 1,

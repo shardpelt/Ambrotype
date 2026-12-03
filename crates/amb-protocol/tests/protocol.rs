@@ -367,7 +367,12 @@ fn save_and_load_files() {
         let path = dir.join(name);
         s.save(&path).unwrap();
         let back = DevelopState::load(&path).unwrap();
-        assert_eq!(back.settings(), s.settings(), "{name}");
+        // A sidecar names the process version the edit didn't.
+        let mut want = s.settings().clone();
+        if name.ends_with(".xmp") {
+            want.insert("ProcessVersion".into(), Value::Text("15.4".into()));
+        }
+        assert_eq!(back.settings(), &want, "{name}");
     }
     let err = s.save(&dir.join("photo.dng")).unwrap_err();
     assert!(err.to_string().contains("refusing"), "{err}");

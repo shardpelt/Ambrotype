@@ -266,16 +266,7 @@ pub(super) fn without_switched_off(
     Some(kept)
 }
 
-/// The old process versions' Basic sliders.
-pub(super) const LEGACY_TONE: [&str; 7] = [
-    "Exposure",
-    "Brightness",
-    "Contrast",
-    "Shadows",
-    "HighlightRecovery",
-    "FillLight",
-    "Clarity",
-];
+pub(super) use amb_presets::process::LEGACY_TONE;
 
 /// An edit from process version 2010 or 2003 (`ProcessVersion` below 6.7,
 /// or old tone sliders with no 2012 ones): its Basic sliders read as
@@ -286,14 +277,7 @@ pub(super) fn with_legacy_tone(
     k: &crate::tone::LegacyToneStrengths,
 ) -> Option<BTreeMap<String, Value>> {
     let has = |key: &str| settings.contains_key(key);
-    if !LEGACY_TONE.iter().any(|t| has(t)) {
-        return None;
-    }
-    let old_process = match settings.get("ProcessVersion").and_then(Value::as_f64) {
-        Some(pv) => pv < 6.7,
-        None => !settings.keys().any(|k| k.ends_with("2012")),
-    };
-    if !old_process {
+    if !LEGACY_TONE.iter().any(|t| has(t)) || !amb_presets::process::is_old(settings) {
         return None;
     }
     let n = |key: &str, default: f64| num(settings, key).unwrap_or(default);

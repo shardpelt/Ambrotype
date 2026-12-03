@@ -14,6 +14,7 @@ pub mod limits;
 pub mod linked;
 pub mod lrtemplate;
 pub mod masks;
+pub mod process;
 pub mod registry;
 pub mod report;
 pub mod retouch;

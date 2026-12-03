@@ -319,34 +319,34 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U1-1 | Must | fixed f33ea32 | An edit made for photo A can land on photo B | `ui/core/app.js:162-187` | R19 |
 | U1-2 | Must | fixed 882bbf8 | An agent can switch AI-free mode off | `ui/core/agent-control.js:250-253` | R19 |
 | U1-3 | Must | fixed 882bbf8 | CI stops at the first failing UI script, so 19 scripts never run | `.github/workflows/ci.yml:82-84` | R19 |
-| U1-4 | Should | open | Opening Settings again adds more "Save shortcuts" and "Load shortcuts" handlers | `ui/core/keys.js:563-564` | R19 |
-| U1-5 | Should | open | Cause of L2: `master.js` fails because Resize is switched back on | `ui/dialogs/export.js:128` | R19 |
+| U1-4 | Should | fixed cedfb52 | Opening Settings again adds more "Save shortcuts" and "Load shortcuts" handlers | `ui/core/keys.js:563-564` | R19 |
+| U1-5 | Should | fixed 882bbf8 (with L2; checked still green) | Cause of L2: `master.js` fails because Resize is switched back on | `ui/dialogs/export.js:128` | R19 |
 | U1-6 | Should | open | Where the 15 minutes go (L3): not proven, here is what the code shows | `crates/amb-gpu/src/device.rs:29-31` | R19 |
-| U1-7 | Should | open | "Bring to front" can move a photo to the wrong frame in a free collage | `ui/collage/collage-free.js:166-177` | R19 |
+| U1-7 | Should | fixed 124336d | "Bring to front" can move a photo to the wrong frame in a free collage | `ui/collage/collage-free.js:166-177` | R19 |
 | U1-8 | Should | open | The collage never frees its picture memory, and Batch looks at every photo first | `ui/collage/collage-canvas.js:53-54` | R19 |
 | U1-9 | Should | open | A photo row builds a cell for every photo | `ui/core/photo-row.js:154-184` | R19 |
 | U1-10 | Should | open | UI tests that cannot fail | `tests/ui/dialogs.js:14-15` | R19 |
 | U1-11 | Should | open | UI tests that skip quietly | `tests/ui/browse.js:47` | R19 |
 | U1-12 | Should | open | The test harness passes a script that checked nothing, and hides why a wait failed | `ui/core/uitest.js:16` | R19 |
 | U1-13 | Should | open | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
-| U1-14 | Should | open | A failed AI-free switch is reported as a success | `ui/dialogs/ai-free.js:104-114` | R19 |
-| U1-15 | Should | open | The "changed outside Ambrotype" note is never shown | `ui/core/app.js:91` | R19 |
-| U1-16 | Should | open | A hub layout can break the Browse list | `ui/dialogs/hub.js:46-56` | R19 |
-| U1-17 | Should | open | Error text with `##` in it is cut short | `ui/core/core.js:57` | R19 |
+| U1-14 | Should | fixed 60a89d1 | A failed AI-free switch is reported as a success | `ui/dialogs/ai-free.js:104-114` | R19 |
+| U1-15 | Should | fixed cedfb52 | The "changed outside Ambrotype" note is never shown | `ui/core/app.js:91` | R19 |
+| U1-16 | Should | fixed cedfb52 (core), 60a89d1 (hub), b2b461b (strip) | A hub layout can break the Browse list | `ui/dialogs/hub.js:46-56` | R19 |
+| U1-17 | Should | fixed cedfb52 (core.js; `ui/library/import.js` still wraps the text in `t()`) | Error text with `##` in it is cut short | `ui/core/core.js:57` | R19 |
 | U1-18 | Nice | open | `agent.running` stays above zero while a flow waits for its dialog | `ui/core/agent-control.js:287-294` | R19 |
 | U1-19 | Nice | open | Waits and checks that depend on a sleep | `tests/ui/smoke.js:12` | R19 |
 | U1-20 | Nice | open | Two small timing slips | `ui/core/app.js:217-233` | R19 |
 | U2-1 | Must | fixed f33ea32 | The assistant's "Undo" button can undo another photo's steps | `ui/dialogs/assistant.js:151-166` | R20 |
 | U2-2 | Should | fixed f33ea32 | Edits and rating saves name no photo, and the saved info can be the previous photo's | `ui/develop/info.js:61-88` | R20 |
-| U2-3 | Should | open | Cancelling Match look does not stop it; the late result paints a look that is not applied | `ui/develop/presets.js:371-408` | R20 |
+| U2-3 | Should | fixed b2b461b | Cancelling Match look does not stop it; the late result paints a look that is not applied | `ui/develop/presets.js:371-408` | R20 |
 | U2-4 | Should | fixed f33ea32 | "Apply to all photos in the folder" can put one photo's state on another | `ui/develop/presets.js:56-69` | R20 |
-| U2-5 | Should | open | A slow folder list can replace a newer one in the filmstrip | `ui/develop/filmstrip.js:124-136` | R20 |
+| U2-5 | Should | fixed b2b461b | A slow folder list can replace a newer one in the filmstrip | `ui/develop/filmstrip.js:124-136` | R20 |
 | U2-6 | Should | open | Filmstrip pictures are never freed | `ui/develop/filmstrip.js:252` | R20 |
 | U2-7 | Should | fixed f33ea32 | `run()` never reports failure, so callers announce success | `ui/core/app.js:171-187` | R20 |
 | U2-8 | Should | open | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
-| U2-9 | Should | open | The AI-free badge and note can show an older answer | `ui/dialogs/ai-free.js:93-100` | R20 |
-| U2-10 | Should | open | Settings' ranges and names are typed into scripts | `ui/develop/wheels.js:252-254` | R20 |
-| U2-11 | Should | open | Preset library pictures stay from the first photo | `ui/develop/presetlib.js:20` | R20 |
+| U2-9 | Should | fixed 60a89d1 | The AI-free badge and note can show an older answer | `ui/dialogs/ai-free.js:93-100` | R20 |
+| U2-10 | Should | fixed b2b461b (wheels; fx.js, touch.js and the log name test left as decided) | Settings' ranges and names are typed into scripts | `ui/develop/wheels.js:252-254` | R20 |
+| U2-11 | Should | fixed b2b461b, cedfb52 | Preset library pictures stay from the first photo | `ui/develop/presetlib.js:20` | R20 |
 | U2-12 | Nice | open | The Frame writes its whole table on every keystroke and never prunes it | `ui/develop/frame.js:22-28` | R20 |
 | U2-13 | Nice | open | The colour wheel's picture cache grows with every size | `ui/develop/wheels.js:48-72` | R20 |
 | U2-14 | Nice | open | Scope and Touch read the whole picture again and again | `ui/develop/scope.js:54-76` | R20 |
@@ -358,17 +358,17 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-2 | Must | fixed 65905b8 | Enter in a field of "Guess places" writes the old guesses | see the report | R21 |
 | U3-3 | Must | fixed 65905b8 | Import "Move" deletes the card's originals with no question, and starts selected from last time | see the report | R21 |
 | U3-4 | Must | fixed dbfe6b8 | The Map view dies on a big library | see the report | R21 |
-| U3-5 | Should | open | Removing an AI model asks nothing, and the delete guard cannot see it | see the report | R21 |
-| U3-6 | Should | open | "Save" under an existing name replaces it without a word | see the report | R21 |
+| U3-5 | Should | fixed 60a89d1 | Removing an AI model asks nothing, and the delete guard cannot see it | see the report | R21 |
+| U3-6 | Should | fixed 60a89d1 | "Save" under an existing name replaces it without a word | see the report | R21 |
 | U3-7 | Should | open | A right-click on the Map moves the selected photos at once | see the report | R21 |
-| U3-8 | Should | open | Enter in some text boxes closes the dialog instead of doing what the box is for | see the report | R21 |
+| U3-8 | Should | fixed cedfb52, 60a89d1 (shortcut, Hub, Plugins recipe name, watermark maker; the smart-collection name and Import keywords in `ui/library/` not checked) | Enter in some text boxes closes the dialog instead of doing what the box is for | see the report | R21 |
 | U3-9 | Should | open | Pinch or Ctrl+wheel zoom on the grid scans the whole library for every thumbnail | see the report | R21 |
 | U3-10 | Should | open | Duplicates and Guess places build every row at once | see the report | R21 |
-| U3-11 | Should | open | A late answer lands in a dialog that was closed and opened again | see the report | R21 |
-| U3-12 | Should | open | Escape closes Batch export in the middle of a run | see the report | R21 |
+| U3-11 | Should | partly fixed 60a89d1 (Hub); cleanup, duplicates and guess-places in `ui/library/` stay open | A late answer lands in a dialog that was closed and opened again | see the report | R21 |
+| U3-12 | Should | open (the fix is one line in `ui/library/batch-export.js`, outside this card's files) | Escape closes Batch export in the middle of a run | see the report | R21 |
 | U3-13 | Should | open | "Stack all" and "Best, reject the rest" loop with no error handling and no progress | see the report | R21 |
-| U3-14 | Should | open | A failed single export shows only a 6-second toast, after its dialog has gone | see the report | R21 |
-| U3-15 | Should | open | Installing a model twice, and a failed start that never recovers | see the report | R21 |
+| U3-14 | Should | fixed 60a89d1 (single export; the library export in `ui/library/library-actions.js` stays) | A failed single export shows only a 6-second toast, after its dialog has gone | see the report | R21 |
+| U3-15 | Should | fixed 60a89d1 | Installing a model twice, and a failed start that never recovers | see the report | R21 |
 | U3-16 | Nice | open | Copied command text can be wrong for a path with `$` in it | `dialogs/connect.js:22` | R21 |
 | U3-17 | Nice | open | The folder tree is rebuilt every 30 seconds for ever | `library/folders.js:26-27,268` | R21 |
 | U4-1 | Must | fixed 3a51e64 | In the viewer, a rating, reject or turn can land on a photo that is not the one on screen | `ui/library/slideshow.js:173-204` | R22 |

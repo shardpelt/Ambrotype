@@ -137,6 +137,8 @@ function batchDone(r) {
 
 function wireBatchExport() {
   $("lib-batch").addEventListener("click", openBatchExport);
+  // Escape mid-run would hide a job that goes on writing files.
+  $("batch-dialog").addEventListener("cancel", (e) => batch.running && e.preventDefault());
   $("batch-pick").addEventListener("click", async () => {
     const dir = await invoke("batch_export_pick", { dir: batch.to || lastExportDir() });
     if (dir) batchTo(dir);

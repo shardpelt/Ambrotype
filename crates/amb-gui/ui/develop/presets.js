@@ -393,7 +393,10 @@ async function matchFlow() {
     $("match-apply").disabled = true;
     $("match-status").textContent = t("Finding settings…");
     try {
-      proposal = await invoke("match_look", { references: refs, parts });
+      const found = await invoke("match_look", { references: refs, parts });
+      // Cancelled meanwhile: the late result must not paint a look that is not applied.
+      if (!dlg.open) return;
+      proposal = found;
       table.replaceChildren(...proposal.lines.map((l) => {
         const tr = el("tr");
         for (const cell of [t(l.label), l.before, "→", l.after]) {

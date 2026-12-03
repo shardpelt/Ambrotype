@@ -339,6 +339,7 @@ function wireExportPresets() {
   $("export-preset-save").addEventListener("click", async () => {
     const name = await askName(t("Save export preset"), t("Keeps the format, size, sharpening, metadata and border choices."), f.export_preset.value);
     if (!name) return;
+    if ([...f.export_preset.options].some((o) => o.value && o.value.toLowerCase() === name.toLowerCase()) && !(await askYes(t("Replace “{name}”?", { name })))) return;
     const fields = Object.fromEntries(EXPORT_FIELDS.filter((n) => f[n]).map((n) => [n, fieldValue(f[n])]));
     try {
       await invoke("save_export_preset", { name, fields });
@@ -478,7 +479,10 @@ async function exportFlow(batch = null, master = "") {
     status(t("Exported {path}", { path: r.path }));
     await afterExport([r.path], after);
   } catch (e) {
-    showError(e);
+    // A toast is gone in 6 seconds and the export dialog is closed: the reason stays until OK.
+    $("busy").hidden = true;
+    $("export-error-text").textContent = tError(String(e));
+    await askDialog($("export-error-dialog"));
   } finally {
     $("busy").hidden = true;
   }

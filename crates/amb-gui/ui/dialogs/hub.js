@@ -46,7 +46,7 @@ function themePreview(data) {
 function layoutPreview(data) {
   const box = el("div", { class: "hub-preview layout" });
   const name = (item) => {
-    if (typeof item === "string") return t(BLOCK_TITLES[item] ?? item);
+    if (typeof item === "string") return t(Object.hasOwn(BLOCK_TITLES, item) ? BLOCK_TITLES[item] : item);
     // A layout's own title is its author's word; a panel's name is ours.
     return item.title ?? t(schemaPanel(item.panel)?.label ?? "Panel");
   };
@@ -161,16 +161,23 @@ function sizesPreview(data) {
   return box;
 }
 
+// Counts the dialog's openings: an answer that comes after a close (or a reopen) is dropped.
+const hubOpen = { seq: 0 };
+
 async function hubFlow(initial = "all") {
   const dlg = $("hub-dialog");
   let kind = initial;
   let list = null;
+  const mine = ++hubOpen.seq;
+  const same = () => mine === hubOpen.seq;
   const status = (text, error = false) => {
+    if (!same()) return;
     $("hub-status").textContent = text;
     $("hub-status").classList.toggle("error", error);
   };
 
   function render() {
+    if (!same()) return;
     const grid = $("hub-grid");
     grid.replaceChildren();
     if (!list) return;
@@ -180,13 +187,16 @@ async function hubFlow(initial = "all") {
     for (const e of shown) {
       const card = el("article", { class: "hub-card" });
       if (e.data) {
-        const preview = {
+        const previews = {
           theme: themePreview, layout: layoutPreview, plugin: pluginPreview, preset: presetPreview,
           collage: collagePreview, sizes: sizesPreview, border: borderPreview, interface: interfacePreview,
-        }[e.kind];
-        if (preview) card.append(preview(e.data));
+        };
+        // A hub item's data is not ours: one bad card must not empty the list.
+        try {
+          if (Object.hasOwn(previews, e.kind)) card.append(previews[e.kind](e.data));
+        } catch { /* the card shows without its sketch */ }
       }
-      const kindTag = el("span", { class: "hub-kind" }, t(HUB_KINDS[e.kind] ?? e.kind));
+      const kindTag = el("span", { class: "hub-kind" }, t(Object.hasOwn(HUB_KINDS, e.kind) ? HUB_KINDS[e.kind] : e.kind));
       const title = el("h3", {}, el("span", { translate: "no" }, e.name), kindTag);
       const by = el("p", { class: "hint" }, [e.author && t("by {author}", { author: e.author }), e.license].filter(Boolean).join(" · "));
       const about = el("p", { class: "hub-about", translate: "no" }, e.description);
@@ -294,7 +304,9 @@ async function hubFlow(initial = "all") {
     }
     $("hub-link-install").disabled = false;
   };
-  const onLinkKey = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); onLink(); } };
+  // Enter here is this box's own; the dialog's Done must not take it.
+  const onLinkKey = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); onLink(); } };
+  const onSearchKey = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); } };
   $("hub-link-install").addEventListener("click", onLink);
   $("hub-link").addEventListener("keydown", onLinkKey);
 
@@ -307,6 +319,7 @@ async function hubFlow(initial = "all") {
   tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.kind === kind));
   tabs.forEach((tab) => tab.addEventListener("click", onTab));
   $("hub-search").addEventListener("input", render);
+  $("hub-search").addEventListener("keydown", onSearchKey);
   $("hub-search").value = "";
   boxTip($("hub-search"));
   $("hub-grid").replaceChildren();
@@ -314,6 +327,7 @@ async function hubFlow(initial = "all") {
   dlg.showModal();
   invoke("hub_browse")
     .then((r) => {
+      if (!same()) return;
       list = r;
       $("hub-address").textContent = r.url;
       const count = (k) => r.entries.filter((e) => e.kind === k).length;
@@ -327,12 +341,16 @@ async function hubFlow(initial = "all") {
       render();
     })
     .catch(async (err) => {
-      $("hub-address").textContent = await invoke("hub_url").catch(() => "");
+      const url = await invoke("hub_url").catch(() => "");
+      if (!same()) return;
+      $("hub-address").textContent = url;
       status(t("The hub can't be reached: {error}. Check your connection, or the hub address in Settings → General.", { error: err }), true);
     });
   await new Promise((resolve) => dlg.addEventListener("close", resolve, { once: true }));
+  hubOpen.seq++;
   tabs.forEach((tab) => tab.removeEventListener("click", onTab));
   $("hub-search").removeEventListener("input", render);
+  $("hub-search").removeEventListener("keydown", onSearchKey);
   $("hub-link-install").removeEventListener("click", onLink);
   $("hub-link").removeEventListener("keydown", onLinkKey);
 }

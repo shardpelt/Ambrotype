@@ -45,6 +45,15 @@ async function modelAction(cmd, id, done) {
   }
 }
 
+// Removing deletes the model's file (hundreds of MB; a model of the person's own is the only copy).
+async function modelRemove(m) {
+  const ask = m.custom
+    ? t("Remove “{name}”? Your own model is deleted from Ambrotype's folder.", { name: m.name })
+    : t("Remove “{name}”? It can be downloaded again.", { name: m.name });
+  if (!(await askYes(ask))) return;
+  await modelAction("ai_model_remove", m.id, t("Removed {name}.", { name: m.name }));
+}
+
 function renderModels(list) {
   // Where they run: our GPU kernels, or the CPU (and why).
   $("models-runs-on").textContent = list.runs_on ? t("Models run {where}. Small ones stay on the CPU, where they are quicker.", { where: list.runs_on }) : "";
@@ -62,7 +71,7 @@ function renderModels(list) {
       }
       if (busy != null) actions.push(el("span", { class: "hint model-progress", "data-model": m.id }, t("Downloading… {percent}%", { percent: busy })));
       if (m.installed && (m.custom || !m.default)) {
-        actions.push(el("button", { type: "button", class: "small", onclick: () => modelAction("ai_model_remove", m.id, t("Removed {name}.", { name: m.name })) }, t("Remove")));
+        actions.push(el("button", { type: "button", class: "small", onclick: () => modelRemove(m) }, t("Remove")));
       }
       const facts = [megabytes(m.total_bytes ?? m.bytes), modelSpeed(m.seconds), m.licence].filter(Boolean).join(" · ");
       box.append(el("div", { class: "model-row" + (m.chosen ? " chosen" : "") },
@@ -82,18 +91,21 @@ function renderModels(list) {
 }
 
 async function installModel(m) {
+  // A second click while the first download runs does nothing.
+  if (models.progress[m.id] != null) return;
   models.progress[m.id] = 0;
   modelsMessage(t("Downloading {name} ({size})…", { name: m.name, size: megabytes(m.total_bytes ?? m.bytes) }));
-  renderModels(await invoke("ai_models"));
   try {
+    renderModels(await invoke("ai_models"));
     const list = await invoke("ai_model_install", { id: m.id });
     delete models.progress[m.id];
     renderModels(list);
     modelsMessage(t("{name} is installed. Click Use to use it for {task} masks.", { name: m.name, task: m.task }));
   } catch (e) {
     delete models.progress[m.id];
-    renderModels(await invoke("ai_models"));
     modelsMessage(String(e));
+    const list = await invoke("ai_models").catch(() => null);
+    if (list) renderModels(list);
   }
 }
 

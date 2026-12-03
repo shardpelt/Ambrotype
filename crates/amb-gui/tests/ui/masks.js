@@ -64,6 +64,29 @@ await t.step("a dragged radial gradient is one history step; Ctrl+Z undoes it", 
   await t.until("undone", () => maskList().length === masks0 && t.historyLength() === steps0);
 });
 
+await t.step("turning a radial keeps its shape: its corners turn, as Lightroom keeps them", async () => {
+  await drawMask("Shift+R", [0.5, 0.5], [0.6, 0.75], "radial");
+  const i = mk.selected;
+  const before = maskList()[i].parts[0];
+  const r0 = radialAxes(before);
+  const steps = t.historyLength();
+  const angle = [...$("mask-part-settings").querySelectorAll('input[type="range"]')].find((x) => Number(x.min) === -180);
+  t.expect(angle, "an Angle slider on the radial");
+  angle.value = "30";
+  angle.dispatchEvent(new Event("input", { bubbles: true }));
+  angle.dispatchEvent(new Event("change", { bubbles: true }));
+  await t.until("turned", () => maskList()[i].parts[0].Angle === 30 && t.historyLength() === steps + 1, 30000);
+  const after = maskList()[i].parts[0];
+  const r1 = radialAxes(after);
+  t.expect(Math.abs(r1.a - r0.a) < 0.5 && Math.abs(r1.b - r0.b) < 0.5, `same half-axes: ${r0.a}x${r0.b} then ${r1.a}x${r1.b}`);
+  t.expect(Math.abs(r1.cx - r0.cx) < 1e-6 && Math.abs(r1.cy - r0.cy) < 1e-6, "same centre");
+  t.expect(Math.abs(after.Left - before.Left) > 1e-4, "the corners moved with the turn");
+  t.key("Ctrl+Z");
+  await t.until("turn undone", () => (maskList()[i].parts[0].Angle ?? 0) === 0 && t.historyLength() === steps);
+  t.key("Ctrl+Z");
+  await t.until("undone", () => maskList().length === masks0);
+});
+
 await t.step("a brush stroke makes a brush mask as one step; Ctrl+Z undoes it", async () => {
   await drawMask("B", [0.3, 0.3], [0.6, 0.6], "brush");
   t.expect(maskList()[masks0].parts[0].strokes >= 1, "a stroke");

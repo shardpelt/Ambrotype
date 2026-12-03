@@ -244,7 +244,7 @@ Masks are Lightroom's own (`MaskGroupBasedCorrections`), so they open in Lightro
 ```
 
 - **Linear:** no effect at `ZeroX/ZeroY`, full at `FullX/FullY` (above: full at the top, fading out at 45% down).
-- **Radial:** the ellipse's box (`Top`, `Left`, `Bottom`, `Right`), `Angle` in degrees, `Feather` 0-100; the effect is inside unless `"invert": true`.
+- **Radial:** the ellipse's box (`Top`, `Left`, `Bottom`, `Right`), `Angle` in degrees (clockwise), `Feather` 0-100; the effect is inside unless `"invert": true`. A turned radial's box is its corners after the turn, as Lightroom keeps them (Left may pass Right), so to turn one, send new corners with the `Angle`: the corner's offset from the centre, in pixels, is the half-axes turned by `Angle`.
 - **Luminance:** `LumRange` [none below, full from, full to, none above], 0-1 brightness.
 - **Color:** `ColorSamples` [[x, y], ...] positions of colours to select, `ColorAmount` (refine) 0-100.
 - **Brush:** `{"cmd": "paint_mask", "points": [[0.2, 0.8], [0.4, 0.82]], "size": 0.04}` paints a new brush mask (`size` is the radius as a fraction of the photo's width); add `"mask": 0, "part": 2` to paint more into a brush part, `"erase": true` to erase.

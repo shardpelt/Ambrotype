@@ -49,38 +49,47 @@ function framePixel(x, y, dx, dy) {
   return toCanvas(x + dx / mk.frame.frame_width, y + dy / mk.frame.frame_height);
 }
 
-// The ellipse of a radial part, as canvas points (`k` scales the axes).
-function ellipsePoints(p, k = 1) {
-  const W = mk.frame.frame_width;
-  const H = mk.frame.frame_height;
-  const cx = (p.Left + p.Right) / 2;
-  const cy = (p.Top + p.Bottom) / 2;
-  const a = (Math.abs(p.Right - p.Left) / 2) * W * k;
-  const b = (Math.abs(p.Bottom - p.Top) / 2) * H * k;
+// A radial part's centre, half-axes (frame pixels) and turn. Lightroom keeps a
+// turned radial's box as its corners after the turn, clockwise on screen, so
+// the half-axes are the corner's offset turned back (src/mask/geometry.rs).
+function radialAxes(p) {
   const t = ((p.Angle ?? 0) * Math.PI) / 180;
   const [cos, sin] = [Math.cos(t), Math.sin(t)];
+  const dx = ((p.Right - p.Left) / 2) * mk.frame.frame_width;
+  const dy = ((p.Bottom - p.Top) / 2) * mk.frame.frame_height;
+  const a = Math.abs(dx * cos + dy * sin);
+  const b = Math.abs(-dx * sin + dy * cos);
+  return { cx: (p.Left + p.Right) / 2, cy: (p.Top + p.Bottom) / 2, a, b, cos, sin };
+}
+
+// The box Lightroom keeps for a radial with half-axes a and b, turned by `angle`.
+function radialBox(cx, cy, a, b, angle) {
+  const t = (angle * Math.PI) / 180;
+  const dx = (a * Math.cos(t) - b * Math.sin(t)) / mk.frame.frame_width;
+  const dy = (a * Math.sin(t) + b * Math.cos(t)) / mk.frame.frame_height;
+  return { Left: cx - dx, Right: cx + dx, Top: cy - dy, Bottom: cy + dy };
+}
+
+// A point (u, v) in a radial's own axes, as a canvas point.
+function radialPoint(r, u, v) {
+  return framePixel(r.cx, r.cy, u * r.cos - v * r.sin, u * r.sin + v * r.cos);
+}
+
+// The ellipse of a radial part, as canvas points (`k` scales the axes).
+function ellipsePoints(p, k = 1) {
+  const r = radialAxes(p);
   const pts = [];
   for (let i = 0; i <= 64; i++) {
     const th = (i / 64) * 2 * Math.PI;
-    const u = a * Math.cos(th);
-    const v = b * Math.sin(th);
-    // The engine's inverse rotation (src/mask/geometry.rs).
-    pts.push(framePixel(cx, cy, u * cos + v * sin, -u * sin + v * cos));
+    pts.push(radialPoint(r, r.a * k * Math.cos(th), r.b * k * Math.sin(th)));
   }
   return pts;
 }
 
 function radialHandles(p) {
-  const W = mk.frame.frame_width;
-  const H = mk.frame.frame_height;
-  const cx = (p.Left + p.Right) / 2;
-  const cy = (p.Top + p.Bottom) / 2;
-  const a = (Math.abs(p.Right - p.Left) / 2) * W;
-  const b = (Math.abs(p.Bottom - p.Top) / 2) * H;
-  const t = ((p.Angle ?? 0) * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(t), Math.sin(t)];
-  const at = (u, v) => framePixel(cx, cy, u * cos + v * sin, -u * sin + v * cos);
-  return { center: toCanvas(cx, cy), a: at(a, 0), a2: at(-a, 0), b: at(0, b), b2: at(0, -b) };
+  const r = radialAxes(p);
+  const at = (u, v) => radialPoint(r, u, v);
+  return { center: toCanvas(r.cx, r.cy), a: at(r.a, 0), a2: at(-r.a, 0), b: at(0, r.b), b2: at(0, -r.b) };
 }
 
 function linearHandles(p) {

@@ -105,6 +105,43 @@ pub(super) struct Targets<'a> {
     pub(super) sky_measured: Vec<SkyMap>,
 }
 
+/// A radial gradient in frame pixels, as Lightroom saves it (measured in the
+/// trial): a positive angle turns the ellipse clockwise on screen (y down),
+/// and the box is its corners after the turn, so the half-axes are the
+/// corner's offset in pixels turned back.
+struct Radial {
+    centre: (f64, f64),
+    half_axes: (f64, f64),
+    cos: f64,
+    sin: f64,
+}
+
+impl Radial {
+    fn new(frame: &Frame, (top, left, bottom, right): (f64, f64, f64, f64), angle: f64) -> Radial {
+        let t = angle.to_radians();
+        let mut r = Radial {
+            centre: frame.pixel((left + right) / 2.0, (top + bottom) / 2.0),
+            half_axes: (0.0, 0.0),
+            cos: t.cos(),
+            sin: t.sin(),
+        };
+        let corner = r.back(
+            (right - left) / 2.0 * frame.width,
+            (bottom - top) / 2.0 * frame.height,
+        );
+        r.half_axes = (corner.0.abs().max(1e-6), corner.1.abs().max(1e-6));
+        r
+    }
+
+    /// An offset in frame pixels, in the ellipse's own axes.
+    fn back(&self, dx: f64, dy: f64) -> (f64, f64) {
+        (
+            dx * self.cos + dy * self.sin,
+            -dx * self.sin + dy * self.cos,
+        )
+    }
+}
+
 /// Draw one shape into a plane of the output's size.
 pub(super) fn draw_shape(
     shape: &Shape,
@@ -144,17 +181,11 @@ pub(super) fn draw_shape(
             angle,
             feather,
         } => {
-            let c = frame.pixel((left + right) / 2.0, (top + bottom) / 2.0);
-            let a = ((right - left).abs() / 2.0 * frame.width).max(1e-6);
-            let b = ((bottom - top).abs() / 2.0 * frame.height).max(1e-6);
-            // Positive angles turn the ellipse counter-clockwise on screen (y down).
-            let t = angle.to_radians();
-            let (cos, sin) = (t.cos(), t.sin());
+            let r = Radial::new(frame, (*top, *left, *bottom, *right), *angle);
             let inner = 1.0 - feather / 100.0;
             per_pixel(&mut plane, &|fx, fy| {
-                let (dx, dy) = (fx - c.0, fy - c.1);
-                let u = dx * cos - dy * sin;
-                let v = dx * sin + dy * cos;
+                let (u, v) = r.back(fx - r.centre.0, fy - r.centre.1);
+                let (a, b) = r.half_axes;
                 let d = ((u / a).powi(2) + (v / b).powi(2)).sqrt();
                 1.0 - smoothstep(inner, 1.0, d)
             });

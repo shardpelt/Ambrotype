@@ -199,9 +199,14 @@ function renderMaskDetail(m) {
   box.replaceChildren();
   const setPart = (values) => run([{ cmd: "set_mask", mask: m.index, part: p.index, values }]);
   if (p?.kind === "radial") {
+    // Turning moves the corners too, as Lightroom keeps them, so the shape stays.
+    const turned = (v) => {
+      const r = radialAxes(p);
+      return { Angle: v, ...radialBox(r.cx, r.cy, r.a, r.b, v) };
+    };
     box.append(
       sliderRow({ ...maskRange("Feather"), value: p.Feather ?? maskDefault("Feather"), onInput: (v) => draftPart({ Feather: v }), onChange: (v) => setPart({ Feather: v }) }),
-      sliderRow({ ...maskRange("Angle"), value: p.Angle ?? maskDefault("Angle"), title: t("Turns the ellipse"), onInput: (v) => draftPart({ Angle: v }), onChange: (v) => setPart({ Angle: v }) }),
+      sliderRow({ ...maskRange("Angle"), value: p.Angle ?? maskDefault("Angle"), title: t("Turns the ellipse"), onInput: (v) => draftPart(turned(v)), onChange: (v) => setPart(turned(v)) }),
     );
   } else if (p?.kind === "luminance") {
     const r = p.LumRange ?? [0.5, 0.6, 1, 1];

@@ -571,11 +571,13 @@ pub(super) fn set_component_values(
         set_combination(e, comb);
     }
     if kind == MaskKind::Radial {
+        // Lightroom keeps the box's corners after the turn, so Left may be
+        // past Right; only one corner for both says nothing.
         let g = |k: &str| masks::num(e, k).unwrap_or(0.0);
-        if g("Top") >= g("Bottom") || g("Left") >= g("Right") {
+        if (g("Top") - g("Bottom")).abs() < 1e-9 && (g("Left") - g("Right")).abs() < 1e-9 {
             return Err(invalid(
                 at,
-                "a radial gradient needs Top < Bottom and Left < Right",
+                "a radial gradient needs two different corners (Top, Left and Bottom, Right)",
             ));
         }
     }

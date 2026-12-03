@@ -313,8 +313,18 @@ fn mistakes_are_explained() {
         err.to_string().contains("not a Radial Gradient setting"),
         "{err}"
     );
-    let err = set(&mut s, 0, Some(0), &obj(json!({"Top": 0.9})), &mut clamped).unwrap_err();
-    assert!(err.to_string().contains("Top < Bottom"), "{err}");
+    // A turned radial's corners, as Lightroom keeps them: Left past Right.
+    set(
+        &mut s,
+        0,
+        Some(0),
+        &obj(json!({"Left": 0.8, "Right": 0.7, "Angle": 38})),
+        &mut clamped,
+    )
+    .unwrap();
+    let both = json!({"Top": 0.5, "Bottom": 0.5, "Left": 0.5, "Right": 0.5});
+    let err = set(&mut s, 0, Some(0), &obj(both), &mut clamped).unwrap_err();
+    assert!(err.to_string().contains("two different corners"), "{err}");
     let err = set(&mut s, 0, None, &obj(json!({"Exposur": 1})), &mut clamped).unwrap_err();
     assert!(err.to_string().contains("LocalExposure2012"), "{err}");
     let err = add(&mut s, "depth", None, None, None, &mut clamped).unwrap_err();

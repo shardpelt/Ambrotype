@@ -327,22 +327,13 @@ function maskDragHandle(d, pt) {
     p.Left = o.Left + dx; p.Right = o.Right + dx; p.Top = o.Top + dy; p.Bottom = o.Bottom + dy;
   } else {
     // An axis handle: that half-axis follows the pointer, measured along it.
-    const W = mk.frame.frame_width;
-    const H = mk.frame.frame_height;
-    const cx = (o.Left + o.Right) / 2;
-    const cy = (o.Top + o.Bottom) / 2;
-    const t = ((o.Angle ?? 0) * Math.PI) / 180;
-    const qx = (pt[0] - cx) * W;
-    const qy = (pt[1] - cy) * H;
-    const u = qx * Math.cos(t) - qy * Math.sin(t);
-    const v = qx * Math.sin(t) + qy * Math.cos(t);
-    if (d.handle === "a" || d.handle === "a2") {
-      const a = Math.max(4, Math.abs(u)) / W;
-      p.Left = cx - a; p.Right = cx + a;
-    } else {
-      const b = Math.max(4, Math.abs(v)) / H;
-      p.Top = cy - b; p.Bottom = cy + b;
-    }
+    const r = radialAxes(o);
+    const qx = (pt[0] - r.cx) * mk.frame.frame_width;
+    const qy = (pt[1] - r.cy) * mk.frame.frame_height;
+    const along = d.handle === "a" || d.handle === "a2";
+    const a = along ? Math.max(4, Math.abs(qx * r.cos + qy * r.sin)) : r.a;
+    const b = along ? r.b : Math.max(4, Math.abs(-qx * r.sin + qy * r.cos));
+    Object.assign(p, radialBox(r.cx, r.cy, a, b, o.Angle ?? 0));
   }
   d.part = p;
   const keys = o.kind === "linear" ? ["ZeroX", "ZeroY", "FullX", "FullY"] : ["Left", "Right", "Top", "Bottom"];

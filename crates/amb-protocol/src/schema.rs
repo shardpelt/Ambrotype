@@ -64,7 +64,7 @@ fn mode_prop() -> Value {
 fn part_values() -> Value {
     json!({
         "type": "object",
-        "description": "Part settings. Linear: ZeroX, ZeroY (no effect), FullX, FullY (full effect). Radial: Top, Left, Bottom, Right (the ellipse's box), Angle (degrees), Feather (0-100). Luminance: LumRange [none below, full from, full to, none above], 0-1. Color: ColorSamples [[x, y], ...], ColorAmount (refine, 0-100). Polygon: points [[x, y], ...] (3 or more corners), feather (the soft edge, a fraction of the photo's width, 0-0.2, default 0.01). Any part: invert, active, name.",
+        "description": "Part settings. Linear: ZeroX, ZeroY (no effect), FullX, FullY (full effect). Radial: Top, Left, Bottom, Right (the ellipse's box; turned, its corners after the turn, as Lightroom keeps them, so Left may pass Right: send them with Angle), Angle (degrees, clockwise), Feather (0-100). Luminance: LumRange [none below, full from, full to, none above], 0-1. Color: ColorSamples [[x, y], ...], ColorAmount (refine, 0-100). Polygon: points [[x, y], ...] (3 or more corners), feather (the soft edge, a fraction of the photo's width, 0-0.2, default 0.01). Any part: invert, active, name.",
         "properties": {
             "ZeroX": { "type": "number" }, "ZeroY": { "type": "number" },
             "FullX": { "type": "number" }, "FullY": { "type": "number" },

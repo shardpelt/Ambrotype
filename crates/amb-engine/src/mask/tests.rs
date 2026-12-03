@@ -161,6 +161,42 @@ fn radial_inside_and_inverted() {
 }
 
 #[test]
+fn a_turned_radial_reads_as_lightroom_saved_it() {
+    // Lightroom Classic 16 saved this radial (trial, 2026-12-03): drawn tall,
+    // 219 x 516 px on a 6000 x 4000 photo, then turned 38 degrees clockwise.
+    // Its box is the corners after the turn, so Left is past Right.
+    let radial = st(&[
+        ("What", text("Mask/CircularGradient")),
+        ("MaskBlendMode", text("0")),
+        ("MaskValue", text("1")),
+        ("MaskInverted", text("false")),
+        ("Flipped", text("true")),
+        ("Top", text("0.091862")),
+        ("Left", text("0.798003")),
+        ("Bottom", text("0.362556")),
+        ("Right", text("0.74966")),
+        ("Angle", text("37.9671")),
+        ("Feather", text("0")),
+    ]);
+    let (w, h) = (600, 400);
+    let a = alpha_of(&settings(vec![correction(vec![radial])]), w, h);
+    // At a tenth of the size: centre (463.8, 90.4), half-axes 21.9 and 51.6 px.
+    let (cx, cy) = (0.7738 * 600.0 - 0.5, 0.2272 * 400.0 - 0.5);
+    let t = 37.9671_f64.to_radians();
+    let at = |dist: f64, (ux, uy): (f64, f64)| {
+        let (x, y) = (cx + dist * ux, cy + dist * uy);
+        a[y.round() as usize * w + x.round() as usize]
+    };
+    let long = (-t.sin(), t.cos());
+    let short = (t.cos(), t.sin());
+    let turned_the_other_way = (t.sin(), t.cos());
+    assert_eq!(at(0.0, long), 1.0);
+    assert_eq!(at(0.9 * 51.56, long), 1.0, "inside along the long axis");
+    assert_eq!(at(1.5 * 21.85, short), 0.0, "outside across it");
+    assert_eq!(at(0.9 * 51.56, turned_the_other_way), 0.0);
+}
+
+#[test]
 fn subtract_and_intersect() {
     // A: the top half (hard-ish), B: the left half.
     let left = st(&[

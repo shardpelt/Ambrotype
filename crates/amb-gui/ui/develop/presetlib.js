@@ -4,7 +4,7 @@
 // presets.js), apply it, or add it to the presets list.
 "use strict";
 
-const plib = { items: [], group: "", thumbs: new Map(), token: 0 };
+const plib = { items: [], group: "", thumbs: new Map(), token: 0, key: null };
 
 async function openPresetLibrary() {
   const panel = $("preset-library");
@@ -18,7 +18,19 @@ async function openPresetLibrary() {
   }
   // Thumbnails show the photo as it is now.
   plib.thumbs.clear();
+  plib.key = plibKey();
   renderPresetLibrary();
+}
+
+// What the previews were made for: the photo and the Amount.
+const plibKey = () => `${ui.info?.path}|${$("preset-amount").value}`;
+
+// Another photo, or another Amount: the open library's previews are made again.
+function presetLibraryRefresh() {
+  if (plib.key === plibKey()) return;
+  plib.key = plibKey();
+  plib.thumbs.clear();
+  if (!$("preset-library").hidden) renderPresetLibrary();
 }
 
 // Small previews of the photo with each shown preset, a few at a time so
@@ -35,9 +47,11 @@ async function loadPresetThumbs(items) {
     } catch {
       return;
     }
+    // A newer render (another photo or Amount) owns the pictures now.
+    if (token !== plib.token) return;
     batch.forEach((p, k) => {
       plib.thumbs.set(p.id, images[k]);
-      const img = document.querySelector(`#presetlib-list img[data-id="${p.id}"]`);
+      const img = document.querySelector(`#presetlib-list img[data-id="${CSS.escape(p.id)}"]`);
       if (img && images[k]) img.src = images[k];
     });
     if (token !== plib.token || $("preset-library").hidden) return;

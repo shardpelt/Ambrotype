@@ -88,7 +88,7 @@ async function sidecarChanged() {
     setState(r.state);
     requestPreview(false);
     loadInfo();
-    if (r.changes) t("The edits were changed outside Ambrotype and are shown now (Undo goes back).");
+    if (r.changes) toast(t("The edits were changed outside Ambrotype and are shown now (Undo goes back)."));
   } catch (e) {
     toast(t("Couldn't read the changed sidecar: {why}", { why: e }), true);
   }
@@ -441,13 +441,13 @@ async function init() {
       const ok = form.querySelector("button.primary");
       if (e.key !== "Enter" || !ok || e.target.tagName !== "INPUT" || ["checkbox", "radio", "number"].includes(e.target.type)) return;
       e.preventDefault();
-      form.requestSubmit(ok);
+      ok.click();
     });
   }
   $("preset-filter").addEventListener("input", renderPresets);
   $("preset-amount").addEventListener("input", (e) => ($("preset-amount-out").textContent = e.target.value));
   // The previews show the preset at this amount.
-  $("preset-amount").addEventListener("change", () => renderPresets());
+  $("preset-amount").addEventListener("change", () => { renderPresets(); presetLibraryRefresh(); });
   const f = $("export-form");
   f.format.addEventListener("change", updateExportForm);
   f.quality.addEventListener("input", () => (f.quality_out.value = f.quality.value));

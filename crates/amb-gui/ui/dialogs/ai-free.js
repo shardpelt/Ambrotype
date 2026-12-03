@@ -12,7 +12,7 @@
 // its AI tag and stays on.
 "use strict";
 
-const aiFree = { on: false, mask: [], spot: [], left: [], label: null, observer: null };
+const aiFree = { on: false, mask: [], spot: [], left: [], label: null, observer: null, seq: 0 };
 
 const AI_FREE_OFF_TITLE = tKey("Off while AI-free mode is on");
 const AI_LABEL_CAVEAT = tKey("Platforms may also run their own checks; this shows what is in the file.");
@@ -114,7 +114,11 @@ function aiFreeExportNote(show) {
 // What the open photo's edit holds, for the badge and for what the mode leaves out.
 async function aiFreeNote() {
   const note = $("ai-free-note");
-  aiFree.label = ui.info ? await invoke("ai_label", { path: ui.info.path }).catch(() => null) : null;
+  // Answers can arrive out of order; only the newest asked for is shown.
+  const seq = ++aiFree.seq;
+  const label = ui.info ? await invoke("ai_label", { path: ui.info.path }).catch(() => null) : null;
+  if (seq !== aiFree.seq) return;
+  aiFree.label = label;
   aiFree.left = aiFree.label?.left_out ?? [];
   aiFreeBadge();
   note.hidden = !aiFree.left.length;
@@ -125,7 +129,9 @@ async function aiFreeSet(on) {
   try {
     aiFree.on = await invoke("ai_free_set", { on });
   } catch (e) {
+    aiFreeApply();
     showError(e);
+    return;
   }
   aiFreeApply();
   await aiFreeNote();

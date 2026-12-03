@@ -166,6 +166,8 @@ function setAngle(i, angle) {
 function restack(i, toFront) {
   const t = collage.t;
   if (i < 0 || t.cells.length < 2) return;
+  // collage.cells can be shorter than the frames; pad it so the splices keep photos with their frames.
+  while (collage.cells.length < t.cells.length) collage.cells.push(null);
   const [cell] = t.cells.splice(i, 1);
   const [photo] = collage.cells.splice(i, 1);
   const to = toFront ? t.cells.length : 0;

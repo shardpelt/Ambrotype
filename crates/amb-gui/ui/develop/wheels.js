@@ -94,15 +94,16 @@
 
   // A labelled range slider with a numeric readout; drag = input, release = commit,
   // double-click = reset to 0.
-  function wheelSlider(wh, label, min, max, track) {
-    const row = el("label", { class: "amb-wheel-row" });
+  function wheelSlider(wh, label, key, track) {
+    // The range and the full name are the registry's.
+    const def = ui.defs.get(wheelTag(wh, key));
+    const row = el("label", { class: "amb-wheel-row", title: t(def.label) });
     const text = el("span", {}, t(label));
     const input = el("input", { type: "range" });
-    input.min = min; input.max = max; input.step = 1;
+    input.min = def.min; input.max = def.max; input.step = def.step;
     if (track) input.style.setProperty("--track", track);
     const out = el("output");
     row.append(text, input, out);
-    const key = { Hue: "Hue", Saturation: "Sat", Luminance: "Lum" }[label];
     const value = wh.value;
     let start = null;
     input.addEventListener("pointerdown", () => (start = { ...value }));
@@ -255,9 +256,9 @@
     Object.assign(wh, { el: root, name, readout, disc, canvas, g: canvas.getContext("2d") });
 
     wh.rows = {
-      Hue: wheelSlider(wh, tKey("Hue"), 0, 359, RAINBOW),
-      Sat: wheelSlider(wh, tKey("Saturation"), 0, 100, null),
-      Lum: wheelSlider(wh, tKey("Luminance"), -100, 100, LUM_TRACK),
+      Hue: wheelSlider(wh, tKey("Hue"), "Hue", RAINBOW),
+      Sat: wheelSlider(wh, tKey("Saturation"), "Sat", null),
+      Lum: wheelSlider(wh, tKey("Luminance"), "Lum", LUM_TRACK),
     };
     const { rows } = wh;
     rows.Hue.row.classList.add("amb-detail");

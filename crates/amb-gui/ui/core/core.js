@@ -54,7 +54,7 @@ function toast(text, error = false) {
 
 // An error from a command, as a red toast.
 function showError(e) {
-  toast(t(String(e)), true);
+  toast(tError(String(e)), true);
 }
 
 // Run `fn` with `button` disabled; an error shows in `line` (the dialog's status line).
@@ -65,7 +65,7 @@ async function withBusy(button, line, fn) {
     await fn();
     return true;
   } catch (e) {
-    line.textContent = t(String(e));
+    line.textContent = tError(String(e));
     return false;
   } finally {
     button.disabled = false;
@@ -86,7 +86,7 @@ async function withStop(button, line, kind, fn) {
     await fn();
     return true;
   } catch (e) {
-    line.textContent = t(String(e));
+    line.textContent = tError(String(e));
     return false;
   } finally {
     button.removeEventListener("click", stop, true);
@@ -100,8 +100,16 @@ async function withStop(button, line, kind, fn) {
 // meanings of one text apart: from `##` on is never shown. State: core/lang.js.
 // What it gives is remembered, so a switch of language changes it on screen
 // too, with the values `t` made in them (`t("{a}: {b}", { a: t("…") })`).
+// The language's text for `text`, or null. Own keys only: "constructor" is a word, not a function.
+function tLook(text) {
+  return lang.texts && Object.hasOwn(lang.texts, text) ? lang.texts[text] : null;
+}
+
+// An error's words as they are: looked up whole, never cut at `##` (a path may hold it).
+const tError = (text) => tLook(text) ?? text;
+
 function t(text, vars) {
-  let out = lang.texts?.[text] ?? text.split("##")[0];
+  let out = tLook(text) ?? text.split("##")[0];
   if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
   langMade(out, () => t(text, vars && langAgainAll(vars)));
   return out;
@@ -115,7 +123,7 @@ const tKey = (text) => text;
 // "{n} photo|{n} photos"; a language lists its forms split by "|", in the
 // order zero, one, two, few, many, other, leaving out those it lacks.
 function plural(n, one, many = `${one}s`) {
-  const forms = lang.texts?.[`{n} ${one}|{n} ${many}`]?.split("|");
+  const forms = tLook(`{n} ${one}|{n} ${many}`)?.split("|");
   const i = forms ? lang.plurals.indexOf(lang.rules.select(n)) : 0;
   const out = forms ? forms[Math.min(Math.max(i, 0), forms.length - 1)].replace("{n}", n) : `${n} ${n === 1 ? one : many}`;
   langMade(out, () => plural(n, one, many));

@@ -2,7 +2,7 @@
   "format": "ambrotype-plugin/1",
   "id": "film-recipe",
   "name": "Film recipe",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "Ambrotype",
   "description": "A film look plus the picture settings of a camera menu: grain, colour depth, white balance shift, dynamic range, highlight and shadow tone, colour, sharpness, noise reduction and clarity. Type in a recipe as you'd set it on a camera, or start from one below; save yours as a recipe, or the result as a preset.",
   "params": [

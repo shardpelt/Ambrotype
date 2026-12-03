@@ -240,6 +240,23 @@ fn round(v: f64) -> f64 {
     v.round()
 }
 
+/// The settings a colour wheel's hue and saturation are saved as. Lightroom
+/// keeps the shadow and highlight wheels as split toning and drops
+/// `ColorGradeShadowHue` and the like; plugins can't reach
+/// `amb_presets::color_grading::wheel`, which holds the same rule.
+fn wheel(region: &str) -> (String, String) {
+    match region {
+        "Shadow" | "Highlight" => (
+            format!("SplitToning{region}Hue"),
+            format!("SplitToning{region}Saturation"),
+        ),
+        _ => (
+            format!("ColorGrade{region}Hue"),
+            format!("ColorGrade{region}Sat"),
+        ),
+    }
+}
+
 pub fn run(input: Input) -> Result<Output, String> {
     let name = input.choice("look").to_string();
     let lk = look(&name);
@@ -360,9 +377,8 @@ pub fn run(input: Input) -> Result<Output, String> {
             .set("Vibrance", round(lk.vibrance + 2.0 * colour));
     }
     for (region, hue, sat) in lk.grade {
-        out = out
-            .set(&format!("ColorGrade{region}Hue"), *hue)
-            .set(&format!("ColorGrade{region}Sat"), *sat);
+        let (h, s) = wheel(region);
+        out = out.set(&h, *hue).set(&s, *sat);
     }
     for (k, v) in hsl {
         out = out.set(&k, round(v).clamp(-100.0, 100.0));
@@ -450,6 +466,25 @@ mod tests {
         // Colour depth deepens reds on top of the look's own HSL.
         assert_eq!(value(&out, "LuminanceAdjustmentRed"), Some((-12.0).into()));
         assert!(out.message.unwrap().starts_with("Muted Chrome look"));
+    }
+
+    #[test]
+    fn shadow_and_highlight_tints_use_the_names_lightroom_keeps() {
+        let street = run(input(serde_json::json!({ "look": "Street Negative" }))).unwrap();
+        assert_eq!(value(&street, "SplitToningShadowHue"), Some(190.0.into()));
+        assert_eq!(
+            value(&street, "SplitToningShadowSaturation"),
+            Some(14.0.into())
+        );
+        assert_eq!(value(&street, "SplitToningHighlightHue"), Some(35.0.into()));
+        assert_eq!(
+            value(&street, "SplitToningHighlightSaturation"),
+            Some(10.0.into())
+        );
+        assert_eq!(value(&street, "ColorGradeShadowHue"), None);
+        let amber = run(input(serde_json::json!({ "look": "Amber Negative" }))).unwrap();
+        assert_eq!(value(&amber, "ColorGradeMidtoneHue"), Some(40.0.into()));
+        assert_eq!(value(&amber, "ColorGradeMidtoneSat"), Some(6.0.into()));
     }
 
     #[test]

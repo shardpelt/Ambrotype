@@ -209,11 +209,15 @@ pub fn run(input: Input) -> Result<Output, String> {
         out = out
             .set("Vibrance", pick(&mut rng, style.vibrance, strength))
             .set("Saturation", pick(&mut rng, style.saturation, strength))
-            .set("ColorGradeShadowHue", shadow_hue)
-            .set("ColorGradeShadowSat", pick(&mut rng, style.tint, strength))
-            .set("ColorGradeHighlightHue", highlight_hue)
+            // Lightroom keeps the shadow and highlight wheels as split toning.
+            .set("SplitToningShadowHue", shadow_hue)
             .set(
-                "ColorGradeHighlightSat",
+                "SplitToningShadowSaturation",
+                pick(&mut rng, style.tint, strength),
+            )
+            .set("SplitToningHighlightHue", highlight_hue)
+            .set(
+                "SplitToningHighlightSaturation",
                 pick(&mut rng, style.tint, strength * 0.7),
             );
         note.push_str(&format!(
@@ -281,6 +285,20 @@ mod tests {
                 .iter()
                 .any(|c| c["name"] == "GrainAmount" && c["value"].as_f64().unwrap() > 0.0)
         );
+    }
+
+    #[test]
+    fn tints_use_the_names_lightroom_keeps() {
+        let n = names(&run(input(5, "Film")).unwrap());
+        for name in [
+            "SplitToningShadowHue",
+            "SplitToningShadowSaturation",
+            "SplitToningHighlightHue",
+            "SplitToningHighlightSaturation",
+        ] {
+            assert!(n.contains(&name.to_string()), "{name} missing");
+        }
+        assert!(!n.iter().any(|x| x.starts_with("ColorGradeShadow")));
     }
 
     #[test]

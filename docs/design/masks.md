@@ -62,10 +62,10 @@ Lightroom has neither a polygon part nor a known storage for its brush's Auto Ma
 
 Shapes, evaluated per output pixel at its frame position (through the crop's map, so masks stay on the subject when the crop changes):
 - **Linear:** smoothstep of the projection between the Zero and Full points, in pixels.
-- **Radial:** d = the distance in the ellipse's own axes (1 on the ellipse). Full inside 1 − Feather/100, smoothstep down to 0 at the ellipse. Positive `Angle` turns it counter-clockwise on screen.
+- **Radial:** d = the distance in the ellipse's own axes (1 on the ellipse). Full inside 1 − Feather/100, smoothstep down to 0 at the ellipse. Positive `Angle` turns it counter-clockwise on screen, and the box is read as unturned; Lightroom does neither (open question 2), so a turned radial differs.
 - **Brush** (`crates/amb-engine/src/brush.rs`, the measured model): a dab's falloff is k(ρ) = (1 − ρ^m)^n with ρ the distance over the radius and ln m, ln n cubic in the hardness (soft brushes are nearly gaussian, hard ones nearly a top hat); a dab deposits density × D(flow), D(f) = κf / (1 − f + κf) with κ = 0.1284; dabs combine by screen, α = 1 − Π(1 − deposit·k). Erasing is ours, since how Lightroom stores it is not known: inside an aggregate a stroke with `MaskValue` 0 erases (α × Π(1 − D·k)); in older files a stroke whose zero-ness differs from the part's first stroke erases.
 - **Luminance range:** on the photo's perceptual brightness (the base tone look, sRGB-encoded) right after white balance and Exposure, before any local adjustment.
-- **Colour range:** Lightroom's own colour samples (`AreaModels`) are in an undocumented format, so we keep our own sample positions in `amb:ColorSamples` (a list of `"x y"` image fractions) inside `CorrectionRangeMask`. The mask is the closest sample's OkLab distance (lightness weighted by ½) through a smoothstep, with the tolerance set by `ColorAmount` (Refine). Lightroom keeps the field it doesn't know; a colour range from Lightroom selects nothing here and is reported.
+- **Colour range:** Lightroom keeps a clicked sample as a line of `PointModels`: three colour numbers, the sample's x and y as image fractions, and a flag (0 for the first sample, 1 for one added with Shift; measured in the trial, 2026-12-03). The colour numbers' scale isn't known, and dragged areas (`AreaModels`) weren't tried, so we keep our own sample positions in `amb:ColorSamples` (a list of `"x y"` image fractions) inside `CorrectionRangeMask`. The mask is the closest sample's OkLab distance (lightness weighted by ½) through a smoothstep, with the tolerance set by `ColorAmount` (Refine). Lightroom keeps the field it doesn't know; a colour range from Lightroom selects nothing here and is reported.
 - **AI, depth and unknown kinds** select nothing, and `amb render` and the editor report them as not rendered yet. Applying them to the whole photo would be worse than leaving them out.
 
 **Local sliders** act right after their global counterparts, through the mask's alpha, scaled by `CorrectionAmount`:
@@ -114,11 +114,11 @@ Applying a preset with masks *adds* them to the photo's own (replacing one with 
 ## Open questions (for the Lightroom trial)
 
 1. The fall-off curves of linear and radial gradients and how Feather maps onto them ([lightroom-trial-plan.md](../lightroom-trial-plan.md) item 12: exposure through a gradient on flat grey).
-2. The sign of a radial's `Angle`.
-3. How Lightroom stores erasing inside a brush.
+2. Answered (trial, 2026-12-03): a radial's `Angle` turns it clockwise on screen, and its Top/Left/Bottom/Right are the box's corners after the turn (the semi-axes are the corner vector in pixels turned back by `Angle`). We read the box as unturned and turn it the other way, and our radial tool writes that form: both change together ([GAPS.md](../GAPS.md) section 6).
+3. Answered (trial): erasing is one more `Mask/Paint` stroke in the brush's `Mask/Aggregate` with `MaskValue` 0 and the erase brush's own `Radius`, as we read it.
 4. Whether luminance ranges select on the original or the adjusted photo, and on what brightness scale.
 5. The strength of every local slider against its global counterpart (a local +50 against a global +50 on the same photo).
 6. How several masks stack where they overlap (we apply them one after another).
-7. Lightroom's colour-range sample format (`AreaModels`), so its colour ranges can be read.
+7. Lightroom's colour-range samples: the colour numbers' scale in `PointModels` (the rest is known, see Colour range above), and the `AreaModels` of a dragged area.
 8. The frame: Lightroom draws brush masks before the lens corrections (measured by autoshade); we draw every mask on the lens-corrected frame, so with a strong distortion correction a mask lands slightly off. Check radials and gradients too.
-9. Reading brushes from the `.acr` file (`MaskBrushTable`).
+9. Answered (trial): Lightroom Classic 16 keeps brush strokes in the XMP (`crs:Dabs`, "d x y" per dab); no `.acr` file was written.

@@ -166,6 +166,19 @@ Save every sidecar asked for: select the photo, Metadata → Save Metadata to Fi
 11. **Our `amb:` tags.** Import the raw with the negative's sidecar, change one slider, Metadata → Save Metadata to File, and check whether the `amb:` lines are still in the `.xmp`.
 12. **Your presets.** Apply every preset you own to the ten raws and export with `amb 1024 TIFF16`. This becomes the end-to-end test of preset rendering.
 
+### By hand as run (2026-12-03)
+
+The tasks that need none of the owner's photos, done by Claude driving Lightroom. Notes and sidecars are in `lr-out/ui/` (`findings.md` has every number).
+
+- **Process version.** Sidecars without `ProcessVersion`, imported: Lightroom dropped the 2012 settings only when the file also had a setting old processes had (`Sharpness`, `LuminanceSmoothing`); with only 2012 names, or with a version, it kept them. Our sidecars now name 15.4 when the edit names none.
+- **1, ranges.** `sliders.csv`, 146 settings. They match the registry (Brightness −150..150, Sharpness 0..150) except Temperature (1500..50000), the hues (0..360) and the Defringe hue limits; Lightroom 16 also has the Glow settings and `ReshapeAmount` ([GAPS.md](GAPS.md) section 10).
+- **2, Auto** on the ten raws (`auto/`): it sets Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Vibrance and Saturation, never white balance, Texture, Clarity or Dehaze.
+- **3, preset Amount**, Lightroom's own Style: Vintage presets on 983 at 0 to 200 (`amount/`): each number scales from the setting's default, rounds half away from zero and is clamped; hues, Balance, Blending and Grain Size are not scaled; curves blend toward the straight line; the photo's own value is replaced. Ours differs ([GAPS.md](GAPS.md) section 10).
+- **6, Point Color** on 4662 (`pointcolor-4662.xmp`): 19 numbers per swatch, plus `ColorVariance`.
+- **7, masks**, without the grey card (`work/2414-masks.xmp`): a radial's Top/Left/Bottom/Right are its box's corners after the turn and `Angle` turns clockwise, which we read wrong; local Exposure is stored as the panel value / 4, as we have it; brush erasing is a stroke of value 0, as we read it; no `.acr` file; a colour range's clicks are `PointModels` lines ([design/masks.md](design/masks.md) open questions).
+- **11, `amb:` tags** (`ambtags/`): after a change and Save Metadata to File, every `amb:` setting and `amblib:History` was still there.
+- Left: 4 and 5 (profiles, calibration: kit sessions are quicker), the mask fall-offs and local strengths (grey card), and the tasks that need the owner's photos (8, 9, 10, 12).
+
 ## 5. Finish
 
 1. Re-run anything that failed.

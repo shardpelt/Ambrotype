@@ -159,7 +159,10 @@ mod tests {
     }
 
     fn sample(name: &str) -> Style {
-        let dir = temp(&format!("photo-{}", name.replace(' ', "")));
+        // One folder per call: tests run side by side and may share a name.
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = temp(&format!("photo-{}-{n}", name.replace(' ', "")));
         std::fs::create_dir_all(&dir).unwrap();
         let raw = dir.join("ref.dng");
         let img = amb_testkit::patterns::generate("ramp").unwrap();

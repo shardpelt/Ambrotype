@@ -161,6 +161,29 @@ function sizesPreview(data) {
   return box;
 }
 
+// The card's sketch of an item. A hub item's data is not ours: one bad card must not empty the list.
+function hubAddPreview(card, e) {
+  const previews = {
+    theme: themePreview, layout: layoutPreview, plugin: pluginPreview, preset: presetPreview,
+    collage: collagePreview, sizes: sizesPreview, border: borderPreview, interface: interfacePreview,
+  };
+  try {
+    if (Object.hasOwn(previews, e.kind)) card.append(previews[e.kind](e.data));
+  } catch { /* the card shows without its sketch */ }
+}
+
+// "3 layouts, 2 themes.": what the hub holds, by kind.
+function hubCounts(entries) {
+  const count = (k) => entries.filter((e) => e.kind === k).length;
+  const has = (k, say) => (count(k) ? say(count(k)) : null);
+  const parts = [
+    has("layout", (n) => plural(n, "layout")), has("theme", (n) => plural(n, "theme")), has("preset", (n) => plural(n, "preset")),
+    has("collage", (n) => plural(n, "collage template")), has("sizes", (n) => plural(n, "size profile")),
+    has("border", (n) => plural(n, "border")), has("plugin", (n) => plural(n, "plugin")), has("interface", (n) => plural(n, "interface")),
+  ].filter(Boolean);
+  return parts.length ? `${parts.join(", ")}.` : t("The hub is empty so far.");
+}
+
 // Counts the dialog's openings: an answer that comes after a close (or a reopen) is dropped.
 const hubOpen = { seq: 0 };
 
@@ -187,14 +210,7 @@ async function hubFlow(initial = "all") {
     for (const e of shown) {
       const card = el("article", { class: "hub-card" });
       if (e.data) {
-        const previews = {
-          theme: themePreview, layout: layoutPreview, plugin: pluginPreview, preset: presetPreview,
-          collage: collagePreview, sizes: sizesPreview, border: borderPreview, interface: interfacePreview,
-        };
-        // A hub item's data is not ours: one bad card must not empty the list.
-        try {
-          if (Object.hasOwn(previews, e.kind)) card.append(previews[e.kind](e.data));
-        } catch { /* the card shows without its sketch */ }
+        hubAddPreview(card, e);
       }
       const kindTag = el("span", { class: "hub-kind" }, t(Object.hasOwn(HUB_KINDS, e.kind) ? HUB_KINDS[e.kind] : e.kind));
       const title = el("h3", {}, el("span", { translate: "no" }, e.name), kindTag);
@@ -330,14 +346,7 @@ async function hubFlow(initial = "all") {
       if (!same()) return;
       list = r;
       $("hub-address").textContent = r.url;
-      const count = (k) => r.entries.filter((e) => e.kind === k).length;
-      const has = (k, say) => (count(k) ? say(count(k)) : null);
-      const parts = [
-        has("layout", (n) => plural(n, "layout")), has("theme", (n) => plural(n, "theme")), has("preset", (n) => plural(n, "preset")),
-        has("collage", (n) => plural(n, "collage template")), has("sizes", (n) => plural(n, "size profile")),
-        has("border", (n) => plural(n, "border")), has("plugin", (n) => plural(n, "plugin")), has("interface", (n) => plural(n, "interface")),
-      ].filter(Boolean);
-      status(parts.length ? `${parts.join(", ")}.` : t("The hub is empty so far."));
+      status(hubCounts(r.entries));
       render();
     })
     .catch(async (err) => {

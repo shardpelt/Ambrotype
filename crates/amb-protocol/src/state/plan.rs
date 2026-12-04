@@ -262,8 +262,8 @@ fn plan_preset(
     }
     if !unscaled.is_empty() {
         notes.push(format!(
-            "copied {} unscaled at {amount}%: no current value or fixed default to \
-                 scale from (white balance depends on the image)",
+            "copied {} unscaled at {amount}%: no fixed default to scale from \
+                 (white balance depends on the image)",
             unscaled.join(", ")
         ));
     }
@@ -318,14 +318,13 @@ fn preset_value(info: &TagInfo, value: Value, clamped: &mut Vec<Clamp>) -> Resul
     convert::value_from_command(info, &json, clamped)
 }
 
-/// Apply validated preset values on top of `next` at `fraction` (1.0 = 100%).
-///
-/// Numeric settings move linearly from the current value (or the registry
-/// default) towards the preset's value, may extrapolate past it above 100%,
-/// and are clamped to their range with the clamping reported. Numeric settings
-/// with neither a current value nor a fixed default (Temperature, Tint) are
-/// copied unscaled; their names are returned. Everything else is copied from
-/// the preset whenever `fraction > 0`.
+/// Apply validated preset values on top of `next` at `fraction` (1.0 = 100%),
+/// as Lightroom does (`amb_presets::amount`): each setting replaces the
+/// photo's own; numbers scale from their default, are rounded and clamped
+/// (the clamping reported); hues, Balance, Blending and Grain Size are set as
+/// they are; curves blend toward the straight line. At 0 the scaled numbers
+/// are their defaults. Numbers with no fixed default (Temperature, Tint) are
+/// copied unscaled; their names are returned.
 fn apply_amount(
     next: &mut BTreeMap<String, Value>,
     preset: &BTreeMap<String, Value>,
@@ -334,39 +333,26 @@ fn apply_amount(
     rejected: &mut Vec<String>,
 ) -> Vec<String> {
     let mut unscaled = Vec::new();
-    if fraction <= 0.0 {
-        return unscaled;
-    }
     let registry = Registry::builtin();
     for (name, target) in preset {
-        let info = registry.lookup(name).filter(|i| i.kind == "number");
-        let (Some(info), Some(to)) = (info, convert::finite(target)) else {
-            next.insert(name.clone(), target.clone());
-            continue;
-        };
-        let from = next
-            .get(name)
-            .and_then(convert::finite)
-            .or_else(|| registry.numeric_default(name));
-        let Some(from) = from else {
-            if fraction != 1.0 {
+        let value = match amb_presets::amount::scale(name, target, fraction, registry) {
+            amb_presets::amount::Scaled::NoDefault(v) => {
                 unscaled.push(name.clone());
+                v
             }
-            next.insert(name.clone(), target.clone());
-            continue;
+            amb_presets::amount::Scaled::Set(Value::Number(raw)) => {
+                if !raw.is_finite() {
+                    rejected.push(format!("{name}: scaling to {fraction}x overflows"));
+                    continue;
+                }
+                match registry.lookup(name).filter(|i| i.kind == "number") {
+                    Some(info) => Value::Number(convert::clamp_number(&info, raw, clamped)),
+                    None => Value::Number(raw),
+                }
+            }
+            amb_presets::amount::Scaled::Set(v) => v,
         };
-        let raw = from + (to - from) * fraction;
-        if !raw.is_finite() {
-            rejected.push(format!("{name}: scaling to {fraction}x overflows"));
-            continue;
-        }
-        let mut v = convert::clamp_number(&info, raw, clamped);
-        // Interpolation leaves float noise (1.0 + (0.2 - 1.0) * 1.0 != 0.2);
-        // snap to the preset's own value when that is meant.
-        if (v - to).abs() < 1e-9 {
-            v = to;
-        }
-        next.insert(name.clone(), Value::Number(v));
+        next.insert(name.clone(), value);
     }
     unscaled
 }

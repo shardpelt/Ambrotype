@@ -9,6 +9,7 @@
 pub mod ai_free;
 pub mod amount;
 pub mod color_grading;
+pub mod curve;
 pub mod files;
 pub mod limits;
 pub mod linked;

@@ -256,7 +256,8 @@ fn apply_preset_with_amount_and_group_filters() {
     );
     assert!(o.diff.iter().any(|c| c.name == "Vibrance"));
 
-    // Half strength interpolates from the current value (or default).
+    // Half strength scales from the default and replaces the photo's value,
+    // rounding half away from zero, as Lightroom does.
     let mut half = s.clone();
     half.execute(&Command::ApplyPreset {
         path: preset.clone(),
@@ -265,9 +266,10 @@ fn apply_preset_with_amount_and_group_filters() {
         exclude_groups: None,
     })
     .unwrap();
-    assert!((num(&half, "Exposure2012").unwrap() - 0.6).abs() < 1e-9); // 1.0 -> 0.2
-    assert_eq!(num(&half, "Contrast2012"), Some(17.5)); // 0 -> 35
-    assert_eq!(num(&half, "ColorGradeBlending"), Some(55.0)); // 50 -> 60
+    assert_eq!(num(&half, "Exposure2012"), Some(0.1)); // 0 -> 0.2, not 1.0 -> 0.2
+    assert_eq!(num(&half, "Contrast2012"), Some(18.0)); // 17.5
+    assert_eq!(num(&half, "ColorGradeBlending"), Some(60.0)); // not scaled
+    assert_eq!(num(&half, "SplitToningShadowHue"), Some(195.0)); // not scaled
 
     // Only the tone group.
     let mut tone = s.clone();

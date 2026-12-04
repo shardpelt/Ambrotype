@@ -120,7 +120,7 @@ pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
 /// commands: the settings that end up different from `base`.
 pub fn commands(base: &Settings, result: &MatchResult, amount: f64) -> Vec<Command> {
     let solved: Settings = result.changes.iter().cloned().collect();
-    let blended = amb_presets::amount::apply(base, &solved, amount, Registry::builtin());
+    let blended = amb_presets::amount::blend(base, &solved, amount, Registry::builtin());
     let changes: Vec<_> = result
         .changes
         .iter()

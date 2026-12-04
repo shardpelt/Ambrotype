@@ -2,6 +2,7 @@
 
 What landed, newest first. The newest 15 entries are in WHATS-NEXT.md's Recently done; they move here as newer ones arrive.
 
+- 2026-11-29: **One renderer** (`one-batch-renderer`): the editor's batch and library export and `amb render` turn a photo and its sidecar into pixels with `amb_ops::render`, so Upright, lens and camera profiles match (`amb render` now applies Upright); a test holds the editor's export and the batch render to the same bytes.
 - 2026-11-29: **Defringe, a profile's tone curve and the lens edges on the GPU** (`lens-warp-gpu`, `gpu-preview-cpu-steps` part): three kernels within 3e-7 of the CPU on lavapipe (`amb-gpu`'s `fringe.rs`, `tables.rs`); spot removal and masks are the CPU steps left.
 - 2026-11-29: **Polygon mask and Auto mask** (`masks-polygon-auto`): Masks → Polygon (Shift+L) outlines an area by its corners; the brush's Auto mask (A) stops a stroke at colour edges (`mask/polygon.rs`, `brush.rs`, `ui/tools/mask-polygon.js`, steps in `tests/ui/masks.js`).
 - 2026-11-29: **Every delete asks first, and an "AI agent on" badge**: the eight deletes that didn't ask (looks, setups, export and border presets, sizes, collage templates, plugin recipes, mask effects) now ask with `askYes`, and a test holds it (`every_delete_asks_first`); a question asked while an agent's action runs says an agent asked; the top bar shows **AI agent on** while agents can drive the editor (a click turns it off); a start with the setting off clears a file a crash left

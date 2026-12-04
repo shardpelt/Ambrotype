@@ -177,7 +177,8 @@ The tasks that need none of the owner's photos, done by Claude driving Lightroom
 - **6, Point Color** on 4662 (`pointcolor-4662.xmp`): 19 numbers per swatch, plus `ColorVariance`.
 - **7, masks**, without the grey card (`work/2414-masks.xmp`): a radial's Top/Left/Bottom/Right are its box's corners after the turn and `Angle` turns clockwise (we read it wrong; fixed the same day); local Exposure is stored as the panel value / 4, as we have it; brush erasing is a stroke of value 0, as we read it; no `.acr` file; a colour range's clicks are `PointModels` lines ([design/masks.md](design/masks.md) open questions).
 - **11, `amb:` tags** (`ambtags/`): after a change and Save Metadata to File, every `amb:` setting and `amblib:History` was still there.
-- Left: 4 and 5 (profiles, calibration: kit sessions are quicker), the mask fall-offs and local strengths (grey card), and the tasks that need the owner's photos (8, 9, 10, 12).
+- 5, calibration, needs no hand task: the 2-real and 1a batches already hold every primary's Hue and Saturation and Shadow Tint at the signed steps, on the ten raws (the three charts among them) and the synthetic charts.
+- Left: 4 (profiles: a kit session, but the kit has no profile sweep yet), the mask fall-offs and local strengths (grey card), and the tasks that need the owner's photos (8, 9, 10, 12).
 
 ## 5. Finish
 

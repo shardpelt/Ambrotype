@@ -182,7 +182,7 @@ Sources: Adobe XMP namespace page https://developer.adobe.com/xmp/docs/xmp-names
 | `LensManualDistortionAmount` (-100..100) | Manual distortion. |
 | `AutoLateralCA` (0/1) | Remove chromatic aberration. `ChromaticAberrationR/B` legacy. |
 | `DefringePurpleAmount`, `DefringePurpleHueLo`, `DefringePurpleHueHi`, `DefringeGreenAmount`, `DefringeGreenHueLo/Hi` | Remove fringe. Hue ranges 0..100 internal units (defaults purple 30..70, green 40..60). |
-| `PerspectiveUpright` | int enum 0 Off, 1 Auto, 2 Level, 3 Vertical, 4 Full, 5 Guided (6 = "Auto/Legacy"? [?]) |
+| `PerspectiveUpright` | int enum 0 Off, 1 Auto, 2 Level, 3 Vertical, 4 Full, 5 Guided (6 = "Auto/Legacy"? [?]) Corrected 2026-12-04: 2 Full, 3 Level, 4 Vertical ([design/transform.md](../design/transform.md)) |
 | `PerspectiveVertical`, `PerspectiveHorizontal` (-100..100), `PerspectiveRotate` (-10..10), `PerspectiveScale` (50..150, default 100), `PerspectiveAspect` (-100..100), `PerspectiveX`, `PerspectiveY` (-100..100 offsets) | Transform panel. Upright state also carries `UprightVersion`, `UprightCenterMode`, `UprightFocalMode`, `UprightFocalLength35mm`, `UprightPreview`, `UprightTransform_0..5`, `UprightFourSegments_*` — image-specific analysis, should be ignored in presets except manual sliders. |
 | `PostCropVignetteAmount` (-100..100), `PostCropVignetteMidpoint` (0..100, 50), `PostCropVignetteFeather` (0..100, 50), `PostCropVignetteRoundness` (-100..100, 0), `PostCropVignetteStyle` (1 Highlight Priority, 2 Color Priority, 3 Paint Overlay), `PostCropVignetteHighlightContrast` (0..100) | Effects > Vignetting (after crop). |
 | `VignetteAmount`, `VignetteMidpoint` | Lens-vignetting legacy (pre-crop). |

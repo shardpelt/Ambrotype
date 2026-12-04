@@ -46,7 +46,7 @@
   "Auto is a quick fix for mixed or tricky light; pick Custom (or use the dropper on something grey) to set it exactly.",
   "Auto picks each frame's contrast like a printer choosing a paper grade, instead of stretching every frame from its darkest to its brightest speck.",
   "Auto tone",
-  "Automatic perspective correction: 0 Off, 1 Auto (balanced, not all the way), 2 Level (rotation only), 3 Vertical (level and vertical perspective), 4 Full (level, vertical and horizontal perspective), 5 Guided (Lightroom's own guides, which we can't read, so it is left off; our editor's Guided tool sets the Transform sliders instead). The correction is found from the photo's own straight lines, after the lens corrections, and the Transform sliders apply on top of it.",
+  "Automatic perspective correction: 0 Off, 1 Auto (balanced, not all the way), 2 Full (level, vertical and horizontal perspective), 3 Level (rotation only), 4 Vertical (level and vertical perspective), 5 Guided (Lightroom's own guides, which we can't read, so it is left off; our editor's Guided tool sets the Transform sliders instead). The correction is found from the photo's own straight lines, after the lens corrections, and the Transform sliders apply on top of it.",
   "B&W Classic 400",
   "B&W Fine 100",
   "B&W High Contrast",

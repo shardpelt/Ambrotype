@@ -77,9 +77,10 @@ fn choice_options(name: &str) -> Vec<(serde_json::Value, String)> {
         "PerspectiveUpright" => vec![
             (json!(0), "Off".into()),
             (json!(1), "Auto".into()),
-            (json!(2), "Level".into()),
-            (json!(3), "Vertical".into()),
-            (json!(4), "Full".into()),
+            // Lightroom's numbers, in its menu's order.
+            (json!(3), "Level".into()),
+            (json!(4), "Vertical".into()),
+            (json!(2), "Full".into()),
         ],
         "amb:NegativeType" => vec![
             (json!("color"), "Colour".into()),

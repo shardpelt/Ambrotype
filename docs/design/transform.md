@@ -16,7 +16,7 @@ Code: `crates/amb-engine/src/transform.rs` (the sliders' model), `crates/amb-eng
 | `PerspectiveX`, `PerspectiveY` | −100..100 | Move the photo right and down. ±100 is half the width or height. |
 | `EnableTransform` | bool | False turns all of the above off. |
 | `CropConstrainToWarp` | bool | Constrain Crop: zooms in until no blank areas remain (shared with the lens corrections). |
-| `PerspectiveUpright` | 0..5 | Upright mode: 0 off, 1 Auto, 2 Level, 3 Vertical, 4 Full, 5 Guided. The five names are Adobe's (help and Kost); the numbers are our reading, not stated anywhere (the maintainers' source notes). Guided is not rendered; `amb render` and the editor say so. |
+| `PerspectiveUpright` | 0..5 | Upright mode: 0 off, 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided. The names are Adobe's (help and Kost); the numbers are Lightroom's renders of each (trial, 2026-12-04) and ExifTool's table. Until 2026-12-04 we read 2 as Level, 3 as Vertical and 4 as Full, so an Upright mode set in Ambrotype before then now shows as another mode. Guided is not rendered; `amb render` and the editor say so. |
 | `Upright*` | — | Lightroom's own Upright analysis. Image-specific and not read: we find the correction again. Not reported as missing. |
 
 
@@ -73,9 +73,9 @@ Full on a building seen at an angle squares up its receding sides, as Lightroom'
 
 ## Open questions (for the Lightroom trial)
 
-1. **Signs.** Which way each slider moves the photo. To check: one render per slider at −50 and +50.
-2. **Strengths.** The tilt at ±100, the focal length (fixed, or the photo's own, as `UprightFocalLength35mm` hints), the Aspect ratio at ±100, and the offset at ±100. To check: a grid chart, each slider at five values.
+1. **Signs.** Which way each slider moves the photo. Rendered, to fit: session `8-transform` (trial, 2026-12-04) has every slider at −100, −50, 50 and 100 on two raws and the edge pattern ([lightroom-trial-plan.md](../lightroom-trial-plan.md), Transform and masks as run).
+2. **Strengths** (rendered in `8-transform`, to fit). The tilt at ±100, the focal length (fixed, or the photo's own, as `UprightFocalLength35mm` hints), the Aspect ratio at ±100, and the offset at ±100. To check: a grid chart, each slider at five values.
 3. **Order** of Rotate, Aspect and Scale against the keystone, and whether Lightroom keeps the centre fixed.
 4. **Which frame** the crop, masks and spots refer to once a Transform is set.
-5. **Upright.** How close our corrections come to Lightroom's for each mode, and how strong Auto is. Whether `UprightTransform_0..5` hold Lightroom's solved transforms (one per mode?); if they do, a Lightroom sidecar could be rendered exactly, without solving.
-6. **The mode numbers** 0..5 for Off, Auto, Level, Vertical, Full and Guided, and how Guided's lines are stored (`UprightFourSegments_*`). The SDK and the collected pages name the modes but give no numbers or storage (Q3).
+5. **Upright.** How close our corrections come to Lightroom's for each mode, and how strong Auto is (Lightroom's four modes are rendered on two raws and the edge pattern in `8-transform`). Whether `UprightTransform_0..5` hold Lightroom's solved transforms (one per mode?); if they do, a Lightroom sidecar could be rendered exactly, without solving.
+6. Answered (trial, 2026-12-04): the mode numbers are 0 Off, 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided. Still open: how Guided's lines are stored (`UprightFourSegments_*`).

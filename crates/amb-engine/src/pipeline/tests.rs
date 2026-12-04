@@ -1029,7 +1029,7 @@ fn transform_warps_before_the_crop_and_constrain_crop_fills() {
     // Upright: Lightroom's analysis tags are not reported (we solve
     // again); Guided is.
     let (s, missing) = DevelopSettings::from_settings(&map(&[
-        ("PerspectiveUpright", "3"),
+        ("PerspectiveUpright", "4"),
         ("UprightTransform_3", "0.5,0.5"),
     ]));
     assert_eq!(s.transform.upright_mode, UprightMode::Vertical);

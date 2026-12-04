@@ -89,7 +89,8 @@ pub struct Transform {
     pub upright: Option<Keystone>,
 }
 
-/// Lightroom's Upright modes (`PerspectiveUpright` 0..5).
+/// Lightroom's Upright modes (`PerspectiveUpright` 0..5: Off, Auto, Full,
+/// Level, Vertical, Guided; the order of neither its menu nor this list).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum UprightMode {
     #[default]
@@ -110,9 +111,9 @@ impl UprightMode {
     pub fn of(v: f64) -> UprightMode {
         match v.round() as i64 {
             1 => UprightMode::Auto,
-            2 => UprightMode::Level,
-            3 => UprightMode::Vertical,
-            4 => UprightMode::Full,
+            2 => UprightMode::Full,
+            3 => UprightMode::Level,
+            4 => UprightMode::Vertical,
             5 => UprightMode::Guided,
             _ => UprightMode::Off,
         }
@@ -392,6 +393,24 @@ mod tests {
 
     fn close(a: (f64, f64), b: (f64, f64), tol: f64) -> bool {
         (a.0 - b.0).hypot(a.1 - b.1) < tol
+    }
+
+    #[test]
+    fn upright_numbers_are_lightroom_s() {
+        // Lightroom Classic 16's renders of each number (trial, 2026-12-04:
+        // 2 squares every line, 3 only levels) and ExifTool's table.
+        let modes: Vec<UprightMode> = (0..=5).map(|v| UprightMode::of(v as f64)).collect();
+        assert_eq!(
+            modes,
+            [
+                UprightMode::Off,
+                UprightMode::Auto,
+                UprightMode::Full,
+                UprightMode::Level,
+                UprightMode::Vertical,
+                UprightMode::Guided,
+            ]
+        );
     }
 
     #[test]

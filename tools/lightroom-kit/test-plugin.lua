@@ -7,6 +7,8 @@
 --
 --   lua5.1 tools/lightroom-kit/test-plugin.lua [SESSION-DIR]
 --
+-- LuaJIT runs it as well, on Windows too (winget install DEVCOM.LuaJIT).
+--
 -- With a session folder (made by make-kit.sh or `amb sweep generate`), the
 -- session test also runs on a copy of its manifest and sidecars.
 
@@ -45,6 +47,26 @@ local function exists(path)
     f:close()
   end
   return f ~= nil
+end
+
+-- Folders through the shell: cmd.exe on Windows, else a POSIX shell, so the
+-- test runs on the owner's PC as well as in CI.
+local windows = package.config:sub(1, 1) == "\\"
+
+local function mkdirs(p)
+  if windows then
+    os.execute('mkdir "' .. p:gsub("/", "\\") .. '" 2>nul')
+  else
+    os.execute("mkdir -p '" .. p .. "'")
+  end
+end
+
+local function rmrf(p)
+  if windows then
+    os.execute('rmdir /s /q "' .. p:gsub("/", "\\") .. '" 2>nul')
+  else
+    os.execute("rm -rf '" .. p .. "'")
+  end
 end
 
 local function count(t)
@@ -230,7 +252,7 @@ mocks.LrPathUtils = {
 }
 mocks.LrFileUtils = {
   exists = exists,
-  createAllDirectories = function(p) os.execute("mkdir -p '" .. p .. "'") end,
+  createAllDirectories = mkdirs,
 }
 mocks.LrExportSession = function(t)
   return {
@@ -244,8 +266,9 @@ mocks.LrExportSession = function(t)
   }
 end
 
-local tmp = (os.getenv("TMPDIR") or "/tmp") .. "/amb-lrplugin-test-" .. tostring(os.time()) .. "-" .. tostring(math.random(1e6))
-os.execute("rm -rf '" .. tmp .. "' && mkdir -p '" .. tmp .. "'")
+local tmp = (os.getenv("TMPDIR") or os.getenv("TEMP") or "/tmp") .. "/amb-lrplugin-test-" .. tostring(os.time()) .. "-" .. tostring(math.random(1e6))
+rmrf(tmp)
+mkdirs(tmp)
 
 -- A session folder: manifest.csv, the raws' links (empty files here), their
 -- sidecars and the synthetic DNGs.
@@ -263,7 +286,7 @@ local function sidecar(settings)
 end
 
 local function makeSession(dir)
-  os.execute("mkdir -p '" .. dir .. "'")
+  mkdirs(dir)
   local base = { WhiteBalance = "As Shot", Sharpness = 0, LuminanceSmoothing = 0, ColorNoiseReduction = 0,
     LensProfileEnable = 0, AutoLateralCA = 0, PostCropVignetteAmount = 0, GrainAmount = 0 }
   local lines = { "file,source,group,tag,value,extra" }
@@ -322,7 +345,12 @@ local function runSession(dir, label)
     -- Each export holds its step's value, and nothing an earlier step set.
     local got = LR.exports[stem]
     if got and row.tag ~= "" then
-      check(got[row.tag] == Kit.value(row.value), label .. ": " .. stem .. " exported with " .. tostring(got[row.tag]))
+      local v = got[row.tag]
+      -- A look is a table; the step's value is its name.
+      if type(v) == "table" then
+        v = v.Name
+      end
+      check(v == Kit.value(row.value), label .. ": " .. stem .. " exported with " .. tostring(v))
     end
   end
   check(made == #rows, label .. ": " .. made .. " of " .. #rows .. " exported")
@@ -369,9 +397,11 @@ end
 
 if arg[1] then
   local copy = tmp .. "/given/" .. arg[1]:gsub("/+$", ""):match("([^/]*)$")
-  os.execute("mkdir -p '" .. copy .. "'")
+  mkdirs(copy)
   local rows = Kit.parseManifest(assert(readFile(arg[1] .. "/manifest.csv"), "no manifest.csv in " .. arg[1]))
   writeFile(copy .. "/manifest.csv", readFile(arg[1] .. "/manifest.csv"))
+  -- Each look a sidecar names, as if remembered from Lightroom (a profiles session).
+  local looks = {}
   for _, row in ipairs(rows) do
     local stem = Kit.stem(row.file)
     -- A DNG's settings are inside it; a raw's contents don't matter here.
@@ -380,9 +410,15 @@ if arg[1] then
     local xmp = readFile(arg[1] .. "/" .. stem .. ".xmp")
     if xmp then
       writeFile(copy .. "/" .. stem .. ".xmp", xmp)
+      local name = (Kit.parseSidecar(xmp).Look or {}).Name
+      if name then
+        looks[name] = { Name = name, Amount = 1, UUID = "stand-in " .. name }
+      end
     end
   end
+  LR.prefs = { looks = looks }
   runSession(copy, arg[1])
+  LR.prefs = {}
 end
 
 -- Profiles: remember Lightroom's looks, then a session that uses them -------
@@ -400,12 +436,12 @@ do
   check(LR.messages[1] and LR.messages[1]:find("b.CR2: no look (Camera Standard)", 1, true), "a photo without a look: " .. tostring(LR.messages[1]))
 
   local dir = tmp .. "/kit/7-profiles"
-  os.execute("mkdir -p '" .. dir .. "'")
+  mkdirs(dir)
   local function look(name, amount)
     return string.format(' <crs:Look>\n  <rdf:Description\n     crs:Amount="%s"\n     crs:Name="%s"/>\n </crs:Look>\n', amount, name)
   end
   local steps = {
-    { "x__baseline", "baseline", "", "", "" },
+    { "x__baseline", "", "", "", "" },
     { "x__Look_Vintage01_p50", "Look", "Vintage 01", 'crs:CameraProfile="Adobe Standard"', look("Vintage 01", 0.5) },
     { "x__CameraProfile_CameraStandard", "CameraProfile", "Camera Standard", 'crs:CameraProfile="Camera Standard"', " <crs:Look>\n  <rdf:Description/>\n </crs:Look>\n" },
     { "x__Look_BW01_p100", "Look", "B&W 01", 'crs:CameraProfile="Adobe Standard" crs:ConvertToGrayscale="True"', look("B&amp;W 01", 1) },
@@ -462,7 +498,8 @@ do
     getProcessVersion = function() return "6.7" end,
   }
   dofile(plugin .. "/ReadSliders.lua")
-  local csv = readFile(LR.savePath) or ""
+  -- Written in text mode: CRLF on Windows.
+  local csv = (readFile(LR.savePath) or ""):gsub("\r\n", "\n")
   check(csv:find("^# Lightroom test, process version 6.7\n"), "the table's first line")
   check(csv:find("\nExposure2012,-5,5,0,0.01,0.5\n", 1, true), "Exposure's row:\n" .. csv)
   check(csv:find("\nTemperature,2000,50000,5200,50,5200\n", 1, true), "Temperature's row")
@@ -470,7 +507,7 @@ do
   check(photo.settings.Exposure2012 == 0.5, "each slider put back")
 end
 
-os.execute("rm -rf '" .. tmp .. "'")
+rmrf(tmp)
 if failures > 0 then
   print(failures .. " failed")
   os.exit(1)

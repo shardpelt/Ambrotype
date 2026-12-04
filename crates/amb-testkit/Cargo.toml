@@ -10,5 +10,7 @@ repository.workspace = true
 
 [dependencies]
 amb-presets = { path = "../amb-presets" }
+amb-protocol = { path = "../amb-protocol" }
 amb-color = { path = "../amb-color" }
+serde_json.workspace = true
 thiserror.workspace = true

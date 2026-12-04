@@ -6,7 +6,15 @@ use crate::dng::{
     LinearImage, PROPHOTO_TO_XYZ_D50, SRGB_TO_XYZ_D50, apply3, invert3_or_identity, mul3,
 };
 
-pub const NAMES: &[&str] = &["ramp", "hue", "edges", "colorchecker", "negative", "dust"];
+pub const NAMES: &[&str] = &[
+    "ramp",
+    "hue",
+    "edges",
+    "colorchecker",
+    "negative",
+    "dust",
+    "flat",
+];
 
 pub fn generate(name: &str) -> Option<LinearImage> {
     Some(match name {
@@ -16,9 +24,13 @@ pub fn generate(name: &str) -> Option<LinearImage> {
         "colorchecker" => colorchecker(),
         "negative" => negative(),
         "dust" => dust(),
+        "flat" => flat(),
         _ => return None,
     })
 }
+
+/// The flat target's grey (linear): a grey card's 18 % reflectance.
+const FLAT_GREY: f64 = 0.18;
 
 fn fill(img: &mut LinearImage, x0: u32, y0: u32, w: u32, h: u32, rgb: [f64; 3]) {
     for y in y0..(y0 + h).min(img.height) {
@@ -93,6 +105,15 @@ pub fn hue_grid() -> LinearImage {
             }
         }
     }
+    img
+}
+
+/// Even 18 % grey, as a grey card evenly lit: what a mask's fall-off is
+/// measured on (trial plan, part 4 item 7).
+pub fn flat() -> LinearImage {
+    let (w, h) = (2048, 1536);
+    let mut img = LinearImage::new(w, h);
+    fill(&mut img, 0, 0, w, h, [FLAT_GREY; 3]);
     img
 }
 

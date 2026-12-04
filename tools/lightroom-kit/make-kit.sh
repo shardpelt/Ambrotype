@@ -7,7 +7,7 @@
 #   tools/lightroom-kit/make-kit.sh <KIT-DIR> [SESSION...]
 #
 # Sessions: 0-check 1a-synthetic 1b-synthetic-detail 2-real 3-real-detail
-# 4-lens 6-interaction 7-profiles (all of them when none are named). Put KIT-DIR on a drive formatted
+# 4-lens 6-interaction 7-profiles 8-transform 9-masks (all of them when none are named). Put KIT-DIR on a drive formatted
 # APFS (Mac) or NTFS (Windows), not exFAT: the raws are then hard links and
 # take no extra space. `amb` is found on PATH, in $AMB, or in target/release.
 set -euo pipefail
@@ -17,7 +17,7 @@ repo="$(cd "$here/../.." && pwd)"
 kit="${1:?usage: make-kit.sh <KIT-DIR> [SESSION...]}"
 shift
 sessions=("$@")
-[ ${#sessions[@]} -eq 0 ] && sessions=(0-check 1a-synthetic 1b-synthetic-detail 2-real 3-real-detail 4-lens 6-interaction 7-profiles)
+[ ${#sessions[@]} -eq 0 ] && sessions=(0-check 1a-synthetic 1b-synthetic-detail 2-real 3-real-detail 4-lens 6-interaction 7-profiles 8-transform 9-masks)
 
 amb="${AMB:-}"
 [ -z "$amb" ] && command -v amb >/dev/null && amb="$(command -v amb)"
@@ -60,6 +60,10 @@ for s in "${sessions[@]}"; do
     6-interaction) "$amb" sweep generate --out "$out" --groups interaction "$kit/raws/2414.ARW" "$kit/raws/2469.PEF" ;;
     # The three colour charts, then foliage, skin-like tones and tungsten light.
     7-profiles) "$amb" sweep generate --out "$out" --groups profiles "$kit/raws/983.CR2" "$kit/raws/1516.RW2"       "$kit/raws/1993.ORF" "$kit/raws/2414.ARW" "$kit/raws/4662.CR3" "$kit/raws/3581.NEF" ;;
+    # Transform on a grid, houses (4650) and planks (1516); masks only on
+    # synthetic DNGs, which carry them (the plug-in can't set a raw's).
+    8-transform) "$amb" sweep generate --out "$out" --groups transform --synthetic edges "$kit/raws/4650.CR3" "$kit/raws/1516.RW2" ;;
+    9-masks) "$amb" sweep generate --out "$out" --groups masks --synthetic flat,ramp,colorchecker,edges ;;
     *) echo "unknown session $s" >&2; exit 1 ;;
   esac
 done

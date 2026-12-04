@@ -20,7 +20,7 @@ The batches don't need it: two clicks each, or one command of our own Lightroom 
 
 1. Before: build `amb`, run the kit script, shoot the own-photos list, set up a drive.
 2. Day 1, on the free 7-day trial: install, write down versions, set preferences, make the export presets, add our plug-in, run **0-check** by hand and with the plug-in, and check the results.
-3. Then subscribe and run the batches: **1a, 1b, 2, 3, 4, 6**, about a day of exports in all.
+3. Then subscribe and run the batches: **1a, 1b, 2, 3, 4, 6**, about a day of exports in all, and later **7, 8, 9** (profiles, Transform, masks), with the plug-in.
 4. By hand: interface facts, Auto, preset Amount, profiles, masks, red eye, Point Color, Upright, our `amb:` tags.
 5. Copy the exports to two drives, then cancel.
 
@@ -50,6 +50,8 @@ It downloads ten CC0 raws from raw.pixls.us (about 260 MB, checked against their
 | `4-lens` | All ten raws: distortion, vignetting, lens profile amounts, defringe | 470 | links only |
 | `6-interaction` | The first two raws (the Sony foliage and the Pentax river): five pairs of coupled sliders, each a 5 × 5 grid | 252 | links only |
 | `7-profiles` | The three chart raws and three real ones (2414 foliage, 4662 terracotta, 3581 tungsten): Adobe Standard, four or five Camera Matching profiles per maker, the Adobe Raw profiles, and Artistic 01, Modern 01, Vintage 01 and B&W 01 at Amount 0, 50, 100, 150 and 200 | 194 | links only |
+| `8-transform` | The Canon roofs (4650), the Panasonic chart (1516) and the synthetic edge pattern: Vertical, Horizontal, Aspect, X and Y at −100, −50, 50 and 100, Rotate ±5 and ±10, Scale 50 to 150, and Upright 1 to 4 | 99 | about 0.6 GB |
+| `9-masks` | Synthetic flat 18 % grey, ramp, colour chart and edges, each step one mask made with our mask commands: linear gradients, radials at Feather 0 to 100 and a luminance range, at −1 EV; every local slider at +50 (Exposure +1 EV) over the whole frame | 104 | 1.4 GB |
 
 **The ten raws** (`tools/lightroom-kit/raws.tsv`, all CC0):
 
@@ -143,8 +145,9 @@ For each folder, either:
 | `4-lens` | `amb full JPEG` | 470 | about 7 GB | Before exporting, note which raws Lightroom found a lens profile for (Lens Corrections → Profile) |
 | `5-own` | `amb full TIFF16` | your shots | | At default settings, as a baseline |
 | `6-interaction` | `amb 1024 TIFF16` | 252 | about 1 GB | Quick: about a quarter of an hour. Per raw, 5 pairs × 25 grid points + a baseline. Each pair is one slider against the other at −100, −50, 0, 50, 100 (Exposure at −2, −1, 0, 1, 2): Highlights × Whites, Shadows × Blacks, Contrast × Exposure, Vibrance × Saturation, Texture × Clarity |
-
 | `7-profiles` | `amb 1024 TIFF16` | 194 | about 0.6 GB | With the plug-in only, after remembering the looks (part 4, item 4) |
+| `8-transform` | `amb 1024 TIFF16` | 99 | about 0.2 GB | |
+| `9-masks` | `amb full TIFF16` | 104 | about 50 MB | Synthetic DNGs only: they carry their masks, which the SDK can't set on a raw |
 
 The grid points of `6-interaction` are named for both settings (`2414__Highlights2012_m100__Whites2012_p50`), and `manifest.csv` has the second in its `extra` column. A coupled control can't be fitted from single-slider sweeps; these show the coupling.
 
@@ -167,7 +170,7 @@ Save every sidecar asked for: select the photo, Metadata → Save Metadata to Fi
 9. **Upright** on the building shot: each mode (Auto, Level, Vertical, Full), saving the sidecar each time. Then each Transform slider at −100, −50, +50 and +100 on the brick wall ([design/transform.md](design/transform.md)).
 10. **HDR.** Merge your brackets with Photo Merge → HDR (Auto Tone off). Also merge them with `amb merge hdr` and import our DNG. Export both at default settings ([design/hdr-merge.md](design/hdr-merge.md)).
 11. **Our `amb:` tags.** Import the raw with the negative's sidecar, change one slider, Metadata → Save Metadata to File, and check whether the `amb:` lines are still in the `.xmp`.
-12. **Your presets.** Apply every preset you own to the ten raws and export with `amb 1024 TIFF16`. This becomes the end-to-end test of preset rendering.
+12. **Your presets.** Apply every preset you own to the ten raws and export with `amb 1024 TIFF16`. This becomes the end-to-end test of preset rendering. Dropped in this trial: the owner has no presets (2026-12-04).
 
 ### By hand as run (2026-12-03)
 
@@ -181,7 +184,7 @@ The tasks that need none of the owner's photos, done by Claude driving Lightroom
 - **7, masks**, without the grey card (`work/2414-masks.xmp`): a radial's Top/Left/Bottom/Right are its box's corners after the turn and `Angle` turns clockwise (we read it wrong; fixed the same day); local Exposure is stored as the panel value / 4, as we have it; brush erasing is a stroke of value 0, as we read it; no `.acr` file; a colour range's clicks are `PointModels` lines ([design/masks.md](design/masks.md) open questions).
 - **11, `amb:` tags** (`ambtags/`): after a change and Save Metadata to File, every `amb:` setting and `amblib:History` was still there.
 - 5, calibration, needs no hand task: the 2-real and 1a batches already hold every primary's Hue and Saturation and Shadow Tint at the signed steps, on the ten raws (the three charts among them) and the synthetic charts.
-- Left: the mask fall-offs and local strengths (grey card), and the tasks that need the owner's photos (8, 9, 10, 12). Profiles (4) were done the next day (below).
+- Left: the mask fall-offs and local strengths (grey card), and the tasks that need the owner's photos (8, 9, 10, 12). Profiles (4), the mask fall-offs and strengths (7) and the Transform sliders and Upright modes (9) were done the next day with kit sessions (below).
 
 ### Profiles as run (2026-12-04)
 
@@ -189,6 +192,21 @@ The tasks that need none of the owner's photos, done by Claude driving Lightroom
 - **`7-profiles`:** 194 exports (612 MB), every manifest row exported and logged "ok" (`lr-out/7-profiles`).
 - **The batches render on Adobe Standard.** A raw whose sidecar names no `CameraProfile` is imported as Adobe Standard with no look (`Look = {}` in the catalogue), not Adobe Color (the raw default when there is no sidecar): five of the six `__baseline` exports here are identical, pixel for pixel, to the same raw's Adobe Standard export, and so is 2-real's 983 baseline. The sixth, the Nikon Z 6, gets its newest, "Adobe Standard v2", while the kit's step names "Adobe Standard" (v1). So all the batches (0-check to 6-interaction) are on Adobe Standard; the fitting must use that base.
 - **Profile Amount** (Artistic 01, Modern 01, Vintage 01; mean difference from Adobe Standard, 0..1): Amount 0 is almost Adobe Standard (0.001), and the change grows about linearly with Amount up to 200 (Vintage 01 on 1516: 0.012, 0.022, 0.033, 0.043 at 50, 100, 150, 200; Modern 01 grows a little faster). Lightroom keeps it as the look's `Amount`, 1 = 100 %. Fitting it is part of `fit-preset-amount`.
+
+### Transform and masks as run (2026-12-04)
+
+Two more kit sessions, run with the plug-in (`make-kit.sh` writes them, from the `transform` and `masks` sweeps).
+
+- **`8-transform`:** 99 exports, all "ok" (`lr-out/8-transform`). Every step differs from its baseline: the SDK sets these sliders and Upright, and Lightroom solves Upright on export.
+- **Upright's numbers are 1 Auto, 2 Full, 3 Level, 4 Vertical** (5 Guided), not the 2 Level, 3 Vertical, 4 Full we had. On 4650, 2 squares every line and leaves white corners, 3 barely changes the photo (its horizon is level), and 1 and 4 straighten the verticals. ExifTool's table agrees. Ambrotype reads and writes Lightroom's numbers since 2026-12-04; an Upright mode set in Ambrotype before then now shows as another mode.
+- **`9-masks`:** 104 exports, all "ok"; Lightroom kept every mask (the plug-in checks each one's name).
+- **Linear fall-off:** the same shape at both widths. The share of the full effect at each tenth of the way from Zero to Full: 0.02, 0.08, 0.17, 0.29, 0.43, 0.59, 0.74, 0.87, 0.96. Ours is close (0.47 at the middle).
+- **Radial fall-off** (r = 1 on the ellipse): Feather 0 is a hard edge at 1. With feather the soft edge reaches past the ellipse: Feather 25 is half at r = 0.88 and still 0.11 at 1.05; Feather 50 is half at 0.8; Feather 100 half at 0.53, 0.09 at 1.05. Ours ends exactly at 1 and is narrower (Feather 50 half at 0.74, 100 at 0.48).
+- **Luminance range** 25–75 (full from 35 to 65): on the ramp, full from encoded 0.27 to 0.41, partial at 0.51, none from 0.60. So Lightroom's brightness scale is not ours: flat 18 % grey got 0.42 of the −1 EV there, while ours selects it fully.
+- **Each local slider against its global step** (the local step's change measured along the global step's, on the ramp, chart and edges): Texture 1.00, Whites 0.97, Highlights 1.1, Clarity 1.17, Shadows 1.2, Exposure +1 EV 1.25–1.32, Dehaze 1.3, Sharpness 0.83, Noise 0.84, Contrast 0.65–0.70, Saturation 0.24 (on the chart), and Blacks 5 to 7 (far stronger locally). Temperature, Tint, Moire, Defringe and Color change the picture but have no global step in the kit to compare with.
+- Not measured: colour range masks (Lightroom's samples can't be written), how masks stack, and Upright's stored matrices (`UprightTransform_0..5`: the session's photos, back at their baseline, hold none, and a hand check was cut short).
+- **Audit A21-2** on this catalogue opened in place: a photo rated in Ambrotype kept its rating after Lightroom rated another photo.
+- Left: the tasks that need the owner's photos (8 red eye, 9 Upright on a building of theirs, 10 HDR, the `5-own` batch), copying `lr-out` to two drives, and the fitting.
 
 ## 5. Finish
 

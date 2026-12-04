@@ -17,7 +17,8 @@ USAGE:
                                             and/or synthetic DNG targets with embedded settings
     amb calibration defaults                Print the default model constants as calibration JSON
     amb testimage <PATTERN> <OUT.dng>       Write one synthetic target (ramp, hue, edges, colorchecker,
-                                            negative: a scanned colour negative, dust: a slide with dust)
+                                            negative: a scanned colour negative, dust: a slide with dust,
+                                            flat: even 18 % grey)
     amb render <RAW> <OUT.jpg|.png|.tif|.webp|.avif|.exr|.jxl> [--preset P] [--amount A]
                                             [--look default|linear] [--calibration fitted.json]
                                             [--lens-db DIR] [--lcp-dir DIR] [export options]

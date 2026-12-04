@@ -1,6 +1,6 @@
 # Masks and local adjustments
 
-Status: implemented 2026-10-08. Linear and radial gradients, brush, luminance range and colour range masks, combined by add, subtract and intersect, each mask with its own local sliders. They are read and written as Lightroom's own tags, so masks round-trip with Lightroom Classic 11+ and Camera Raw 14+. The fall-off shapes and slider strengths are ours and wait for the Lightroom trial.
+Status: implemented 2026-10-08. Linear and radial gradients, brush, luminance range and colour range masks, combined by add, subtract and intersect, each mask with its own local sliders. They are read and written as Lightroom's own tags, so masks round-trip with Lightroom Classic 11+ and Camera Raw 14+. The fall-off shapes and slider strengths are ours; Lightroom's are measured (trial, 2026-12-04) and wait for fitting.
 
 Code: `crates/amb-presets/src/masks.rs` (the shared model: tags, slider units, parts), `crates/amb-engine/src/mask/` (drawing and rendering), `crates/amb-protocol/src/masks/` (commands), `crates/amb-gui/ui/tools/masks.js`, `mask-draw.js` and `mask-panel.js` (the tool).
 
@@ -113,11 +113,11 @@ Applying a preset with masks *adds* them to the photo's own (replacing one with 
 
 ## Open questions (for the Lightroom trial)
 
-1. The fall-off curves of linear and radial gradients and how Feather maps onto them ([lightroom-trial-plan.md](../lightroom-trial-plan.md) item 12: exposure through a gradient on flat grey).
+1. Measured, to fit (trial, 2026-12-04, session `9-masks` on flat grey; [lightroom-trial-plan.md](../lightroom-trial-plan.md), Transform and masks as run): a linear gradient's share of the effect at each tenth from Zero to Full is 0.02, 0.08, 0.17, 0.29, 0.43, 0.59, 0.74, 0.87, 0.96, at any width (our smoothstep gives 0.47 at the middle). A radial's soft edge reaches past the ellipse (Feather 25: half at r = 0.88, 0.11 at 1.05; Feather 100: half at 0.53), while ours ends at it and is narrower.
 2. Answered (trial, 2026-12-03): a radial's `Angle` turns it clockwise on screen, and its Top/Left/Bottom/Right are the box's corners after the turn (the semi-axes are the corner vector in pixels turned back by `Angle`). Read, drawn and written that way since 2026-12-03; a turned radial Ambrotype saved before then now turns the other way.
 3. Answered (trial): erasing is one more `Mask/Paint` stroke in the brush's `Mask/Aggregate` with `MaskValue` 0 and the erase brush's own `Radius`, as we read it.
-4. Whether luminance ranges select on the original or the adjusted photo, and on what brightness scale.
-5. The strength of every local slider against its global counterpart (a local +50 against a global +50 on the same photo).
+4. Partly measured (trial, 2026-12-04): a range of 25–75 (full 35–65) is full on the ramp from encoded 0.27 to 0.41 and none from 0.60, and takes flat 18 % grey only partly (0.42), where ours takes it fully: Lightroom's brightness scale is not ours. Original or adjusted photo is still open.
+5. Measured, to fit (trial, 2026-12-04): a local +50's change along the global +50's is 1.00 for Texture, about 1 for Whites and Highlights, 1.2 for Clarity and Shadows, 1.3 for Exposure (+1 EV) and Dehaze, 0.83 for Sharpness and Noise, 0.65–0.70 for Contrast, 0.24 for Saturation and 5 to 7 for Blacks.
 6. How several masks stack where they overlap (we apply them one after another).
 7. Lightroom's colour-range samples: the colour numbers' scale in `PointModels` (the rest is known, see Colour range above), and the `AreaModels` of a dragged area.
 8. The frame: Lightroom draws brush masks before the lens corrections (measured by autoshade); we draw every mask on the lens-corrected frame, so with a strong distortion correction a mask lands slightly off. Check radials and gradients too.

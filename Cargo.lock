@@ -427,6 +427,8 @@ version = "0.1.0"
 dependencies = [
  "amb-color",
  "amb-presets",
+ "amb-protocol",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

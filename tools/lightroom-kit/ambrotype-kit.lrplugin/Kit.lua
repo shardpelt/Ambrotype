@@ -147,6 +147,11 @@ local function same(a, b)
   if type(a) == "number" and type(b) == "number" then
     return math.abs(a - b) <= 1e-4 * math.max(1, math.abs(a))
   end
+  -- A kit mask (a DNG's own): Lightroom kept it if its first correction
+  -- still has the name the manifest gives.
+  if type(a) == "string" and type(b) == "table" then
+    return type(b[1]) == "table" and b[1].CorrectionName == a
+  end
   -- A look: the same profile at the same Amount; an empty one is none.
   if type(a) == "table" then
     if a.Name == nil then
@@ -188,7 +193,7 @@ end
 
 -- The format the trial plan uses for a session folder (2-real, 4-lens, …).
 function Kit.defaultFormat(session)
-  if session:find("^2%-") or session:find("^6%-") or session:find("^7%-") then
+  if session:find("^[2678]%-") then
     return "tiff-1024"
   elseif session:find("^4%-") then
     return "jpeg-full"

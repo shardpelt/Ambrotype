@@ -111,10 +111,16 @@ do
 
   local d = Kit.differences({ A = 1, B = 2, C = "x" }, { A = 1.00001, B = 3, C = "x" })
   check(#d == 1 and d[1][1] == "B", "differences beyond rounding")
+  local masks = { { CorrectionName = "Radial feather 50", LocalExposure2012 = -0.25 } }
+  d = Kit.differences({ MaskGroupBasedCorrections = "Radial feather 50" }, { MaskGroupBasedCorrections = masks })
+  check(#d == 0, "a kit mask Lightroom kept")
+  d = Kit.differences({ MaskGroupBasedCorrections = "Radial feather 50" }, { MaskGroupBasedCorrections = { { CorrectionName = "Mask 1" } } })
+  check(#d == 1, "a kit mask Lightroom renamed or dropped")
 
   check(Kit.defaultFormat("2-real") == "tiff-1024" and Kit.defaultFormat("4-lens") == "jpeg-full"
     and Kit.defaultFormat("0-check") == "tiff-full" and Kit.defaultFormat("6-interaction") == "tiff-1024"
-    and Kit.defaultFormat("7-profiles") == "tiff-1024",
+    and Kit.defaultFormat("7-profiles") == "tiff-1024" and Kit.defaultFormat("8-transform") == "tiff-1024"
+    and Kit.defaultFormat("9-masks") == "tiff-full",
     "each session's export preset")
 
   -- A profile's look, as amb writes it: a struct with its name and Amount.
@@ -169,8 +175,14 @@ local function newPhoto(path)
   local photo = { path = path, settings = rawDefaults() }
   -- A DNG's own settings, as Lightroom reads them on import.
   if path:lower():find("%.dng$") then
-    for k, v in pairs(Kit.parseSidecar(readFile(path) or "")) do
+    local xmp = readFile(path) or ""
+    for k, v in pairs(Kit.parseSidecar(xmp)) do
       photo.settings[k] = v
+    end
+    -- Its masks, as Lightroom holds them: a list of corrections.
+    local masks = xmp:match("<crs:MaskGroupBasedCorrections>(.-)</crs:MaskGroupBasedCorrections>")
+    if masks then
+      photo.settings.MaskGroupBasedCorrections = { { CorrectionName = masks:match('crs:CorrectionName="([^"]*)"') } }
     end
   end
   function photo:applyDevelopSettings(s)
@@ -346,9 +358,9 @@ local function runSession(dir, label)
     local got = LR.exports[stem]
     if got and row.tag ~= "" then
       local v = got[row.tag]
-      -- A look is a table; the step's value is its name.
+      -- A look or a mask list is a table; the step's value is its name.
       if type(v) == "table" then
-        v = v.Name
+        v = v.Name or (type(v[1]) == "table" and v[1].CorrectionName) or nil
       end
       check(v == Kit.value(row.value), label .. ": " .. stem .. " exported with " .. tostring(v))
     end

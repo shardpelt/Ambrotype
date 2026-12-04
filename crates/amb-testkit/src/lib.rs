@@ -14,6 +14,7 @@
 //! [`dng`]) carry their settings embedded instead.
 
 pub mod dng;
+mod masks;
 pub mod patterns;
 
 use std::collections::BTreeMap;
@@ -370,9 +371,43 @@ pub fn default_plan() -> Vec<Sweep> {
     for tag in ["DefringePurpleAmount", "DefringeGreenAmount"] {
         plan.push(Sweep::new("lens", tag, &[2.0, 5.0, 10.0, 20.0]));
     }
+    plan.extend(transform_sweeps());
     plan.extend(interaction_sweeps());
     plan.extend(profile_sweeps());
+    plan.extend(masks::sweeps());
     plan
+}
+
+/// Transform's sliders, and the Upright modes (1 Auto, 2 Level, 3 Vertical,
+/// 4 Full) to see whether Lightroom works one out when a plug-in sets it.
+fn transform_sweeps() -> Vec<Sweep> {
+    const STEPS: [f64; 4] = [-100.0, -50.0, 50.0, 100.0];
+    let mut out: Vec<Sweep> = [
+        "PerspectiveVertical",
+        "PerspectiveHorizontal",
+        "PerspectiveAspect",
+        "PerspectiveX",
+        "PerspectiveY",
+    ]
+    .iter()
+    .map(|tag| Sweep::new("transform", *tag, &STEPS))
+    .collect();
+    out.push(Sweep::new(
+        "transform",
+        "PerspectiveRotate",
+        &[-10.0, -5.0, 5.0, 10.0],
+    ));
+    out.push(Sweep::new(
+        "transform",
+        "PerspectiveScale",
+        &[50.0, 75.0, 125.0, 150.0],
+    ));
+    out.push(Sweep::new(
+        "transform",
+        "PerspectiveUpright",
+        &[1.0, 2.0, 3.0, 4.0],
+    ));
+    out
 }
 
 /// The process version every kit file names: the one Lightroom Classic 16.0.1
@@ -443,7 +478,8 @@ fn look_parts(look: &BTreeMap<String, Value>) -> (&str, Option<f64>) {
 }
 
 /// Filesystem-safe label for a value: a number as above, text by its letters
-/// and digits (`B&W 01` → `BW01`), a look as name and Amount (`Vintage01_p50`).
+/// and digits (`B&W 01` → `BW01`), a look as name and Amount (`Vintage01_p50`),
+/// a mask by its name.
 fn value_label(v: &Value) -> String {
     let letters = |t: &str| {
         t.chars()
@@ -451,6 +487,7 @@ fn value_label(v: &Value) -> String {
             .collect::<String>()
     };
     match v {
+        Value::Seq(_) => letters(masks::name(v).unwrap_or("masks")),
         Value::Struct(look) => match look_parts(look) {
             (name, Some(amount)) => format!("{}_{}", letters(name), number_label(amount)),
             (name, None) => letters(name),
@@ -462,10 +499,11 @@ fn value_label(v: &Value) -> String {
     }
 }
 
-/// A value as `amb sweep plan` and the manifest write it: a number, text, or
-/// a look's name (`none` for no look).
+/// A value as `amb sweep plan` and the manifest write it: a number, text, a
+/// look's name (`none` for no look) or a mask's.
 pub fn value_text(v: &Value) -> String {
     match v {
+        Value::Seq(_) => masks::name(v).unwrap_or("masks").to_string(),
         Value::Number(n) => format_number(*n, false),
         Value::Bool(b) => if *b { "True" } else { "False" }.to_string(),
         Value::Struct(look) => look_parts(look).0.to_string(),

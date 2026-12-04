@@ -133,15 +133,13 @@ fn back_up(from: &Path, dir: &Path) -> Result<(), String> {
     unreachable!("some name is free")
 }
 
-/// Prove `to` is a true copy of `from`: the copy is flushed to disk, then
-/// both files are hashed and the hashes must match. Run before a Move
-/// deletes an original; the size check in `copy_file` alone misses a copy
-/// whose bytes went wrong.
+/// Prove `to` is a true copy of `from`: both files are hashed and the
+/// hashes must match. Run before a Move deletes an original; the size
+/// check in `copy_file` alone misses a copy whose bytes went wrong.
+/// `copy_file` has already synced the copy to disk; it isn't flushed again
+/// here, because Windows refuses to flush a file opened only for reading.
 pub(super) fn verify_copy(from: &Path, to: &Path) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", to.display());
-    std::fs::File::open(to)
-        .and_then(|f| f.sync_all())
-        .map_err(err)?;
     let never = AtomicBool::new(false);
     let a =
         crate::safety::sha256_file(from, &never).map_err(|e| format!("{}: {e}", from.display()))?;

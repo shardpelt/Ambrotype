@@ -47,12 +47,30 @@ function Kit.value(text)
   return tonumber(text) or text
 end
 
+local ENTITIES = { amp = "&", lt = "<", gt = ">", quot = '"', apos = "'" }
+
+-- XML text as plain text (`B&amp;W 01` is `B&W 01`).
+local function unescape(text)
+  return (text:gsub("&(%a+);", ENTITIES))
+end
+
 -- The develop settings in a kit sidecar: `crs:Name="value"` attributes.
 -- HasSettings only marks the sidecar as having some, so it's left out.
--- ProcessVersion stays text ("15.4"), as Lightroom holds it.
+-- ProcessVersion stays text ("15.4"), as Lightroom holds it. A profile's
+-- look is a struct, `<crs:Look>` with its Name and Amount: a table here,
+-- empty for none.
 function Kit.parseSidecar(text)
   local settings = {}
+  local look = text:match("<crs:Look>(.-)</crs:Look>")
+  if look then
+    settings.Look = {}
+    for name, value in look:gmatch('crs:([%w_]+)="([^"]*)"') do
+      settings.Look[name] = Kit.value(unescape(value))
+    end
+    text = text:gsub("<crs:Look>.-</crs:Look>", "")
+  end
   for name, value in text:gmatch('crs:([%w_]+)="([^"]*)"') do
+    value = unescape(value)
     if name == "ProcessVersion" then
       settings[name] = value
     elseif name ~= "HasSettings" then
@@ -90,9 +108,51 @@ function Kit.stepSettings(settings, touched, start)
   return t
 end
 
+-- A copy of a value, tables and all.
+function Kit.copy(v)
+  if type(v) ~= "table" then
+    return v
+  end
+  local t = {}
+  for k, x in pairs(v) do
+    t[k] = Kit.copy(x)
+  end
+  return t
+end
+
+-- Lightroom takes a look only whole, as it holds one itself: given only a
+-- name (and UUID) it drops it (2026-12-04). So a step's look is the one
+-- remembered from Lightroom under that name (RememberLooks.lua), at the
+-- step's Amount. An empty look stays empty: it clears the photo's (a camera
+-- profile step). Returns the settings, or nil and the name not remembered.
+function Kit.withLook(settings, remembered)
+  local want = settings.Look
+  if type(want) ~= "table" or want.Name == nil then
+    return settings
+  end
+  local known = remembered and remembered[want.Name]
+  if type(known) ~= "table" then
+    return nil, want.Name
+  end
+  local t = {}
+  for k, v in pairs(settings) do
+    t[k] = v
+  end
+  t.Look = Kit.copy(known)
+  t.Look.Amount = want.Amount or 1
+  return t
+end
+
 local function same(a, b)
   if type(a) == "number" and type(b) == "number" then
     return math.abs(a - b) <= 1e-4 * math.max(1, math.abs(a))
+  end
+  -- A look: the same profile at the same Amount; an empty one is none.
+  if type(a) == "table" then
+    if a.Name == nil then
+      return b == nil or (type(b) == "table" and b.Name == nil)
+    end
+    return type(b) == "table" and a.Name == b.Name and same(a.Amount or 1, b.Amount or 1)
   end
   return a == b
 end
@@ -128,7 +188,7 @@ end
 
 -- The format the trial plan uses for a session folder (2-real, 4-lens, …).
 function Kit.defaultFormat(session)
-  if session:find("^2%-") or session:find("^6%-") then
+  if session:find("^2%-") or session:find("^6%-") or session:find("^7%-") then
     return "tiff-1024"
   elseif session:find("^4%-") then
     return "jpeg-full"
@@ -194,11 +254,19 @@ function Kit.logLine(fields)
   return table.concat(out, ",") .. "\n"
 end
 
+-- A setting's value for the log: a look as its name and Amount.
+local function show(v)
+  if type(v) == "table" then
+    return v.Name and string.format("%s %g%%", v.Name, (v.Amount or 1) * 100) or "none"
+  end
+  return tostring(v)
+end
+
 -- The differences as one field: Name wanted→got; …
 function Kit.describe(diffs)
   local out = {}
   for i, d in ipairs(diffs) do
-    out[i] = string.format("%s %s→%s", d[1], tostring(d[2]), tostring(d[3]))
+    out[i] = string.format("%s %s→%s", d[1], show(d[2]), show(d[3]))
   end
   return table.concat(out, "; ")
 end

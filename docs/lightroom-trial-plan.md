@@ -49,6 +49,7 @@ It downloads ten CC0 raws from raw.pixls.us (about 260 MB, checked against their
 | `3-real-detail` | The Nikon still life and the Canon chart in snow: the detail sliders | 166 | links only |
 | `4-lens` | All ten raws: distortion, vignetting, lens profile amounts, defringe | 470 | links only |
 | `6-interaction` | The first two raws (the Sony foliage and the Pentax river): five pairs of coupled sliders, each a 5 × 5 grid | 252 | links only |
+| `7-profiles` | The three chart raws and three real ones (2414 foliage, 4662 terracotta, 3581 tungsten): Adobe Standard, four or five Camera Matching profiles per maker, the Adobe Raw profiles, and Artistic 01, Modern 01, Vintage 01 and B&W 01 at Amount 0, 50, 100, 150 and 200 | 194 | links only |
 
 **The ten raws** (`tools/lightroom-kit/raws.tsv`, all CC0):
 
@@ -143,6 +144,8 @@ For each folder, either:
 | `5-own` | `amb full TIFF16` | your shots | | At default settings, as a baseline |
 | `6-interaction` | `amb 1024 TIFF16` | 252 | about 1 GB | Quick: about a quarter of an hour. Per raw, 5 pairs × 25 grid points + a baseline. Each pair is one slider against the other at −100, −50, 0, 50, 100 (Exposure at −2, −1, 0, 1, 2): Highlights × Whites, Shadows × Blacks, Contrast × Exposure, Vibrance × Saturation, Texture × Clarity |
 
+| `7-profiles` | `amb 1024 TIFF16` | 194 | about 0.6 GB | With the plug-in only, after remembering the looks (part 4, item 4) |
+
 The grid points of `6-interaction` are named for both settings (`2414__Highlights2012_m100__Whites2012_p50`), and `manifest.csv` has the second in its `extra` column. A coupled control can't be fitted from single-slider sweeps; these show the coupling.
 
 ## 4. By hand
@@ -152,7 +155,7 @@ Save every sidecar asked for: select the photo, Metadata → Save Metadata to Fi
 1. **Every slider's range, default and step.** Select one of the ten raws, then File → Plug-in Extras → Read the Develop sliders… and save `lr-out/ui/sliders.csv`. It writes each Develop setting's lowest and highest value, default, and how far one step moves it, and puts each slider back. By hand only: what double-clicking a slider does. Adobe's documentation leaves most of these out.
 2. **Auto.** On each of the ten raws, press Auto (Basic panel) and save the sidecar. That shows what Auto writes.
 3. **Preset Amount.** Apply five to ten presets at Amount 0, 25, 50, 75, 100, 150 and 200; export each. It measures Adobe's undocumented Amount maths.
-4. **Profiles.** Render the three chart raws and three real raws with Adobe Color, Standard, Neutral, Landscape, Portrait, Vivid, Camera Matching and a few creative profiles, at several Amounts.
+4. **Profiles:** the `7-profiles` session, with the plug-in. Lightroom takes a profile's look from a plug-in only whole, as it holds one itself, so first teach the plug-in each look the session uses: on any photos outside the kit, pick Adobe Color, Neutral, Landscape, Portrait, Vivid and Monochrome, Artistic 01, Modern 01, Vintage 01 and B&W 01 by hand (Develop → Basic → Profile, Browse… for the creative ones), one per photo, select those photos and run File → Plug-in Extras → Remember the selected photos' profiles. Then run the session. A look not remembered is logged "no profile" and skipped.
 5. **Calibration.** On the chart raws: each primary's Hue and Saturation at −100, −50, +50 and +100, and Shadow Tint ([design/calibration.md](design/calibration.md)).
 6. **Point Color.** One photo with two or three Point Color swatches; save the sidecar. It shows how `PointColors` is stored.
 7. **Masks** ([design/masks.md](design/masks.md) open questions):
@@ -178,7 +181,14 @@ The tasks that need none of the owner's photos, done by Claude driving Lightroom
 - **7, masks**, without the grey card (`work/2414-masks.xmp`): a radial's Top/Left/Bottom/Right are its box's corners after the turn and `Angle` turns clockwise (we read it wrong; fixed the same day); local Exposure is stored as the panel value / 4, as we have it; brush erasing is a stroke of value 0, as we read it; no `.acr` file; a colour range's clicks are `PointModels` lines ([design/masks.md](design/masks.md) open questions).
 - **11, `amb:` tags** (`ambtags/`): after a change and Save Metadata to File, every `amb:` setting and `amblib:History` was still there.
 - 5, calibration, needs no hand task: the 2-real and 1a batches already hold every primary's Hue and Saturation and Shadow Tint at the signed steps, on the ten raws (the three charts among them) and the synthetic charts.
-- Left: 4 (profiles: a kit session, but the kit has no profile sweep yet), the mask fall-offs and local strengths (grey card), and the tasks that need the owner's photos (8, 9, 10, 12).
+- Left: the mask fall-offs and local strengths (grey card), and the tasks that need the owner's photos (8, 9, 10, 12). Profiles (4) were done the next day (below).
+
+### Profiles as run (2026-12-04)
+
+- **How a plug-in sets a profile** (a probe, `lr-out/ui/profiles/probe.txt`): Lightroom holds a profile as `CameraProfile` plus a `Look` table (name, UUID, Amount and the profile's parameters). Given a look by name, or name and UUID, it drops it; given the whole table as it holds one, it takes it. `Look = {}` removes the look; `CameraProfile` alone leaves the old look on top. So the kit's sidecars name the look (`<crs:Look>` with Name and Amount), and the plug-in takes the rest from looks remembered from Lightroom (`RememberLooks.lua`). Picking Adobe Monochrome or B&W 01 by hand turns black and white on, as the kit's sidecars ask.
+- **`7-profiles`:** 194 exports (612 MB), every manifest row exported and logged "ok" (`lr-out/7-profiles`).
+- **The batches render on Adobe Standard.** A raw whose sidecar names no `CameraProfile` is imported as Adobe Standard with no look (`Look = {}` in the catalogue), not Adobe Color (the raw default when there is no sidecar): five of the six `__baseline` exports here are identical, pixel for pixel, to the same raw's Adobe Standard export, and so is 2-real's 983 baseline. The sixth, the Nikon Z 6, gets its newest, "Adobe Standard v2", while the kit's step names "Adobe Standard" (v1). So all the batches (0-check to 6-interaction) are on Adobe Standard; the fitting must use that base.
+- **Profile Amount** (Artistic 01, Modern 01, Vintage 01; mean difference from Adobe Standard, 0..1): Amount 0 is almost Adobe Standard (0.001), and the change grows about linearly with Amount up to 200 (Vintage 01 on 1516: 0.012, 0.022, 0.033, 0.043 at 50, 100, 150, 200; Modern 01 grows a little faster). Lightroom keeps it as the look's `Amount`, 1 = 100 %. Fitting it is part of `fit-preset-amount`.
 
 ## 5. Finish
 
@@ -195,9 +205,10 @@ The fitting (matching our sliders to these renders) runs afterwards on your comp
 
 - **Run a kit session…** adds each raw's `__baseline` file to the catalogue once. Then, row by row of `manifest.csv`, it applies that step's sidecar to the photo (and puts back what the step before changed) and exports it under the step's name. Synthetic DNGs carry their settings, so they are added and exported as they are. Every step goes into `kit-log.csv` in the export folder, with any setting Lightroom holds differently from the sidecar (a sign it clamps or ignores it).
 - **Read the Develop sliders…** writes the range, default and step of every Develop setting (part 4.1).
+- **Remember the selected photos' profiles** keeps each selected photo's look as Lightroom holds it, by name, in the plug-in's preferences, for the profile steps of a session (part 4.4). It reads Lightroom's settings of the photos, never Adobe's files.
 - **Tried in Lightroom Classic 16.0.1** (2026-12-02): its 0-check matched the by-hand export exactly, and its export settings are the names Lightroom wrote in the three presets. `lua5.1 tools/lightroom-kit/test-plugin.lua` tests it against a stand-in for Lightroom.
 - The SDK documentation is copyrighted ("for informational use"): it was read for names and calls only; nothing is copied from it.
-- Not done by it: masks, presets at an Amount, profiles. Those stay hand tasks (part 4).
+- Not done by it: masks and presets at an Amount. Those stay hand tasks (part 4). Profiles are a session, once their looks are remembered.
 
 ## Automating further (options, not decided)
 

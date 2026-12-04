@@ -40,20 +40,25 @@ pub(crate) fn sweep_plan(groups: Option<&[&str]>, json: bool) -> Result<(), Stri
     }
     let mut steps = 0;
     for sweep in &plan {
-        let values: Vec<String> = sweep.values.iter().map(|v| format!("{v}")).collect();
+        // A look (profile) shows its Amount too.
+        let values: Vec<String> = sweep
+            .values
+            .iter()
+            .map(|v| {
+                let text = amb_testkit::value_text(v);
+                match v.as_struct().and_then(|l| l.get("Amount")?.as_f64()) {
+                    Some(a) => format!("{text} {}%", a * 100.0),
+                    None => text,
+                }
+            })
+            .collect();
         let extra: Vec<String> = sweep
             .extra
             .iter()
-            .map(|(k, v)| {
-                format!(
-                    "{k}={}",
-                    v.as_f64()
-                        .map_or_else(|| v.as_str().unwrap_or("").to_string(), |n| n.to_string())
-                )
-            })
+            .map(|(k, v)| format!("{k}={}", amb_testkit::value_text(v)))
             .collect();
         println!(
-            "{:<14} {:<28} [{}]{}",
+            "{:<14} {:<28} [{}]{}{}",
             sweep.group,
             sweep.tag,
             values.join(", "),
@@ -61,12 +66,23 @@ pub(crate) fn sweep_plan(groups: Option<&[&str]>, json: bool) -> Result<(), Stri
                 String::new()
             } else {
                 format!("  with {}", extra.join(", "))
+            },
+            if sweep.only.is_empty() {
+                String::new()
+            } else {
+                format!("  ({} raws only)", sweep.only.join("/"))
             }
         );
         steps += sweep.values.len();
     }
+    // Sweeps for some raw types only make the count a maximum.
+    let at_most = if plan.iter().any(|s| !s.only.is_empty()) {
+        "at most "
+    } else {
+        ""
+    };
     println!(
-        "\n{} sweeps, {steps} steps per input image (+1 baseline)",
+        "\n{} sweeps, {at_most}{steps} steps per input image (+1 baseline)",
         plan.len()
     );
     Ok(())

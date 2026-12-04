@@ -35,17 +35,21 @@ pub enum Error {
     Io(PathBuf, std::io::Error),
 }
 
-/// One setting swept over a list of values. `extra` settings are added to every
-/// step (e.g. `WhiteBalance = Custom` for a temperature sweep).
+/// One setting swept over a list of values: numbers, or text and structs for
+/// the profiles. `extra` settings are added to every step (e.g.
+/// `WhiteBalance = Custom` for a temperature sweep).
 #[derive(Debug, Clone)]
 pub struct Sweep {
     pub group: &'static str,
     pub tag: String,
-    pub values: Vec<f64>,
+    pub values: Vec<Value>,
     pub extra: Vec<(String, Value)>,
     /// The extra settings are part of what is measured (one side of an
     /// interaction grid), so they are always in the file names.
     pub joint: bool,
+    /// The raw file types (lower-case extensions) the sweep is for, when its
+    /// values exist only for some cameras; empty: every input.
+    pub only: &'static [&'static str],
 }
 
 const SIGNED_STEPS: [f64; 10] = [
@@ -55,12 +59,21 @@ const UNSIGNED_STEPS: [f64; 6] = [5.0, 10.0, 25.0, 50.0, 75.0, 100.0];
 
 impl Sweep {
     fn new(group: &'static str, tag: impl Into<String>, values: &[f64]) -> Sweep {
+        Sweep::of(
+            group,
+            tag,
+            values.iter().map(|v| Value::Number(*v)).collect(),
+        )
+    }
+
+    fn of(group: &'static str, tag: impl Into<String>, values: Vec<Value>) -> Sweep {
         Sweep {
             group,
             tag: tag.into(),
-            values: values.to_vec(),
+            values,
             extra: vec![],
             joint: false,
+            only: &[],
         }
     }
 
@@ -104,6 +117,110 @@ fn interaction_sweeps() -> Vec<Sweep> {
             sweep.joint = true;
             out.push(sweep);
         }
+    }
+    out
+}
+
+/// Lightroom's profiles (trial plan 4.4), named as Lightroom Classic 16 lists
+/// them. Adobe Standard and the Camera Matching profiles are camera profiles;
+/// the Adobe Raw and creative ones are a `Look` on Adobe Standard, as Lightroom
+/// writes them, and only the creative ones take an Amount (0..200 %).
+const ADOBE_RAW_LOOKS: [&str; 5] = [
+    "Adobe Color",
+    "Adobe Neutral",
+    "Adobe Landscape",
+    "Adobe Portrait",
+    "Adobe Vivid",
+];
+/// One of each creative group.
+const CREATIVE_LOOKS: [&str; 3] = ["Artistic 01", "Modern 01", "Vintage 01"];
+/// Black-and-white looks: Lightroom turns the treatment to black and white
+/// with them.
+const MONOCHROME_LOOKS: [(&str, bool); 2] = [("Adobe Monochrome", false), ("B&W 01", true)];
+const LOOK_AMOUNTS: [f64; 5] = [0.0, 50.0, 100.0, 150.0, 200.0];
+
+/// Camera Matching profiles are the camera maker's own, so their names depend
+/// on the raw: by file type, ones the kit's cameras all have in Lightroom 16.
+const CAMERA_MATCHING: &[(&[&str], &[&str])] = &[
+    (
+        &["cr2", "cr3"],
+        &[
+            "Camera Standard",
+            "Camera Neutral",
+            "Camera Faithful",
+            "Camera Landscape",
+            "Camera Portrait",
+        ],
+    ),
+    (
+        &["arw", "nef"],
+        &[
+            "Camera Standard",
+            "Camera Neutral",
+            "Camera Vivid",
+            "Camera Portrait",
+        ],
+    ),
+    (
+        &["rw2"],
+        &[
+            "Camera Standard",
+            "Camera Natural",
+            "Camera Vivid",
+            "Camera Portrait",
+        ],
+    ),
+    (
+        &["orf"],
+        &[
+            "Camera Natural",
+            "Camera Muted",
+            "Camera Vivid",
+            "Camera Portrait",
+        ],
+    ),
+];
+
+/// A `Look` as a sidecar names it: the profile's name and its Amount
+/// (1 = 100 %). Lightroom fills in the rest from its own profiles.
+fn look(name: &str, amount: f64) -> Value {
+    Value::Struct(BTreeMap::from([
+        ("Name".to_string(), Value::Text(name.into())),
+        ("Amount".to_string(), Value::Number(amount / 100.0)),
+    ]))
+}
+
+fn profile_sweeps() -> Vec<Sweep> {
+    let text = |names: &[&str]| names.iter().map(|n| Value::Text((*n).into())).collect();
+    // A camera profile step has no look: an empty one says so.
+    let no_look = || Value::Struct(BTreeMap::new());
+    let on_standard = || Value::Text("Adobe Standard".into());
+    let mut out = vec![
+        Sweep::of("profiles", "CameraProfile", text(&["Adobe Standard"])).with("Look", no_look()),
+    ];
+    for (types, names) in CAMERA_MATCHING {
+        let mut sweep = Sweep::of("profiles", "CameraProfile", text(names)).with("Look", no_look());
+        sweep.only = types;
+        out.push(sweep);
+    }
+    let raw = ADOBE_RAW_LOOKS.iter().map(|n| look(n, 100.0)).collect();
+    out.push(Sweep::of("profiles", "Look", raw).with("CameraProfile", on_standard()));
+    for name in CREATIVE_LOOKS {
+        let amounts = LOOK_AMOUNTS.iter().map(|a| look(name, *a)).collect();
+        out.push(Sweep::of("profiles", "Look", amounts).with("CameraProfile", on_standard()));
+    }
+    for (name, creative) in MONOCHROME_LOOKS {
+        let amounts = if creative {
+            &LOOK_AMOUNTS[..]
+        } else {
+            &[100.0][..]
+        };
+        let values = amounts.iter().map(|a| look(name, *a)).collect();
+        out.push(
+            Sweep::of("profiles", "Look", values)
+                .with("CameraProfile", on_standard())
+                .with("ConvertToGrayscale", Value::Bool(true)),
+        );
     }
     out
 }
@@ -254,6 +371,7 @@ pub fn default_plan() -> Vec<Sweep> {
         plan.push(Sweep::new("lens", tag, &[2.0, 5.0, 10.0, 20.0]));
     }
     plan.extend(interaction_sweeps());
+    plan.extend(profile_sweeps());
     plan
 }
 
@@ -295,7 +413,7 @@ type Step<'a> = (
     String,
     &'a str,
     &'a str,
-    Option<f64>,
+    Option<&'a Value>,
     BTreeMap<String, Value>,
 );
 
@@ -304,13 +422,61 @@ pub struct KitSummary {
     pub manifest: PathBuf,
 }
 
-/// Filesystem-safe label for a value, e.g. `-0.5` → `m0.5`, `25` → `p25`.
-fn value_label(v: f64) -> String {
+/// Filesystem-safe label for a number, e.g. `-0.5` → `m0.5`, `25` → `p25`.
+fn number_label(v: f64) -> String {
     let s = format_number(v.abs(), false);
     if v < 0.0 {
         format!("m{s}")
     } else {
         format!("p{s}")
+    }
+}
+
+/// A look's name and Amount in percent.
+fn look_parts(look: &BTreeMap<String, Value>) -> (&str, Option<f64>) {
+    let name = look.get("Name").and_then(Value::as_str).unwrap_or("none");
+    let amount = look
+        .get("Amount")
+        .and_then(Value::as_f64)
+        .map(|a| a * 100.0);
+    (name, amount)
+}
+
+/// Filesystem-safe label for a value: a number as above, text by its letters
+/// and digits (`B&W 01` → `BW01`), a look as name and Amount (`Vintage01_p50`).
+fn value_label(v: &Value) -> String {
+    let letters = |t: &str| {
+        t.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect::<String>()
+    };
+    match v {
+        Value::Struct(look) => match look_parts(look) {
+            (name, Some(amount)) => format!("{}_{}", letters(name), number_label(amount)),
+            (name, None) => letters(name),
+        },
+        other => match other.as_f64() {
+            Some(n) if !matches!(other, Value::Text(_)) => number_label(n),
+            _ => letters(other.as_str().unwrap_or("")),
+        },
+    }
+}
+
+/// A value as `amb sweep plan` and the manifest write it: a number, text, or
+/// a look's name (`none` for no look).
+pub fn value_text(v: &Value) -> String {
+    match v {
+        Value::Number(n) => format_number(*n, false),
+        Value::Bool(b) => if *b { "True" } else { "False" }.to_string(),
+        Value::Struct(look) => look_parts(look).0.to_string(),
+        other => other.as_str().map_or_else(
+            || {
+                other
+                    .as_f64()
+                    .map_or_else(String::new, |n| format_number(n, false))
+            },
+            str::to_string,
+        ),
     }
 }
 
@@ -330,7 +496,9 @@ pub enum Input {
     Synthetic(String),
 }
 
-fn steps<'a>(stem: &str, plan: &'a [Sweep]) -> Vec<Step<'a>> {
+/// The steps for one input: `kind` is its file type (lower case), which
+/// sweeps for some cameras only look at.
+fn steps<'a>(stem: &str, kind: &str, plan: &'a [Sweep]) -> Vec<Step<'a>> {
     let mut steps: Vec<Step<'a>> = vec![(
         format!("{stem}__baseline"),
         "baseline",
@@ -339,12 +507,15 @@ fn steps<'a>(stem: &str, plan: &'a [Sweep]) -> Vec<Step<'a>> {
         baseline(),
     )];
     for sweep in plan {
-        for &v in &sweep.values {
+        if !sweep.only.is_empty() && !sweep.only.contains(&kind) {
+            continue;
+        }
+        for v in &sweep.values {
             let mut settings = baseline();
             for (k, extra) in &sweep.extra {
                 settings.insert(k.clone(), extra.clone());
             }
-            settings.insert(sweep.tag.clone(), Value::Number(v));
+            settings.insert(sweep.tag.clone(), v.clone());
             let mut name = format!("{stem}__{}_{}", sweep.tag, value_label(v));
             // A second sweep of the same setting (with other settings beside
             // it) gets those in its names, or its files would replace the
@@ -352,7 +523,7 @@ fn steps<'a>(stem: &str, plan: &'a [Sweep]) -> Vec<Step<'a>> {
             if sweep.joint || steps.iter().any(|s| s.0 == name) {
                 for (k, extra) in &sweep.extra {
                     match extra.as_f64() {
-                        Some(n) => name.push_str(&format!("__{k}_{}", value_label(n))),
+                        Some(n) => name.push_str(&format!("__{k}_{}", number_label(n))),
                         None => name.push_str(&format!("__{k}")),
                     }
                 }
@@ -363,18 +534,22 @@ fn steps<'a>(stem: &str, plan: &'a [Sweep]) -> Vec<Step<'a>> {
     steps
 }
 
+/// The step's other settings, `Name=value;…`; for a swept look, its Amount
+/// in percent first.
 fn manifest_extra(settings: &BTreeMap<String, Value>, tag: &str) -> String {
     let base = baseline();
-    settings
+    let amount = settings
+        .get(tag)
+        .and_then(Value::as_struct)
+        .and_then(|look| look_parts(look).1)
+        .map(|a| format!("Amount={}", format_number(a, false)));
+    let others = settings
         .iter()
         .filter(|(k, _)| k.as_str() != tag && !base.contains_key(k.as_str()))
-        .map(|(k, v)| {
-            let text = v.as_f64().map_or_else(
-                || v.as_str().unwrap_or("").to_string(),
-                |n| format_number(n, false),
-            );
-            format!("{k}={text}")
-        })
+        .map(|(k, v)| format!("{k}={}", value_text(v)));
+    amount
+        .into_iter()
+        .chain(others)
         .collect::<Vec<_>>()
         .join(";")
 }
@@ -412,13 +587,14 @@ pub fn generate(inputs: &[Input], plan: &[Sweep], out: &Path) -> Result<KitSumma
                     .and_then(|s| s.to_str())
                     .unwrap_or("image");
                 let ext = image.extension().and_then(|e| e.to_str()).unwrap_or("raw");
-                for (name, group, tag, value, settings) in steps(stem, plan) {
+                let kind = ext.to_ascii_lowercase();
+                for (name, group, tag, value, settings) in steps(stem, &kind, plan) {
                     let raw = out.join(format!("{name}.{ext}"));
                     link_or_copy(image, &raw).map_err(|e| Error::Io(raw.clone(), e))?;
                     let sidecar = out.join(format!("{name}.xmp"));
                     std::fs::write(&sidecar, write_packet(&settings, is_signed_tag))
                         .map_err(|e| Error::Io(sidecar.clone(), e))?;
-                    let value = value.map_or_else(String::new, |v| format_number(v, false));
+                    let value = value.map_or_else(String::new, value_text);
                     let extra = manifest_extra(&settings, tag);
                     let _ = writeln!(
                         manifest,
@@ -430,7 +606,7 @@ pub fn generate(inputs: &[Input], plan: &[Sweep], out: &Path) -> Result<KitSumma
             }
             Input::Synthetic(pattern) => {
                 let image = patterns::generate(pattern).expect("validated above");
-                for (name, group, tag, value, settings) in steps(pattern, plan) {
+                for (name, group, tag, value, settings) in steps(pattern, "dng", plan) {
                     let path = out.join(format!("{name}.dng"));
                     let xmp = write_packet(&settings, is_signed_tag);
                     let opts = dng::DngOptions {
@@ -438,7 +614,7 @@ pub fn generate(inputs: &[Input], plan: &[Sweep], out: &Path) -> Result<KitSumma
                         ..Default::default()
                     };
                     dng::write(&path, &image, &opts).map_err(|e| Error::Io(path.clone(), e))?;
-                    let value = value.map_or_else(String::new, |v| format_number(v, false));
+                    let value = value.map_or_else(String::new, value_text);
                     let extra = manifest_extra(&settings, tag);
                     let _ = writeln!(
                         manifest,
@@ -469,10 +645,10 @@ mod tests {
             let info = registry
                 .lookup(&sweep.tag)
                 .unwrap_or_else(|| panic!("{} not in registry", sweep.tag));
-            for v in &sweep.values {
+            for v in sweep.values.iter().filter_map(Value::as_f64) {
                 if let (Some(lo), Some(hi)) = (info.min, info.max) {
                     assert!(
-                        (lo..=hi).contains(v),
+                        (lo..=hi).contains(&v),
                         "{} = {v} outside {lo}..{hi}",
                         sweep.tag
                     );
@@ -488,7 +664,7 @@ mod tests {
             .filter(|s| s.group == "interaction")
             .collect();
         assert_eq!(plan.len(), INTERACTION_PAIRS.len() * 5);
-        let names: Vec<String> = steps("x", &plan).into_iter().map(|s| s.0).collect();
+        let names: Vec<String> = steps("x", "arw", &plan).into_iter().map(|s| s.0).collect();
         assert_eq!(names.len(), 1 + INTERACTION_PAIRS.len() * 25);
         let unique: std::collections::BTreeSet<&String> = names.iter().collect();
         assert_eq!(unique.len(), names.len());
@@ -500,7 +676,7 @@ mod tests {
     #[test]
     fn every_step_has_its_own_file() {
         let plan = default_plan();
-        let names: Vec<String> = steps("x", &plan).into_iter().map(|s| s.0).collect();
+        let names: Vec<String> = steps("x", "arw", &plan).into_iter().map(|s| s.0).collect();
         let unique: std::collections::BTreeSet<&String> = names.iter().collect();
         assert_eq!(unique.len(), names.len());
         assert!(
@@ -508,6 +684,78 @@ mod tests {
                 &"x__LensManualDistortionAmount_m100__CropConstrainToWarp_p1".to_string()
             )
         );
+    }
+
+    #[test]
+    fn profiles_are_camera_profiles_or_looks_on_adobe_standard() {
+        let plan: Vec<Sweep> = default_plan()
+            .into_iter()
+            .filter(|s| s.group == "profiles")
+            .collect();
+        let canon = steps("c", "cr2", &plan);
+        let olympus = steps("o", "orf", &plan);
+        let names = |steps: &[Step]| steps.iter().map(|s| s.0.clone()).collect::<Vec<_>>();
+        let (canon_names, olympus_names) = (names(&canon), names(&olympus));
+        // Camera Matching names are per maker.
+        assert!(canon_names.contains(&"c__CameraProfile_CameraFaithful".to_string()));
+        assert!(!olympus_names.iter().any(|n| n.contains("CameraFaithful")));
+        assert!(olympus_names.contains(&"o__CameraProfile_CameraMuted".to_string()));
+        assert!(
+            names(&steps("d", "dng", &plan))
+                .iter()
+                .all(|n| !n.contains("CameraProfile_Camera"))
+        );
+        let unique: std::collections::BTreeSet<&String> = canon_names.iter().collect();
+        assert_eq!(unique.len(), canon_names.len());
+
+        let step = |name: &str| canon.iter().find(|s| s.0 == name).unwrap();
+        let camera = step("c__CameraProfile_CameraNeutral");
+        assert_eq!(camera.4["CameraProfile"].as_str(), Some("Camera Neutral"));
+        assert!(camera.4["Look"].as_struct().unwrap().is_empty(), "no look");
+        let vintage = step("c__Look_Vintage01_p50");
+        assert_eq!(vintage.4["CameraProfile"].as_str(), Some("Adobe Standard"));
+        let look = vintage.4["Look"].as_struct().unwrap();
+        assert_eq!(look["Name"].as_str(), Some("Vintage 01"));
+        assert_eq!(look["Amount"].as_f64(), Some(0.5));
+        assert_eq!(
+            manifest_extra(&vintage.4, "Look"),
+            "Amount=50;CameraProfile=Adobe Standard"
+        );
+        assert_eq!(value_text(vintage.3.unwrap()), "Vintage 01");
+        let bw = step("c__Look_BW01_p200");
+        assert_eq!(bw.4["ConvertToGrayscale"].as_bool(), Some(true));
+        assert!(canon_names.contains(&"c__Look_AdobePortrait_p100".to_string()));
+    }
+
+    #[test]
+    fn profile_sidecars_hold_the_look() {
+        let dir = std::env::temp_dir().join(format!("amb-testkit-look-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = dir.join("x.cr2");
+        std::fs::write(&raw, b"not really a raw").unwrap();
+        let plan: Vec<Sweep> = default_plan()
+            .into_iter()
+            .filter(|s| s.group == "profiles")
+            .collect();
+        let out = dir.join("kit");
+        generate(&[Input::Raw(raw)], &plan, &out).unwrap();
+        let bw = Preset::from_path(&out.join("x__Look_BW01_p150.xmp")).unwrap();
+        let look = bw.get("Look").unwrap().as_struct().unwrap();
+        assert_eq!(look["Name"].as_str(), Some("B&W 01"));
+        assert_eq!(look["Amount"].as_f64(), Some(1.5));
+        let manifest = std::fs::read_to_string(out.join("manifest.csv")).unwrap();
+        assert!(
+            manifest.contains(",profiles,Look,B&W 01,Amount=150;CameraProfile=Adobe Standard;ConvertToGrayscale=True
+"),
+            "{manifest}"
+        );
+        assert!(manifest.contains("x__CameraProfile_CameraStandard.cr2,"));
+        assert!(manifest.contains(
+            ",profiles,CameraProfile,Camera Standard,Look=none
+"
+        ));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

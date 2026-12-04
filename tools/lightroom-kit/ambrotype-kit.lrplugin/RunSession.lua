@@ -11,6 +11,10 @@
 -- Exports already there are skipped, so a stopped run carries on where it
 -- was. Every step goes into kit-log.csv in the export folder, with any
 -- setting Lightroom holds differently from what the sidecar asked.
+--
+-- A step's profile look comes from the looks remembered from Lightroom
+-- (Remember the selected photos' profiles…); one not remembered is logged
+-- "no profile" and not exported.
 
 local LrApplication = import "LrApplication"
 local LrBinding = import "LrBinding"
@@ -19,6 +23,7 @@ local LrExportSession = import "LrExportSession"
 local LrFileUtils = import "LrFileUtils"
 local LrFunctionContext = import "LrFunctionContext"
 local LrPathUtils = import "LrPathUtils"
+local LrPrefs = import "LrPrefs"
 local LrProgressScope = import "LrProgressScope"
 local LrTasks = import "LrTasks"
 local LrView = import "LrView"
@@ -114,6 +119,7 @@ end
 
 local function run(context, job)
   local catalog = LrApplication.activeCatalog()
+  local looks = LrPrefs.prefsForPlugin().looks or {}
   LrFileUtils.createAllDirectories(job.out)
   local logPath = LrPathUtils.child(job.out, "kit-log.csv")
   local fresh = not LrFileUtils.exists(logPath)
@@ -163,7 +169,11 @@ local function run(context, job)
     else
       local r = raw(row.source)
       local sidecar = assert(readFile(LrPathUtils.child(job.folder, name .. ".xmp")), "no sidecar for " .. row.file)
-      wanted = Kit.stepSettings(Kit.parseSidecar(sidecar), r.touched, r.start)
+      local settings, missing = Kit.withLook(Kit.parseSidecar(sidecar), looks)
+      if not settings then
+        return "no profile", missing .. " not remembered"
+      end
+      wanted = Kit.stepSettings(settings, r.touched, r.start)
       photo = r.photo
       apply(catalog, photo, wanted)
     end

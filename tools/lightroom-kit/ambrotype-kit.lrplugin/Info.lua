@@ -11,6 +11,7 @@ return {
   LrExportMenuItems = {
     { title = "Run a kit session…", file = "RunSession.lua" },
     { title = "Read the Develop sliders…", file = "ReadSliders.lua" },
+    { title = "Remember the selected photos' profiles", file = "RememberLooks.lua" },
   },
   VERSION = { major = 0, minor = 1, revision = 0, build = 0 },
 }

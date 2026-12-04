@@ -91,8 +91,36 @@ do
   check(#d == 1 and d[1][1] == "B", "differences beyond rounding")
 
   check(Kit.defaultFormat("2-real") == "tiff-1024" and Kit.defaultFormat("4-lens") == "jpeg-full"
-    and Kit.defaultFormat("0-check") == "tiff-full" and Kit.defaultFormat("6-interaction") == "tiff-1024",
+    and Kit.defaultFormat("0-check") == "tiff-full" and Kit.defaultFormat("6-interaction") == "tiff-1024"
+    and Kit.defaultFormat("7-profiles") == "tiff-1024",
     "each session's export preset")
+
+  -- A profile's look, as amb writes it: a struct with its name and Amount.
+  s = Kit.parseSidecar('<rdf:Description crs:HasSettings="True"\n crs:CameraProfile="Adobe Standard"\n'
+    .. ' crs:ConvertToGrayscale="True">\n <crs:Look>\n  <rdf:Description\n     crs:Amount="0.5"\n'
+    .. '     crs:Name="B&amp;W 01"/>\n </crs:Look>\n</rdf:Description>')
+  check(type(s.Look) == "table" and s.Look.Name == "B&W 01" and s.Look.Amount == 0.5, "a sidecar's look")
+  check(s.Name == nil and s.Amount == nil and s.CameraProfile == "Adobe Standard" and s.ConvertToGrayscale == true,
+    "the look's fields stay in the look")
+  s = Kit.parseSidecar('<x crs:CameraProfile="Camera Standard">\n <crs:Look>\n  <rdf:Description/>\n </crs:Look>\n</x>')
+  check(type(s.Look) == "table" and next(s.Look) == nil, "an empty look: none")
+
+  local remembered = { ["B&W 01"] = { Name = "B&W 01", Amount = 1, UUID = "U", Parameters = { LookTable = "T" } } }
+  local w = Kit.withLook({ Look = { Name = "B&W 01", Amount = 1.5 }, Exposure2012 = 0 }, remembered)
+  check(w and w.Look.UUID == "U" and w.Look.Parameters.LookTable == "T" and w.Look.Amount == 1.5 and w.Exposure2012 == 0,
+    "a look is the remembered one at the step's Amount")
+  check(remembered["B&W 01"].Amount == 1, "the remembered look isn't changed")
+  local none, missing = Kit.withLook({ Look = { Name = "Vintage 01" } }, remembered)
+  check(none == nil and missing == "Vintage 01", "a look not remembered")
+  check(Kit.withLook({ Look = {} }, remembered).Look.Name == nil, "an empty look stays empty")
+
+  d = Kit.differences({ Look = { Name = "B&W 01", Amount = 1.5 } }, { Look = { Name = "B&W 01", Amount = 1.5, UUID = "U" } })
+  check(#d == 0, "a look held as asked")
+  d = Kit.differences({ Look = { Name = "B&W 01", Amount = 1.5 }, CameraProfile = "Adobe Standard" }, { CameraProfile = "Adobe Standard" })
+  check(#d == 1 and Kit.describe(d) == "Look B&W 01 150%→nil", "a look dropped: " .. Kit.describe(d))
+  check(#Kit.differences({ Look = {} }, {}) == 0, "no look asked, none held")
+  check(Kit.describe(Kit.differences({ Look = {} }, { Look = { Name = "Adobe Color", Amount = 1 } })) == "Look none→Adobe Color 100%",
+    "a look left on")
   local e = Kit.exportSettings("tiff-1024", "/out", "a__x")
   check(e.LR_format == "TIFF" and e.LR_export_bitDepth == 16 and e.LR_size_maxWidth == 1024
     and e.LR_tokenCustomString == "a__x" and e.LR_export_destinationPathPrefix == "/out", "export settings")
@@ -142,6 +170,10 @@ local function newPhoto(path)
     end
     return copy
   end
+  function photo:getRawMetadata(key)
+    assert(key == "path")
+    return self.path
+  end
   return photo
 end
 
@@ -166,6 +198,9 @@ local function resetLightroom(dialogFolder)
   function LR.catalog:getTargetPhoto()
     return LR.target
   end
+  function LR.catalog:getTargetPhotos()
+    return LR.targets or {}
+  end
 end
 
 local factory = setmetatable({}, { __index = function() return function(_, t) return t end end })
@@ -175,6 +210,8 @@ mocks.LrFunctionContext = { postAsyncTaskWithContext = function(_, fn) fn({}) en
 mocks.LrTasks = { pcall = pcall, sleep = function() end }
 mocks.LrApplication = { activeCatalog = function() return LR.catalog end, versionString = function() return "test" end }
 mocks.LrApplicationView = { switchToModule = function() end }
+LR.prefs = {}
+mocks.LrPrefs = { prefsForPlugin = function() return LR.prefs end }
 mocks.LrDialogs = {
   runOpenPanel = function() return { LR.dialogFolder } end,
   runSavePanel = function() return LR.savePath end,
@@ -346,6 +383,65 @@ if arg[1] then
     end
   end
   runSession(copy, arg[1])
+end
+
+-- Profiles: remember Lightroom's looks, then a session that uses them -------
+
+do
+  resetLightroom(tmp)
+  local vintage = newPhoto(tmp .. "/a.CR2")
+  vintage.settings.Look = { Name = "Vintage 01", Amount = 1, UUID = "U1", Parameters = { RGBTable = "T1" } }
+  local plain = newPhoto(tmp .. "/b.CR2")
+  plain.settings.CameraProfile = "Camera Standard"
+  LR.targets = { vintage, plain }
+  dofile(plugin .. "/RememberLooks.lua")
+  local looks = LR.prefs.looks or {}
+  check(looks["Vintage 01"] and looks["Vintage 01"].UUID == "U1", "a photo's look remembered")
+  check(LR.messages[1] and LR.messages[1]:find("b.CR2: no look (Camera Standard)", 1, true), "a photo without a look: " .. tostring(LR.messages[1]))
+
+  local dir = tmp .. "/kit/7-profiles"
+  os.execute("mkdir -p '" .. dir .. "'")
+  local function look(name, amount)
+    return string.format(' <crs:Look>\n  <rdf:Description\n     crs:Amount="%s"\n     crs:Name="%s"/>\n </crs:Look>\n', amount, name)
+  end
+  local steps = {
+    { "x__baseline", "baseline", "", "", "" },
+    { "x__Look_Vintage01_p50", "Look", "Vintage 01", 'crs:CameraProfile="Adobe Standard"', look("Vintage 01", 0.5) },
+    { "x__CameraProfile_CameraStandard", "CameraProfile", "Camera Standard", 'crs:CameraProfile="Camera Standard"', " <crs:Look>\n  <rdf:Description/>\n </crs:Look>\n" },
+    { "x__Look_BW01_p100", "Look", "B&W 01", 'crs:CameraProfile="Adobe Standard" crs:ConvertToGrayscale="True"', look("B&amp;W 01", 1) },
+  }
+  local lines = { "file,source,group,tag,value,extra" }
+  for _, st in ipairs(steps) do
+    lines[#lines + 1] = table.concat({ st[1] .. ".CR2", "/k/raws/x.CR2", st[2] == "" and "baseline" or "profiles", st[2], st[3], "" }, ",")
+    writeFile(dir .. "/" .. st[1] .. ".CR2", "")
+    writeFile(dir .. "/" .. st[1] .. ".xmp", '<x:xmpmeta>\n <rdf:Description crs:HasSettings="True" crs:Sharpness="0" '
+      .. st[4] .. ">\n" .. st[5] .. " </rdf:Description>\n</x:xmpmeta>\n")
+  end
+  writeFile(dir .. "/manifest.csv", table.concat(lines, "\n") .. "\n")
+  -- Lightroom's own look on a new raw.
+  local applyLook = { Name = "Adobe Color", Amount = 1, UUID = "AC" }
+  resetLightroom(dir)
+  LR.prefs = { looks = looks }
+  local realNew = newPhoto
+  newPhoto = function(path)
+    local p = realNew(path)
+    p.settings.CameraProfile, p.settings.Look = "Adobe Standard", applyLook
+    return p
+  end
+  dofile(plugin .. "/RunSession.lua")
+  newPhoto = realNew
+  local e = LR.exports
+  local v = e["x__Look_Vintage01_p50"]
+  check(v and v.Look.UUID == "U1" and v.Look.Amount == 0.5 and v.CameraProfile == "Adobe Standard", "a look at an Amount")
+  local c = e["x__CameraProfile_CameraStandard"]
+  check(c and c.CameraProfile == "Camera Standard" and c.Look.Name == nil, "a camera profile clears the look")
+  check(e["x__baseline"] and e["x__baseline"].Look.Name == "Adobe Color", "the baseline keeps Lightroom's look")
+  check(e["x__Look_BW01_p100"] == nil, "a look not remembered isn't exported")
+  local log = readFile(dir:match("^(.*)/[^/]*$") .. "/lr-out/7-profiles/kit-log.csv") or ""
+  check(log:find("x__Look_BW01_p100.CR2,no profile,B&W 01 not remembered", 1, true), "logged: " .. log)
+  check(log:find("x__Look_Vintage01_p50.CR2,ok,", 1, true), "the look step is ok: " .. log)
+  local raw = LR.photos[dir .. "/x__baseline.CR2"]
+  check(raw.settings.Look.Name == "Adobe Color" and raw.settings.CameraProfile == "Adobe Standard", "the raw's look put back")
 end
 
 -- Read the Develop sliders ----------------------------------------------------

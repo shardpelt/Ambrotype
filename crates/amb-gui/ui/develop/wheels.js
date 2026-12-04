@@ -7,7 +7,7 @@
 // Each wheel edits a hue, a saturation and a luminance, by Lightroom's names
 // (wheelSetting below: the shadow and highlight wheels' hue and saturation are
 // its split-toning settings, the rest ColorGrade{Region}{Hue|Sat|Lum}):
-// hue 0..359 is the angle (0 = red pointing right, increasing counter-clockwise:
+// hue 0..360 is the angle (0 = red pointing right, increasing counter-clockwise:
 // yellow 60, green 120, cyan 180, blue 240, magenta 300 — the same HSV hues as
 // the app's rainbow hue slider), saturation 0..100 is the distance from the
 // centre, luminance −100..100 is the slider under the wheel.
@@ -255,7 +255,7 @@
     Object.assign(wh, { el: root, name, readout, disc, canvas, g: canvas.getContext("2d") });
 
     wh.rows = {
-      Hue: wheelSlider(wh, tKey("Hue"), 0, 359, RAINBOW),
+      Hue: wheelSlider(wh, tKey("Hue"), 0, 360, RAINBOW),
       Sat: wheelSlider(wh, tKey("Saturation"), 0, 100, null),
       Lum: wheelSlider(wh, tKey("Luminance"), -100, 100, LUM_TRACK),
     };

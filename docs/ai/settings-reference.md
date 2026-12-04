@@ -110,7 +110,7 @@ White balance preset, Temp and Tint. Raw files use a Kelvin Temp scale; JPEG/TIF
 | Tag | Control | Kind | Range | Default | Status | Description |
 |---|---|---|---|---|---|---|
 | `WhiteBalance` | White balance preset | enum |  |  | rendered (approx.) | "As Shot" (the camera's setting), "Auto" (computed from the image), or for raw/DNG "Daylight", "Cloudy", "Shade", "Tungsten", "Fluorescent", "Flash"; "Custom" when Temp/Tint were set by hand. Temperature and Tint only take effect when this is not "As Shot" (Ambrotype's edit commands switch it to "Custom" when you set Temp or Tint). |
-| `Temperature` | Temp | number | 2000 to 50000 |  | rendered (approx.) | *Units: K.* Colour temperature in Kelvin for raw files: lower values make the photo cooler (bluer), higher values warmer (more yellow). Example: 3200 K suits tungsten light. Adobe documents 2000-50000 K (newer versions go down to 1500 K). No default: As Shot depends on the camera's recorded white balance. |
+| `Temperature` | Temp | number | 1500 to 50000 |  | rendered (approx.) | *Units: K.* Colour temperature in Kelvin for raw files: lower values make the photo cooler (bluer), higher values warmer (more yellow). Example: 3200 K suits tungsten light. Lightroom Classic 16 takes 1500-50000 K. No default: As Shot depends on the camera's recorded white balance. |
 | `Tint` | Tint | number | -150 to 150 |  | rendered (approx.) | Green/magenta balance: negative adds green, positive adds magenta. 0 = neutral relative to the white balance preset. |
 | `amb:WBShiftRed` | WB shift: red | number | -9 to 9 | 0 | rendered (exact) | -9 to 9: a camera-style white balance shift along red, on top of whatever white balance is set (As Shot too), so it works in a preset. Red minus blue warms by 4 mireds a step; red plus blue adds magenta, 3 Tint a step (ours, not measured). |
 | `amb:WBShiftBlue` | WB shift: blue | number | -9 to 9 | 0 | rendered (exact) | -9 to 9: a camera-style white balance shift along blue, on top of whatever white balance is set (As Shot too), so it works in a preset. Blue minus red cools by 4 mireds a step; red plus blue adds magenta, 3 Tint a step (ours, not measured). |
@@ -259,9 +259,9 @@ Colour wheels for Shadows, Midtones, Highlights and Global (hue, saturation, lum
 
 | Tag | Control | Kind | Range | Default | Status | Description |
 |---|---|---|---|---|---|---|
-| `ColorGradeMidtoneHue` | Grading: Midtones hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to midtones (0-359 on the colour wheel). Has no effect while ColorGradeMidtoneSat is 0. |
+| `ColorGradeMidtoneHue` | Grading: Midtones hue | number | 0 to 360 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to midtones (0-360 on the colour wheel). Has no effect while ColorGradeMidtoneSat is 0. |
 | `ColorGradeMidtoneSat` | Grading: Midtones saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the midtones tint: 0 = none, 100 = strongest. |
-| `ColorGradeGlobalHue` | Grading: Global hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of a tint applied to the whole image (0-359), without changing the shadows/midtones/highlights wheels. Has no effect while ColorGradeGlobalSat is 0. |
+| `ColorGradeGlobalHue` | Grading: Global hue | number | 0 to 360 | 0 | rendered (approx.) | *Units: degrees.* Hue of a tint applied to the whole image (0-360), without changing the shadows/midtones/highlights wheels. Has no effect while ColorGradeGlobalSat is 0. |
 | `ColorGradeGlobalSat` | Grading: Global saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the global tint: 0 = none, 100 = strongest. |
 | `ColorGradeShadowLum` | Grading: Shadows luminance | number | -100 to 100 | 0 | rendered (approx.) | Brightness of the shadows: negative darkens, positive lightens. |
 | `ColorGradeHighlightLum` | Grading: Highlights luminance | number | -100 to 100 | 0 | rendered (approx.) | Brightness of the highlights: negative darkens, positive lightens. |
@@ -269,8 +269,8 @@ Colour wheels for Shadows, Midtones, Highlights and Global (hue, saturation, lum
 | `ColorGradeGlobalLum` | Grading: Global luminance | number | -100 to 100 | 0 | rendered (approx.) | Overall brightness change from the global wheel: negative darkens, positive lightens. |
 | `ColorGradeBlending` | Grading: Blending | number | 0 to 100 | 50 | rendered (approx.) | Amount of overlap (smoothness of the transition) between the shadows, midtones and highlights wheels. Higher values maximise the overlap. |
 | `EnableSplitToning` | Color Grading on | bool | true / false | true | rendered (approx.) | Color Grading (Split Toning) panel switch. False leaves the grading and split toning out of the render. |
-| `SplitToningShadowHue` | Grading: Shadows hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to shadows, as an angle on the colour wheel (0-359). Has no effect while SplitToningShadowSaturation is 0. |
-| `SplitToningHighlightHue` | Grading: Highlights hue | number | 0 to 359 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to highlights (0-359 on the colour wheel). Has no effect while SplitToningHighlightSaturation is 0. |
+| `SplitToningShadowHue` | Grading: Shadows hue | number | 0 to 360 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to shadows, as an angle on the colour wheel (0-360). Has no effect while SplitToningShadowSaturation is 0. |
+| `SplitToningHighlightHue` | Grading: Highlights hue | number | 0 to 360 | 0 | rendered (approx.) | *Units: degrees.* Hue of the tint added to highlights (0-360 on the colour wheel). Has no effect while SplitToningHighlightSaturation is 0. |
 | `SplitToningShadowSaturation` | Grading: Shadows saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the shadows tint: 0 = none, 100 = strongest. |
 | `SplitToningHighlightSaturation` | Grading: Highlights saturation | number | 0 to 100 | 0 | rendered (approx.) | Strength of the highlights tint: 0 = none, 100 = strongest. |
 

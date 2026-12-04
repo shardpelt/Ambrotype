@@ -296,7 +296,7 @@
    "name": "Temperature",
    "group": "white_balance",
    "kind": "number",
-   "min": 2000,
+   "min": 1500,
    "max": 50000,
    "default": null,
    "status": "approx"
@@ -990,7 +990,7 @@
    "group": "color_grading",
    "kind": "number",
    "min": 0,
-   "max": 359,
+   "max": 360,
    "default": 0,
    "status": "approx"
   },
@@ -1008,7 +1008,7 @@
    "group": "color_grading",
    "kind": "number",
    "min": 0,
-   "max": 359,
+   "max": 360,
    "default": 0,
    "status": "approx"
   },
@@ -1080,7 +1080,7 @@
    "group": "color_grading",
    "kind": "number",
    "min": 0,
-   "max": 359,
+   "max": 360,
    "default": 0,
    "status": "approx"
   },
@@ -1089,7 +1089,7 @@
    "group": "color_grading",
    "kind": "number",
    "min": 0,
-   "max": 359,
+   "max": 360,
    "default": 0,
    "status": "approx"
   },

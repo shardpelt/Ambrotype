@@ -80,7 +80,7 @@ pub fn core() -> String {
     );
     let _ = writeln!(
         out,
-        "Grading: SplitToning{{Shadow,Highlight}}{{Hue 0..359,Saturation 0..100}}, ColorGrade{{Midtone,Global}}{{Hue,Sat}}, ColorGrade{{Shadow,Midtone,Highlight,Global}}Lum -100..100"
+        "Grading: SplitToning{{Shadow,Highlight}}{{Hue 0..360,Saturation 0..100}}, ColorGrade{{Midtone,Global}}{{Hue,Sat}}, ColorGrade{{Shadow,Midtone,Highlight,Global}}Lum -100..100"
     );
     let _ = writeln!(out, "B&W: ConvertToGrayscale=true");
     out
@@ -153,7 +153,7 @@ mod tests {
         }
         for zone in amb_presets::color_grading::REGIONS {
             let names = amb_presets::color_grading::wheel(zone);
-            let ranges = [(0.0, 359.0), (0.0, 100.0), (-100.0, 100.0)];
+            let ranges = [(0.0, 360.0), (0.0, 100.0), (-100.0, 100.0)];
             for (name, (lo, hi)) in names.iter().zip(ranges) {
                 let t = c.lookup(name).unwrap();
                 assert_eq!(&t.name, name, "a setting Lightroom has");

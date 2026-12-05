@@ -1,6 +1,6 @@
 # Crop and straighten
 
-Status: implemented (`crates/amb-engine/src/crop.rs`, folded into the lens resampling pass in `crates/amb-engine/src/lens/`). The coordinate frame and the angle's sign follow darktable's Lightroom importer. Neither has been checked against Lightroom renders yet.
+Status: implemented (`crates/amb-engine/src/crop.rs`, folded into the lens resampling pass in `crates/amb-engine/src/lens/`). The coordinate frame and the angle's sign follow darktable's Lightroom importer. Both match Lightroom's renders (trial, 2026-12-06).
 
 ## Tags
 
@@ -61,8 +61,8 @@ The crop tool's **Level ⟂** (L) asks for the angle Upright's Level fit finds (
 
 ## Open questions (for the Lightroom trial)
 
-1. **Angle sign.** We take darktable's word that a positive `CropAngle` turns the photo counter-clockwise. To check: straighten a photo in Lightroom by +5° and read the sidecar. If Lightroom disagrees, flip `crop::ANGLE_SIGN`. The kit's crop steps (`12-crop-wb`, trial, 2026-12-05) don't settle it: Lightroom's SDK didn't take their crop (it reports none after applying them), and the exports' sizes don't follow the given box.
-2. **Corner semantics.** Are the stored values the rotated rectangle's corners (darktable's and our reading)? Or are they an axis-aligned box that is then turned about the image centre? The two agree for a centred crop with no angle, and differ for off-centre straightened crops.
+1. **Angle sign.** Answered (trial, 2026-12-06): a positive `CropAngle` turns the photo counter-clockwise, as we do. Lightroom's catalogue holds each kit crop's cropped size, and it is the size of a rectangle turned by the angle through the stored corners; our renders of `12-crop-wb` match Lightroom's in size and content (correlation 0.93 to 0.999, against 0.04 to 0.8 with the opposite angle). The kit's crops had taken; the SDK only doesn't report `HasCrop`.
+2. **Corner semantics.** Answered (same check): the stored values are the turned rectangle's corners, as fractions of the unturned photo (darktable's and our reading). Where that rectangle leaves the photo, Lightroom moves or shrinks it to fit (at −10° on the 3:2 raws, a shift or zoom of about 2 %); ours keeps it as stored. To do: the same pull inside.
 3. **Which frame?** We assume coordinates relative to the lens-corrected frame, after profile auto-scale and our Constrain Crop zoom. In Lightroom, Constrain Crop *moves the crop rectangle*. So a sidecar with `CropConstrainToWarp` probably already stores a constrained rectangle in the unzoomed frame, and applying our zoom as well would crop too tight. Measure, then decide whether to skip the zoom when `HasCrop` is set.
 4. **Transform.** It comes before the crop, as in Lightroom: the crop is drawn on the transformed image, and the crop map composes after the homography in the same pass ([transform.md](transform.md)). Whether the corners are relative to the transformed image's scaled frame (Transform `Scale`, Constrain Crop) is unknown.
 5. **Rounding of the output size,** and whether Lightroom uses `CropWidth`/`CropHeight` to set the exported pixel size for fixed-size crops.

@@ -180,8 +180,34 @@ fn collect_namespaces(map: &BTreeMap<String, Value>, out: &mut BTreeMap<String, 
     }
 }
 
-/// Write `settings` as a complete XMP packet. `signed` reports whether a tag's
-/// positive values should carry an explicit `+` (cosmetic; parsers accept both).
+/// The point curves, master first. Lightroom reads a red, green or blue
+/// curve only when the file holds all four: alone, or with the master
+/// only, it is dropped (trial, 2026-12-05). Lightroom writes all four.
+const POINT_CURVES: [&str; 4] = [
+    "ToneCurvePV2012",
+    "ToneCurvePV2012Red",
+    "ToneCurvePV2012Green",
+    "ToneCurvePV2012Blue",
+];
+
+/// `settings` with the point curves a channel curve needs beside it, each
+/// missing one straight; `None` when nothing is missing.
+fn with_all_curves(settings: &BTreeMap<String, Value>) -> Option<BTreeMap<String, Value>> {
+    let channel = POINT_CURVES[1..].iter().any(|k| settings.contains_key(*k));
+    if !channel || POINT_CURVES.iter().all(|k| settings.contains_key(*k)) {
+        return None;
+    }
+    let straight = Value::Seq(vec![
+        Value::Text("0, 0".into()),
+        Value::Text("255, 255".into()),
+    ]);
+    let mut out = settings.clone();
+    for k in POINT_CURVES {
+        out.entry(k.to_string()).or_insert_with(|| straight.clone());
+    }
+    Some(out)
+}
+
 /// Whether any key, at any depth, is in our namespace.
 fn uses_amb(map: &BTreeMap<String, Value>) -> bool {
     map.iter()
@@ -196,7 +222,13 @@ fn value_uses_amb(v: &Value) -> bool {
     }
 }
 
+/// Write `settings` as a complete XMP packet. `signed` reports whether a tag's
+/// positive values should carry an explicit `+` (cosmetic; parsers accept both).
+/// A red, green or blue point curve is written with the other three, so
+/// Lightroom reads it.
 pub fn write_packet(settings: &BTreeMap<String, Value>, signed: fn(&str) -> bool) -> String {
+    let completed = with_all_curves(settings);
+    let settings = completed.as_ref().unwrap_or(settings);
     let mut prefixes = BTreeMap::new();
     collect_namespaces(settings, &mut prefixes);
     let writer = Writer { prefixes, signed };
@@ -281,6 +313,38 @@ mod tests {
             .as_struct()
             .unwrap();
         assert_eq!(mask["ZeroX"].as_f64(), Some(0.5));
+    }
+
+    #[test]
+    fn a_channel_curve_is_written_with_the_other_three() {
+        // Lightroom drops a red curve that comes alone, or with only the
+        // master curve (trial, 2026-12-05): it reads the four as a set.
+        let mid = Value::Seq(vec![
+            Value::Text("0, 0".into()),
+            Value::Text("128, 160".into()),
+            Value::Text("255, 255".into()),
+        ]);
+        let mut settings = BTreeMap::new();
+        settings.insert("ToneCurvePV2012Red".to_string(), mid.clone());
+        let back = parse_crs(&write_packet(&settings, never_signed)).unwrap();
+        assert_eq!(back["ToneCurvePV2012Red"], mid);
+        for tag in [
+            "ToneCurvePV2012",
+            "ToneCurvePV2012Green",
+            "ToneCurvePV2012Blue",
+        ] {
+            let points = back.get(tag).and_then(Value::as_seq);
+            assert_eq!(
+                points.map(|p| p.iter().filter_map(Value::as_str).collect::<Vec<_>>()),
+                Some(vec!["0, 0", "255, 255"]),
+                "{tag}"
+            );
+        }
+        // A master curve alone is read, and stays alone.
+        let mut master = BTreeMap::new();
+        master.insert("ToneCurvePV2012".to_string(), mid);
+        let back = parse_crs(&write_packet(&master, never_signed)).unwrap();
+        assert!(!back.contains_key("ToneCurvePV2012Red"));
     }
 
     #[test]

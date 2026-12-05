@@ -6,8 +6,11 @@
 //! pixel) as 16-bit floats (half precision: 11 significant bits over a range
 //! of about 40 stops), in 256-pixel tiles compressed with Deflate after the
 //! floating-point predictor (byte planes, then horizontal differences; TIFF
-//! Technical Note 3, Predictor 3). `WhiteLevel` is 1, the floating-point
-//! default. The camera's colour matrix (`ColorMatrix1`, labelled D65) and
+//! Technical Note 3, Predictor 3). Lightroom clips a floating-point DNG
+//! above its `WhiteLevel` (trial, 2026-12-05), so a merge that goes above 1
+//! raises it to the next power of two and `BaselineExposure` by as many
+//! stops, which brings the picture back to its brightness; the values
+//! themselves are stored as they are. The camera's colour matrix (`ColorMatrix1`, labelled D65) and
 //! as-shot white come from the source photo, and an EXIF IFD carries its
 //! exposure and lens, so lens profiles still match.
 
@@ -23,6 +26,8 @@ use crate::Error;
 
 /// Tile edge in pixels.
 const TILE: usize = 256;
+/// The largest finite half float.
+const HALF_MAX: f32 = 65504.0;
 
 // TIFF field types.
 const BYTE: u16 = 1;
@@ -122,7 +127,7 @@ fn encode_tile(img: &CameraImage, tx: usize, ty: usize) -> Result<Vec<u8>, Error
             for c in 0..3 {
                 let v = img.rgb[(y * w + x) * 3 + c];
                 let v = if v.is_finite() {
-                    v.clamp(0.0, 65504.0)
+                    v.clamp(0.0, HALF_MAX)
                 } else {
                     0.0
                 };
@@ -142,6 +147,21 @@ fn encode_tile(img: &CameraImage, tx: usize, ty: usize) -> Result<Vec<u8>, Error
     z.write_all(&raw)
         .and_then(|_| z.finish())
         .map_err(|e| Error::Encode(e.to_string()))
+}
+
+/// Stops above 1 of the brightest value, rounded up: `WhiteLevel` is 2 to
+/// this power and `BaselineExposure` this many stops.
+fn stops_above_white(rgb: &[f32]) -> u32 {
+    let peak = rgb
+        .iter()
+        .filter(|v| v.is_finite())
+        .fold(0f32, |m, v| m.max(*v))
+        .min(HALF_MAX);
+    if peak <= 1.0 {
+        0
+    } else {
+        peak.log2().ceil() as u32
+    }
 }
 
 /// The DNG file for `img`.
@@ -174,6 +194,8 @@ pub fn encode_linear(img: &CameraImage, xmp: Option<&str>) -> Result<Vec<u8>, Er
         .map(|&v| signed(v))
         .collect();
     let neutral: Vec<(u32, u32)> = img.as_shot_neutral.iter().map(|&v| unsigned(v)).collect();
+    let stops = stops_above_white(&img.rgb);
+    let white = 1u32 << stops;
     let mut entries = vec![
         longs(254, &[0]),                          // NewSubFileType: main image
         longs(256, &[w as u32]),                   // ImageWidth
@@ -200,10 +222,10 @@ pub fn encode_linear(img: &CameraImage, xmp: Option<&str>) -> Result<Vec<u8>, Er
         entry(50706, BYTE, 4, vec![1, 4, 0, 0]),   // DNGVersion 1.4
         entry(50707, BYTE, 4, vec![1, 4, 0, 0]),   // DNGBackwardVersion 1.4 (floats)
         ascii(50708, &format!("{make} {model}")),  // UniqueCameraModel
-        longs(50717, &[1, 1, 1]),                  // WhiteLevel: 1.0 for floating point
+        longs(50717, &[white, white, white]),      // WhiteLevel
         srationals(50721, &matrix),                // ColorMatrix1
         rationals(50728, &neutral),                // AsShotNeutral
-        srationals(50730, &[(0, 1)]),              // BaselineExposure
+        srationals(50730, &[(stops as i32, 1)]),   // BaselineExposure
         shorts(50778, &[21]),                      // CalibrationIlluminant1: D65
     ];
     if let Some(a) = &m.artist {
@@ -364,6 +386,48 @@ mod tests {
                 ..Default::default()
             },
         }
+    }
+
+    /// The value bytes of IFD0's entry for `tag`.
+    fn ifd0_value(file: &[u8], tag: u16) -> Option<Vec<u8>> {
+        let rd16 = |o: usize| u16::from_le_bytes([file[o], file[o + 1]]);
+        let rd32 = |o: usize| u32::from_le_bytes([file[o], file[o + 1], file[o + 2], file[o + 3]]);
+        let at = rd32(4) as usize;
+        (0..rd16(at) as usize).find_map(|i| {
+            let e = at + 2 + i * 12;
+            (rd16(e) == tag).then(|| {
+                let unit = [0, 1, 1, 2, 4, 8, 0, 1, 0, 4, 8][rd16(e + 2) as usize];
+                let size = unit * rd32(e + 4) as usize;
+                let o = if size <= 4 {
+                    e + 8
+                } else {
+                    rd32(e + 8) as usize
+                };
+                file[o..o + size].to_vec()
+            })
+        })
+    }
+
+    fn le(values: &[i32]) -> Vec<u8> {
+        values.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+
+    #[test]
+    fn values_above_white_stay_under_the_white_level() {
+        // Lightroom clips a float DNG above its WhiteLevel (trial,
+        // 2026-12-05): a merge keeps its range with WhiteLevel raised to the
+        // next power of two and BaselineExposure up by as many stops.
+        let mut img = sample(300, 270);
+        let peak = img.rgb.iter().fold(0f32, |m, v| m.max(*v));
+        assert!(peak > 16.0 && peak <= 32.0, "{peak}");
+        let file = encode_linear(&img, None).unwrap();
+        assert_eq!(ifd0_value(&file, 50717), Some(le(&[32, 32, 32])));
+        assert_eq!(ifd0_value(&file, 50730), Some(le(&[5, 1])));
+        // Nothing above white: Lightroom's defaults.
+        img.rgb.iter_mut().for_each(|v| *v /= peak);
+        let file = encode_linear(&img, None).unwrap();
+        assert_eq!(ifd0_value(&file, 50717), Some(le(&[1, 1, 1])));
+        assert_eq!(ifd0_value(&file, 50730), Some(le(&[0, 1])));
     }
 
     #[test]

@@ -19,9 +19,9 @@ Lightroom's Photo Merge > HDR combines bracketed raws of one scene into one phot
 
 ## The DNG
 
-`amb_export::dng::write_linear`: one IFD with a `LinearRaw` image (3 samples per pixel) as 16-bit floats. Half precision keeps 11 significant bits over about 40 stops. The image is stored in 256-pixel tiles, compressed with Deflate after the floating-point predictor (byte planes, then horizontal differences: TIFF Technical Note 3, Predictor 3). `WhiteLevel` is 1, the floating-point default. The source's colour matrix (`ColorMatrix1`, labelled D65) and as-shot white are kept, and an EXIF IFD carries the reference's exposure, focal length and lens, so lens profiles still match. A 24 MP merge is about 85 MB, close to Lightroom's.
+`amb_export::dng::write_linear`: one IFD with a `LinearRaw` image (3 samples per pixel) as 16-bit floats. Half precision keeps 11 significant bits over about 40 stops. The image is stored in 256-pixel tiles, compressed with Deflate after the floating-point predictor (byte planes, then horizontal differences: TIFF Technical Note 3, Predictor 3). Lightroom clips a floating-point DNG above its `WhiteLevel`, so a merge that goes above 1 sets `WhiteLevel` to the next power of two and `BaselineExposure` up by as many stops. The values are stored as they are, and Lightroom and our reader bring them back (trial, 2026-12-05; until then `WhiteLevel` was 1 and Lightroom flattened the brightest parts). The source's colour matrix (`ColorMatrix1`, labelled D65) and as-shot white are kept, and an EXIF IFD carries the reference's exposure, focal length and lens, so lens profiles still match. A 24 MP merge is about 85 MB, close to Lightroom's.
 
-The encoding was checked three ways: our raw reader (rawler) reads it back; exiftool reads every tag without a warning; and a decoder written from the TIFF specification alone decodes the same values. It has not been opened in Lightroom yet (trial month).
+The encoding was checked three ways: our raw reader (rawler) reads it back; exiftool reads every tag without a warning; and a decoder written from the TIFF specification alone decodes the same values. Lightroom Classic 16 opens it (trial, 2026-12-05): three forms of one merge at Exposure −2 showed that only a raised `WhiteLevel` (or values scaled under 1, which render the same) keeps the window's sky (`lr-out/15h-wl`).
 
 ## Speed
 
@@ -29,7 +29,8 @@ Three 24 MP brackets merge in about 9 s in a release build on 4 cores, including
 
 ## Open questions and gaps
 
-- Lightroom's reference frame, weights and deghost rule are unknown; ours are a reasonable model. Compare in the trial month: merge the same brackets in both, then check brightness and colour of the merged DNG at default settings.
+- Lightroom's reference frame, weights and deghost rule are unknown; ours are a reasonable model. Compared in the trial (2026-12-05, `lr-out/15h-cmp`: the synthetic window bracket, both merges rendered by Lightroom with the same settings): against the room, Lightroom's merge holds the window about 1 stop lower than the scene has; ours keeps the scene's range (its brightest value is the scene's exactly). Lightroom merged the bracket only with Auto Align off.
+- Lightroom 16 writes its own merges as DNG 1.7 compressed with JPEG XL, which we can't read yet ([GAPS](../GAPS.md)).
 - Only translation is aligned, not rotation or scale (Lightroom's Auto Align handles some rotation).
 - Raws only: JPEG brackets aren't merged yet.
 - No "Create stack" (the library has no stacks), no HDR panorama (panoramas are [panorama.md](panorama.md)).

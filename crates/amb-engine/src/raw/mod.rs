@@ -21,6 +21,10 @@ pub use metadata::{Gps, PhotoMetadata, Ratio, read_metadata, read_shot};
 use metadata::{calibration_matrices, color_matrix};
 pub use preview::{embedded_preview, embedded_thumbnail, raw_size};
 
+/// The most a DNG's `BaselineExposure` may brighten or darken, in stops: as
+/// far as a half float's range above white (an HDR merge's) reaches.
+const MAX_BASELINE_STOPS: f32 = 16.0;
+
 /// Linear camera-space image, scaled so the sensor white level is 1.0.
 #[derive(Clone)]
 pub struct CameraImage {
@@ -124,6 +128,15 @@ fn load_raw(
         },
     };
     let (width, height, mut rgb) = developed;
+    // A floating-point DNG (an HDR merge) keeps its range above white with a
+    // WhiteLevel over 1, which rawler divided by, and a BaselineExposure
+    // that makes up for it. Lightroom applies both, so we do too.
+    if matches!(raw.data, rawler::rawimage::RawImageData::Float(_)) {
+        let gain = baseline_exposure(path).exp2();
+        if gain != 1.0 {
+            rgb.par_iter_mut().for_each(|v| *v *= gain);
+        }
+    }
     // A DNG's own corrections: lens shading now, its lens warp and vignette
     // as the photo's built-in lens correction (applied in the lens pass).
     let opcodes = read_opcodes(path);
@@ -239,6 +252,27 @@ fn read_opcodes(path: &Path) -> Vec<dng_opcodes::Opcode> {
         .ok()
         .flatten()
         .unwrap_or_default()
+}
+
+/// A DNG's `BaselineExposure` in stops, within [`MAX_BASELINE_STOPS`]; 0 for
+/// other raws or when it can't be read.
+fn baseline_exposure(path: &Path) -> f32 {
+    use rawler::decoders::WellKnownIFD;
+    use rawler::tags::DngTag;
+    let read = || -> Option<f32> {
+        let src = rawler::rawsource::RawSource::new(path).ok()?;
+        let decoder = rawler::get_decoder(&src).ok()?;
+        let ifd = decoder.ifd(WellKnownIFD::VirtualDngRootTags).ok()??;
+        ifd.get_entry(DngTag::BaselineExposure)?
+            .value
+            .get_f32(0)
+            .ok()?
+    };
+    std::panic::catch_unwind(read)
+        .ok()
+        .flatten()
+        .filter(|v| v.is_finite())
+        .map_or(0.0, |v| v.clamp(-MAX_BASELINE_STOPS, MAX_BASELINE_STOPS))
 }
 
 /// Where the developed photo sits in the image DNG opcodes describe (the

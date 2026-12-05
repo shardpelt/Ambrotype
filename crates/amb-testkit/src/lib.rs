@@ -16,6 +16,7 @@
 pub mod dng;
 mod masks;
 pub mod patterns;
+mod second;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -30,7 +31,7 @@ pub enum Error {
         "{0}: Lightroom ignores sidecars for DNG/TIFF/JPEG files; use proprietary raws (CR2, CR3, NEF, ARW, RAF, ORF, RW2, ...)"
     )]
     UnsupportedInput(PathBuf),
-    #[error("unknown synthetic pattern {0:?} (known: ramp, hue, edges, colorchecker, negative)")]
+    #[error("unknown synthetic pattern {0:?} (`amb testimage list` names them)")]
     UnknownPattern(String),
     #[error("{0}: {1}")]
     Io(PathBuf, std::io::Error),
@@ -51,6 +52,10 @@ pub struct Sweep {
     /// The raw file types (lower-case extensions) the sweep is for, when its
     /// values exist only for some cameras; empty: every input.
     pub only: &'static [&'static str],
+    /// Each value's name in file names and the manifest, for values that
+    /// can't name themselves (curves, spots, Point Color); empty: from the
+    /// value.
+    pub labels: Vec<String>,
 }
 
 const SIGNED_STEPS: [f64; 10] = [
@@ -75,6 +80,7 @@ impl Sweep {
             extra: vec![],
             joint: false,
             only: &[],
+            labels: vec![],
         }
     }
 
@@ -375,11 +381,13 @@ pub fn default_plan() -> Vec<Sweep> {
     plan.extend(interaction_sweeps());
     plan.extend(profile_sweeps());
     plan.extend(masks::sweeps());
+    plan.extend(masks::more());
+    plan.extend(second::sweeps());
     plan
 }
 
-/// Transform's sliders, and the Upright modes (1 Auto, 2 Level, 3 Vertical,
-/// 4 Full) to see whether Lightroom works one out when a plug-in sets it.
+/// Transform's sliders, and the Upright modes (1 Auto, 2 Full, 3 Level,
+/// 4 Vertical; a group of their own, for photos with lines to straighten).
 fn transform_sweeps() -> Vec<Sweep> {
     const STEPS: [f64; 4] = [-100.0, -50.0, 50.0, 100.0];
     let mut out: Vec<Sweep> = [
@@ -403,7 +411,7 @@ fn transform_sweeps() -> Vec<Sweep> {
         &[50.0, 75.0, 125.0, 150.0],
     ));
     out.push(Sweep::new(
-        "transform",
+        "upright",
         "PerspectiveUpright",
         &[1.0, 2.0, 3.0, 4.0],
     ));
@@ -487,7 +495,7 @@ fn value_label(v: &Value) -> String {
             .collect::<String>()
     };
     match v {
-        Value::Seq(_) => letters(masks::name(v).unwrap_or("masks")),
+        Value::Seq(_) => letters(masks::name(v).unwrap_or("list")),
         Value::Struct(look) => match look_parts(look) {
             (name, Some(amount)) => format!("{}_{}", letters(name), number_label(amount)),
             (name, None) => letters(name),
@@ -503,7 +511,7 @@ fn value_label(v: &Value) -> String {
 /// look's name (`none` for no look) or a mask's.
 pub fn value_text(v: &Value) -> String {
     match v {
-        Value::Seq(_) => masks::name(v).unwrap_or("masks").to_string(),
+        Value::Seq(items) => masks::name(v).map_or_else(|| list_text(items), str::to_string),
         Value::Number(n) => format_number(*n, false),
         Value::Bool(b) => if *b { "True" } else { "False" }.to_string(),
         Value::Struct(look) => look_parts(look).0.to_string(),
@@ -515,6 +523,27 @@ pub fn value_text(v: &Value) -> String {
             },
             str::to_string,
         ),
+    }
+}
+
+/// A list that isn't a kit mask, as the plug-in checks it: a curve's points
+/// (`0/0 64/48 …`, no commas for the CSV), else its length (`2 items`).
+fn list_text(items: &[Value]) -> String {
+    let points: Option<Vec<String>> = items
+        .iter()
+        .map(|i| {
+            let (x, y) = i.as_str()?.split_once(',')?;
+            let (x, y): (f64, f64) = (x.trim().parse().ok()?, y.trim().parse().ok()?);
+            Some(format!(
+                "{}/{}",
+                format_number(x, false),
+                format_number(y, false)
+            ))
+        })
+        .collect();
+    match points {
+        Some(p) if !p.is_empty() => p.join(" "),
+        _ => format!("{} items", items.len()),
     }
 }
 
@@ -548,13 +577,17 @@ fn steps<'a>(stem: &str, kind: &str, plan: &'a [Sweep]) -> Vec<Step<'a>> {
         if !sweep.only.is_empty() && !sweep.only.contains(&kind) {
             continue;
         }
-        for v in &sweep.values {
+        for (i, v) in sweep.values.iter().enumerate() {
             let mut settings = baseline();
             for (k, extra) in &sweep.extra {
                 settings.insert(k.clone(), extra.clone());
             }
             settings.insert(sweep.tag.clone(), v.clone());
-            let mut name = format!("{stem}__{}_{}", sweep.tag, value_label(v));
+            let label = sweep
+                .labels
+                .get(i)
+                .map_or_else(|| value_label(v), |l| l.replace(' ', ""));
+            let mut name = format!("{stem}__{}_{label}", sweep.tag);
             // A second sweep of the same setting (with other settings beside
             // it) gets those in its names, or its files would replace the
             // first sweep's.
@@ -649,6 +682,7 @@ pub fn generate(inputs: &[Input], plan: &[Sweep], out: &Path) -> Result<KitSumma
                     let xmp = write_packet(&settings, is_signed_tag);
                     let opts = dng::DngOptions {
                         xmp: Some(&xmp),
+                        exposure_time: patterns::exposure_time(pattern),
                         ..Default::default()
                     };
                     dng::write(&path, &image, &opts).map_err(|e| Error::Io(path.clone(), e))?;
@@ -680,11 +714,17 @@ mod tests {
     fn plan_tags_are_known_and_in_range() {
         let registry = amb_presets::registry::Registry::builtin();
         for sweep in default_plan() {
-            let info = registry
-                .lookup(&sweep.tag)
-                .unwrap_or_else(|| panic!("{} not in registry", sweep.tag));
+            let range = match second::LIGHTROOM_ONLY.iter().find(|t| t.0 == sweep.tag) {
+                Some((_, lo, hi)) => (Some(*lo), Some(*hi)),
+                None => {
+                    let info = registry
+                        .lookup(&sweep.tag)
+                        .unwrap_or_else(|| panic!("{} not in registry", sweep.tag));
+                    (info.min, info.max)
+                }
+            };
             for v in sweep.values.iter().filter_map(Value::as_f64) {
-                if let (Some(lo), Some(hi)) = (info.min, info.max) {
+                if let (Some(lo), Some(hi)) = range {
                     assert!(
                         (lo..=hi).contains(&v),
                         "{} = {v} outside {lo}..{hi}",
@@ -709,6 +749,24 @@ mod tests {
         assert!(names.contains(&"x__Highlights2012_m100__Whites2012_p50".to_string()));
         assert!(names.contains(&"x__Contrast2012_p0__Exposure2012_m2".to_string()));
         assert!(names.contains(&"x__Texture_p100__Clarity2012_p100".to_string()));
+    }
+
+    #[test]
+    fn list_values_read_as_the_plug_in_checks_them() {
+        let curve = Value::Seq(vec![
+            Value::Text("0, 0".into()),
+            Value::Text("64, 48".into()),
+        ]);
+        assert_eq!(value_text(&curve), "0/0 64/48");
+        // A Point Color swatch has commas too, but isn't a curve point; the
+        // manifest is CSV, so no value may hold a comma.
+        let swatch = Value::Seq(vec![Value::Text("0.35, 0.68, 0.2".into())]);
+        assert_eq!(value_text(&swatch), "1 items");
+        for sweep in default_plan() {
+            for v in &sweep.values {
+                assert!(!value_text(v).contains(','), "{}: {v:?}", sweep.tag);
+            }
+        }
     }
 
     #[test]

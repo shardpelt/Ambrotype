@@ -31,18 +31,26 @@ const TONING: (f64, f64) = (30.0, 50.0);
 /// A mask list holding one mask, named `label` (the step's name in the
 /// manifest, and what the plug-in checks Lightroom kept).
 fn mask(label: &str, kind: &str, geometry: serde_json::Value, adjust: serde_json::Value) -> Value {
-    let object =
-        |v: serde_json::Value| -> Option<Map<String, serde_json::Value>> { v.as_object().cloned() };
+    masks(label, &[(kind, geometry, adjust)])
+}
+
+/// A mask list of one mask per part, the first named `label`.
+fn masks(label: &str, parts: &[(&str, serde_json::Value, serde_json::Value)]) -> Value {
+    let object = |v: &serde_json::Value| -> Option<Map<String, serde_json::Value>> {
+        v.as_object().cloned()
+    };
     let mut state = DevelopState::new();
-    state
-        .execute(&Command::AddMask {
-            kind: kind.into(),
-            mask: None,
-            mode: None,
-            values: object(geometry),
-            adjust: object(adjust),
-        })
-        .expect("the kit's masks are valid add_mask commands");
+    for (kind, geometry, adjust) in parts {
+        state
+            .execute(&Command::AddMask {
+                kind: (*kind).into(),
+                mask: None,
+                mode: None,
+                values: object(geometry),
+                adjust: object(adjust),
+            })
+            .expect("the kit's masks are valid add_mask commands");
+    }
     let mut list = state
         .get(MASK_TAG)
         .cloned()
@@ -124,6 +132,85 @@ pub(crate) fn sweeps() -> Vec<Sweep> {
             sweep
         })
         .collect()
+}
+
+/// The second round (2026-12-05, `masks_more`): how two masks stack, whether
+/// a luminance range reads the photo before or after global Exposure, which
+/// frame a mask is drawn in once distortion, Transform or a crop is set, and
+/// local sliders at other strengths than +50.
+pub(crate) fn more() -> Vec<Sweep> {
+    let dark = json!({ "Exposure": FALLOFF_EXPOSURE });
+    let radial =
+        json!({ "Top": 0.25, "Left": 0.25, "Bottom": 0.75, "Right": 0.75, "Feather": 50.0 });
+    let one = |v: Value| {
+        let mut sweep = Sweep::of("masks_more", MASK_TAG, vec![v]);
+        sweep.only = &["dng"];
+        sweep
+    };
+    let mut out = vec![
+        one(masks(
+            "Two masks overlapping",
+            &[
+                (
+                    "linear",
+                    json!({ "ZeroX": 0.6, "ZeroY": 0.5, "FullX": 0.4, "FullY": 0.5 }),
+                    dark.clone(),
+                ),
+                (
+                    "linear",
+                    json!({ "ZeroX": 0.5, "ZeroY": 0.6, "FullX": 0.5, "FullY": 0.4 }),
+                    dark.clone(),
+                ),
+            ],
+        )),
+        one(mask(
+            "Luminance 25 to 75 exposure +1",
+            "luminance",
+            json!({ "LumRange": [0.25, 0.35, 0.65, 0.75] }),
+            dark.clone(),
+        ))
+        .with("Exposure2012", Value::Number(1.0)),
+        one(mask(
+            "Radial distortion 100",
+            "radial",
+            radial.clone(),
+            dark.clone(),
+        ))
+        .with("LensManualDistortionAmount", Value::Number(100.0)),
+        one(mask(
+            "Radial vertical 50",
+            "radial",
+            radial.clone(),
+            dark.clone(),
+        ))
+        .with("PerspectiveVertical", Value::Number(50.0)),
+        one(mask("Radial cropped", "radial", radial, dark))
+            .with("HasCrop", Value::Bool(true))
+            .with("CropLeft", Value::Number(0.4))
+            .with("CropTop", Value::Number(0.1))
+            .with("CropRight", Value::Number(0.9))
+            .with("CropBottom", Value::Number(0.6)),
+    ];
+    for (label, values) in [
+        ("Exposure", &[-1.0, 2.0][..]),
+        ("Contrast", &[-50.0, 100.0]),
+        ("Saturation", &[-50.0, 100.0]),
+        ("Shadows", &[-50.0, 100.0]),
+        ("Blacks", &[-50.0, 20.0]),
+        ("Highlights", &[-50.0, 100.0]),
+    ] {
+        for v in values {
+            let mut adjust = Map::new();
+            adjust.insert(label.into(), json!(v));
+            out.push(one(mask(
+                &format!("Local {label} {v}"),
+                "linear",
+                whole_frame(),
+                adjust.into(),
+            )));
+        }
+    }
+    out
 }
 
 /// The name a kit mask list carries (its first correction's).

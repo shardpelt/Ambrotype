@@ -131,8 +131,11 @@ pub(crate) fn testimage(pattern: &str, out: &Path) -> Result<(), String> {
             amb_testkit::patterns::NAMES.join(", ")
         )
     })?;
-    amb_testkit::dng::write(out, &image, &Default::default())
-        .map_err(|e| format!("{}: {e}", out.display()))?;
+    let opts = amb_testkit::dng::DngOptions {
+        exposure_time: amb_testkit::patterns::exposure_time(pattern),
+        ..Default::default()
+    };
+    amb_testkit::dng::write(out, &image, &opts).map_err(|e| format!("{}: {e}", out.display()))?;
     println!(
         "wrote {}x{} {pattern} target to {}",
         image.width,

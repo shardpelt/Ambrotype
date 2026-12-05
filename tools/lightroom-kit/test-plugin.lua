@@ -184,6 +184,24 @@ local function newPhoto(path)
     if masks then
       photo.settings.MaskGroupBasedCorrections = { { CorrectionName = masks:match('crs:CorrectionName="([^"]*)"') } }
     end
+    -- Its other lists: a curve as x, y, x, y, …; spots and Point Color
+    -- swatches one table each.
+    for name, body in xmp:gmatch("<crs:(%w+)>%s*<rdf:Seq>(.-)</rdf:Seq>%s*</crs:%1>") do
+      if name:find("^ToneCurve") then
+        local points = {}
+        for x, y in body:gmatch("<rdf:li>(%d+), (%d+)</rdf:li>") do
+          points[#points + 1], points[#points + 2] = tonumber(x), tonumber(y)
+        end
+        photo.settings[name] = points
+      elseif name ~= "MaskGroupBasedCorrections" then
+        local items = {}
+        local marker = name == "RetouchAreas" and 'crs:SpotType="' or "<rdf:li>"
+        for _ in body:gmatch(marker) do
+          items[#items + 1] = {}
+        end
+        photo.settings[name] = items
+      end
+    end
   end
   function photo:applyDevelopSettings(s)
     assert(LR.writing, "applyDevelopSettings outside withWriteAccessDo")
@@ -358,9 +376,9 @@ local function runSession(dir, label)
     local got = LR.exports[stem]
     if got and row.tag ~= "" then
       local v = got[row.tag]
-      -- A look or a mask list is a table; the step's value is its name.
+      -- A look or a list is a table; the step's value names it.
       if type(v) == "table" then
-        v = v.Name or (type(v[1]) == "table" and v[1].CorrectionName) or nil
+        v = v.Name or Kit.listText(v)
       end
       check(v == Kit.value(row.value), label .. ": " .. stem .. " exported with " .. tostring(v))
     end

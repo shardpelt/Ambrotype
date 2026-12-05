@@ -7,7 +7,10 @@
 #   tools/lightroom-kit/make-kit.sh <KIT-DIR> [SESSION...]
 #
 # Sessions: 0-check 1a-synthetic 1b-synthetic-detail 2-real 3-real-detail
-# 4-lens 6-interaction 7-profiles 8-transform 9-masks (all of them when none are named). Put KIT-DIR on a drive formatted
+# 4-lens 6-interaction 7-profiles 8-transform 9-masks, and the second round
+# 10-tone-colour 11-detail-effects 12-crop-wb 13-masks-spots 14-upright
+# 15-hand (all of them when none are named), and 16-own, your own photos
+# copied into KIT-DIR/own, when named. Put KIT-DIR on a drive formatted
 # APFS (Mac) or NTFS (Windows), not exFAT: the raws are then hard links and
 # take no extra space. `amb` is found on PATH, in $AMB, or in target/release.
 set -euo pipefail
@@ -17,7 +20,8 @@ repo="$(cd "$here/../.." && pwd)"
 kit="${1:?usage: make-kit.sh <KIT-DIR> [SESSION...]}"
 shift
 sessions=("$@")
-[ ${#sessions[@]} -eq 0 ] && sessions=(0-check 1a-synthetic 1b-synthetic-detail 2-real 3-real-detail 4-lens 6-interaction 7-profiles 8-transform 9-masks)
+[ ${#sessions[@]} -eq 0 ] && sessions=(0-check 1a-synthetic 1b-synthetic-detail 2-real 3-real-detail 4-lens 6-interaction 7-profiles 8-transform 9-masks
+  10-tone-colour 11-detail-effects 12-crop-wb 13-masks-spots 14-upright 15-hand)
 
 amb="${AMB:-}"
 [ -z "$amb" ] && command -v amb >/dev/null && amb="$(command -v amb)"
@@ -62,8 +66,30 @@ for s in "${sessions[@]}"; do
     7-profiles) "$amb" sweep generate --out "$out" --groups profiles "$kit/raws/983.CR2" "$kit/raws/1516.RW2"       "$kit/raws/1993.ORF" "$kit/raws/2414.ARW" "$kit/raws/4662.CR3" "$kit/raws/3581.NEF" ;;
     # Transform on a grid, houses (4650) and planks (1516); masks only on
     # synthetic DNGs, which carry them (the plug-in can't set a raw's).
-    8-transform) "$amb" sweep generate --out "$out" --groups transform --synthetic edges "$kit/raws/4650.CR3" "$kit/raws/1516.RW2" ;;
+    8-transform) "$amb" sweep generate --out "$out" --groups transform,upright --synthetic edges "$kit/raws/4650.CR3" "$kit/raws/1516.RW2" ;;
     9-masks) "$amb" sweep generate --out "$out" --groups masks --synthetic flat,ramp,colorchecker,edges ;;
+    # The second round (2026-12-05): what the first batches left out.
+    10-tone-colour) "$amb" sweep generate --out "$out" --groups curves,bw,point_color --synthetic ramp,hue,colorchecker ;;
+    11-detail-effects) "$amb" sweep generate --out "$out" --groups detail_more,effects_more,glow --synthetic edges,noise,lights,flat ;;
+    12-crop-wb) "$amb" sweep generate --out "$out" --groups crop,wb_presets --synthetic edges "${raws[@]}" ;;
+    13-masks-spots) "$amb" sweep generate --out "$out" --groups masks_more,spots --synthetic flat,ramp,colorchecker,edges ;;
+    14-upright) "$amb" sweep generate --out "$out" --groups transform,upright --synthetic keystone ;;
+    # Stand-ins for the hand tasks (red eye, HDR merge), at Lightroom's defaults.
+    15-hand)
+      mkdir -p "$out"
+      # A manifest of plain rows, so the plug-in adds them to the catalogue
+      # (and exports each as it is) for the hand tasks: red eye, HDR merge.
+      echo "file,source,group,tag,value,extra" > "$out/manifest.csv"
+      for p in eyes hdr-under hdr-mid hdr-over keystone; do
+        "$amb" testimage "$p" "$out/$p.dng"
+        echo "$p.dng,synthetic:$p,baseline,,," >> "$out/manifest.csv"
+      done ;;
+    # Your own photos, copied into KIT-DIR/own first (never the originals):
+    # each at defaults, each Upright mode and the white balance presets.
+    # Only when named.
+    16-own)
+      mapfile -t own < <(find "$kit/own" -type f | sort)
+      "$amb" sweep generate --out "$out" --groups upright,wb_presets "${own[@]}" ;;
     *) echo "unknown session $s" >&2; exit 1 ;;
   esac
 done

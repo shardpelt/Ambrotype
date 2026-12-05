@@ -14,6 +14,13 @@ pub const NAMES: &[&str] = &[
     "negative",
     "dust",
     "flat",
+    "noise",
+    "lights",
+    "keystone",
+    "eyes",
+    "hdr-under",
+    "hdr-mid",
+    "hdr-over",
 ];
 
 pub fn generate(name: &str) -> Option<LinearImage> {
@@ -25,8 +32,24 @@ pub fn generate(name: &str) -> Option<LinearImage> {
         "negative" => negative(),
         "dust" => dust(),
         "flat" => flat(),
-        _ => return None,
+        "noise" => noise(),
+        "lights" => lights(),
+        "keystone" => keystone(),
+        "eyes" => eyes(),
+        _ => bracket(name)?,
     })
+}
+
+/// The HDR brackets' exposures, in stops from the middle one, and the
+/// middle one's shutter time in seconds (written into the DNG, as an HDR
+/// merge reads it).
+const BRACKETS: [(&str, f64); 3] = [("hdr-under", -2.0), ("hdr-mid", 0.0), ("hdr-over", 2.0)];
+const BRACKET_SHUTTER: f64 = 1.0 / 125.0;
+
+/// A pattern's shutter time, for the ones that are a bracket.
+pub fn exposure_time(name: &str) -> Option<f64> {
+    let (_, stops) = BRACKETS.iter().find(|(n, _)| *n == name)?;
+    Some(BRACKET_SHUTTER * 2f64.powf(*stops))
 }
 
 /// The flat target's grey (linear): a grey card's 18 % reflectance.
@@ -315,6 +338,180 @@ pub fn dust() -> LinearImage {
         darken(x, 121);
     }
     img
+}
+
+/// A repeatable stream of noise in -0.5..0.5 (xorshift).
+fn noise_source(mut seed: u32) -> impl FnMut() -> f64 {
+    move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        f64::from(seed) / f64::from(u32::MAX) - 0.5
+    }
+}
+
+/// Noise as a sensor makes it: three grey bands (dark, 18 %, light) whose
+/// noise grows with the signal, each channel its own, and on the right a
+/// fine checkerboard that noise reduction should keep. Measures luminance
+/// and colour noise reduction and their Detail, Contrast and Smoothness.
+pub fn noise() -> LinearImage {
+    let (w, h) = (2048u32, 1536u32);
+    let mut img = LinearImage::new(w, h);
+    let mut grain = noise_source(0x1234_5678);
+    for y in 0..h {
+        let base = [0.03, FLAT_GREY, 0.5][(y / 512) as usize];
+        for x in 0..w {
+            let detail = if x >= 3 * w / 4 && (x / 2 + y / 2) % 2 == 0 {
+                1.15
+            } else {
+                1.0
+            };
+            let v = base * detail;
+            // Shot noise grows with the square root of the signal, plus a floor.
+            let sigma = 0.004 + 0.03 * v.sqrt();
+            let mut rgb = [0.0; 3];
+            for c in &mut rgb {
+                // Four uniforms make a near-gaussian with this sigma.
+                let g = (grain() + grain() + grain() + grain()) * 3f64.sqrt();
+                *c = (v + sigma * g).clamp(0.0, 1.0);
+            }
+            img.set(x, y, rgb);
+        }
+    }
+    img
+}
+
+/// Lights in the dark, for Glow: white discs of 2 to 64 pixels' radius on a
+/// near-black ground, a bright line and a soft gradient between them.
+pub fn lights() -> LinearImage {
+    let (w, h) = (2048u32, 1536u32);
+    let mut img = LinearImage::new(w, h);
+    fill(&mut img, 0, 0, w, h, [0.01; 3]);
+    for (i, r) in [2i64, 4, 8, 16, 32, 64].into_iter().enumerate() {
+        let (cx, cy) = (160 + 340 * i as i64, 400i64);
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if dx * dx + dy * dy <= r * r {
+                    img.set((cx + dx) as u32, (cy + dy) as u32, [1.0; 3]);
+                }
+            }
+        }
+    }
+    fill(&mut img, 100, 800, w - 200, 4, [1.0; 3]);
+    for x in 0..w {
+        let v = 0.01 + 0.99 * f64::from(x) / f64::from(w - 1);
+        fill(&mut img, x, 1100, 1, 200, [v; 3]);
+    }
+    img
+}
+
+/// A facade seen from below and a little crooked: its verticals lean in
+/// toward the top (the top 25 % narrower than the bottom) and the whole is
+/// turned 2°. What Upright should straighten, with the answer known.
+pub fn keystone() -> LinearImage {
+    const LEAN: f64 = 0.25;
+    const TURN_DEG: f64 = 2.0;
+    let (w, h) = (2048u32, 1536u32);
+    let mut img = LinearImage::new(w, h);
+    let (sin, cos) = TURN_DEG.to_radians().sin_cos();
+    for y in 0..h {
+        for x in 0..w {
+            // Output position in -1..1 (y down), turned back, then the lean undone.
+            let u = (f64::from(x) + 0.5) / f64::from(w) * 2.0 - 1.0;
+            let v = (f64::from(y) + 0.5) / f64::from(h) * 2.0 - 1.0;
+            let (u, v) = (u * cos + v * sin, -u * sin + v * cos);
+            // The facade's width: whole at the bottom (v = 1), 1 - LEAN at the top.
+            let sx = u / (1.0 + LEAN * (v - 1.0) / 2.0);
+            let sy = v;
+            let rgb = if sx.abs() > 0.8 || sy < -0.9 {
+                [0.55, 0.6, 0.7] // sky
+            } else {
+                // Windows: a 6 x 8 grid of dark panes in a light wall.
+                let (fx, fy) = ((sx + 0.8) / 1.6 * 6.0, (sy + 0.9) / 1.9 * 8.0);
+                let (ix, iy) = (fx.fract(), fy.fract());
+                if (0.2..0.8).contains(&ix) && (0.25..0.75).contains(&iy) {
+                    [0.04, 0.045, 0.05]
+                } else if ix < 0.03 || ix > 0.97 {
+                    [0.12, 0.1, 0.09] // pilasters
+                } else {
+                    [0.4, 0.34, 0.28]
+                }
+            };
+            img.set(x, y, rgb);
+        }
+    }
+    img
+}
+
+/// Two pairs of eyes on skin: red pupils, as a flash makes them, and a pet's
+/// pale green glow. For the Red Eye and Pet Eye tools (trial plan, part 4
+/// item 8), with no one's portrait.
+pub fn eyes() -> LinearImage {
+    let (w, h) = (1600u32, 1000u32);
+    let mut img = LinearImage::new(w, h);
+    let skin = srgb8_to_prophoto([224, 172, 140]);
+    fill(&mut img, 0, 0, w, h, skin);
+    let sclera = srgb8_to_prophoto([235, 232, 228]);
+    let iris = srgb8_to_prophoto([90, 62, 40]);
+    let catchlight = srgb8_to_prophoto([255, 255, 255]);
+    let pairs = [
+        (300.0, srgb8_to_prophoto([205, 25, 20])),
+        (700.0, srgb8_to_prophoto([190, 245, 170])),
+    ];
+    for (cy, pupil) in pairs {
+        for cx in [500.0, 1100.0] {
+            for y in 0..h {
+                for x in 0..w {
+                    let (dx, dy) = (f64::from(x) - cx, f64::from(y) - cy);
+                    let r = dx.hypot(dy);
+                    let rgb = if (dx + 10.0).hypot(dy + 10.0) < 5.0 {
+                        catchlight
+                    } else if r < 22.0 {
+                        pupil
+                    } else if r < 45.0 {
+                        iris
+                    } else if (dx / 110.0).powi(2) + (dy / 55.0).powi(2) < 1.0 {
+                        sclera
+                    } else {
+                        continue;
+                    };
+                    img.set(x, y, rgb);
+                }
+            }
+        }
+    }
+    img
+}
+
+/// One exposure of a window in a dark room, 10 stops from the room's corner
+/// to the sky: the middle bracket clips the sky, the bright one the whole
+/// window, and the dark one shows the room near black, as an HDR merge needs.
+fn bracket(name: &str) -> Option<LinearImage> {
+    let (_, stops) = BRACKETS.iter().find(|(n, _)| *n == name)?;
+    let gain = 2f64.powf(*stops);
+    let (w, h) = (1536u32, 1024u32);
+    let mut img = LinearImage::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = (f64::from(x) / f64::from(w), f64::from(y) / f64::from(h));
+            let inside = (0.55..0.9).contains(&u) && (0.15..0.6).contains(&v);
+            // Scene light in stops: the room falls off from 2^-3 to 2^-7,
+            // the window holds a sky from 2^0 up to 2^3 at its top.
+            let stops = if inside {
+                3.0 - 3.0 * (v - 0.15) / 0.45
+            } else {
+                -3.0 - 4.0 * ((u - 0.3).abs() + (v - 0.5).abs())
+            };
+            let tint = if inside {
+                [0.85, 0.95, 1.15]
+            } else {
+                [1.1, 1.0, 0.85]
+            };
+            let l = 2f64.powf(stops) * gain * 0.25;
+            img.set(x, y, tint.map(|t| (l * t).clamp(0.0, 1.0)));
+        }
+    }
+    Some(img)
 }
 
 /// Where [`dust`] puts its specks.

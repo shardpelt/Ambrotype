@@ -143,14 +143,31 @@ function Kit.withLook(settings, remembered)
   return t
 end
 
+-- A list setting as the manifest names it: a kit mask list by its first
+-- correction's name, a curve as "x/y x/y …" (Lightroom holds it as x, y,
+-- x, y, …), anything else (spots, Point Color) by its length.
+function Kit.listText(v)
+  if type(v[1]) == "table" and v[1].CorrectionName then
+    return v[1].CorrectionName
+  end
+  if type(v[1]) == "number" then
+    local out = {}
+    for i = 1, #v - 1, 2 do
+      out[#out + 1] = string.format("%g/%g", v[i], v[i + 1])
+    end
+    return table.concat(out, " ")
+  end
+  return #v .. " items"
+end
+
 local function same(a, b)
   if type(a) == "number" and type(b) == "number" then
     return math.abs(a - b) <= 1e-4 * math.max(1, math.abs(a))
   end
-  -- A kit mask (a DNG's own): Lightroom kept it if its first correction
-  -- still has the name the manifest gives.
+  -- A list a DNG carries (a kit mask, curve, spots): Lightroom kept it if it
+  -- still reads as the manifest names it.
   if type(a) == "string" and type(b) == "table" then
-    return type(b[1]) == "table" and b[1].CorrectionName == a
+    return Kit.listText(b) == a
   end
   -- A look: the same profile at the same Amount; an empty one is none.
   if type(a) == "table" then
@@ -193,7 +210,7 @@ end
 
 -- The format the trial plan uses for a session folder (2-real, 4-lens, …).
 function Kit.defaultFormat(session)
-  if session:find("^[2678]%-") then
+  if session:find("^[2678]%-") or session:find("^1[246]%-") then
     return "tiff-1024"
   elseif session:find("^4%-") then
     return "jpeg-full"
@@ -265,6 +282,41 @@ local function show(v)
     return v.Name and string.format("%s %g%%", v.Name, (v.Amount or 1) * 100) or "none"
   end
   return tostring(v)
+end
+
+-- A value for the resolved field: a table's values in order.
+local function flat(v)
+  if type(v) ~= "table" then
+    return tostring(v)
+  end
+  local out = {}
+  for i, x in ipairs(v) do
+    out[i] = flat(x)
+  end
+  return "[" .. table.concat(out, " ") .. "]"
+end
+
+-- What Lightroom worked out for a step, for the log: the white balance's
+-- Temperature and Tint (a preset's, or As Shot's), and any Upright analysis
+-- it holds.
+function Kit.resolved(s)
+  local out = {}
+  for _, k in ipairs { "Temperature", "Tint" } do
+    if s[k] ~= nil then
+      out[#out + 1] = k .. "=" .. tostring(s[k])
+    end
+  end
+  local names = {}
+  for k in pairs(s) do
+    if k:find("^Upright") then
+      names[#names + 1] = k
+    end
+  end
+  table.sort(names)
+  for _, k in ipairs(names) do
+    out[#out + 1] = k .. "=" .. flat(s[k])
+  end
+  return table.concat(out, "; ")
 end
 
 -- The differences as one field: Name wanted→got; …

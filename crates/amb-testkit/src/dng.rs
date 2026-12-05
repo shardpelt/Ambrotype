@@ -57,6 +57,9 @@ pub struct DngOptions<'a> {
     /// Embed a linear `ProfileToneCurve` (removes Adobe's default base curve).
     pub linear_tone_curve: bool,
     pub description: &'a str,
+    /// Shutter time in seconds, for a bracket an HDR merge reads (with f/8
+    /// and ISO 100, in the main IFD as TIFF/EP allows).
+    pub exposure_time: Option<f64>,
 }
 
 impl Default for DngOptions<'_> {
@@ -65,6 +68,7 @@ impl Default for DngOptions<'_> {
             xmp: None,
             linear_tone_curve: true,
             description: "Ambrotype synthetic target",
+            exposure_time: None,
         }
     }
 }
@@ -196,6 +200,11 @@ pub fn encode(image: &LinearImage, opts: &DngOptions) -> Vec<u8> {
     ];
     if opts.linear_tone_curve {
         entries.push(floats(50940, &[0.0, 0.0, 1.0, 1.0])); // ProfileToneCurve
+    }
+    if let Some(t) = opts.exposure_time {
+        entries.push(rationals(33434, &[t])); // ExposureTime
+        entries.push(rationals(33437, &[8.0])); // FNumber
+        entries.push(shorts(34855, &[100])); // ISOSpeedRatings
     }
     if let Some(xmp) = opts.xmp {
         entries.push(entry(700, BYTE, xmp.len() as u32, xmp.as_bytes().to_vec()));

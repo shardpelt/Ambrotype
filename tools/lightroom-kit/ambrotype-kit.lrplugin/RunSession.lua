@@ -125,7 +125,7 @@ local function run(context, job)
   local fresh = not LrFileUtils.exists(logPath)
   local log = assert(io.open(logPath, "a"))
   if fresh then
-    log:write(Kit.logLine { "file", "result", "differences" })
+    log:write(Kit.logLine { "file", "result", "differences", "resolved" })
   end
 
   -- Each raw's photo: its __baseline file, as Lightroom holds it after the
@@ -179,10 +179,12 @@ local function run(context, job)
     end
     local diffs = Kit.differences(wanted, photo:getDevelopSettings())
     export(photo, job, name)
+    -- Read after the export, when Lightroom has rendered the step.
+    local resolved = Kit.resolved(photo:getDevelopSettings())
     if not LrFileUtils.exists(target) then
-      return "no file", Kit.describe(diffs)
+      return "no file", Kit.describe(diffs), resolved
     end
-    return #diffs == 0 and "ok" or "settings differ", Kit.describe(diffs)
+    return #diffs == 0 and "ok" or "settings differ", Kit.describe(diffs), resolved
   end
 
   local progress = LrProgressScope { title = "Ambrotype kit: " .. job.name, functionContext = context }
@@ -194,12 +196,12 @@ local function run(context, job)
     end
     progress:setCaption(row.file)
     progress:setPortionComplete(i - 1, #job.rows)
-    local ok, result, detail = LrTasks.pcall(step, row)
+    local ok, result, detail, resolved = LrTasks.pcall(step, row)
     if not ok then
       result, detail = "failed", tostring(result)
     end
     if result ~= "skipped" then
-      log:write(Kit.logLine { row.file, result, detail or "" })
+      log:write(Kit.logLine { row.file, result, detail or "", resolved or "" })
       log:flush()
     end
     if result == "ok" or result == "skipped" then

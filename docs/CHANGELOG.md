@@ -2,6 +2,7 @@
 
 What landed, newest first. The newest 15 entries are in WHATS-NEXT.md's Recently done; they move here as newer ones arrive.
 
+- 2026-11-30: **Channel bleed** (`film-scans-in`, part): six `amb:Bleed**` settings (−50 to 50 percent) take dye crosstalk out of a negative's densities, inside the conversion and in the levels' measurement (`negative/bleed.rs`); Film Negative → Channel bleed. No per-film table and no colour-chart measuring yet ([GAPS.md](GAPS.md)).
 - 2026-11-30: **Flat-field profiles** (`film-scans-in`, part): a shot of the bare light makes a profile (a 64-cell grid of per-channel gains, `amb_engine::flat_field`, `amb_ops::flat_field`, saved by `amb_library::flat_fields`); `amb:FlatField` evens out any scan in sensor light before the crop, and the same on a region, a preview copy and the full render. `amb flatfield make|list`, Film Negative → Scan → Flat-field, key action "Flat-field" (`ui/develop/flat-field.js`, `tests/ui/scans.js`).
 - 2026-11-29: **One renderer** (`one-batch-renderer`): the editor's batch and library export and `amb render` turn a photo and its sidecar into pixels with `amb_ops::render`, so Upright, lens and camera profiles match (`amb render` now applies Upright); a test holds the editor's export and the batch render to the same bytes.
 - 2026-11-29: **Defringe, a profile's tone curve and the lens edges on the GPU** (`lens-warp-gpu`, `gpu-preview-cpu-steps` part): three kernels within 3e-7 of the CPU on lavapipe (`amb-gpu`'s `fringe.rs`, `tables.rs`); spot removal and masks are the CPU steps left.

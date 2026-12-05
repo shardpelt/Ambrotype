@@ -184,6 +184,7 @@ pub fn reach(masks: &Masks, cal: &Calibration, glow: &Glow, scale: f32) -> usize
                 0
             };
             local::reach(&contrast, &cal.local, scale)
+                + crate::local_tone::reach(&a.tone(), &cal.tone, scale)
                 + glow_reach
                 + noise.map_or(0, |n| detail::noise_reduction_reach(&n, &cal.detail))
                 + sharpness
@@ -298,11 +299,23 @@ impl Drawn {
     }
 
     /// Contrast, Highlights, Shadows, Whites, Blacks on display-linear light,
-    /// hue-preserving like the global ones.
+    /// hue-preserving like the global ones. Highlights and Shadows are the
+    /// local operator ([`crate::local_tone`]) run on a copy and blended in
+    /// through the mask, as the global ones run before the tone curve.
     pub fn apply_tone(&self, img: &mut Image, cal: &Calibration, lut_size: usize) {
         let lw = luminance_weights();
-        for (a, alpha) in self.each(|a| !a.tone().is_neutral()) {
-            let lut = tone::tone_lut(&a.tone(), &cal.tone, lut_size);
+        for (a, alpha) in self.each(|a| a.highlights != 0.0 || a.shadows != 0.0) {
+            let mut alt = img.clone();
+            crate::local_tone::apply_scaled(&mut alt, &a.tone(), &cal.tone, self.tile.scale());
+            blend(img, &alt, alpha);
+        }
+        let curve = |a: &LocalAdjustments| ToneControls {
+            highlights: 0.0,
+            shadows: 0.0,
+            ..a.tone()
+        };
+        for (a, alpha) in self.each(|a| !curve(a).is_neutral()) {
+            let lut = tone::tone_lut(&curve(a), &cal.tone, lut_size);
             img.rgb
                 .par_chunks_mut(3)
                 .zip(alpha.par_iter())

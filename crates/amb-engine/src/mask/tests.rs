@@ -546,6 +546,35 @@ fn a_masks_curve_applies_only_under_it() {
 }
 
 #[test]
+fn local_highlights_and_shadows_change_only_under_the_mask() {
+    // Lightroom moves a bright area with a mask's Highlights and a dark one
+    // with its Shadows (the trial's session 13); both used to render nothing.
+    for (tag, value, grey) in [
+        ("LocalHighlights2012", "-1", 0.4f32),
+        ("LocalShadows2012", "1", 0.03),
+    ] {
+        let mut c = correction(vec![linear("0.55", "0.45")]);
+        if let Value::Struct(m) = &mut c {
+            m.remove("LocalExposure2012");
+            m.insert(tag.into(), text(value));
+        }
+        let (m, _) = Masks::from_settings(&settings(vec![c]));
+        let (w, h) = (32, 64);
+        let mut img = Image::from_fn(w, h, |_, _| [grey; 3]);
+        let drawn = draw(&m, &img, (w, h), None, |v| v, &MaskStrengths::default());
+        drawn.apply_tone(&mut img, &Calibration::default(), 1025);
+        let top = img.get(16, 4)[0];
+        let moved = if value == "1" {
+            top > grey * 1.1
+        } else {
+            top < grey * 0.9
+        };
+        assert!(moved, "{tag} {value}: {grey} became {top}");
+        assert!((img.get(16, 60)[0] - grey).abs() < 1e-6, "{tag} outside");
+    }
+}
+
+#[test]
 fn inactive_corrections_and_disabled_panels_are_skipped() {
     let mut c = correction(vec![linear("1", "0")]);
     if let Value::Struct(m) = &mut c {

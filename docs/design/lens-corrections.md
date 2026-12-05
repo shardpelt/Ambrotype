@@ -93,7 +93,7 @@ Checked on real raws with the lensfun database:
 
 ## Open questions for the Lightroom trial
 
-- Does Lightroom fill blank areas with white? Does profile auto-scale also zoom *out* when a profile leaves room (barrel lenses)?
+- Lightroom fills blank areas with white, as we do (trial: Manual Distortion +100 leaves white edges, `lr-out/4-lens`). Open: does profile auto-scale also zoom *out* when a profile leaves room (barrel lenses)?
 - Profile CA: with Remove CA off, does an LCP's CA model still apply? (`profile_tca_always`, default no.)
 - Profile amount semantics: linear displacement for distortion and a gain power for vignetting are guesses.
 - Manual Distortion strength, the Lens Vignetting stops and Midpoint mapping, and the Defringe hue-slider-to-hue mapping and edge width all need fitting.

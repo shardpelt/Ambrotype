@@ -192,7 +192,7 @@ Lightroom keeps each photo's edit history and snapshots in its catalogue. Ours g
 - Anything that edits through `DevelopState` keeps it: the editor, library paste, `amb edit`, plugins and the MCP server. Exports never include it, and virtual copies start their own.
 - `amblib:Snapshots`: JSON text with each snapshot's name and full settings (`version` 1). Snapshots don't depend on the current settings, so they are always kept, and they are never trimmed.
 - The protocol commands are `save_snapshot` (also updates one), `apply_snapshot` (one undoable step), `rename_snapshot`, `delete_snapshot` and the `list_snapshots` query. Saving, renaming and deleting aren't edits and add no history step, as in Lightroom.
-- Lightroom may drop both when it rewrites the sidecar; then the photo simply opens with no history or snapshots. To check in the trial month.
+- Lightroom Classic 16 keeps `amblib:History` when it rewrites the sidecar (trial, 2026-12-03: a change, then Save Metadata to File). Snapshots weren't in that test; if Lightroom dropped them, the photo would simply open with none.
 
 ## Stacks
 

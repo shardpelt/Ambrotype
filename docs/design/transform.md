@@ -34,10 +34,10 @@ Lightroom keeps Guided's lines in `UprightFourSegments_*`, which nothing we can 
 The sliders build one homography on the lens-corrected frame, in stored orientation. In order:
 
 1. **Vertical and Horizontal** turn a virtual pinhole camera about the frame's x and y axes: H = K·R·K⁻¹. The camera's focal length is fixed (a 35 mm equivalent of 35 mm, with the frame's diagonal as 35 mm film's). Then the frame centre is moved back to its place at its old local size, so the photo keystones about its centre. ±100 is a 30° turn.
-2. **Rotate** about the centre.
-3. **Aspect**: the vertical stretch over the horizontal stretch is 2^(Aspect/100), at the same area.
+2. **Rotate** about the centre, clockwise for a positive value (Lightroom's, measured 2026-12-05).
+3. **Aspect**: the vertical stretch over the horizontal stretch is 1.2^(Aspect/100), at the same area (measured 2026-12-05).
 4. **Scale** about the centre.
-5. **X and Y** move the photo.
+5. **X and Y** move the photo right and up, ±100 by 0.75 of the width or height (measured 2026-12-05).
 
 The constants and signs live in `TransformStrengths` (the `transform` section of the calibration file).
 
@@ -73,9 +73,9 @@ Full on a building seen at an angle squares up its receding sides, as Lightroom'
 
 ## Open questions (for the Lightroom trial)
 
-1. **Signs.** Which way each slider moves the photo. Rendered, to fit: session `8-transform` (trial, 2026-12-04) has every slider at −100, −50, 50 and 100 on two raws and the edge pattern ([lightroom-trial-plan.md](../lightroom-trial-plan.md), Transform and masks as run).
-2. **Strengths** (rendered in `8-transform`, to fit). The tilt at ±100, the focal length (fixed, or the photo's own, as `UprightFocalLength35mm` hints), the Aspect ratio at ±100, and the offset at ±100. To check: a grid chart, each slider at five values.
+1. **Signs.** Answered (trial, 2026-12-05, session `14-upright`: a synthetic leaning facade whose answer is known, measured by its edges): a positive Rotate turns the photo clockwise and a positive Y moves it up, the opposite of our guesses; Vertical, Horizontal and X were right. Ours follow since that day. Session `8-transform` (2026-12-04) has every slider on two raws and the edge pattern too ([lightroom-trial-plan.md](../lightroom-trial-plan.md)).
+2. **Strengths.** Answered for Aspect (±100 is a ratio of 1.2: −100 widens the facade 1.10 times and shortens it 0.91) and the offsets (±50 moves 0.37 to 0.38 of the frame, so ±100 is 0.75), ours since 2026-12-05. Open: the tilt, which isn't linear in Lightroom (Vertical +50 makes 95 % of +100's keystone change and −50 65 % of −100's; ours about half), and the focal length (fixed, or the photo's own, as `UprightFocalLength35mm` hints).
 3. **Order** of Rotate, Aspect and Scale against the keystone, and whether Lightroom keeps the centre fixed.
 4. **Which frame** the crop, masks and spots refer to once a Transform is set.
-5. **Upright.** How close our corrections come to Lightroom's for each mode, and how strong Auto is (Lightroom's four modes are rendered on two raws and the edge pattern in `8-transform`). Whether `UprightTransform_0..5` hold Lightroom's solved transforms (one per mode?); if they do, a Lightroom sidecar could be rendered exactly, without solving.
+5. **Upright.** How close our corrections come to Lightroom's for each mode, and how strong Auto is (Lightroom's four modes are rendered on two raws and the edge pattern in `8-transform`). Whether `UprightTransform_0..5` hold Lightroom's solved transforms (one per mode?); if they do, a Lightroom sidecar could be rendered exactly, without solving. On the synthetic facade (`14-upright`, 2026-12-05) our Full and Vertical match Lightroom's, our Auto removes 31 % of the keystone where Lightroom's removes 77 %, and our Level leaves a little tilt (0.02 against 0.00, in dx/dy). On the owner's 17 photos (`16-own`) Lightroom's Upright left 3 alone that ours corrects.
 6. Answered (trial, 2026-12-04): the mode numbers are 0 Off, 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided. Still open: how Guided's lines are stored (`UprightFourSegments_*`).

@@ -23,8 +23,10 @@
 //! it into its single resampling pass: output pixel → crop → transformed
 //! frame → this map → lens-corrected frame → lens maps → source.
 //!
-//! Strengths and signs are guesses, kept in [`TransformStrengths`] until
-//! measured against Lightroom.
+//! Strengths and signs are kept in [`TransformStrengths`]. Rotate's and Y's
+//! signs, the offsets and Aspect are measured on Lightroom Classic 16's
+//! renders (the trial's `14-upright`, 2026-12-05); the keystone's tilt and
+//! focal length are still guesses.
 
 /// Strength and sign constants, fitted later against Lightroom sweeps.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -35,9 +37,11 @@ pub struct TransformStrengths {
     /// Focal length of the virtual camera, as a 35 mm equivalent (the frame's
     /// diagonal stands for 35 mm film's 43.3 mm).
     pub focal_35mm: f64,
-    /// Aspect ±100: the ratio of the vertical to the horizontal stretch.
+    /// Aspect ±100: the ratio of the vertical to the horizontal stretch
+    /// (Lightroom: −100 widens the facade 1.10× and shortens it 0.91×).
     pub max_aspect: f64,
-    /// X or Y ±100: the move as a fraction of the frame's width or height.
+    /// X or Y ±100: the move as a fraction of the frame's width or height
+    /// (Lightroom: ±50 moves 0.37 to 0.38 of it).
     pub max_offset: f64,
     /// Signs: +1 keeps the sense described on each field of [`Transform`].
     pub vertical_sign: f64,
@@ -55,8 +59,8 @@ impl Default for TransformStrengths {
 pub const DEFAULT_STRENGTHS: TransformStrengths = TransformStrengths {
     max_tilt: 30.0,
     focal_35mm: 35.0,
-    max_aspect: 2.0,
-    max_offset: 0.5,
+    max_aspect: 1.2,
+    max_offset: 0.75,
     vertical_sign: 1.0,
     horizontal_sign: 1.0,
     rotate_sign: 1.0,
@@ -72,14 +76,14 @@ pub struct Transform {
     /// `PerspectiveHorizontal` −100..100: positive makes the right side taller.
     pub horizontal: f64,
     /// `PerspectiveRotate` −10..10 degrees: positive turns the photo
-    /// counter-clockwise on screen (like `CropAngle`).
+    /// clockwise on screen (Lightroom's +10 is our old −10 exactly).
     pub rotate: f64,
     /// `PerspectiveAspect` −100..100: positive stretches vertically.
     pub aspect: f64,
     /// `PerspectiveScale` 50..150 percent.
     pub scale: f64,
     /// `PerspectiveX`, `PerspectiveY` −100..100: positive moves the photo
-    /// right and down.
+    /// right and up.
     pub offset_x: f64,
     pub offset_y: f64,
     /// `PerspectiveUpright`.
@@ -296,8 +300,8 @@ impl Transform {
             .to_radians();
         let m = tilt(alpha, beta, f)?;
 
-        // 2. Rotate: counter-clockwise on screen (y down) for a positive θ.
-        let rot = rotation((k.rotate_sign * self.rotate.clamp(-10.0, 10.0)).to_radians());
+        // 2. Rotate: clockwise on screen for a positive value.
+        let rot = rotation(-(k.rotate_sign * self.rotate.clamp(-10.0, 10.0)).to_radians());
 
         // 3. Aspect, keeping the area; 4. Scale.
         let g = k
@@ -308,10 +312,10 @@ impl Transform {
         let s = self.scale.clamp(50.0, 150.0) / 100.0;
         let stretch = Homography([[s / g, 0.0, 0.0], [0.0, s * g, 0.0], [0.0, 0.0, 1.0]]);
 
-        // 5. Offsets, in fractions of the width and height.
+        // 5. Offsets, in fractions of the width and height; positive Y is up.
         let ox = self.offset_x.clamp(-100.0, 100.0) / 100.0 * k.max_offset * w / d;
         let oy =
-            k.offset_y_sign * self.offset_y.clamp(-100.0, 100.0) / 100.0 * k.max_offset * h / d;
+            -k.offset_y_sign * self.offset_y.clamp(-100.0, 100.0) / 100.0 * k.max_offset * h / d;
         let shift = Homography([[1.0, 0.0, ox], [0.0, 1.0, oy], [0.0, 0.0, 1.0]]);
 
         let norm = shift.mul(&stretch).mul(&rot).mul(&m).mul(&upright);
@@ -465,14 +469,15 @@ mod tests {
     #[test]
     fn rotate_aspect_scale_and_offsets() {
         let c = ((W as f64 - 1.0) / 2.0, (H as f64 - 1.0) / 2.0);
-        // Rotate: a point right of the centre moves up (counter-clockwise).
+        // Lightroom Classic 16's renders (trial session 14-upright).
+        // Rotate: a point right of the centre moves down (clockwise).
         let f = t(|t| t.rotate = 10.0).forward(W, H, &K).unwrap();
-        assert!(f.apply(c.0 + 100.0, c.1).1 < c.1 - 10.0);
-        // Aspect +100: twice as tall as wide, same area.
+        assert!(f.apply(c.0 + 100.0, c.1).1 > c.1 + 10.0);
+        // Aspect +100: 1.2 times as tall as wide, same area.
         let f = t(|t| t.aspect = 100.0).forward(W, H, &K).unwrap();
         let sx = f.apply(c.0 + 1.0, c.1).0 - c.0;
         let sy = f.apply(c.0, c.1 + 1.0).1 - c.1;
-        assert!((sy / sx - 2.0).abs() < 1e-9 && (sx * sy - 1.0).abs() < 1e-9);
+        assert!((sy / sx - 1.2).abs() < 1e-9 && (sx * sy - 1.0).abs() < 1e-9);
         // Scale 50: half size about the centre.
         let f = t(|t| t.scale = 50.0).forward(W, H, &K).unwrap();
         assert!(close(
@@ -480,13 +485,13 @@ mod tests {
             (c.0 + 50.0, c.1 + 25.0),
             1e-9
         ));
-        // X +100 moves right by half the width; Y +100 down by half the height.
+        // X +100 moves right by 0.75 of the width; Y +100 up by 0.75 of the height.
         let f = t(|t| {
             t.offset_x = 100.0;
             t.offset_y = 100.0;
         })
         .forward(W, H, &K)
         .unwrap();
-        assert!(close(f.apply(c.0, c.1), (c.0 + 300.0, c.1 + 200.0), 1e-9));
+        assert!(close(f.apply(c.0, c.1), (c.0 + 450.0, c.1 - 300.0), 1e-9));
     }
 }

@@ -12,7 +12,9 @@
 //!   `Feather` 0..1, `Opacity` 0..1, and its shape in `Masks`: a
 //!   `Mask/Ellipse` (`X`, `Y` the centre; `SizeX`, `SizeY` half-extents as
 //!   fractions of the frame's width, so a round spot has equal sizes) or
-//!   `Mask/Paint` brush strokes.
+//!   `Mask/Paint` brush strokes. Lightroom Classic 16 also writes `Seed` on
+//!   the area and `Alpha`, `CenterValue` 1 and `PerimeterValue` 0 on its
+//!   ellipse, and leaves a spot without them undrawn (trial, 2026-12-05).
 //! - `RetouchInfo` (pre-2018) is a list of strings,
 //!   `centerX = 0.5, centerY = 0.4, radius = 0.02, sourceState = …,
 //!   sourceX = 0.6, sourceY = 0.4, spotType = heal`.
@@ -26,6 +28,8 @@ use crate::value::Value;
 pub const RETOUCH_TAG: &str = "RetouchAreas";
 pub const LEGACY_TAG: &str = "RetouchInfo";
 pub const ENABLE_TAG: &str = "EnableRetouch";
+/// The `Seed` Lightroom Classic 16 wrote on its own spots (trial, 2026-12-05).
+const SPOT_SEED: &str = "2";
 
 /// How a spot is filled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,6 +184,7 @@ pub fn new_area(
     }
     a.insert("Opacity".into(), number(opacity));
     a.insert("Feather".into(), number(feather));
+    a.insert("Seed".into(), Value::Text(SPOT_SEED.into()));
     let mut e: BTreeMap<String, Value> = BTreeMap::new();
     e.insert("What".into(), Value::Text("Mask/Ellipse".into()));
     e.insert("MaskActive".into(), boolean(true));
@@ -191,6 +196,9 @@ pub fn new_area(
     e.insert("Y".into(), number(centre.1));
     e.insert("SizeX".into(), number(radius));
     e.insert("SizeY".into(), number(radius));
+    e.insert("Alpha".into(), number(0.0));
+    e.insert("CenterValue".into(), number(1.0));
+    e.insert("PerimeterValue".into(), number(0.0));
     a.insert("Masks".into(), Value::Seq(vec![Value::Struct(e)]));
     a
 }
@@ -230,6 +238,18 @@ mod tests {
             text(&a, "SourceState").as_deref(),
             Some("sourceSetExplicitly")
         );
+        // What Lightroom Classic 16 writes on every spot and its ellipse
+        // (trial, 2026-12-05); a spot without them it leaves undrawn.
+        assert!(a.contains_key("Seed"));
+        let Some(Value::Seq(masks)) = a.get("Masks") else {
+            panic!("no Masks");
+        };
+        let Value::Struct(e) = &masks[0] else {
+            panic!("no ellipse");
+        };
+        assert_eq!(num(e, "Alpha"), Some(0.0));
+        assert_eq!(num(e, "CenterValue"), Some(1.0));
+        assert_eq!(num(e, "PerimeterValue"), Some(0.0));
         let mut g = a.clone();
         g.insert("SpotType".into(), Value::Text("heal_patchmatch".into()));
         g.insert("fill_method".into(), Value::Text("firefly".into()));

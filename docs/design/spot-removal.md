@@ -42,11 +42,11 @@ Spots run in order on the scene-linear image at the end of the first pipeline st
 
 ## Open questions (for the Lightroom trial)
 
-1. How Lightroom's heal blends (we fit a plane; Lightroom's result is smoother at the edges) and what `Feather` means exactly.
+1. How Lightroom's heal blends (we fit a plane; Lightroom's result is smoother at the edges) and what `Feather` means exactly. Against Lightroom's render of the same spots (trial, 2026-12-05, `13s-spots`), ours make 0.7 to 1.05 of its change for clone and 0.4 to 1.7 for heal, shaped differently. Lightroom's own heal and clone spots by hand are still to sample: its Heal and Clone buttons ignore computer use's clicks, so every spot placed there came out content-aware (`heal_patchmatch`, with `Seed` and patch-match fields: `pm_*`, the patch's digest and its target and search boxes in pixels).
 2. Whether `RetouchInfo`'s radius is in widths.
-3. Which fields Lightroom needs to read our areas: we write `SpotType`, `SourceState`, `Method`, `SourceX`, `OffsetY`, `Feather`, `Opacity` and the ellipse; not `Seed` or the patch-match fields.
+3. Answered (trial, 2026-12-05, `13-masks-spots` and the probe `13s-spots`): Lightroom Classic 16 leaves a spot undrawn without `Seed` on the area and `Alpha`, `CenterValue` and `PerimeterValue` on its ellipse. We write them since that day (`Seed` 2 and `Alpha` 0, `CenterValue` 1, `PerimeterValue` 0, as on Lightroom's own spots), and Lightroom draws our heal and clone spots. The patch-match fields aren't needed. A Size of 10 on a 1600×1000 frame is `SizeX` = `SizeY` = 0.016.
 4. Whether spots, like brushes, are placed before the lens corrections.
-5. Red eye (`RedEyeInfo`) and pet eye: the format is unknown; the trial keeps a sample ([lightroom-trial-plan.md](../lightroom-trial-plan.md) item 12).
+5. Red eye (`RedEyeInfo`) and pet eye: the format, from Lightroom's sidecar of the synthetic `eyes` target (trial, 2026-12-05, `15-hand`). It is a list of strings, one per eye, such as `x = 0.313636, y = 0.302703, width = 0.012908, height = 0.019600, alpha = -0.089710, density = 0.916613, strength = 0.176716, redBias = 0.472549, pupilSize = 0.500000, pupilDarkenAmount = 0.500000, adaptivePupilColor = 0, gammaEncodeCorrection = 1, showPetEyeHighlight = 1, highlightX = 0.591000, highlightY = 0.424000`. `x` and `y` are the eye's centre and `width` and `height` about the pupil's radius, as fractions of the frame's width and height; `pupilSize` and `pupilDarkenAmount` are the two sliders (0.5 at their default, 50). A pet eye has `adaptivePupilColor = 1` (and `redBias` 0.343 in the sample). `alpha`, `density`, `strength` and `redBias` look like what Lightroom's detection found; ours would write its own. Lightroom's renders of a red and a pet eye are in `lr-out/15-hand`.
 
 ## AI Remove (2026-11-02)
 

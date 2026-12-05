@@ -9,7 +9,7 @@ Each recipe lists the places a change touches, in order. A test (`crates/amb-cli
   - `amb do photo.dng "Name=value"` to edit it;
   - `amb stats photo.dng --json` to see the result as numbers;
   - `amb render photo.dng out.jpg` to export it.
-- **Before committing:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`, as AGENTS.md says. Cloud sessions can build the editor (`.claude/hooks/session-start.sh` installs its libraries).
+- **Before committing:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`, as AGENTS.md says. Cloud sessions can build the editor (`.claude/hooks/session-start.sh` installs its libraries; a session started outside the repo folder skips it: run `CLAUDE_CODE_REMOTE=true bash .claude/hooks/session-start.sh`).
 - **Editor changes, without a screen:**
   ```sh
   Xvfb :99 &

@@ -34,6 +34,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 - XMP (`crs:` Adobe tags plus our `amb:` tags), `.lrtemplate`, and XMP embedded in DNG and JPEG.
 - The tag registry (`data/tags.json`).
 - `color_grading.rs`: Color Grading's setting names as Lightroom keeps them (the shadow and highlight wheels' hue and saturation are its `SplitToning*` settings), the old `ColorGradeShadowHue`-style names Ambrotype once wrote (read as Lightroom's, by the parsers, the registry and the protocol), and Lightroom's Blending (100 for old split toning).
+- `white_balance.rs`: the light sources `WhiteBalance` can name (Daylight to Flash) and the Temperature and Tint Lightroom gives each, the same on every camera. The engine reads a name without numbers by this table (`WhiteBalance::from_settings`); a Temperature or Tint in the settings wins.
 - `process.rs`: which process version an edit is from (`is_old`: the engine reads an old edit's Basic sliders as today's), and the version a sidecar names when its edit names none (`with_current`: 15.4, as Lightroom Classic 16 writes, so Lightroom reads the edit as we do).
 - `files.rs` (`amb_presets::files`): where app-owned files are written atomically (synced temp file, rename) and read for rewriting (only "not found" means no file).
 - Preset Amount scaling.

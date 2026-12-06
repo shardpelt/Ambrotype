@@ -45,13 +45,7 @@ impl DevelopSettings {
             .get("WhiteBalance")
             .and_then(Value::as_str)
             .unwrap_or("As Shot");
-        let temperature = num(settings, "Temperature");
-        if wb_mode != "As Shot" {
-            if let Some(temperature) = temperature {
-                let tint = num(settings, "Tint");
-                s.white_balance = WhiteBalance::Custom { temperature, tint };
-            }
-        }
+        s.white_balance = WhiteBalance::from_settings(settings);
         s.wb_shift = [
             num(settings, "amb:WBShiftRed").unwrap_or(0.0),
             num(settings, "amb:WBShiftBlue").unwrap_or(0.0),

@@ -234,7 +234,7 @@ What the first batches left out, as kit sessions (`make-kit.sh`; `amb-testkit`'s
 
 Read from Lightroom's catalogue: a copy of `amb-measure.lrcat` with its `-wal` and `-shm` files, opened with sqlite, shows a change within seconds. Library's Quick Develop sets a white balance on many photos at once, and its menus take clicks.
 
-- **White balance presets are fixed numbers,** the same on all ten kit raws: Daylight 5500 K and tint +10, Cloudy 6500 and +10, Shade 7500 and +10, Tungsten 2850 and 0, Fluorescent 3800 and +21, Flash 5500 and 0. So a preset name alone is a table lookup (GAPS).
+- **White balance presets are fixed numbers,** the same on all ten kit raws: Daylight 5500 K and tint +10, Cloudy 6500 and +10, Shade 7500 and +10, Tungsten 2850 and 0, Fluorescent 3800 and +21, Flash 5500 and 0. So a preset name alone is a table lookup: `amb_presets::white_balance`, rendered since 2026-12-06 (what is left is in GAPS).
 - **Lightroom's Auto white balance** on the ten kit raws, for fitting ours: 1516 5500 K and +4, 1993 3000 and +6, 2414 5700 and +9, 2469 7500 and +3, 2783 5400 and +30, 3151 7500 and +15, 3581 2850 and 0, 4650 7500 and +18, 4662 4550 and +1, 983 6350 and +7.
 - **As Shot:** the catalogue holds Lightroom's As Shot Temperature and Tint. Against ours, four cameras are 220 to 460 K apart (GAPS has them); the GH5, Nikon Z 6 and our synthetic DNG agree.
 - **Crop:** the kit's crops had taken (the SDK doesn't report `HasCrop`, which read as "didn't take"). The catalogue's cropped sizes and our renders against Lightroom's settle the angle's sign and the corners: ours match ([design/crop.md](design/crop.md)). Where a turned box leaves the photo, Lightroom pulls it inside; ours doesn't yet.

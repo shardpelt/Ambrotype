@@ -22,7 +22,7 @@ Ctrl is ⌘ on a Mac. "Right-click" means on the photo, or on a thumbnail in the
 - **Edit it for me, as a start** → **Auto** (the wand in the toolbar, Ctrl+U): tone, white balance, lens corrections, a little vibrance, and a crooked horizon levelled, in one undo step.
 - **Brighter, darker, more contrast, recover highlights or shadows** → the **Basic** panel: **Exposure**, **Contrast**, **Highlights**, **Shadows**, **Whites**, **Blacks**. Auto (in Tone) does it for you.
 - **See the photo's colours as a wheel** → the **Vectorscope** switch above the sliders (or View → Histogram or vectorscope): hue as the angle, saturation as the distance, a skin-tone line, and a ring where the colour under the pointer lands.
-- **Wrong colours, too blue or yellow** → white balance in **Basic**: As Shot, Auto, or the **White Balance Picker** (W) and a click on something grey or white.
+- **Wrong colours, too blue or yellow** → white balance in **Basic**: As Shot, Auto, or the **White Balance Picker** (W) and a click on something grey or white. A Lightroom preset that names a light source (Daylight, Cloudy, Shade, Tungsten, Fluorescent, Flash) sets Lightroom's Temperature and Tint for it.
 - **More or less colourful** → **Vibrance** and **Saturation**; one colour at a time in the **Color Mixer**.
 - **Drag on the photo instead of hunting for a slider** → **Touch** (T): drag up or down on a tone or a colour. **Speed Edit**: hold Ctrl and drag left or right on the photo to change the slider you moved last (Shift: finer; editor only).
 - **Black and white** → the **Black & White** panel; it sets how bright each colour becomes in grey.

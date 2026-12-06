@@ -20,6 +20,31 @@ pub enum WhiteBalance {
     },
 }
 
+impl WhiteBalance {
+    /// The white balance an edit's settings ask for. A light source's name
+    /// stands for its Temperature and Tint
+    /// ([`amb_presets::white_balance::LIGHT_SOURCES`]), as in a Lightroom
+    /// preset, which holds the name alone. A Temperature or Tint in the
+    /// settings wins, since Lightroom writes both beside the name. Auto and
+    /// Custom have no numbers of their own: without a Temperature they are As
+    /// Shot.
+    pub fn from_settings(settings: &BTreeMap<String, Value>) -> WhiteBalance {
+        let mode = settings.get("WhiteBalance").and_then(Value::as_str);
+        if matches!(mode, None | Some("As Shot")) {
+            return WhiteBalance::AsShot;
+        }
+        let source = mode.and_then(amb_presets::white_balance::light_source);
+        let temperature = num(settings, "Temperature").or(source.map(|s| s.temperature));
+        match temperature {
+            Some(temperature) => WhiteBalance::Custom {
+                temperature,
+                tint: num(settings, "Tint").or(source.map(|s| s.tint)),
+            },
+            None => WhiteBalance::AsShot,
+        }
+    }
+}
+
 /// Which raw-default detail settings an edit leaves unset.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct UnsetDetail {

@@ -92,10 +92,10 @@ fn clamp_to_registry(key: &str, v: f64) -> f64 {
 
 /// Where the search starts from: the photo's white balance and its Color
 /// Grading tints as (u, v) = sat·(cos hue, sin hue).
-struct Start {
+pub(super) struct Start {
     rendered: bool,
-    temp: f64,
-    tint: f64,
+    pub(super) temp: f64,
+    pub(super) tint: f64,
     grading: [[f64; 2]; 2],
 }
 
@@ -109,7 +109,7 @@ const STAND_INS: [&str; 6] = [
 ];
 
 impl Start {
-    fn new(img: &CameraImage, base: &Settings) -> Start {
+    pub(super) fn new(img: &CameraImage, base: &Settings) -> Start {
         let custom = base
             .get("WhiteBalance")
             .and_then(Value::as_str)
@@ -124,10 +124,12 @@ impl Start {
                     .unwrap_or(0.0),
             )
         } else {
-            let shot = pipeline::as_shot_temp_tint(img);
-            match num(base, "Temperature").filter(|_| custom) {
-                Some(t) => (t, num(base, "Tint").unwrap_or(0.0)),
-                None => shot,
+            // What the photo renders with: a light source's name is its numbers.
+            match pipeline::WhiteBalance::from_settings(base) {
+                pipeline::WhiteBalance::Custom { temperature, tint } => {
+                    (temperature, tint.unwrap_or(0.0))
+                }
+                pipeline::WhiteBalance::AsShot => pipeline::as_shot_temp_tint(img),
             }
         };
         let tints = ["Shadow", "Highlight"].map(|zone| {

@@ -421,6 +421,19 @@ mod tests {
             Value::Text("Custom".into())
         );
         assert!(value_from_command(&info("WhiteBalance"), &json!("Candle"), &mut c).is_err());
+        // Each name is one with no numbers of its own, or a light source the
+        // engine has numbers for; and every light source can be set.
+        let sources = amb_presets::white_balance::LIGHT_SOURCES;
+        for name in WHITE_BALANCE_PRESETS {
+            assert!(
+                ["As Shot", "Auto", "Custom"].contains(name)
+                    || sources.iter().any(|s| s.name == *name),
+                "{name}"
+            );
+        }
+        for s in sources {
+            assert!(WHITE_BALANCE_PRESETS.contains(&s.name), "{}", s.name);
+        }
         assert_eq!(
             value_from_command(&info("ConvertToGrayscale"), &json!("True"), &mut c).unwrap(),
             Value::Bool(true)

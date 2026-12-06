@@ -49,6 +49,21 @@ fn settings(tags: &[(&str, f64)]) -> Settings {
 }
 
 #[test]
+fn the_search_starts_from_a_light_sources_numbers() {
+    let img = photo(48, 32);
+    // As a Lightroom preset holds it: the name alone renders 7500 K, +10.
+    let mut base = Settings::new();
+    base.insert("WhiteBalance".into(), Value::Text("Shade".into()));
+    let start = super::solve::Start::new(&img, &base);
+    assert_eq!((start.temp, start.tint), (7500.0, 10.0));
+    base.insert("Temperature".into(), Value::Number(7000.0));
+    let start = super::solve::Start::new(&img, &base);
+    assert_eq!((start.temp, start.tint), (7000.0, 10.0));
+    let shot = super::solve::Start::new(&img, &Settings::new());
+    assert_eq!((shot.temp, shot.tint), pipeline::as_shot_temp_tint(&img));
+}
+
+#[test]
 fn stats_of_the_same_image_are_the_same_distance_zero() {
     let img = photo(48, 32);
     let s = look_stats(&pipeline::render(&img, &develop_plain(&Settings::new())));

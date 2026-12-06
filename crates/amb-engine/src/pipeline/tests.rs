@@ -25,6 +25,75 @@ fn temperature_alone_keeps_the_as_shot_tint() {
 }
 
 #[test]
+fn a_light_source_alone_renders_its_temperature_and_tint() {
+    let max_diff = |a: &Image, b: &Image| {
+        a.rgb
+            .iter()
+            .zip(&b.rgb)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0, f32::max)
+    };
+    // As a Lightroom preset holds it: the name, no numbers.
+    let named = rendered_from(&[("WhiteBalance", "Daylight")]);
+    let numbers = rendered_from(&[
+        ("WhiteBalance", "Custom"),
+        ("Temperature", "5500"),
+        ("Tint", "+10"),
+    ]);
+    assert_eq!(max_diff(&named, &numbers), 0.0);
+    assert!(max_diff(&named, &rendered_from(&[])) > 1e-2);
+
+    for source in amb_presets::white_balance::LIGHT_SOURCES {
+        let (s, _) = DevelopSettings::from_settings(&map(&[("WhiteBalance", source.name)]));
+        assert_eq!(
+            s.white_balance,
+            WhiteBalance::Custom {
+                temperature: source.temperature,
+                tint: Some(source.tint)
+            },
+            "{}",
+            source.name
+        );
+    }
+    // Lightroom writes both numbers beside the name: they win, each alone too.
+    let custom =
+        |pairs: &[(&str, &str)]| DevelopSettings::from_settings(&map(pairs)).0.white_balance;
+    assert_eq!(
+        custom(&[
+            ("WhiteBalance", "Shade"),
+            ("Temperature", "7000"),
+            ("Tint", "-4")
+        ]),
+        WhiteBalance::Custom {
+            temperature: 7000.0,
+            tint: Some(-4.0)
+        }
+    );
+    assert_eq!(
+        custom(&[("WhiteBalance", "Shade"), ("Temperature", "7000")]),
+        WhiteBalance::Custom {
+            temperature: 7000.0,
+            tint: Some(10.0)
+        }
+    );
+    assert_eq!(
+        custom(&[("WhiteBalance", "Shade"), ("Tint", "-4")]),
+        WhiteBalance::Custom {
+            temperature: 7500.0,
+            tint: Some(-4.0)
+        }
+    );
+    // A name without numbers of its own still needs a Temperature.
+    for name in ["Auto", "Custom"] {
+        assert_eq!(custom(&[("WhiteBalance", name)]), WhiteBalance::AsShot);
+    }
+    assert_eq!(
+        custom(&[("WhiteBalance", "As Shot"), ("Temperature", "7000")]),
+        WhiteBalance::AsShot
+    );
+}
+
+#[test]
 fn a_white_balance_shift_moves_as_shot_too() {
     let img = busy(64, 48);
     let mean = |s: &DevelopSettings| {

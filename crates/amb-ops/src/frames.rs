@@ -97,7 +97,9 @@ fn scan(
     photo: &Path,
     layout: Layout,
 ) -> Result<(Vec<[f64; 4]>, amb_engine::raw::CameraImage), String> {
-    let settings = sidecar_settings(photo).0;
+    // Only the film type is read here: a sidecar that can't be read is
+    // refused where it would be written (`split`).
+    let settings = edit_to_change(photo).map(|e| e.0).unwrap_or_default();
     let img = amb_engine::raw::load(photo).map_err(|e| format!("{}: {e}", photo.display()))?;
     let small = amb_engine::raw::downscale(&img, amb_engine::pipeline::GLOBALS_LONG_SIDE);
     let found = frames::find(
@@ -154,6 +156,8 @@ pub fn make_copies(
 /// which photos are refused).
 pub fn split(photo: &Path, options: &Options) -> Result<Report, String> {
     check(photo)?;
+    // First, so a sidecar that can't be read stops a dry run too.
+    let (settings, text) = edit_to_change(photo)?;
     let crops = find(photo, options.layout)?;
     if crops.len() < 2 {
         return Err(
@@ -177,7 +181,6 @@ pub fn split(photo: &Path, options: &Options) -> Result<Report, String> {
         return Ok(report);
     }
     // The copies first, so they take the edit as it is; then the photo.
-    let (settings, text) = sidecar_settings(photo);
     let keywords = text
         .as_deref()
         .map(sidecar::read_info)
@@ -196,14 +199,19 @@ pub fn split(photo: &Path, options: &Options) -> Result<Report, String> {
     Ok(report)
 }
 
-/// A photo's edit and its sidecar text.
-fn sidecar_settings(photo: &Path) -> (BTreeMap<String, Value>, Option<String>) {
-    let text = amb_engine::sidecar_text(photo);
+/// A photo's edit, and the text its sidecar is written over
+/// (`amb_library::info::read_for_write`): the sidecar's, or without a
+/// sidecar the packet the photo keeps inside its own file (a scan edited in
+/// Lightroom). Started from nothing, the scan's new sidecar would hold only
+/// the crop and hide that edit. An error for a sidecar that can't be read,
+/// so it isn't written over.
+fn edit_to_change(photo: &Path) -> Result<(BTreeMap<String, Value>, Option<String>), String> {
+    let text = amb_library::info::read_for_write(photo)?;
     let settings = text
         .as_deref()
         .and_then(|t| amb_presets::xmp::parse_crs(t).ok())
         .unwrap_or_default();
-    (settings, text)
+    Ok((settings, text))
 }
 
 /// `settings` with the crop set to `crop` and no straightening.
@@ -308,6 +316,62 @@ mod tests {
         assert!(report.frames[1].path.ends_with("strip.png.copy-2.xmp"));
         assert!(report.frames[3].path.ends_with("strip.png.copy-4.xmp"));
         assert!(amb_engine::sidecar_text(&photo).is_none());
+        assert!(amb_library::virtual_copy::copies_of(&photo).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_split_keeps_the_edit_the_scan_holds_inside() {
+        // A scan edited in Lightroom keeps its edit, stars and keywords in
+        // its own file, with no sidecar. Split from nothing, its new sidecar
+        // held only the crop and hid that edit from then on.
+        let dir = temp("inside");
+        let photo = strip(&dir);
+        let settings = BTreeMap::from([("Contrast2012".to_string(), Value::Number(20.0))]);
+        let info = sidecar::PhotoInfo {
+            rating: Some(3),
+            keywords: vec!["roll 12".into()],
+            ..Default::default()
+        };
+        let packet = sidecar::merge_with_info("", &settings, Some(&info)).unwrap();
+        let mut bytes = std::fs::read(&photo).unwrap();
+        bytes.extend_from_slice(packet.as_bytes());
+        std::fs::write(&photo, bytes).unwrap();
+
+        split(&photo, &Options::default()).unwrap();
+        let copies = amb_library::virtual_copy::copies_of(&photo);
+        assert_eq!(copies.len(), 3);
+        // Every frame has the scan's edit and keywords, and its own crop.
+        for frame in std::iter::once(photo.clone()).chain(copies) {
+            let text = amb_engine::sidecar_text(&frame).unwrap();
+            let s = amb_presets::xmp::parse_crs(&text).unwrap();
+            let contrast = s.get("Contrast2012").and_then(Value::as_f64);
+            assert_eq!(contrast, Some(20.0), "{}", frame.display());
+            assert_eq!(s.get("HasCrop"), Some(&Value::Text("True".into())));
+            assert_eq!(sidecar::read_info(&text).keywords, ["roll 12"]);
+        }
+        // The scan keeps its stars; a copy starts without, as in Lightroom.
+        let own = sidecar::read_info(&amb_engine::sidecar_text(&photo).unwrap());
+        assert_eq!(own.rating, Some(3));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_sidecar_that_cannot_be_read_is_left_as_it_was() {
+        // Read as "no sidecar", it was written over with only the crop.
+        let dir = temp("unreadable");
+        let photo = strip(&dir);
+        let side = amb_engine::sidecar_path(&photo);
+        std::fs::write(&side, [b'<', 0xFF, 0xFE]).unwrap();
+        let e = split(&photo, &Options::default()).unwrap_err();
+        assert!(e.contains("left as it was"), "{e}");
+        // A dry run says so too, rather than promising frames.
+        let dry = Options {
+            dry_run: true,
+            ..Options::default()
+        };
+        assert!(split(&photo, &dry).is_err());
+        assert_eq!(std::fs::read(&side).unwrap(), [b'<', 0xFF, 0xFE]);
         assert!(amb_library::virtual_copy::copies_of(&photo).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

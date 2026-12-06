@@ -71,11 +71,11 @@ pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
     })
 }
 
-/// Add `keywords` to the sidecar of `photo` (making one if needed).
+/// Add `keywords` to the sidecar of `photo` (making one if needed, from the
+/// edit and keywords a DNG edited in Lightroom keeps inside).
 fn add_keywords(photo: &Path, keywords: &[String]) -> Result<(), String> {
-    let mut info = crate::info::read_info(photo);
-    info.keywords.extend(keywords.iter().cloned());
-    crate::info::write_info(photo, &info).map(|_| ())
+    crate::info::update_info(photo, |info| info.keywords.extend(keywords.iter().cloned()))
+        .map(|_| ())
 }
 
 /// Apply `preset` to `photo`'s edit, unless its sidecar, or without one

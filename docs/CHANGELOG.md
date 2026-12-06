@@ -2,6 +2,7 @@
 
 What landed, newest first. The newest 15 entries are in WHATS-NEXT.md's Recently done; they move here as newer ones arrive.
 
+- 2026-12-01: **The assistant, `amb` and MCP ask before a photo's first AI part** (the owner's decision): the assistant holds such an edit and the page asks after its reply; `amb edit`, `amb do` and MCP's `edit_photo` refuse it until sent again with `--ai-ok` / `ai_ok` ([design/ai-free.md](design/ai-free.md)).
 - 2026-12-01: **AI tools carry an AI tag; the first AI step on a clean photo asks**: one theme colour (`--ai`) and a tag on every `data-ai` control, and an edit that adds the first AI part asks once ([design/ai-free.md](design/ai-free.md)).
 - 2026-11-30: **Themes get three corner sizes and their own CSS**: `radius-box` (lists, tiles, cards) and `radius-pop` (dialogs, menus, toasts) beside `radius` (controls), both falling back to it; and a `css` string drawn over the editor's, checked so it can't load files or reach the network ([ai/ui-layouts.md](ai/ui-layouts.md)). Van Gogh uses both.
 - 2026-11-30: **Van Gogh layout and theme** (Appearance, Ctrl+L): the photo first with the panels in three tabs (Light, Colour, Finish), and a night-blue, chrome-yellow theme with small corners, no glow or glass and body text over 4.5:1, after the anti-template advice of the unslop-anything skill (MIT). (hub `looks/`, synced in)

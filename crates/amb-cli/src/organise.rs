@@ -72,7 +72,7 @@ fn collections_dir(options: &Options) -> Result<PathBuf, String> {
     }
 }
 
-pub(crate) use amb_library::info::{read_info, write_info};
+pub(crate) use amb_library::info::{read_info, read_to_change, update_info};
 
 /// "1 photo", "2 photos".
 fn photos_n(n: usize) -> String {
@@ -221,54 +221,61 @@ pub(crate) fn tag(
     }
     let mut out = Vec::new();
     for p in &photos {
-        let mut i = read_info(p);
-        if let Some(r) = rating {
-            i.rating = (r > 0).then_some(r);
-        }
-        if let Some(l) = &label {
-            i.label = l.clone();
-        }
-        if let Some(f) = flag {
-            i.flag = f;
-        }
-        if place.is_some() {
-            i.gps = place.clone();
-        }
-        if rotate.is_some() || flip {
-            if amb_engine::virtual_copy_of(p).is_some() {
-                return Err(format!(
-                    "{}: a virtual copy turns with its photo: turn the photo itself",
-                    p.display()
-                ));
-            }
-            let base = i
-                .orientation
-                .unwrap_or_else(|| amb_engine::orientation::camera(p));
-            i.orientation = Some(amb_engine::orientation::turned(
-                base,
-                rotate.unwrap_or(0),
-                flip,
+        let turns = rotate.is_some() || flip;
+        if turns && amb_engine::virtual_copy_of(p).is_some() {
+            return Err(format!(
+                "{}: a virtual copy turns with its photo: turn the photo itself",
+                p.display()
             ));
         }
-        let lower: Vec<String> = remove.iter().map(|k| k.to_lowercase()).collect();
-        i.keywords.retain(|k| !lower.contains(&k.to_lowercase()));
-        for k in &add {
-            amb_library::keywords::add_entry(&mut i, k);
-        }
-        for (key, field) in [
-            ("--title", &mut i.title),
-            ("--caption", &mut i.caption),
-            ("--creator", &mut i.creator),
-            ("--copyright", &mut i.copyright),
-        ] {
-            if let Some(v) = options.get(key) {
-                *field = Some(v.to_string());
+        // Made to the info the write starts from: the sidecar's, or without
+        // one what the photo keeps inside its own file.
+        let change = |i: &mut sidecar::PhotoInfo| {
+            if let Some(r) = rating {
+                i.rating = (r > 0).then_some(r);
             }
-        }
+            if let Some(l) = &label {
+                i.label = l.clone();
+            }
+            if let Some(f) = flag {
+                i.flag = f;
+            }
+            if place.is_some() {
+                i.gps = place.clone();
+            }
+            if turns {
+                let base = i
+                    .orientation
+                    .unwrap_or_else(|| amb_engine::orientation::camera(p));
+                i.orientation = Some(amb_engine::orientation::turned(
+                    base,
+                    rotate.unwrap_or(0),
+                    flip,
+                ));
+            }
+            let lower: Vec<String> = remove.iter().map(|k| k.to_lowercase()).collect();
+            i.keywords.retain(|k| !lower.contains(&k.to_lowercase()));
+            for k in &add {
+                amb_library::keywords::add_entry(i, k);
+            }
+            for (key, field) in [
+                ("--title", &mut i.title),
+                ("--caption", &mut i.caption),
+                ("--creator", &mut i.creator),
+                ("--copyright", &mut i.copyright),
+            ] {
+                if let Some(v) = options.get(key) {
+                    *field = Some(v.to_string());
+                }
+            }
+        };
         let written = if dry_run {
-            i.cleaned()
+            read_to_change(p).map(|mut i| {
+                change(&mut i);
+                i.cleaned()
+            })?
         } else {
-            write_info(p, &i)?
+            update_info(p, change)?
         };
         out.push(serde_json::json!({ "path": p, "info": written }));
     }
@@ -308,19 +315,19 @@ pub(crate) fn duplicates(args: &[&str], options: &Options, json: bool) -> Result
         if stack {
             let id = format!("d{}{i}", std::process::id());
             for (k, p) in g.photos.iter().enumerate() {
-                let mut info = read_info(p);
-                info.stack = Some(sidecar::StackRef {
-                    id: id.clone(),
-                    top: k == 0,
-                });
-                write_info(p, &info)?;
+                update_info(p, |info| {
+                    info.stack = Some(sidecar::StackRef {
+                        id: id.clone(),
+                        top: k == 0,
+                    });
+                })?;
             }
         }
         if reject {
             for (k, p) in g.photos.iter().enumerate() {
-                let mut info = read_info(p);
-                info.flag = Some(if k == 0 { Flag::Pick } else { Flag::Reject });
-                write_info(p, &info)?;
+                update_info(p, |info| {
+                    info.flag = Some(if k == 0 { Flag::Pick } else { Flag::Reject });
+                })?;
             }
         }
     }

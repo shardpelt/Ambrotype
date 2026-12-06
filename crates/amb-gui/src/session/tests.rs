@@ -628,3 +628,40 @@ fn a_rating_save_adopts_a_develop_change_made_on_disk() {
     assert!(on_disk.contains("Exposure2012"), "not written over");
     assert_eq!(Session::open(&path).unwrap().info.rating, Some(2));
 }
+
+#[test]
+fn rating_a_dng_keeps_the_edit_it_holds_inside() {
+    use amb_protocol::sidecar::{self, PhotoInfo};
+    // A DNG as Lightroom writes it: the edit and three stars in the file's
+    // own XMP packet, and no sidecar.
+    let inside = PhotoInfo {
+        rating: Some(3),
+        ..Default::default()
+    };
+    let settings = BTreeMap::from([("Contrast2012".to_string(), Value::Number(20.0))]);
+    let packet = sidecar::merge_with_info("", &settings, Some(&inside)).unwrap();
+    let path = synthetic("ramp");
+    amb_testkit::dng::write(
+        &path,
+        &amb_testkit::patterns::generate("ramp").unwrap(),
+        &amb_testkit::dng::DngOptions {
+            xmp: Some(&packet),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut s = Session::open(&path).unwrap();
+    assert_eq!(s.info.rating, Some(3));
+    let info = PhotoInfo {
+        rating: Some(5),
+        ..s.info.clone()
+    };
+    s.set_info(&info).unwrap();
+    // The sidecar this made holds the photo's own edit too: made from
+    // nothing, it would hide it from then on.
+    let on_disk = std::fs::read_to_string(&s.sidecar).unwrap();
+    assert!(on_disk.contains("Contrast2012"), "{on_disk}");
+    let again = Session::open(&path).unwrap();
+    assert_eq!(again.info.rating, Some(5));
+    assert!(again.state.settings().contains_key("Contrast2012"));
+}

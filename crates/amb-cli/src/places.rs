@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::organise::{Options, photos, read_info, write_info};
+use crate::organise::{Options, photos, read_info, update_info};
 use crate::print_json;
 
 /// `amb place --gpx`: where photos were taken, from a GPS track.
@@ -38,7 +38,7 @@ pub(crate) fn place(
     let mut placed = Vec::new();
     let (mut kept, mut unplaced) = (0, 0);
     for p in &photos {
-        let mut info = read_info(p);
+        let info = read_info(p);
         let camera = amb_engine::raw::read_metadata(&amb_engine::source_path(p)).ok();
         let camera_gps = camera.as_ref().is_some_and(|(_, m)| m.gps.is_some());
         if !replace && (info.place().is_some() || camera_gps) {
@@ -55,9 +55,8 @@ pub(crate) fn place(
             unplaced += 1;
             continue;
         };
-        info.gps = Some(format!("{lat:.6},{lon:.6}"));
         if !dry_run {
-            write_info(p, &info)?;
+            update_info(p, |i| i.gps = Some(format!("{lat:.6},{lon:.6}")))?;
         }
         placed.push(serde_json::json!({ "path": p, "lat": lat, "lon": lon }));
     }
@@ -124,9 +123,9 @@ fn guess_places(
     let guesses = amb_library::places::guess(&list, within, clock * 60.0);
     if !dry_run {
         for g in &guesses {
-            let mut info = read_info(&g.path);
-            info.gps = Some(format!("{:.6},{:.6}", g.lat, g.lon));
-            write_info(&g.path, &info)?;
+            update_info(&g.path, |info| {
+                info.gps = Some(format!("{:.6},{:.6}", g.lat, g.lon));
+            })?;
         }
     }
     if json {

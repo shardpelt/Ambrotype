@@ -572,7 +572,12 @@ impl Session {
             self.reload_sidecar()?;
             on_disk = std::fs::read_to_string(&self.sidecar).ok();
         }
-        let text = sidecar::with_info(on_disk.as_deref(), info).map_err(|e| e.to_string())?;
+        // No sidecar yet: it starts from the edit the photo keeps inside its
+        // own file (a DNG from Lightroom), which it would hide otherwise.
+        let base = on_disk
+            .filter(|text| !text.trim().is_empty())
+            .or_else(|| amb_library::info::inside_to_keep(&self.path));
+        let text = sidecar::with_info(base.as_deref(), info).map_err(|e| e.to_string())?;
         sidecar::write_atomic(&self.sidecar, &text).map_err(|e| e.to_string())?;
         self.info = sidecar::read_info(&text);
         self.base_xmp = Some(text);

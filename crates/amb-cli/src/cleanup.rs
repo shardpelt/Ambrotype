@@ -7,7 +7,7 @@ use amb_ops::cleanup::{self, Options as Find};
 use amb_protocol::sidecar::Flag;
 use std::path::Path;
 
-use crate::organise::{Options, open_catalog, photos, read_info, write_info};
+use crate::organise::{Options, open_catalog, photos, update_info};
 use crate::print_json;
 
 const TESTS: [&str; 6] = ["dupes", "bursts", "blurry", "eyes", "exposure", "rejected"];
@@ -63,9 +63,7 @@ pub(crate) fn cleanup(
     }
     if !dry_run && reject {
         for p in &paths {
-            let mut info = read_info(p);
-            info.flag = Some(Flag::Reject);
-            write_info(p, &info)?;
+            update_info(p, |info| info.flag = Some(Flag::Reject))?;
         }
     }
     if !dry_run && trash && !paths.is_empty() {

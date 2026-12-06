@@ -4,12 +4,21 @@
 //! The sidecar is read where it is: the `.xmp` beside the photo, or a
 //! Lightroom catalogue opened in place when it knows the photo
 //! (`amb_engine::sidecar_text`). Writing keeps everything else in it.
+//!
+//! A photo with no sidecar may keep an edit, a rating and keywords inside
+//! its own file, as Lightroom writes a DNG's or a JPEG's. Its first sidecar
+//! starts from that packet ([`inside_to_keep`]): made from nothing it would
+//! hold only the info, and a sidecar always wins, so the photo's own edit
+//! would be hidden from then on. So a change starts from
+//! [`read_to_change`], not from [`read_info`].
 
 use amb_protocol::sidecar::{self, PhotoInfo};
 use serde::Deserialize;
 use std::path::Path;
 
-/// A photo's info as its sidecar says (the default when it has none).
+/// A photo's info as its sidecar says (the default when it has none). It is
+/// for showing and doesn't open the photo; to change the info, start from
+/// [`read_to_change`].
 pub fn read_info(photo: &Path) -> PhotoInfo {
     amb_engine::sidecar_text(photo)
         .as_deref()
@@ -17,25 +26,68 @@ pub fn read_info(photo: &Path) -> PhotoInfo {
         .unwrap_or_default()
 }
 
-/// The photo's sidecar text for a write that keeps the rest of it: `None`
-/// when there is no sidecar, an error naming the file when there is one we
-/// can't read, so it is left as it was.
+/// The XMP packet `photo` keeps inside its own file
+/// ([`crate::edit::inside`]: a DNG's, a rendered image's), for its first
+/// sidecar to start from, so the edit in it stays. `None` when it has none,
+/// or one we can't write back: that one is left alone, as an edit command
+/// leaves a packet it can't read.
+pub fn inside_to_keep(photo: &Path) -> Option<String> {
+    crate::edit::inside(photo)
+        .filter(|packet| sidecar::with_info(Some(packet.as_str()), &PhotoInfo::default()).is_ok())
+}
+
+/// What a write of the photo's sidecar starts from, so the rest of it
+/// stays: the sidecar's text, or without a sidecar the packet inside the
+/// photo ([`inside_to_keep`]). `None` when there is neither; an error
+/// naming the file when there is a sidecar we can't read, so it is left as
+/// it was.
 pub(crate) fn read_for_write(photo: &Path) -> Result<Option<String>, String> {
-    amb_engine::sidecar_read(photo).map_err(|e| {
+    let beside = amb_engine::sidecar_read(photo).map_err(|e| {
         format!(
             "Couldn't read {} ({e}), so it was left as it was.",
             amb_engine::sidecar_path(photo).display()
         )
-    })
+    })?;
+    Ok(beside.or_else(|| inside_to_keep(photo)))
+}
+
+/// A photo's info, to change and give to [`write_info`]: the info in what
+/// the write starts from. With a sidecar that is [`read_info`]. Without
+/// one it is the rating, label and keywords the photo keeps inside its own
+/// file: they reach the new sidecar with the edit, so a change is made to
+/// them (a keyword is added to those inside, a rating of none clears the
+/// one inside) and what comes back from the write shows them.
+pub fn read_to_change(photo: &Path) -> Result<PhotoInfo, String> {
+    Ok(info_in(read_for_write(photo)?.as_deref()))
+}
+
+/// The info in a sidecar's text (the default for none).
+fn info_in(text: Option<&str>) -> PhotoInfo {
+    text.map(sidecar::read_info).unwrap_or_default()
 }
 
 /// Write `info` into the photo's sidecar, keeping everything else in it, and return what was written.
+/// `info` is the whole info: start it from [`read_to_change`].
 pub fn write_info(photo: &Path, info: &PhotoInfo) -> Result<PhotoInfo, String> {
-    let path = amb_engine::sidecar_path(photo);
     // From a Lightroom catalogue opened in place, when it knows the photo.
     let on_disk = read_for_write(photo)?;
-    let text = sidecar::with_info(on_disk.as_deref(), info).map_err(|e| e.to_string())?;
-    sidecar::write_atomic(&path, &text).map_err(|e| e.to_string())?;
+    write_over(photo, on_disk.as_deref(), info)
+}
+
+/// Change a photo's info and write it to its sidecar: `change` is made to
+/// the info of [`read_to_change`]. Returns what was written.
+pub fn update_info(photo: &Path, change: impl FnOnce(&mut PhotoInfo)) -> Result<PhotoInfo, String> {
+    // Read once: a photo with no sidecar is read whole for its packet.
+    let on_disk = read_for_write(photo)?;
+    let mut info = info_in(on_disk.as_deref());
+    change(&mut info);
+    write_over(photo, on_disk.as_deref(), &info)
+}
+
+/// [`write_info`] over `on_disk`, what [`read_for_write`] gave.
+fn write_over(photo: &Path, on_disk: Option<&str>, info: &PhotoInfo) -> Result<PhotoInfo, String> {
+    let text = sidecar::with_info(on_disk, info).map_err(|e| e.to_string())?;
+    sidecar::write_atomic(&amb_engine::sidecar_path(photo), &text).map_err(|e| e.to_string())?;
     Ok(sidecar::read_info(&text))
 }
 
@@ -164,9 +216,10 @@ impl InfoChange {
 /// Write a change to one photo's sidecar (not the open photo: the session
 /// owns that one). Returns the new info.
 pub fn change_info(photo: &Path, change: &InfoChange) -> Result<PhotoInfo, String> {
-    read_for_write(photo)?;
-    let info = change.apply(&change.base(read_info(photo), photo)?);
-    write_info(photo, &info)
+    // Read once: a photo with no sidecar is read whole for its packet.
+    let on_disk = read_for_write(photo)?;
+    let info = change.apply(&change.base(info_in(on_disk.as_deref()), photo)?);
+    write_over(photo, on_disk.as_deref(), &info)
 }
 
 /// Put `other` in the stack `original` is in (top of a new one when it is in
@@ -191,15 +244,204 @@ pub fn stack_with(original: &PhotoInfo, other: &Path) -> Result<Option<PhotoInfo
             (id, Some(info))
         }
     };
-    let mut info = read_info(other);
-    info.stack = Some(sidecar::StackRef { id, top: false });
-    write_info(other, &info)?;
+    update_info(other, |info| {
+        info.stack = Some(sidecar::StackRef { id, top: false });
+    })?;
     Ok(joined)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use amb_presets::Value;
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    /// A folder for one test, empty.
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("amb-info-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The XMP packet Lightroom keeps inside a photo it edited: Level
+    /// Upright and some contrast, four stars, a red label, two keywords.
+    fn lightroom_packet() -> String {
+        let settings = BTreeMap::from([
+            ("PerspectiveUpright".to_string(), Value::Number(3.0)),
+            ("Contrast2012".to_string(), Value::Number(20.0)),
+        ]);
+        let info = PhotoInfo {
+            rating: Some(4),
+            label: Some("Red".into()),
+            keywords: vec!["holiday".into(), "beach".into()],
+            ..Default::default()
+        };
+        sidecar::merge_with_info("", &settings, Some(&info)).unwrap()
+    }
+
+    /// A file that holds [`lightroom_packet`] among other bytes, as a DNG or
+    /// a JPEG edited in Lightroom does. Nothing here decodes it.
+    fn with_edit_inside(path: &Path) {
+        let mut bytes = vec![0xffu8, 0xd8, 0x00];
+        bytes.extend_from_slice(lightroom_packet().as_bytes());
+        bytes.extend_from_slice(&[0x00, 0xff]);
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    /// The develop setting `name` in the sidecar `file`.
+    fn setting(file: &Path, name: &str) -> Option<f64> {
+        let text = std::fs::read_to_string(file).unwrap();
+        let settings = amb_presets::xmp::parse_crs(&text).unwrap();
+        settings.get(name).and_then(Value::as_f64)
+    }
+
+    fn add(keyword: &str) -> InfoChange {
+        InfoChange {
+            add_keywords: vec![keyword.into()],
+            ..InfoChange::default()
+        }
+    }
+
+    #[test]
+    fn a_first_change_of_a_dng_keeps_the_edit_and_the_info_inside_it() {
+        let dir = folder("inside");
+        // A real DNG, its packet where a DNG names it (TIFF tag 700).
+        let photo = dir.join("IMG_0001.dng");
+        let packet = lightroom_packet();
+        amb_testkit::dng::write(
+            &photo,
+            &amb_testkit::patterns::generate("ramp").unwrap(),
+            &amb_testkit::dng::DngOptions {
+                xmp: Some(&packet),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let sidecar = dir.join("IMG_0001.xmp");
+        // Shown, it is as before: the sidecar only, and there is none.
+        assert_eq!(read_info(&photo), PhotoInfo::default());
+
+        let written = change_info(&photo, &add("sunset")).unwrap();
+        // The new sidecar holds the photo's own edit, so it doesn't hide it,
+        assert_eq!(setting(&sidecar, "PerspectiveUpright"), Some(3.0));
+        assert_eq!(setting(&sidecar, "Contrast2012"), Some(20.0));
+        // and its own info with the change made to it. What was written
+        // comes back, so nothing is dropped or added unseen.
+        assert_eq!(written.rating, Some(4));
+        assert_eq!(written.label.as_deref(), Some("Red"));
+        assert_eq!(written.keywords, ["holiday", "beach", "sunset"]);
+        assert_eq!(read_info(&photo), written);
+
+        // From then on the sidecar is the photo's info and its edit.
+        let clear = InfoChange {
+            rating: Some(0),
+            ..InfoChange::default()
+        };
+        assert_eq!(change_info(&photo, &clear).unwrap().rating, None);
+        assert_eq!(read_info(&photo).keywords.len(), 3);
+        assert_eq!(setting(&sidecar, "PerspectiveUpright"), Some(3.0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_first_change_is_made_to_the_info_inside() {
+        let dir = folder("inside-change");
+        // Clearing the rating and removing a keyword act on those inside.
+        let a = dir.join("a.dng");
+        with_edit_inside(&a);
+        let clear = InfoChange {
+            rating: Some(0),
+            remove_keywords: vec!["Holiday".into()],
+            ..InfoChange::default()
+        };
+        let written = change_info(&a, &clear).unwrap();
+        assert_eq!(written.rating, None);
+        assert_eq!(written.keywords, ["beach"]);
+        assert_eq!(setting(&dir.join("a.xmp"), "Contrast2012"), Some(20.0));
+
+        // The whole info, read to change and written back: a JPEG's too.
+        let b = dir.join("b.jpg");
+        with_edit_inside(&b);
+        let mut info = read_to_change(&b).unwrap();
+        assert_eq!(info.rating, Some(4));
+        info.rating = Some(1);
+        let written = write_info(&b, &info).unwrap();
+        assert_eq!(written.rating, Some(1));
+        assert_eq!(written.keywords, ["holiday", "beach"]);
+        assert_eq!(
+            setting(&dir.join("b.jpg.xmp"), "PerspectiveUpright"),
+            Some(3.0)
+        );
+
+        // A change by a function, and a photo put under another in a stack.
+        let c = dir.join("c.dng");
+        with_edit_inside(&c);
+        let written = update_info(&c, |info| info.label = None).unwrap();
+        assert_eq!((written.rating, written.label), (Some(4), None));
+        let d = dir.join("d.dng");
+        with_edit_inside(&d);
+        stack_with(&PhotoInfo::default(), &d).unwrap();
+        assert!(read_info(&d).stack.is_some());
+        for sidecar in ["c.xmp", "d.xmp"] {
+            assert_eq!(setting(&dir.join(sidecar), "Contrast2012"), Some(20.0));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_sidecar_that_exists_is_changed_as_before() {
+        let dir = folder("sidecar-wins");
+        let photo = dir.join("IMG_0002.dng");
+        with_edit_inside(&photo);
+        // Its own sidecar: another contrast, two stars, no Upright.
+        let sidecar = dir.join("IMG_0002.xmp");
+        let ours = BTreeMap::from([("Contrast2012".to_string(), Value::Number(-10.0))]);
+        let two_stars = PhotoInfo {
+            rating: Some(2),
+            ..Default::default()
+        };
+        let text = sidecar::merge_with_info("", &ours, Some(&two_stars)).unwrap();
+        std::fs::write(&sidecar, text).unwrap();
+
+        assert_eq!(read_to_change(&photo).unwrap(), read_info(&photo));
+        let written = change_info(&photo, &add("sunset")).unwrap();
+        assert_eq!((written.rating, written.label), (Some(2), None));
+        assert_eq!(written.keywords, ["sunset"]);
+        assert_eq!(setting(&sidecar, "Contrast2012"), Some(-10.0));
+        assert_eq!(setting(&sidecar, "PerspectiveUpright"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_a_packet_rendering_reads_starts_a_sidecar() {
+        let dir = folder("kinds");
+        // Another raw's packet is left alone, as rendering leaves it.
+        let raw = dir.join("IMG_0003.nef");
+        with_edit_inside(&raw);
+        let written = change_info(&raw, &add("sunset")).unwrap();
+        assert_eq!((written.rating, written.keywords.len()), (None, 1));
+        assert_eq!(setting(&dir.join("IMG_0003.xmp"), "Contrast2012"), None);
+        // One that isn't XMP we can read is left alone too: the change is
+        // still written.
+        let broken = dir.join("IMG_0004.dng");
+        std::fs::write(&broken, b"<x:xmpmeta><rdf:RDF <</x:xmpmeta>").unwrap();
+        assert!(inside_to_keep(&broken).is_none());
+        assert_eq!(
+            change_info(&broken, &add("sunset")).unwrap().keywords,
+            ["sunset"]
+        );
+        // A photo with none, and a virtual copy (its own edit, never the
+        // photo's).
+        let plain = dir.join("IMG_0005.dng");
+        std::fs::write(&plain, [0u8; 64]).unwrap();
+        assert!(inside_to_keep(&plain).is_none());
+        let photo = dir.join("IMG_0006.dng");
+        with_edit_inside(&photo);
+        assert!(inside_to_keep(&dir.join("IMG_0006.copy-2.xmp")).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn an_unreadable_sidecar_is_never_written_over() {

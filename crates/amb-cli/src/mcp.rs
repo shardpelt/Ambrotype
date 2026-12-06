@@ -705,7 +705,7 @@ fn list_photos(dir: &Path, args: &Value) -> Result<Value, String> {
 
 fn set_info(p: &Path, args: &Value) -> Result<Value, String> {
     use amb_protocol::sidecar::Flag;
-    let mut info = amb_library::info::read_info(p);
+    let mut info = amb_library::info::read_to_change(p)?;
     if let Some(r) = args.get("rating").and_then(Value::as_u64) {
         info.rating = (1..=5).contains(&r).then_some(r as u8);
     }

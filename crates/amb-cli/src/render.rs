@@ -45,14 +45,17 @@ pub(crate) fn profile_list(
 
 /// Where `input`'s own edit is, to read as a preset at 100 %: its sidecar (or
 /// a linked catalogue's copy), else the photo itself when it carries its edit
-/// inside, as Lightroom keeps a DNG's ([`amb_ops::render::read_edit`]).
+/// inside, as Lightroom keeps a DNG's ([`amb_ops::render::read_edit`]). A
+/// photo whose packet holds no edit has none: a Lightroom export's settings
+/// are in its pixels already, and read from the file as a preset they would
+/// be applied again.
 fn own_edit(input: &Path) -> Option<String> {
     let sidecar = amb_engine::sidecar_path(input);
     if sidecar.is_file() || amb_presets::linked::get(&sidecar).is_some() {
         return Some(sidecar.display().to_string());
     }
     let edit = amb_ops::render::read_edit(input).ok()?;
-    edit.xmp.map(|_| input.display().to_string())
+    (edit.xmp.is_some() && !edit.state.settings().is_empty()).then(|| input.display().to_string())
 }
 
 /// `amb_ops::output::refuse_own_files` for one photo.

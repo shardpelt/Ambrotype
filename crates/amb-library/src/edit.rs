@@ -9,7 +9,12 @@
 //! changes an edit must start from it too ([`load`], [`run`]): started from
 //! nothing, the sidecar it writes holds only the change, and from then on
 //! hides the photo's own edit. A sidecar that exists always wins.
+//!
+//! A JPEG or TIFF that Lightroom exported is the other case: its packet
+//! holds the settings it was made with, marked as already applied. They are
+//! in its pixels, so they are not its edit ([`inside`] leaves them out).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use amb_protocol::edit::{EditReport, EditRequest};
@@ -29,6 +34,13 @@ pub fn sidecar_of(target: &Path) -> PathBuf {
 /// image's (JPEG, TIFF, PNG, WebP). `target` is the photo, or its sidecar
 /// (the photo is then the one beside it). `None` for another kind of file,
 /// one without a packet, or one that can't be read.
+///
+/// A packet whose settings are already in the pixels
+/// ([`amb_presets::Preset::already_applied`], every JPEG and TIFF Lightroom
+/// exports) comes back without them: read as the photo's edit they would be
+/// applied a second time, and a new sidecar would keep them as one. The rest
+/// of the packet stays (rating, keywords, caption), so a new sidecar starts
+/// from that and an empty edit.
 pub fn inside(target: &Path) -> Option<String> {
     let photo = if has_extension(target, "xmp") {
         photo_beside(target)?
@@ -40,7 +52,13 @@ pub fn inside(target: &Path) -> Option<String> {
     }
     let bytes =
         amb_presets::files::read_limited(&photo, amb_presets::limits::MAX_EMBEDDED_BYTES).ok()?;
-    amb_presets::find_embedded_xmp(&bytes).map(str::to_string)
+    let packet = amb_presets::find_embedded_xmp(&bytes)?;
+    let applied = amb_presets::Preset::parse_xmp(packet).is_ok_and(|p| p.already_applied());
+    if applied {
+        // The packet with no Camera Raw settings, and everything else in it.
+        return amb_protocol::sidecar::merge(packet, &BTreeMap::new()).ok();
+    }
+    Some(packet.to_string())
 }
 
 /// The photo whose sidecar is `sidecar`, when it is of a kind that keeps
@@ -83,15 +101,19 @@ pub struct Loaded {
     pub sidecar: PathBuf,
     /// The sidecar isn't written yet.
     pub created: bool,
-    /// The photo's own packet, when the edit was read from it.
+    /// The photo's own packet, when there is no sidecar yet: what the new
+    /// sidecar starts from.
     inside: Option<String>,
+    /// That packet held an edit (not only a rating, or settings that are in
+    /// the pixels already).
+    edit_inside: bool,
 }
 
 impl Loaded {
     /// The sidecar isn't written yet and the edit is the one the photo
     /// keeps inside its own file.
     pub fn from_photo(&self) -> bool {
-        self.inside.is_some()
+        self.edit_inside
     }
 
     /// Save to the sidecar. A new sidecar of a photo that keeps its edit
@@ -110,6 +132,7 @@ pub fn load(target: &Path) -> Result<Loaded, Error> {
     let created = !sidecar.exists();
     let (state, inside) = DevelopState::load_or_inside(&sidecar, || inside(target))?;
     Ok(Loaded {
+        edit_inside: inside.is_some() && !state.settings().is_empty(),
         state,
         sidecar,
         created,
@@ -192,6 +215,11 @@ mod tests {
                 "<rdf:RDF ",
                 "<rdf:RDF xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" ",
             );
+        with_packet(path, &packet);
+    }
+
+    /// A file that holds `packet` among other bytes.
+    fn with_packet(path: &Path, packet: &str) {
         let mut bytes = vec![0xffu8, 0xd8, 0x00];
         bytes.extend_from_slice(packet.as_bytes());
         bytes.extend_from_slice(&[0x00, 0xff]);
@@ -307,6 +335,95 @@ mod tests {
             assert_eq!(number(&saved, "PerspectiveUpright"), Some(3.0));
             assert_eq!(number(&saved, "Exposure2012"), Some(0.25));
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file with a packet as Lightroom writes one into a JPEG or TIFF:
+    /// develop settings, three stars and a keyword. `applied` says whether
+    /// the settings are in the pixels already (an export) or still to
+    /// render (a photo edited in its library).
+    fn with_lightroom_packet(path: &Path, applied: bool) {
+        let packet = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   xmp:Rating="3"
+   crs:ProcessVersion="15.4"
+   crs:Contrast2012="+100"
+   crs:PerspectiveUpright="3"
+   crs:HasSettings="True"
+   crs:AlreadyApplied="APPLIED">
+   <dc:subject>
+    <rdf:Bag>
+     <rdf:li>harbour</rdf:li>
+    </rdf:Bag>
+   </dc:subject>
+   <crs:ToneCurvePV2012>
+    <rdf:Seq>
+     <rdf:li>0, 0</rdf:li>
+     <rdf:li>128, 160</rdf:li>
+     <rdf:li>255, 255</rdf:li>
+    </rdf:Seq>
+   </crs:ToneCurvePV2012>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>"#
+            .replace("APPLIED", if applied { "True" } else { "False" });
+        with_packet(path, &packet);
+    }
+
+    #[test]
+    fn settings_already_in_the_pixels_are_not_the_photos_edit() {
+        // A TIFF Lightroom exported: read as its edit, the settings it was
+        // made with would be applied a second time.
+        let dir = folder("exported");
+        let photo = dir.join("harbour.tif");
+        with_lightroom_packet(&photo, true);
+        let sidecar = dir.join("harbour.tif.xmp");
+
+        // Rendering reads no edit (`amb_ops::render::read_edit` does this),
+        // and still the photo's stars and keyword.
+        let (state, packet) = DevelopState::inside_or_new(inside(&photo));
+        assert!(state.settings().is_empty(), "{:?}", state.settings());
+        let stars_and_keywords = |xmp: &str| {
+            let info = amb_protocol::sidecar::read_info(xmp);
+            (info.rating, info.keywords)
+        };
+        let in_the_file = (Some(3), vec!["harbour".to_string()]);
+        assert_eq!(stars_and_keywords(&packet.unwrap()), in_the_file);
+
+        // An edit command starts from an empty edit...
+        let loaded = load(&photo).unwrap();
+        assert!(loaded.created && !loaded.from_photo());
+        assert!(loaded.state.settings().is_empty());
+        let report = run(&photo, &EXPOSURE).unwrap();
+        assert!(report.created && !report.from_photo, "{}", report.to_text());
+        // ...so its sidecar holds the change and none of those settings,
+        // and the stars and the keyword that were in the file.
+        let saved = DevelopState::load(&sidecar).unwrap();
+        assert_eq!(number(&saved, "Exposure2012"), Some(0.25));
+        for applied in [
+            "Contrast2012",
+            "PerspectiveUpright",
+            "ToneCurvePV2012",
+            "HasSettings",
+            "AlreadyApplied",
+        ] {
+            assert!(!saved.settings().contains_key(applied), "{applied}");
+        }
+        let text = std::fs::read_to_string(&sidecar).unwrap();
+        assert_eq!(stars_and_keywords(&text), in_the_file);
+
+        // The same settings not yet applied (the photo was edited in
+        // Lightroom's library, not exported) are its edit.
+        let edited = dir.join("quay.tif");
+        with_lightroom_packet(&edited, false);
+        let loaded = load(&edited).unwrap();
+        assert!(loaded.from_photo());
+        assert_eq!(number(&loaded.state, "Contrast2012"), Some(100.0));
+        assert_eq!(number(&loaded.state, "PerspectiveUpright"), Some(3.0));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

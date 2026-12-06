@@ -82,6 +82,9 @@ fn apply(
 ) -> Result<EditReport, Error> {
     let created = !req.sidecar.exists();
     let (mut state, inside) = DevelopState::load_or_inside(req.sidecar, inside)?;
+    // A packet may hold no edit: only a rating, or settings that are in the
+    // pixels already (a Lightroom export, which `inside` gives without them).
+    let from_photo = inside.is_some() && !state.settings().is_empty();
     if !req.ai_ok && state.adds_first_ai_part(commands) {
         return Err(Error::AiAsk);
     }
@@ -113,7 +116,7 @@ fn apply(
     Ok(EditReport {
         sidecar: req.sidecar.to_path_buf(),
         created,
-        from_photo: inside.is_some(),
+        from_photo,
         results,
         written,
         dry_run: req.dry_run,

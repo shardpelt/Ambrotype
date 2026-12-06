@@ -226,7 +226,6 @@ Counted from `crates/amb-presets/data/tags.json`. `amb render` reports the plann
 | exact | 19 | our own `amb:` settings only: negative 16, LUT 2, Effects 1 |
 | metadata | 27 | preset descriptors and process version |
 | ignored-in-presets | 3 | `RetouchAreas`, `RetouchInfo`, `RedEyeInfo`, by design (the first two render as spots) |
-| A JPEG or TIFF that Lightroom exported holds the settings it was made with, marked `crs:AlreadyApplied="True"`. `AlreadyApplied` isn't read: we take them as the file's edit and apply them again. On the trial's `1a-synthetic/colorchecker__Contrast2012_p100.tif`, `amb render` says `edit: … at 100%` and the result has more contrast than the file (2026-12-06, seen once on `amb render`; the editor reads the edit the same way). An edit command on such a file keeps those settings in its new sidecar, as the render shows them | Question | A Lightroom export opened here looks edited twice | `crates/amb-library/src/edit.rs` (`inside`); `crates/amb-ops/src/render.rs` (`read_edit`) |
 
 ## 11. Export
 

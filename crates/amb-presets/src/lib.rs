@@ -197,6 +197,17 @@ impl Preset {
             .and_then(Value::as_bool)
             .unwrap_or(false)
     }
+
+    /// Whether the settings are already in the file's pixels
+    /// (`crs:AlreadyApplied`): Lightroom marks the settings it puts in a
+    /// JPEG or TIFF it exports that way (measured in the trial; a DNG it
+    /// wrote says `False`). They say how the picture was made, so they still
+    /// read as a preset; they are not an edit of that file.
+    pub fn already_applied(&self) -> bool {
+        self.get("AlreadyApplied")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
 }
 
 /// Whether a tag's range includes negative values (Camera Raw writes `+` on those).
@@ -308,6 +319,28 @@ mod tests {
         assert_eq!(p.format, SourceFormat::Lrtemplate);
         assert_eq!(p.name(), Some("T"));
         assert_eq!(p.uuid(), Some("U"));
+    }
+
+    #[test]
+    fn settings_already_in_the_pixels_say_so() {
+        // Lightroom's attribute form, the element form other writers use,
+        // and the two ways to say no.
+        let packet = |inner: &str| {
+            format!(
+                r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/">{inner}</rdf:RDF></x:xmpmeta>"#
+            )
+        };
+        let applied = |inner: &str| Preset::parse_xmp(&packet(inner)).unwrap().already_applied();
+        assert!(applied(
+            r#"<rdf:Description crs:Contrast2012="+100" crs:AlreadyApplied="True"/>"#
+        ));
+        assert!(applied(
+            "<rdf:Description><crs:AlreadyApplied>True</crs:AlreadyApplied></rdf:Description>"
+        ));
+        assert!(!applied(
+            r#"<rdf:Description crs:Contrast2012="+100" crs:AlreadyApplied="False"/>"#
+        ));
+        assert!(!applied(r#"<rdf:Description crs:Contrast2012="+100"/>"#));
     }
 
     #[test]

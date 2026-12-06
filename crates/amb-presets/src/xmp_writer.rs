@@ -69,6 +69,11 @@ pub fn format_number(n: f64, signed: bool) -> String {
     s
 }
 
+/// The switches Lightroom writes as `1` and `0` and reads only so: it takes
+/// `True` as off (trial, 2026-12-06, Camera Raw 19.0.1). Its other switches
+/// (`HasCrop`, `ConvertToGrayscale`…) are `True` and `False`.
+const NUMBER_SWITCHES: [&str; 3] = ["AutoLateralCA", "CropConstrainToWarp", "LensProfileEnable"];
+
 struct Writer {
     prefixes: BTreeMap<String, String>,
     signed: fn(&str) -> bool,
@@ -84,6 +89,11 @@ impl Writer {
     }
 
     fn scalar(&self, key: &str, value: &Value) -> Option<String> {
+        if NUMBER_SWITCHES.contains(&key) {
+            if let Some(on) = value.as_bool() {
+                return Some(if on { "1" } else { "0" }.to_string());
+            }
+        }
         match value {
             Value::Text(s) => Some(s.clone()),
             Value::Number(n) => Some(format_number(*n, (self.signed)(key))),
@@ -389,5 +399,26 @@ mod tests {
             never_signed,
         );
         assert!(!plain.contains("xmlns:amb"));
+    }
+
+    #[test]
+    fn lightrooms_number_switches_are_written_as_one_and_zero() {
+        // Whatever form they came in: typed by the protocol, or `True` as
+        // text from a sidecar an older Ambrotype wrote.
+        let settings = BTreeMap::from([
+            ("LensProfileEnable".to_string(), Value::Bool(true)),
+            ("AutoLateralCA".to_string(), Value::Text("True".into())),
+            ("CropConstrainToWarp".to_string(), Value::Bool(false)),
+            ("HasCrop".to_string(), Value::Bool(true)),
+        ]);
+        let packet = write_packet(&settings, never_signed);
+        assert!(packet.contains("crs:LensProfileEnable=\"1\""), "{packet}");
+        assert!(packet.contains("crs:AutoLateralCA=\"1\""), "{packet}");
+        assert!(packet.contains("crs:CropConstrainToWarp=\"0\""), "{packet}");
+        // Lightroom's other switches stay words.
+        assert!(packet.contains("crs:HasCrop=\"True\""), "{packet}");
+        let back = parse_crs(&packet).unwrap();
+        assert_eq!(back["LensProfileEnable"].as_bool(), Some(true));
+        assert_eq!(back["CropConstrainToWarp"].as_bool(), Some(false));
     }
 }

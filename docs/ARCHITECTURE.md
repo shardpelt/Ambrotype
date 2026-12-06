@@ -213,7 +213,8 @@ preset/sidecar ──amb-presets──▶ settings map (crs:/amb: tags) ──�
 amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
   0  Lens Corrections (vignetting, CA, distortion), Upright + Transform, crop: one resampling pass
      (on the GPU path a kernel, from a grid of the map: lens/warp.rs, amb-gpu's warp.rs)
-     (Upright found from the photo's lines on a ≤1024 px lens-corrected copy, upright.rs)
+     (Upright found from the photo's lines on a ≤1024 px lens-corrected copy, upright.rs; or, when the
+      sidecar keeps Lightroom's own matrix for the mode, `UprightTransform_N`, that one: transform.rs)
      → film negative conversion (optional; the film base from the whole scan, the levels inside the crop;
        with the paper curve, negative/paper.rs, a print's reflectance, and no base look in step 3)
      → Fade Restoration (optional, amb:FadeRestore, fade.rs: levels and midtones per channel in log, inside the crop)

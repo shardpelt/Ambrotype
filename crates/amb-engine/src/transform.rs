@@ -16,7 +16,9 @@
 //! 4. Scale scales it about the centre;
 //! 5. X and Y move it.
 //!
-//! An Upright correction ([`crate::upright`]) comes first, as a [`Keystone`].
+//! An Upright correction comes first: Lightroom's own, when the sidecar
+//! keeps its matrix for the mode ([`stored_upright`]), or else the one found
+//! from the photo's lines ([`crate::upright`]), as a [`Keystone`].
 //!
 //! The renderer needs the inverse: for each output position, where to sample
 //! the lens-corrected frame. [`crate::lens::apply_camera_cropped`] composes
@@ -91,6 +93,10 @@ pub struct Transform {
     /// The Upright correction found for this photo ([`crate::upright`]),
     /// applied before the sliders. Filled in at render time.
     pub upright: Option<Keystone>,
+    /// Lightroom's own correction for the mode, as its sidecar keeps it
+    /// (`UprightTransform_N`, [`stored_upright`]). With one, nothing is
+    /// found from the photo's lines: it is the Upright correction.
+    pub upright_stored: Option<Homography>,
 }
 
 /// Lightroom's Upright modes (`PerspectiveUpright` 0..5: Off, Auto, Full,
@@ -141,6 +147,68 @@ impl UprightMode {
             UprightMode::Auto | UprightMode::Level | UprightMode::Vertical | UprightMode::Full
         )
     }
+
+    /// The mode's `PerspectiveUpright` value, which also numbers its
+    /// `UprightTransform_N`.
+    pub fn number(self) -> u8 {
+        match self {
+            UprightMode::Off => 0,
+            UprightMode::Auto => 1,
+            UprightMode::Full => 2,
+            UprightMode::Level => 3,
+            UprightMode::Vertical => 4,
+            UprightMode::Guided => 5,
+        }
+    }
+}
+
+/// Lightroom's stored Upright correction, read from the text of a
+/// `UprightTransform_N`: nine numbers, a 3×3 matrix row by row. It takes the
+/// uncorrected photo to the corrected one, in fractions of the frame (0 to 1
+/// across the width and across the height, from the top left corner), and
+/// the corrected frame has the photo's size. Lightroom Classic 16 renders
+/// from it (the trial's `17b-upright`, 2026-12-06: a copy whose Auto matrix
+/// was swapped for its Level one rendered Level). `None` for anything else
+/// than nine finite numbers that make a matrix with an inverse.
+pub fn stored_upright(text: &str) -> Option<Homography> {
+    let mut m = [[0.0; 3]; 3];
+    let mut numbers = text.split(',');
+    for v in m.iter_mut().flatten() {
+        *v = numbers
+            .next()?
+            .trim()
+            .parse()
+            .ok()
+            .filter(|n: &f64| n.is_finite())?;
+    }
+    if numbers.next().is_some() {
+        return None;
+    }
+    // The same map with its sign turned, so the frame is in front
+    // ([`Homography::apply`] wants a positive w).
+    if 0.5 * (m[2][0] + m[2][1]) + m[2][2] < 0.0 {
+        m = m.map(|row| row.map(|v| -v));
+    }
+    let m = Homography(m);
+    m.inverse().map(|_| m)
+}
+
+/// Fractions of a `width`×`height` frame (its edges at 0 and 1, so pixel
+/// `x`'s centre is at (x + 0.5) / width), in normalised coordinates
+/// ([`normalising`]). Returns (normalised → fractions, fractions →
+/// normalised).
+fn fractions(width: usize, height: usize) -> (Homography, Homography) {
+    let (w, h) = (width as f64, height as f64);
+    let d = 0.5 * w.hypot(h);
+    // Normalised x = (px − (w − 1) / 2) / d and px = u·w − 0.5.
+    (
+        Homography([[d / w, 0.0, 0.5], [0.0, d / h, 0.5], [0.0, 0.0, 1.0]]),
+        Homography([
+            [w / d, 0.0, -0.5 * w / d],
+            [0.0, h / d, -0.5 * h / d],
+            [0.0, 0.0, 1.0],
+        ]),
+    )
 }
 
 /// A perspective correction as camera angles: tilt `alpha` about the
@@ -225,6 +293,7 @@ impl Default for Transform {
             offset_y: 0.0,
             upright_mode: UprightMode::Off,
             upright: None,
+            upright_stored: None,
         }
     }
 }
@@ -233,15 +302,26 @@ impl Transform {
     /// Whether the sliders are at their defaults and no Upright correction
     /// is set.
     pub fn is_identity(&self) -> bool {
-        let no_upright = self
-            .upright
-            .is_none_or(|u| u.alpha == 0.0 && u.beta == 0.0 && u.theta == 0.0);
+        let no_upright = match self.upright_stored {
+            Some(m) => m == Homography::IDENTITY,
+            None => self
+                .upright
+                .is_none_or(|u| u.alpha == 0.0 && u.beta == 0.0 && u.theta == 0.0),
+        };
         no_upright
             && Transform {
                 upright_mode: UprightMode::Off,
                 upright: None,
+                upright_stored: None,
                 ..*self
             } == Transform::default()
+    }
+
+    /// Whether the mode's correction is still to be found from the photo's
+    /// lines ([`crate::upright::analyse`]): not when Lightroom's own is
+    /// stored, nor when it was found already.
+    pub fn needs_upright(&self) -> bool {
+        self.upright.is_none() && self.upright_stored.is_none() && self.upright_mode.is_solved()
     }
 
     /// The output → lens-corrected frame map for a `width`×`height` frame,
@@ -283,10 +363,15 @@ impl Transform {
         let d = 0.5 * w.hypot(h);
         let (to_norm, to_px) = normalising(width, height);
 
-        // 0. Upright, before the sliders.
-        let upright = match &self.upright {
-            Some(u) => u.matrix()?,
-            None => Homography::IDENTITY,
+        // 0. Upright, before the sliders: Lightroom's stored correction, or
+        // the one we found.
+        let upright = match (&self.upright_stored, &self.upright) {
+            (Some(stored), _) => {
+                let (to_fractions, from_fractions) = fractions(width, height);
+                from_fractions.mul(stored).mul(&to_fractions)
+            }
+            (None, Some(u)) => u.matrix()?,
+            (None, None) => Homography::IDENTITY,
         };
 
         // 1. Keystone: turn a pinhole camera of focal length f (in half
@@ -415,6 +500,96 @@ mod tests {
                 UprightMode::Guided,
             ]
         );
+    }
+
+    /// Lightroom Classic 16's Level and Auto matrices for the trial's
+    /// leaning facade (`17b-upright`), as its sidecar writes them.
+    const LEVEL: &str = "1.046554064,0.028194191,-0.037374128,-0.050123005,1.046554064,0.001784470,0.000000000,0.000000000,1.000000000";
+    const AUTO: &str = "1.243911524,0.161660900,-0.148678115,-0.057275875,1.428209316,-0.047625728,0.002560589,0.259456418,1.000000000";
+
+    #[test]
+    fn a_stored_upright_is_nine_numbers_with_an_inverse() {
+        let m = stored_upright(LEVEL).expect("Lightroom's own text");
+        assert_eq!(m.0[0], [1.046554064, 0.028194191, -0.037374128]);
+        assert_eq!(m.0[2], [0.0, 0.0, 1.0]);
+        assert!(stored_upright(" 1, 0, 0, 0, 1, 0, 0, 0, 1 ").is_some());
+        // The same map written with its sign turned.
+        let turned = stored_upright("-1,0,0,0,-1,0,0,0,-1").unwrap();
+        assert_eq!(turned.apply(0.25, 0.75), (0.25, 0.75));
+        for bad in [
+            "",
+            "0.5,0.5",
+            "1,0,0,0,1,0,0,0",
+            "1,0,0,0,1,0,0,0,1,0",
+            "1,0,0,0,1,0,0,0,x",
+            "1,0,0,0,1,0,0,0,NaN",
+            "1,0,0,0,1,0,0,0,inf",
+            "0,0,0,0,0,0,0,0,0",
+            "1,2,3,2,4,6,0,0,1",
+        ] {
+            assert!(stored_upright(bad).is_none(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_stored_upright_is_followed_in_fractions_of_the_frame() {
+        for text in [LEVEL, AUTO] {
+            let m = stored_upright(text).unwrap();
+            let tr = t(|t| {
+                t.upright_mode = UprightMode::Auto;
+                t.upright_stored = Some(m);
+            });
+            // Nothing is left to find from the photo's lines.
+            assert!(!tr.needs_upright() && !tr.is_identity());
+            let f = tr.forward(W, H, &K).unwrap();
+            let (w, h) = (W as f64, H as f64);
+            for (x, y) in [(0.0, 0.0), (599.0, 0.0), (299.5, 199.5), (17.0, 388.0)] {
+                // A pixel's centre is at (x + 0.5) / width of the frame.
+                let (u, v) = m.apply((x + 0.5) / w, (y + 0.5) / h);
+                let want = (u * w - 0.5, v * h - 0.5);
+                assert!(close(f.apply(x, y), want, 1e-9), "({x}, {y})");
+            }
+            // The sliders apply on top of it, as on a correction we found.
+            let sliders = |t: &mut Transform| {
+                t.vertical = -30.0;
+                t.rotate = 4.0;
+                t.scale = 80.0;
+                t.offset_x = 10.0;
+            };
+            let on_top = t(sliders).forward(W, H, &K).unwrap().mul(&f);
+            let both = Transform {
+                upright_stored: Some(m),
+                ..t(sliders)
+            };
+            let both = both.forward(W, H, &K).unwrap();
+            for (x, y) in [(0.0, 0.0), (599.0, 399.0), (120.0, 300.0)] {
+                assert!(close(both.apply(x, y), on_top.apply(x, y), 1e-9));
+            }
+        }
+        // A found correction is not used beside a stored one.
+        let found = Keystone {
+            alpha: 0.2,
+            beta: 0.1,
+            theta: 0.05,
+            focal: 1.5,
+        };
+        let stored = t(|t| t.upright_stored = stored_upright(LEVEL));
+        let both = Transform {
+            upright: Some(found),
+            ..stored
+        };
+        assert_eq!(both.forward(W, H, &K), stored.forward(W, H, &K));
+        // Lightroom's "nothing to correct" is the identity: no warp, and no
+        // search of our own either.
+        let none = t(|t| {
+            t.upright_mode = UprightMode::Auto;
+            t.upright_stored = Some(Homography::IDENTITY);
+        });
+        assert!(none.is_identity() && !none.needs_upright());
+        assert!(none.sampling_map(W, H, &K).is_none());
+        // Without a stored one, the mode's correction is ours to find.
+        assert!(t(|t| t.upright_mode = UprightMode::Auto).needs_upright());
+        assert!(!t(|t| t.upright_mode = UprightMode::Guided).needs_upright());
     }
 
     #[test]

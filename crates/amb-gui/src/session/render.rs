@@ -34,7 +34,8 @@ impl Session {
         }
         self.profile_note = develop.profile_note();
         let mode = develop.transform.upright_mode;
-        if mode.is_solved() {
+        // (Not when the sidecar keeps Lightroom's own correction for the mode.)
+        if develop.transform.needs_upright() {
             let l = &develop.lens;
             let key = format!(
                 "{mode:?} {:?} {} {} {} {} {}",

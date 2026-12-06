@@ -140,7 +140,7 @@ pub fn resolve(img: &mut CameraImage, develop: &mut DevelopSettings, sources: &S
     if let Some(name) = develop.profile_name.clone() {
         develop.camera_profile = camera_profile(img, &name, sources);
     }
-    if develop.transform.upright_mode.is_solved() {
+    if develop.transform.needs_upright() {
         // Too few lines stays uncorrected.
         develop.transform.upright = Some(solve_upright(img, develop).unwrap_or(NO_UPRIGHT));
     }
@@ -261,6 +261,91 @@ mod tests {
             i.as_raw().iter().map(|&v| f64::from(v)).sum::<f64>() / i.as_raw().len() as f64
         };
         assert!(mean(&b) > mean(&a), "Exposure +1 brightens");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lightroom_s_stored_upright_is_rendered_and_a_swapped_one_followed() {
+        // Lightroom keeps the correction it found for each Upright mode in
+        // the file (`UprightTransform_N`) and renders from it (the trial's
+        // `17b-upright`). These two move the photo a quarter of the frame,
+        // right and down: nothing found from a photo's lines does that.
+        const RIGHT: &str = "1,0,0.25,0,1,0,0,0,1";
+        const DOWN: &str = "1,0,0,0,1,0.25,0,0,1";
+        let dir = std::env::temp_dir().join(format!("amb-ops-upright-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (w, h) = (480u32, 320u32);
+        let mut img = amb_testkit::dng::LinearImage::new(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                let (fx, fy) = (f64::from(x) / f64::from(w), f64::from(y) / f64::from(h));
+                img.set(x, y, [0.05 + 0.5 * fx, 0.05 + 0.5 * fy, 0.2]);
+            }
+        }
+        let render = |name: &str, mode: &str, auto: &str| {
+            let settings: BTreeMap<String, Value> = [
+                ("PerspectiveUpright", mode),
+                ("UprightTransform_1", auto),
+                ("UprightTransform_3", DOWN),
+            ]
+            .iter()
+            .map(|(k, v)| (k.to_string(), Value::Text(v.to_string())))
+            .collect();
+            let xmp = amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag);
+            let raw = dir.join(format!("{name}.dng"));
+            let opts = amb_testkit::dng::DngOptions {
+                xmp: Some(&xmp),
+                ..Default::default()
+            };
+            amb_testkit::dng::write(&raw, &img, &opts).unwrap();
+            let out = dir.join(format!("{name}.png"));
+            let export = amb_export::ExportSettings::new(amb_export::Format::Png);
+            photo(
+                &raw,
+                &out,
+                &export,
+                &Sources::default(),
+                &PhotoOptions::default(),
+            )
+            .unwrap();
+            decoded(&out)
+        };
+        // Mean difference, in 8-bit levels, between `out` and `plain` moved
+        // by (dx, dy), where both have the photo (a little inside its edge).
+        let off = |out: &image::RgbImage, plain: &image::RgbImage, dx: u32, dy: u32| {
+            assert_eq!(out.dimensions(), (w, h));
+            let (mut sum, mut n) = (0.0, 0.0);
+            for y in dy + 4..h {
+                for x in dx + 4..w {
+                    let (a, b) = (out.get_pixel(x, y), plain.get_pixel(x - dx, y - dy));
+                    for c in 0..3 {
+                        sum += (f64::from(a[c]) - f64::from(b[c])).abs();
+                        n += 1.0;
+                    }
+                }
+            }
+            sum / n
+        };
+        // Off: the stored matrices do nothing.
+        let plain = render("off", "0", RIGHT);
+        // Auto renders Auto's matrix, Level renders Level's.
+        let auto = render("auto", "1", RIGHT);
+        let level = render("level", "3", RIGHT);
+        // The swap: Level's matrix in Auto's place renders Level's correction.
+        let swapped = render("swapped", "1", DOWN);
+        let (right, down) = ((w / 4, 0), (0, h / 4));
+        for (name, out, is, isnt) in [
+            ("auto", &auto, right, down),
+            ("level", &level, down, right),
+            ("swapped", &swapped, down, right),
+        ] {
+            let (hit, miss) = (
+                off(out, &plain, is.0, is.1),
+                off(out, &plain, isnt.0, isnt.1),
+            );
+            assert!(hit < 1.0 && miss > 5.0, "{name}: {hit} and {miss}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

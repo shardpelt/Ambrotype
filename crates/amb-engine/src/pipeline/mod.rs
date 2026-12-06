@@ -311,7 +311,7 @@ pub fn render_region(
 pub(crate) fn solve_upright(img: &CameraImage, s: &DevelopSettings) -> DevelopSettings {
     let mut s = s.clone();
     let t = &mut s.transform;
-    if t.upright.is_none() && t.upright_mode.is_solved() {
+    if t.needs_upright() {
         let cal = &s.calibration;
         let lens = s.lens.for_image(&img.shot);
         t.upright = upright::analyse(img, &lens, &cal.lens, t.upright_mode, &cal.upright);

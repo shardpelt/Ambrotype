@@ -1,8 +1,8 @@
 # Transform
 
-Status: implemented 2026-10-10. The manual sliders and Upright Auto, Level, Vertical and Full render. Guided (2026-10-12) works our own way; see below.
+Status: implemented 2026-10-10. The manual sliders and Upright Auto, Level, Vertical and Full render. Guided (2026-10-12) works our own way; see below. Since 2026-12-06 a Lightroom sidecar's own Upright correction is rendered from the matrix it keeps; see "Lightroom's stored correction".
 
-Code: `crates/amb-engine/src/transform.rs` (the sliders' model), `crates/amb-engine/src/upright.rs` (finding the Upright correction), composed into the resampling pass in `crates/amb-engine/src/lens/`. The editor's Transform panel (an Upright choice and the sliders) is generated from the registry like the others.
+Code: `crates/amb-engine/src/transform.rs` (the sliders' model, and Lightroom's stored Upright matrix), `crates/amb-engine/src/upright.rs` (finding the Upright correction), composed into the resampling pass in `crates/amb-engine/src/lens/`. The editor's Transform panel (an Upright choice and the sliders) is generated from the registry like the others.
 
 ## Tags
 
@@ -16,8 +16,9 @@ Code: `crates/amb-engine/src/transform.rs` (the sliders' model), `crates/amb-eng
 | `PerspectiveX`, `PerspectiveY` | −100..100 | Move the photo right and down. ±100 is half the width or height. |
 | `EnableTransform` | bool | False turns all of the above off. |
 | `CropConstrainToWarp` | bool | Constrain Crop: zooms in until no blank areas remain (shared with the lens corrections). |
-| `PerspectiveUpright` | 0..5 | Upright mode: 0 off, 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided. The names are Adobe's (help and Kost); the numbers are Lightroom's renders of each (trial, 2026-12-04) and ExifTool's table. Until 2026-12-04 we read 2 as Level, 3 as Vertical and 4 as Full, so an Upright mode set in Ambrotype before then now shows as another mode. Guided is not rendered; `amb render` and the editor say so. |
-| `Upright*` | — | Lightroom's own Upright analysis. Image-specific and not read: we find the correction again. Not reported as missing. |
+| `PerspectiveUpright` | 0..5 | Upright mode: 0 off, 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided. The names are Adobe's (help and Kost); the numbers are Lightroom's renders of each (trial, 2026-12-04) and ExifTool's table. Until 2026-12-04 we read 2 as Level, 3 as Vertical and 4 as Full, so an Upright mode set in Ambrotype before then now shows as another mode. Guided is rendered only from a matrix Lightroom stored for it; without one `amb render` and the editor say it is left off. |
+| `UprightTransform_0` to `_5` | text | Lightroom's own correction for each `PerspectiveUpright` value, as a matrix. The one for the photo's mode is rendered instead of ours; see "Lightroom's stored correction". Kept as they are in the sidecar. |
+| Other `Upright*` | — | The rest of Lightroom's Upright analysis (focal length, centre, digests). Image-specific and not read. Not reported as missing. |
 
 
 ## Guided Upright (ours)
@@ -43,7 +44,7 @@ The constants and signs live in `TransformStrengths` (the `transform` section of
 
 ## Upright (ours, not Adobe's)
 
-Upright finds a correction from the photo's own straight lines. It comes before the sliders, which apply on top of it, as in Lightroom.
+Upright finds a correction from the photo's own straight lines, unless the sidecar keeps Lightroom's own for the mode (next section). It comes before the sliders, which apply on top of it, as in Lightroom.
 
 As in Lightroom, picking an Upright mode in the editor clears the manual Transform sliders and the crop in the same undo step; holding Alt keeps the crop (Kost, cited in Q3). Adobe's help describes Full as Level, Vertical and Auto together.
 
@@ -62,13 +63,27 @@ A small penalty on the tilts in the robust fit keeps a tilt that few lines settl
 
 Full on a building seen at an angle squares up its receding sides, as Lightroom's Full does. That is often a strong change; Auto is the gentler choice.
 
+## Lightroom's stored correction
+
+Lightroom keeps the correction it found for each mode in the photo's settings, and renders from it (question 5). So does Ambrotype since 2026-12-06: when the sidecar (or a DNG's own metadata) holds `UprightTransform_N` for the photo's `PerspectiveUpright` value N, that matrix is the Upright correction, and nothing is found from the photo's lines.
+
+- **The matrix:** nine numbers with commas between them, a 3×3 homography row by row. It takes the uncorrected photo to the corrected one, in fractions of the frame: 0 to 1 across the width and across the height, from the top left corner. The corrected frame has the photo's size. A pixel's centre is at (x + 0.5) / width.
+- **Which frame:** the lens-corrected photo in its stored orientation, as our own correction. Checked on photos stored upright only (orientation 1).
+- **Checked** on the trial's facade (`17b-upright`, full size, 2048 × 1536): in `amb render` of `kU1` (Auto's matrix) and of `kU1swap` (Level's matrix in Auto's place), the facade's windows are within 0.05 px of where Lightroom's renders have them (42 and 48 windows, by their centres). Our own Auto, found from the lines, was some 50 px off there.
+- **Without a matrix** for the mode (a photo edited here, or one Lightroom never analysed), or with one that isn't nine finite numbers with an inverse, the correction is found from the lines as before.
+- **The identity** in an Auto, Full, Level or Vertical slot means Lightroom found nothing to correct: the photo is left alone, and nothing is searched.
+- **Guided:** `UprightTransform_5` is the identity until guides are drawn, which reads as no matrix. One that isn't the identity is rendered the same way; this has not been checked against a Lightroom render.
+- **Stale matrices are not noticed.** Lightroom keeps `UprightDependentDigest` beside them, which says what they were found for (the lens corrections, we suppose); it finds them again when that changes. We don't read it, so a lens correction changed here after Lightroom analysed the photo is rendered with the old matrix ([GAPS.md](../GAPS.md)).
+- **The editor** uses the stored matrix of whichever mode is picked, so picking another mode on a Lightroom photo shows Lightroom's correction for it. The matrices stay in the sidecar as they were.
+- **Not copied to another photo:** a preset or Paste settings brings the mode over, never the `Upright*` analysis (`apply_preset` leaves those names out), so the other photo keeps its own matrices or has its correction found.
+
 ## Pipeline placement
 
 - The Transform comes after the lens corrections and before the crop, as in Lightroom: the crop is drawn on the transformed photo.
 - It is part of the single resampling pass: output pixel → crop → transformed frame → inverse homography → lens-corrected frame → zoom → manual distortion → profile distortion → per-channel CA → source. A transformed, cropped, lens-corrected photo is interpolated once.
 - The transformed frame has the size of the uncropped photo. Areas the photo no longer covers are blank, filled like the lens pass's.
 - Constrain Crop finds the smallest zoom about the centre that leaves no blanks, after the lens's own fill.
-- Upright is applied first, then the sliders: H = sliders · Upright, on the lens-corrected frame.
+- Upright is applied first, then the sliders: H = sliders · Upright, on the lens-corrected frame. Upright is Lightroom's stored matrix or the correction we found, never both.
 - Masks and spots use the crop's frame, which is now the transformed frame. Whether Lightroom places them before or after the Transform is unknown.
 
 ## Open questions (for the Lightroom trial)
@@ -77,5 +92,5 @@ Full on a building seen at an angle squares up its receding sides, as Lightroom'
 2. **Strengths.** Answered for Aspect (±100 is a ratio of 1.2: −100 widens the facade 1.10 times and shortens it 0.91) and the offsets (±50 moves 0.37 to 0.38 of the frame, so ±100 is 0.75), ours since 2026-12-05. Open: the tilt, which isn't linear in Lightroom (Vertical +50 makes 95 % of +100's keystone change and −50 65 % of −100's; ours about half), and the focal length (fixed, or the photo's own, as `UprightFocalLength35mm` hints).
 3. **Order** of Rotate, Aspect and Scale against the keystone, and whether Lightroom keeps the centre fixed.
 4. **Which frame** the crop, masks and spots refer to once a Transform is set.
-5. **Upright.** How close our corrections come to Lightroom's for each mode, and how strong Auto is (Lightroom's four modes are rendered on two raws and the edge pattern in `8-transform`). Whether `UprightTransform_0..5` hold Lightroom's solved transforms (one per mode?); if they do, a Lightroom sidecar could be rendered exactly, without solving. Answered (trial, 2026-12-06): they do, and Lightroom keeps `UprightTransform_0` to `_5` in its catalogue: six 3×3 matrices as text, row by row, one per `PerspectiveUpright` value (0 Off, and 5 Guided without guides, are the identity; 1 Auto, 2 Full, 3 Level, 4 Vertical), beside `UprightFocalLength35mm` (its estimate of the focal length), `UprightCenterNormX`/`Y`, `UprightDependentDigest` and `UprightPreview` true. On photos that needed only a turn they are affine (last row 0 0 1, equal diagonal). Lightroom renders from them, and writes them into the file's XMP (`crs:UprightTransform_N`) on Save Metadata: a copy of the facade whose `UprightTransform_1` was swapped for its `_3` rendered the Level correction in Auto mode, within 0.06 px, and the unchanged copy matched its Auto matrix within 0.4 px at 2048 px (`17b-upright`). Each matrix is a homography from the uncorrected photo to the corrected one, row by row, in coordinates from 0 to 1 across each axis (x over the width, y over the height, from the top left). Lightroom stores them once it has analysed the photo (shown in Develop or selected in Library, or a mode set through the SDK on a raw); a photo exported before that is solved afresh at export, which came out up to about 0.5° from the stored solution (`UprightPreview` true marks one solved on the preview). Lightroom's Upright buttons ignore computer use's clicks. On the synthetic facade (`14-upright`, 2026-12-05) our Full and Vertical match Lightroom's, our Auto removes 31 % of the keystone where Lightroom's removes 77 %, and our Level leaves a little tilt (0.02 against 0.00, in dx/dy). On the owner's 17 photos (`16-own`) Lightroom's Upright left 3 alone that ours corrects.
+5. **Upright.** How close our corrections come to Lightroom's for each mode, and how strong Auto is (Lightroom's four modes are rendered on two raws and the edge pattern in `8-transform`). Whether `UprightTransform_0..5` hold Lightroom's solved transforms (one per mode?); if they do, a Lightroom sidecar could be rendered exactly, without solving. Answered (trial, 2026-12-06): they do, and Lightroom keeps `UprightTransform_0` to `_5` in its catalogue: six 3×3 matrices as text, row by row, one per `PerspectiveUpright` value (0 Off, and 5 Guided without guides, are the identity; 1 Auto, 2 Full, 3 Level, 4 Vertical), beside `UprightFocalLength35mm` (its estimate of the focal length), `UprightCenterNormX`/`Y`, `UprightDependentDigest` and `UprightPreview` true. On photos that needed only a turn they are affine (last row 0 0 1, equal diagonal). Lightroom renders from them, and writes them into the file's XMP (`crs:UprightTransform_N`) on Save Metadata: a copy of the facade whose `UprightTransform_1` was swapped for its `_3` rendered the Level correction in Auto mode, within 0.06 px, and the unchanged copy matched its Auto matrix within 0.4 px at 2048 px (`17b-upright`). Each matrix is a homography from the uncorrected photo to the corrected one, row by row, in coordinates from 0 to 1 across each axis (x over the width, y over the height, from the top left). Lightroom stores them once it has analysed the photo (shown in Develop or selected in Library, or a mode set through the SDK on a raw); a photo exported before that is solved afresh at export, which came out up to about 0.5° from the stored solution (`UprightPreview` true marks one solved on the preview). Lightroom's Upright buttons ignore computer use's clicks. On the synthetic facade (`14-upright`, 2026-12-05) our Full and Vertical match Lightroom's, our Auto removes 31 % of the keystone where Lightroom's removes 77 %, and our Level leaves a little tilt (0.02 against 0.00, in dx/dy). On the owner's 17 photos (`16-own`) Lightroom's Upright left 3 alone that ours corrects. Since 2026-12-06 a stored matrix is rendered ("Lightroom's stored correction"), so these differences are left only for photos without one.
 6. Answered (trial, 2026-12-04): the mode numbers are 0 Off, 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided. Still open: how Guided's lines are stored (`UprightFourSegments_*`).

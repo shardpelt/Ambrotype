@@ -208,13 +208,69 @@ pub fn is_signed_tag(name: &str) -> bool {
 }
 
 /// Locate an XMP packet inside binary data (e.g. a DNG "preset" file sold for
-/// Lightroom mobile, or a JPEG with embedded develop settings).
+/// Lightroom mobile, or a JPEG with embedded develop settings). A TIFF or
+/// DNG says where its packet is, and one whose metadata was written again
+/// can still hold the older packet earlier in the file: the named one is
+/// the file's edit.
 pub fn find_embedded_xmp(bytes: &[u8]) -> Option<&str> {
+    tiff_xmp(bytes)
+        .and_then(first_packet)
+        .or_else(|| first_packet(bytes))
+}
+
+/// The first XMP packet in `bytes`, by its `<x:xmpmeta` marker.
+fn first_packet(bytes: &[u8]) -> Option<&str> {
     const START: &[u8] = b"<x:xmpmeta";
     const END: &[u8] = b"</x:xmpmeta>";
     let start = bytes.windows(START.len()).position(|w| w == START)?;
     let len = bytes[start..].windows(END.len()).position(|w| w == END)? + END.len();
     std::str::from_utf8(&bytes[start..start + len]).ok()
+}
+
+/// The bytes a TIFF's first directory names as its XMP packet (tag 700, as
+/// bytes). `None` for another kind of file, a TIFF without the tag, or
+/// offsets that leave the file.
+fn tiff_xmp(bytes: &[u8]) -> Option<&[u8]> {
+    const XMP_TAG: u16 = 700;
+    /// TIFF's BYTE and UNDEFINED types: a count of them is a count of bytes.
+    const BYTE_TYPES: [u16; 2] = [1, 7];
+    /// One directory entry: tag, type, count, value or offset.
+    const ENTRY_BYTES: usize = 12;
+    let little = match bytes.get(..4)? {
+        [b'I', b'I', 42, 0] => true,
+        [b'M', b'M', 0, 42] => false,
+        _ => return None,
+    };
+    let u16_at = |at: usize| {
+        let b: [u8; 2] = bytes.get(at..at.checked_add(2)?)?.try_into().ok()?;
+        Some(if little {
+            u16::from_le_bytes(b)
+        } else {
+            u16::from_be_bytes(b)
+        })
+    };
+    let u32_at = |at: usize| {
+        let b: [u8; 4] = bytes.get(at..at.checked_add(4)?)?.try_into().ok()?;
+        let v = if little {
+            u32::from_le_bytes(b)
+        } else {
+            u32::from_be_bytes(b)
+        };
+        usize::try_from(v).ok()
+    };
+    let directory = u32_at(4)?;
+    // At most 65,535 entries, each read checked against the file's length.
+    for i in 0..usize::from(u16_at(directory)?) {
+        let entry = directory.checked_add(2 + ENTRY_BYTES * i)?;
+        if u16_at(entry)? == XMP_TAG {
+            if !BYTE_TYPES.contains(&u16_at(entry + 2)?) {
+                return None;
+            }
+            let (len, at) = (u32_at(entry + 4)?, u32_at(entry + 8)?);
+            return bytes.get(at..at.checked_add(len)?);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -262,5 +318,65 @@ mod tests {
         let packet = find_embedded_xmp(&bytes).unwrap();
         let p = Preset::parse_xmp(packet).unwrap();
         assert_eq!(p.get("Vibrance").unwrap().as_f64(), Some(12.0));
+    }
+
+    #[test]
+    fn a_tiffs_named_packet_wins_over_an_older_one() {
+        // A DNG whose metadata was written again (the Lightroom trial's
+        // `kU1swap`): the old packet is still in the file, before the one
+        // its directory names.
+        let packet = |vibrance: u8| {
+            format!(
+                r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="{vibrance}"/></rdf:RDF></x:xmpmeta>"#
+            )
+        };
+        let (old, new) = (packet(12), packet(34));
+        let vibrance = |bytes: &[u8]| {
+            let p = Preset::parse_xmp(find_embedded_xmp(bytes).unwrap()).unwrap();
+            p.get("Vibrance").unwrap().as_f64()
+        };
+        for little in [true, false] {
+            let u16_of = |v: u16| {
+                if little {
+                    v.to_le_bytes()
+                } else {
+                    v.to_be_bytes()
+                }
+            };
+            let u32_of = |v: u32| {
+                if little {
+                    v.to_le_bytes()
+                } else {
+                    v.to_be_bytes()
+                }
+            };
+            // Header, the old packet, the new one, then the directory.
+            let mut bytes = if little {
+                b"II*\0".to_vec()
+            } else {
+                b"MM\0*".to_vec()
+            };
+            let new_at = 8 + old.len();
+            let directory = new_at + new.len();
+            bytes.extend(u32_of(directory as u32));
+            bytes.extend(old.bytes());
+            bytes.extend(new.bytes());
+            // Two entries: ImageWidth (256, a LONG), then the XMP (700, BYTEs).
+            bytes.extend(u16_of(2));
+            for (tag, kind, count, value) in
+                [(256, 4, 1, 16), (700, 1, new.len() as u32, new_at as u32)]
+            {
+                bytes.extend(u16_of(tag));
+                bytes.extend(u16_of(kind));
+                bytes.extend(u32_of(count));
+                bytes.extend(u32_of(value));
+            }
+            bytes.extend(u32_of(0));
+            assert_eq!(vibrance(&bytes), Some(34.0), "little endian: {little}");
+            // A packet named outside the file: the first one found, as before.
+            let offset = bytes.len() - 8;
+            bytes[offset..offset + 4].copy_from_slice(&u32_of(u32::MAX - 4));
+            assert_eq!(vibrance(&bytes), Some(12.0), "little endian: {little}");
+        }
     }
 }

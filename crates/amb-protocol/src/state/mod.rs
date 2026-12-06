@@ -53,6 +53,12 @@ pub struct Outcome {
 const PRESET_SKIPPED_GROUPS: &[&str] = &["metadata"];
 /// Process-group tags copied from a preset (the rest describe the file's writer).
 const PRESET_PROCESS_TAGS: &[&str] = &["ProcessVersion"];
+/// Lightroom's own Upright analysis of one photo (`UprightTransform_N`, its
+/// digests and estimates) is never copied from a preset or another photo's
+/// sidecar: a stored matrix is rendered as it is, so it would give this photo
+/// the other one's correction. The mode (`PerspectiveUpright`) is copied, and
+/// the photo keeps its own analysis or has it found.
+const PRESET_SKIPPED_PREFIX: &str = "Upright";
 
 /// A named copy of the settings, kept with the photo (Lightroom's
 /// Snapshots panel).

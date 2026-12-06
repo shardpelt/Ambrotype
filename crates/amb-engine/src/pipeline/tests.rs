@@ -1109,6 +1109,109 @@ fn transform_warps_before_the_crop_and_constrain_crop_fills() {
 }
 
 #[test]
+fn lightroom_s_stored_upright_is_rendered_instead_of_solving() {
+    // Matrices as Lightroom's sidecar keeps them, one per mode, in fractions
+    // of the frame: these move the photo a quarter of the frame right
+    // (Auto's), a quarter down (Level's) and both (Guided's).
+    const RIGHT: &str = "1,0,0.25,0,1,0,0,0,1";
+    const DOWN: &str = "1,0,0,0,1,0.25,0,0,1";
+    const BOTH: &str = "1,0,0.25,0,1,0.25,0,0,1";
+    const IDENTITY: &str = "1,0,0,0,1,0,0,0,1";
+    let (w, h) = (240usize, 160usize);
+    let img = camera(w, h, ramp);
+    let plain = render(&img, &linear(&[]));
+    // Where the photo moved by (dx, dy) pixels, `out` holds `plain`'s pixels
+    // (checked a little inside the photo's own edge).
+    let moved = |out: &ProPhotoImage, dx: usize, dy: usize| {
+        assert_eq!((out.width, out.height), (w, h));
+        (dy + 2..h).all(|y| {
+            (dx + 2..w).all(|x| {
+                let a = &out.rgb[(y * w + x) * 3..][..3];
+                let b = &plain.rgb[((y - dy) * w + x - dx) * 3..][..3];
+                (0..3).all(|c| (a[c] - b[c]).abs() < 1e-4)
+            })
+        })
+    };
+    let sidecar = |mode: &'static str, auto: &'static str| {
+        [
+            ("PerspectiveUpright", mode),
+            ("UprightTransform_0", IDENTITY),
+            ("UprightTransform_1", auto),
+            ("UprightTransform_3", DOWN),
+            ("UprightTransform_5", IDENTITY),
+            ("UprightTransformCount", "6"),
+            ("UprightDependentDigest", "F7173540FD9FB419BD947A976070F4D2"),
+        ]
+    };
+    // Auto renders its own matrix, Level its own.
+    let out = render(&img, &linear(&sidecar("1", RIGHT)));
+    assert!(moved(&out, 60, 0) && !moved(&out, 0, 0));
+    let out = render(&img, &linear(&sidecar("3", RIGHT)));
+    assert!(moved(&out, 0, 40) && !moved(&out, 0, 0));
+    // The trial's swap test: with Level's matrix in Auto's place, Auto
+    // renders Level's correction.
+    let out = render(&img, &linear(&sidecar("1", DOWN)));
+    assert!(moved(&out, 0, 40) && !moved(&out, 60, 0));
+    // A region is cut from the same correction.
+    let s = linear(&sidecar("1", RIGHT));
+    let window = Rect {
+        x: 100,
+        y: 30,
+        width: 50,
+        height: 40,
+    };
+    let part = render_region(&img, &s, window, &Globals::default());
+    for y in 0..window.height {
+        for x in 0..window.width {
+            let a = &part.rgb[(y * window.width + x) * 3..][..3];
+            let b = &plain.rgb[((y + window.y) * w + x + window.x - 60) * 3..][..3];
+            assert!((0..3).all(|c| (a[c] - b[c]).abs() < 1e-4), "({x}, {y})");
+        }
+    }
+    // The sliders apply on top: Scale 50 halves the move too.
+    let mut scaled = sidecar("1", RIGHT).to_vec();
+    scaled.push(("PerspectiveScale", "50"));
+    let s = linear(&scaled);
+    let f = s
+        .transform
+        .forward(w, h, &s.calibration.transform)
+        .expect("a map");
+    let (x, y) = f.apply(119.5, 79.5);
+    assert!(
+        (x - 149.5).abs() < 1e-9 && (y - 79.5).abs() < 1e-9,
+        "{x}, {y}"
+    );
+    // A mode with no matrix of its own (or one that can't be read) is ours
+    // to find, as before, and the Transform switch turns a stored one off.
+    let (s, missing) = DevelopSettings::from_settings(&map(&sidecar("4", RIGHT)));
+    assert!(s.transform.upright_stored.is_none() && s.transform.needs_upright());
+    assert!(missing.is_empty(), "{missing:?}");
+    let (s, _) = DevelopSettings::from_settings(&map(&sidecar("1", "1,0,0.25")));
+    assert!(s.transform.upright_stored.is_none() && s.transform.needs_upright());
+    let mut off = sidecar("1", RIGHT).to_vec();
+    off.push(("EnableTransform", "False"));
+    assert!(
+        DevelopSettings::from_settings(&map(&off))
+            .0
+            .transform
+            .is_identity()
+    );
+    // Guided: its matrix is the identity until guides are drawn, which is
+    // still not rendered; a drawn one is.
+    let (s, missing) = DevelopSettings::from_settings(&map(&sidecar("5", RIGHT)));
+    assert!(s.transform.upright_stored.is_none());
+    assert!(
+        missing.iter().any(|m| m.contains("Upright Guided")),
+        "{missing:?}"
+    );
+    let mut guided = sidecar("5", RIGHT).to_vec();
+    guided[4] = ("UprightTransform_5", BOTH);
+    let (s, missing) = DevelopSettings::from_settings(&map(&guided));
+    assert!(missing.is_empty(), "{missing:?}");
+    assert!(moved(&render(&img, &linear(&guided)), 60, 40) && s.transform.upright_stored.is_some());
+}
+
+#[test]
 fn crop_composes_with_lens_geometry() {
     let img = camera(240, 160, ramp);
     let lens = [("LensManualDistortionAmount", "40")];

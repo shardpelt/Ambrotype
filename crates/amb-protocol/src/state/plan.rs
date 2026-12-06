@@ -202,6 +202,7 @@ fn plan_preset(
     for (name, value) in &preset.settings {
         let group = group_of(name);
         let keep = match group.as_deref() {
+            _ if name.starts_with(PRESET_SKIPPED_PREFIX) => false,
             Some(g) if PRESET_SKIPPED_GROUPS.contains(&g) => false,
             Some("process") => PRESET_PROCESS_TAGS.contains(&name.as_str()),
             _ => true,

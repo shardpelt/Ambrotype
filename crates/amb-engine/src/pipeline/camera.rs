@@ -252,7 +252,7 @@ fn camera_stage_on(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Camer
     let lens = s.lens.for_image(&img.shot);
     let crop = s.crop.geometry(img.width, img.height);
     let mut transform = s.transform;
-    if transform.upright.is_none() && transform.upright_mode.is_solved() {
+    if transform.needs_upright() {
         transform.upright =
             upright::analyse(img, &lens, &cal.lens, transform.upright_mode, &cal.upright);
     }

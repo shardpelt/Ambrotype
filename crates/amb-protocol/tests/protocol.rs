@@ -724,6 +724,56 @@ fn apply_preset_skips_names_a_sidecar_cannot_hold() {
 }
 
 #[test]
+fn apply_preset_leaves_another_photos_upright_analysis_behind() {
+    // Lightroom keeps the Upright correction it found for a photo in that
+    // photo's settings, and a stored matrix is rendered as it is. Pasted
+    // from another photo's sidecar it would be that photo's correction: the
+    // mode comes over, the analysis doesn't.
+    let xmp = |settings: &str| {
+        format!(
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description {settings}/></rdf:RDF></x:xmpmeta>"#
+        )
+    };
+    let dir = temp_dir("preset-upright");
+    let other = dir.join("other.xmp");
+    std::fs::write(
+        &other,
+        xmp(
+            r#"crs:PerspectiveUpright="1" crs:PerspectiveVertical="-20" crs:UprightTransform_1="1.2,0,0,0,1.4,0,0,0.25,1" crs:UprightDependentDigest="F7173540FD9FB419BD947A976070F4D2" crs:UprightFocalLength35mm="26.6671""#,
+        ),
+    )
+    .unwrap();
+    let paste = Command::ApplyPreset {
+        path: other.to_string_lossy().into_owned(),
+        amount: 100.0,
+        include_groups: Some(vec!["transform".into()]),
+        exclude_groups: None,
+    };
+    // This photo's own analysis stays where a preset is applied on top.
+    const OWN: &str = "1,0,0.1,0,1,0,0,0,1";
+    let own = xmp(&format!(r#"crs:UprightTransform_1="{OWN}""#));
+    let mut s = DevelopState::from_xmp_str(&own).unwrap();
+    s.execute(&paste).unwrap();
+    assert_eq!(num(&s, "PerspectiveUpright"), Some(1.0));
+    assert_eq!(num(&s, "PerspectiveVertical"), Some(-20.0));
+    assert_eq!(
+        s.get("UprightTransform_1").and_then(Value::as_str),
+        Some(OWN)
+    );
+    assert!(s.get("UprightDependentDigest").is_none());
+    assert!(s.get("UprightFocalLength35mm").is_none());
+    // Paste settings resets the group first: the mode, and no analysis.
+    let mut s = DevelopState::from_xmp_str(&own).unwrap();
+    let reset = Command::ResetGroup {
+        group: "transform".into(),
+    };
+    s.execute(&reset).unwrap();
+    s.execute(&paste).unwrap();
+    assert_eq!(num(&s, "PerspectiveUpright"), Some(1.0));
+    assert!(s.settings().keys().all(|k| !k.starts_with("Upright")));
+}
+
+#[test]
 fn apply_preset_validates_values_and_reports_clamping() {
     let dir = temp_dir("preset-validate");
     let preset = dir.join("wild.xmp");

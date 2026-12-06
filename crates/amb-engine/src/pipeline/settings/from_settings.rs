@@ -231,11 +231,12 @@ impl DevelopSettings {
         }
         match s.transform.upright_mode {
             UprightMode::Off => {}
-            UprightMode::Guided => not_rendered.push(
+            UprightMode::Guided if s.transform.upright_stored.is_none() => not_rendered.push(
                 "PerspectiveUpright (Upright Guided: the guides aren't read yet, so it is left off)"
                     .to_string(),
             ),
-            // Lightroom's own Upright analysis: we find the lines again.
+            // Lightroom's own Upright analysis: its matrix for the mode is
+            // rendered, and without one we find the lines again.
             _ => not_rendered.retain(|k| !k.starts_with("Upright")),
         }
         (s, not_rendered)
@@ -286,10 +287,24 @@ pub(super) fn lens_corrections(settings: &BTreeMap<String, Value>) -> LensCorrec
 }
 
 pub(super) fn transform_settings(settings: &BTreeMap<String, Value>) -> Transform {
+    use crate::transform::{Homography, stored_upright};
     let d = Transform::default();
     if settings.get("EnableTransform").and_then(Value::as_bool) == Some(false) {
         return d;
     }
+    let upright_mode = num(settings, "PerspectiveUpright").map_or(d.upright_mode, UprightMode::of);
+    // Lightroom's own correction for the mode, when its sidecar keeps one.
+    // Guided's is the identity until guides are drawn: that is none.
+    let upright_stored = (upright_mode != UprightMode::Off)
+        .then(|| {
+            text(
+                settings,
+                &format!("UprightTransform_{}", upright_mode.number()),
+            )
+        })
+        .flatten()
+        .and_then(|t| stored_upright(&t))
+        .filter(|m| upright_mode != UprightMode::Guided || *m != Homography::IDENTITY);
     Transform {
         vertical: num(settings, "PerspectiveVertical").unwrap_or(d.vertical),
         horizontal: num(settings, "PerspectiveHorizontal").unwrap_or(d.horizontal),
@@ -298,8 +313,9 @@ pub(super) fn transform_settings(settings: &BTreeMap<String, Value>) -> Transfor
         scale: num(settings, "PerspectiveScale").unwrap_or(d.scale),
         offset_x: num(settings, "PerspectiveX").unwrap_or(d.offset_x),
         offset_y: num(settings, "PerspectiveY").unwrap_or(d.offset_y),
-        upright_mode: num(settings, "PerspectiveUpright").map_or(d.upright_mode, UprightMode::of),
+        upright_mode,
         upright: None,
+        upright_stored,
     }
 }
 

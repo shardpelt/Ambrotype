@@ -144,8 +144,8 @@ impl DevelopState {
         // A non-numeric or non-finite stored value ("NaN") counts as unset.
         let base = match self.settings.get(name).and_then(convert::finite) {
             Some(v) => v,
-            None => Registry::builtin()
-                .numeric_default(name)
+            None => light_source_number(&self.settings, name)
+                .or_else(|| Registry::builtin().numeric_default(name))
                 .ok_or_else(|| Error::NoBase { name: name.clone() })?,
         };
         let sum = base + delta;
@@ -399,7 +399,27 @@ fn keep_blending(name: &str, before: &BTreeMap<String, Value>, next: &mut BTreeM
     }
 }
 
+/// The Temperature or Tint a light source's name stands for, when
+/// `WhiteBalance` names one ([`white_balance::LIGHT_SOURCES`]).
+fn light_source_number(settings: &BTreeMap<String, Value>, name: &str) -> Option<f64> {
+    let source = settings
+        .get("WhiteBalance")
+        .and_then(Value::as_str)
+        .and_then(white_balance::light_source)?;
+    match name {
+        "Temperature" => Some(source.temperature),
+        "Tint" => Some(source.tint),
+        _ => None,
+    }
+}
+
 /// Side effects Lightroom applies when a slider moves, plus guidance notes.
+///
+/// A light source's name (Daylight to Flash) brings its Temperature and Tint,
+/// as Lightroom's menu writes them: numbers beside a name are what renders, so
+/// old ones would win over the name. Moving Temperature or Tint under a light
+/// source switches to Custom, the other slider keeping the light source's
+/// number, so a name never stands beside numbers that aren't its own.
 ///
 /// Moving Temperature or Tint under As Shot/Auto switches WhiteBalance to
 /// Custom. Lightroom keeps the as-shot value of the other slider, but that
@@ -412,6 +432,35 @@ fn after_set(
     next: &mut BTreeMap<String, Value>,
     notes: &mut Vec<String>,
 ) -> Result<(), Error> {
+    let source = |next: &BTreeMap<String, Value>| {
+        next.get("WhiteBalance")
+            .and_then(Value::as_str)
+            .and_then(white_balance::light_source)
+    };
+    if name == "WhiteBalance"
+        && let Some(source) = source(next)
+    {
+        next.insert("Temperature".into(), Value::Number(source.temperature));
+        next.insert("Tint".into(), Value::Number(source.tint));
+        notes.push(format!(
+            "Temperature set to {} and Tint to {}: Lightroom's numbers for {:?}",
+            source.temperature, source.tint, source.name
+        ));
+    }
+    if matches!(name, "Temperature" | "Tint")
+        && let Some(source) = source(next)
+    {
+        for (tag, v) in [("Temperature", source.temperature), ("Tint", source.tint)] {
+            if next.get(tag).and_then(convert::finite).is_none() {
+                next.insert(tag.into(), Value::Number(v));
+            }
+        }
+        next.insert("WhiteBalance".into(), Value::Text("Custom".into()));
+        notes.push(format!(
+            "WhiteBalance set to \"Custom\": {name} moved off the numbers of {:?} (as Lightroom does when the slider moves)",
+            source.name
+        ));
+    }
     // Relative white balance (rendered images) has a neutral 0, so moving
     // either slider simply switches to Custom.
     if matches!(name, "IncrementalTemperature" | "IncrementalTint")

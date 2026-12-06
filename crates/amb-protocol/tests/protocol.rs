@@ -207,6 +207,129 @@ fn temperature_switches_white_balance_to_custom() {
 }
 
 #[test]
+fn a_light_source_brings_its_temperature_and_tint() {
+    let wb = |s: &DevelopState| {
+        s.get("WhiteBalance")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
+    // As Lightroom's menu does: the name sets both numbers, over any the edit held.
+    let mut s = DevelopState::new();
+    s.execute_all(&[set("Temperature", json!(4000)), set("Tint", json!(-5))])
+        .unwrap();
+    let o = s.execute(&set("WhiteBalance", json!("Shade"))).unwrap();
+    let names: Vec<&str> = o.diff.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["Temperature", "Tint", "WhiteBalance"]);
+    assert_eq!(
+        (num(&s, "Temperature"), num(&s, "Tint")),
+        (Some(7500.0), Some(10.0))
+    );
+    assert!(o.notes.iter().any(|n| n.contains("7500")), "{o:?}");
+    // One undo step puts the old numbers back.
+    s.execute(&Command::Undo).unwrap();
+    assert_eq!(
+        (num(&s, "Temperature"), num(&s, "Tint")),
+        (Some(4000.0), Some(-5.0))
+    );
+    assert_eq!(wb(&s).as_deref(), Some("Custom"));
+
+    for source in amb_presets::white_balance::LIGHT_SOURCES {
+        let mut s = DevelopState::new();
+        s.execute(&set("WhiteBalance", json!(source.name))).unwrap();
+        assert_eq!(
+            (num(&s, "Temperature"), num(&s, "Tint")),
+            (Some(source.temperature), Some(source.tint)),
+            "{}",
+            source.name
+        );
+        assert_eq!(wb(&s).as_deref(), Some(source.name));
+    }
+    // The names with no numbers of their own bring none, and take none away.
+    for name in ["As Shot", "Auto", "Custom"] {
+        let mut s = DevelopState::new();
+        s.execute(&set("WhiteBalance", json!(name))).unwrap();
+        assert_eq!((num(&s, "Temperature"), num(&s, "Tint")), (None, None));
+        let mut s = DevelopState::new();
+        s.execute_all(&[set("Temperature", json!(4000)), set("Tint", json!(-5))])
+            .unwrap();
+        s.execute(&set("WhiteBalance", json!(name))).unwrap();
+        assert_eq!(
+            (num(&s, "Temperature"), num(&s, "Tint")),
+            (Some(4000.0), Some(-5.0)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_slider_moved_under_a_light_source_makes_it_custom() {
+    let wb = |s: &DevelopState| {
+        s.get("WhiteBalance")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    };
+    // As in Lightroom: the name no longer says what the numbers are.
+    let mut s = DevelopState::new();
+    s.execute(&set("WhiteBalance", json!("Daylight"))).unwrap();
+    let o = s.execute(&set("Temperature", json!(5200))).unwrap();
+    assert_eq!(wb(&s).as_deref(), Some("Custom"));
+    assert_eq!(
+        (num(&s, "Temperature"), num(&s, "Tint")),
+        (Some(5200.0), Some(10.0))
+    );
+    assert!(o.notes.iter().any(|n| n.contains("Custom")), "{o:?}");
+
+    // A name with no numbers, as a Lightroom preset leaves it: the slider
+    // that didn't move keeps the light source's number.
+    let named = || {
+        let mut m = std::collections::BTreeMap::new();
+        m.insert("WhiteBalance".to_string(), Value::Text("Tungsten".into()));
+        DevelopState::from_settings(m)
+    };
+    let mut s = named();
+    s.execute(&set("Tint", json!(8))).unwrap();
+    assert_eq!(wb(&s).as_deref(), Some("Custom"));
+    assert_eq!(
+        (num(&s, "Temperature"), num(&s, "Tint")),
+        (Some(2850.0), Some(8.0))
+    );
+    let mut s = named();
+    s.execute(&Command::AdjustParam {
+        name: "Tint".into(),
+        delta: 5.0,
+    })
+    .unwrap();
+    assert_eq!(
+        (num(&s, "Temperature"), num(&s, "Tint")),
+        (Some(2850.0), Some(5.0))
+    );
+    let mut s = named();
+    s.execute(&Command::AdjustParam {
+        name: "Temperature".into(),
+        delta: 150.0,
+    })
+    .unwrap();
+    assert_eq!(
+        (num(&s, "Temperature"), num(&s, "Tint")),
+        (Some(3000.0), Some(0.0))
+    );
+
+    // Settings copied from a photo replay in name order, the name last: the
+    // numbers come out as they went in.
+    let mut s = DevelopState::new();
+    s.execute_all(&[
+        set("Temperature", json!(5200)),
+        set("Tint", json!(10)),
+        set("WhiteBalance", json!("Custom")),
+    ])
+    .unwrap();
+    assert_eq!(
+        (num(&s, "Temperature"), num(&s, "Tint")),
+        (Some(5200.0), Some(10.0))
+    );
+}
+
+#[test]
 fn legacy_tags_get_a_note() {
     let mut s = DevelopState::new();
     let o = s.execute(&set("Contrast", json!(20))).unwrap();

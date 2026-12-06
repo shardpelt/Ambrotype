@@ -25,7 +25,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use amb_engine::matching::{self, LookStats, MatchOptions};
 use amb_engine::pipeline;
-use amb_protocol::DevelopState;
 
 use amb_library::look;
 
@@ -377,24 +376,19 @@ fn developed(
     let source = amb_engine::source_path(photo);
     let full = amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let small = amb_engine::raw::downscale(&full, look::EDGE);
-    let base = look::photo_settings(photo)?;
+    let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
+    let base = edit.state.settings().clone();
     let result = solve(&small, &base, &|s| matching::develop_plain(s));
     let commands = look::commands(&result.changes);
-    let sidecar = amb_engine::sidecar_path(photo);
-    let mut state = if sidecar.is_file() || amb_presets::linked::get(&sidecar).is_some() {
-        DevelopState::load(&sidecar).map_err(|e| e.to_string())?
-    } else {
-        DevelopState::from_settings(base.clone())
-    };
     if !commands.is_empty() {
-        state
+        edit.state
             .execute_grouped(label, &commands)
             .map_err(|e| e.to_string())?;
         if edits {
-            state.save(&sidecar).map_err(|e| e.to_string())?;
+            edit.save().map_err(|e| e.to_string())?;
         }
     }
-    let develop = matching::develop_plain(state.settings());
+    let develop = matching::develop_plain(edit.state.settings());
     let (rendered, _) = amb_gpu::full::render(gpu, &full, &develop);
     amb_export::export(&rendered, &full.metadata, export, out).map_err(|e| e.to_string())?;
     Ok(())
@@ -403,6 +397,7 @@ fn developed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use amb_protocol::DevelopState;
 
     #[test]
     fn looks_read_from_text() {

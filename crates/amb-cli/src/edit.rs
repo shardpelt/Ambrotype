@@ -44,7 +44,9 @@ pub(crate) fn edit_output(
     ai_ok: bool,
     output: Output,
 ) -> Result<String, String> {
-    let report = amb_protocol::edit::run(&amb_protocol::edit::EditRequest {
+    // A sidecar that isn't written yet starts from the edit its photo keeps
+    // inside (a DNG's, a JPEG's), not from nothing.
+    let report = amb_library::edit::run_file(&amb_protocol::edit::EditRequest {
         sidecar,
         commands,
         out,
@@ -71,20 +73,8 @@ pub(crate) fn edit(
     Ok(())
 }
 
-/// The sidecar `amb do` edits: an `.xmp` itself, or the photo's.
-pub(crate) fn edit_target(target: &Path) -> PathBuf {
-    let is_xmp = target
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
-    if is_xmp {
-        target.to_path_buf()
-    } else {
-        amb_engine::sidecar_path(target)
-    }
-}
-
-/// `amb do`: a compact edit line, with a brief report.
+/// `amb do`: a compact edit line on a photo (or its sidecar, an `.xmp`
+/// itself), with a brief report.
 pub(crate) fn do_edits(
     target: &Path,
     edits: &str,
@@ -92,14 +82,12 @@ pub(crate) fn do_edits(
     ai_ok: bool,
     json: bool,
 ) -> Result<String, String> {
-    let sidecar = edit_target(target);
-    let report = amb_protocol::edit::run_compact(&amb_protocol::edit::EditRequest {
-        sidecar: &sidecar,
-        commands: edits,
-        out: None,
+    let commands = amb_library::edit::Commands {
+        text: edits,
+        compact: true,
         dry_run,
         ai_ok,
-    })
-    .map_err(|e| e.to_string())?;
+    };
+    let report = amb_library::edit::run(target, &commands).map_err(|e| e.to_string())?;
     report_output(&report, if json { Output::Json } else { Output::Brief })
 }

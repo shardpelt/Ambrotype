@@ -46,12 +46,12 @@ pub(crate) fn profile_list(
 /// Where `input`'s own edit is, to read as a preset at 100 %: its sidecar (or
 /// a linked catalogue's copy), else the photo itself when it carries its edit
 /// inside, as Lightroom keeps a DNG's ([`amb_ops::render::read_edit`]).
-fn own_edit(input: &Path, img: &amb_engine::raw::CameraImage) -> Option<String> {
+fn own_edit(input: &Path) -> Option<String> {
     let sidecar = amb_engine::sidecar_path(input);
     if sidecar.is_file() || amb_presets::linked::get(&sidecar).is_some() {
         return Some(sidecar.display().to_string());
     }
-    let edit = amb_ops::render::read_edit(input, img).ok()?;
+    let edit = amb_ops::render::read_edit(input).ok()?;
     edit.xmp.map(|_| input.display().to_string())
 }
 
@@ -97,7 +97,7 @@ pub(crate) fn render(
         img.make, img.model, img.width, img.height
     );
     // The photo's own edit, as Lightroom exports it, unless a preset is given.
-    let own = preset.is_none().then(|| own_edit(input, &img)).flatten();
+    let own = preset.is_none().then(|| own_edit(input)).flatten();
     let own_edit = own.is_some();
     let preset = preset.or(own.as_deref());
     let (develop, not_rendered, notes) =
@@ -194,7 +194,7 @@ pub(crate) fn render_quiet(
     let mut img =
         amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let preset = options.get("--preset").map(|p| p.to_string());
-    let own = preset.is_none().then(|| own_edit(input, &img)).flatten();
+    let own = preset.is_none().then(|| own_edit(input)).flatten();
     let (develop, _, _) = develop_settings(
         &mut img,
         preset.as_deref().or(own.as_deref()),
@@ -637,9 +637,8 @@ mod tests {
             ..Default::default()
         };
         amb_testkit::dng::write(&edited, &img, &opts).unwrap();
-        let own = |p: &Path| own_edit(p, &amb_engine::raw::load(p).unwrap());
-        assert_eq!(own(&plain), None);
-        assert_eq!(own(&edited), Some(edited.display().to_string()));
+        assert_eq!(own_edit(&plain), None);
+        assert_eq!(own_edit(&edited), Some(edited.display().to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

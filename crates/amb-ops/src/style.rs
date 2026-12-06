@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use amb_engine::matching::{self, MatchOptions};
 use amb_library::look;
 use amb_library::styles::{self, Style};
-use amb_protocol::DevelopState;
 use serde::Serialize;
 
 pub struct Options<'a> {
@@ -32,7 +31,8 @@ pub(crate) fn apply_one(photo: &Path, style: &Style, amount: f64) -> Result<bool
     let source = amb_engine::source_path(photo);
     let full = amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let small = amb_engine::raw::downscale(&full, look::EDGE);
-    let base = look::photo_settings(photo)?;
+    let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
+    let base = edit.state.settings().clone();
     let opts = MatchOptions {
         parts: style.focus.parts(),
         weights: style.focus.weights(),
@@ -45,16 +45,10 @@ pub(crate) fn apply_one(photo: &Path, style: &Style, amount: f64) -> Result<bool
     if commands.is_empty() {
         return Ok(false);
     }
-    let sidecar = amb_engine::sidecar_path(photo);
-    let mut state = if sidecar.is_file() || amb_presets::linked::get(&sidecar).is_some() {
-        DevelopState::load(&sidecar).map_err(|e| e.to_string())?
-    } else {
-        DevelopState::from_settings(base)
-    };
-    state
+    edit.state
         .execute_grouped(&format!("Style: {}", style.name), &commands)
         .map_err(|e| e.to_string())?;
-    state.save(&sidecar).map_err(|e| e.to_string())?;
+    edit.save().map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -79,6 +73,7 @@ pub fn apply(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Report
 mod tests {
     use super::*;
     use amb_engine::matching::Focus;
+    use amb_protocol::DevelopState;
 
     #[test]
     fn a_style_from_a_brighter_photo_raises_a_darker_one() {

@@ -4,8 +4,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::edit::edit_target;
-
 /// Numbers separated by commas: `X0,Y0,X1,Y1`.
 fn numbers(text: &str, usage: &str) -> Result<Vec<f64>, String> {
     text.split(',')
@@ -65,19 +63,17 @@ pub(crate) fn dust(
     } else {
         (amb_ops::dust::find_file(photo)?, "Dust and hairs")
     };
-    let sidecar = edit_target(photo);
-    let created = !sidecar.exists();
-    let mut state = amb_protocol::DevelopState::load_or_new(&sidecar).map_err(|e| e.to_string())?;
+    let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
     let results = if found.commands.is_empty() {
         Vec::new()
     } else {
-        state
+        edit.state
             .execute_grouped(label, &found.commands)
             .map_err(|e| e.to_string())?
     };
     let written = if apply && !found.commands.is_empty() {
-        state.save(&sidecar).map_err(|e| e.to_string())?;
-        Some(sidecar.clone())
+        edit.save().map_err(|e| e.to_string())?;
+        Some(edit.sidecar.clone())
     } else {
         None
     };
@@ -92,8 +88,9 @@ pub(crate) fn dust(
         .map_err(|e| e.to_string());
     }
     let report = amb_protocol::edit::EditReport {
-        sidecar,
-        created,
+        from_photo: edit.from_photo(),
+        sidecar: edit.sidecar,
+        created: edit.created,
         results,
         written,
         dry_run: !apply,

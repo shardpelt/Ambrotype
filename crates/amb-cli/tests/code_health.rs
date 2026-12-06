@@ -432,6 +432,7 @@ const JOIN_LIMIT: usize = 13;
 const LOCK_LIMIT: usize = 9;
 const SYNC_SESSION_LIMIT: usize = 0;
 const PROGRESS_LIMIT: usize = 13;
+const EDIT_BY_SIDECAR_LIMIT: usize = 0;
 
 /// `text` with comments and literals blanked, line breaks kept.
 fn quieted(text: &str) -> String {
@@ -612,6 +613,24 @@ fn safety_counts_may_only_fall() {
         SYNC_SESSION_LIMIT,
         "make it `async` or `#[tauri::command(async)]` (docs/codestyle.md §12)",
         each(&["crates/amb-gui/src"], &|_, t| sync_session(t)),
+    );
+    report(
+        "a photo's edit loaded or changed by its sidecar path alone",
+        EDIT_BY_SIDECAR_LIMIT,
+        "use amb_library::edit (load, run, query): it also finds the edit a DNG or a          JPEG keeps inside its own file, which a new sidecar would hide (docs/codestyle.md §12)",
+        sources
+            .iter()
+            .filter(|(p, _, _)| {
+                !p.contains("crates/amb-protocol/") && !p.ends_with("/amb-library/src/edit.rs")
+            })
+            .map(|(p, _, quiet)| {
+                let n = ["load_or_new(", "load_or_inside(", "amb_protocol::edit::run"]
+                    .iter()
+                    .map(|n| quiet.matches(n).count())
+                    .sum();
+                (p.clone(), n)
+            })
+            .collect(),
     );
     report(
         "-progress events emitted without throttled",

@@ -176,14 +176,12 @@ pub(crate) fn negative_sync(
     let mut written = Vec::new();
     if apply {
         for (photo, frame) in paths.iter().zip(&plan) {
-            let sidecar = crate::edit::edit_target(photo);
-            let mut state =
-                amb_protocol::DevelopState::load_or_new(&sidecar).map_err(|e| e.to_string())?;
-            state
+            let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
+            edit.state
                 .execute_grouped("Sync negative roll", &commands(&frame.settings))
                 .map_err(|e| e.to_string())?;
-            state.save(&sidecar).map_err(|e| e.to_string())?;
-            written.push(sidecar.display().to_string());
+            edit.save().map_err(|e| e.to_string())?;
+            written.push(edit.sidecar.display().to_string());
         }
     }
     if json {

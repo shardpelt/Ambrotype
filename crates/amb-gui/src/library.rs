@@ -243,19 +243,20 @@ pub fn paste_commands(source: &Path, groups: &[String]) -> Vec<amb_protocol::Com
     cmds
 }
 
-/// Paste onto a photo that isn't open: through the protocol, into its sidecar.
+/// Paste onto a photo that isn't open: through the protocol, into its
+/// sidecar (onto the edit the photo keeps inside, when it has no sidecar).
 pub fn paste_to_file(photo: &Path, commands: &[amb_protocol::Command]) -> Result<(), String> {
     let text = serde_json::to_string(commands).map_err(|e| e.to_string())?;
     // Its callers already asked through `ask_first_ai`.
-    amb_protocol::edit::run(&amb_protocol::edit::EditRequest {
-        sidecar: &crate::session::sidecar_path(photo),
-        commands: &text,
-        out: None,
+    let commands = amb_library::edit::Commands {
+        text: &text,
+        compact: false,
         dry_run: false,
         ai_ok: true,
-    })
-    .map(|_| ())
-    .map_err(|e| format!("{}: {e}", photo.display()))
+    };
+    amb_library::edit::run(photo, &commands)
+        .map(|_| ())
+        .map_err(|e| format!("{}: {e}", photo.display()))
 }
 
 /// A batch edit that would give any photo its first AI part is refused with
@@ -273,8 +274,7 @@ pub fn ask_first_ai(
     }
     let adds = |(photo, cmds): &(&Path, &[amb_protocol::Command])| match open {
         Some((p, state)) if p == *photo => state.adds_first_ai_part(cmds),
-        _ => amb_protocol::DevelopState::load_or_new(&crate::session::sidecar_path(photo))
-            .is_ok_and(|state| state.adds_first_ai_part(cmds)),
+        _ => amb_library::edit::load(photo).is_ok_and(|edit| edit.state.adds_first_ai_part(cmds)),
     };
     if jobs.iter().any(adds) {
         return Err(crate::session::AI_ASK.into());

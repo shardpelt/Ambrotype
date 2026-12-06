@@ -348,22 +348,16 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
                     .ok_or("give commands (an array of command objects) or do (a compact line)")?
                     .to_string(),
             };
-            let sidecar = amb_engine::sidecar_path(&p);
-            let req = amb_protocol::edit::EditRequest {
-                sidecar: &sidecar,
-                commands: &commands,
-                out: None,
+            let commands = amb_library::edit::Commands {
+                text: &commands,
+                compact: line.is_some(),
                 dry_run: args
                     .get("dry_run")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
                 ai_ok: args.get("ai_ok").and_then(Value::as_bool).unwrap_or(false),
             };
-            let report = match line {
-                Some(_) => amb_protocol::edit::run_compact(&req),
-                None => amb_protocol::edit::run(&req),
-            }
-            .map_err(|e| e.to_string())?;
+            let report = amb_library::edit::run(&p, &commands).map_err(|e| e.to_string())?;
             let brief = args
                 .get("brief")
                 .and_then(Value::as_bool)
@@ -380,11 +374,8 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
                 .get("queries")
                 .filter(|c| c.is_array() || c.is_object())
                 .ok_or("queries is required: an array of query objects")?;
-            let v = amb_protocol::edit::run_queries(
-                &amb_engine::sidecar_path(&p),
-                &queries.to_string(),
-            )
-            .map_err(|e| e.to_string())?;
+            let v =
+                amb_library::edit::query(&p, &queries.to_string()).map_err(|e| e.to_string())?;
             Ok(vec![json_text(&v)])
         }
         "render_preview" => render_preview(&photo(args)?, args),
@@ -466,7 +457,7 @@ fn describe(p: &Path) -> Result<Value, String> {
         .as_deref()
         .map(amb_protocol::sidecar::read_info)
         .unwrap_or_default();
-    let state = amb_protocol::DevelopState::load_or_new(&sidecar).map_err(|e| e.to_string())?;
+    let state = amb_library::edit::load(p).map_err(|e| e.to_string())?.state;
     let (_, not_rendered) = amb_engine::pipeline::DevelopSettings::from_settings(state.settings());
     let q = |query: Value| {
         state

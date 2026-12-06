@@ -14,7 +14,8 @@ use crate::{DevelopState, Error, Outcome, parse_commands, parse_queries};
 #[derive(Debug, Clone)]
 pub struct EditRequest<'a> {
     /// Sidecar to read. If it does not exist, editing starts from an empty
-    /// state and the file is created.
+    /// state (or, through [`run_inside`], from the photo's own edit) and the
+    /// file is created.
     pub sidecar: &'a Path,
     /// JSON text: one command object or an array of commands ([`run`]), or
     /// a [`crate::compact`] line ([`run_compact`]).
@@ -32,8 +33,12 @@ pub struct EditRequest<'a> {
 #[derive(Debug, Clone, Serialize)]
 pub struct EditReport {
     pub sidecar: PathBuf,
-    /// True when the sidecar did not exist and editing started from nothing.
+    /// True when the sidecar did not exist: editing started from nothing,
+    /// or from the photo's own edit (`from_photo`).
     pub created: bool,
+    /// True when the sidecar did not exist and editing started from the edit
+    /// the photo keeps inside its own file (a DNG, a rendered image).
+    pub from_photo: bool,
     pub results: Vec<Outcome>,
     /// The file written, if any.
     pub written: Option<PathBuf>,
@@ -43,17 +48,40 @@ pub struct EditReport {
 /// Apply the commands as one transaction and write the result. Nothing is
 /// written if any command fails.
 pub fn run(req: &EditRequest) -> Result<EditReport, Error> {
-    apply(req, &parse_commands(req.commands)?)
+    run_inside(req, false, &|| None)
 }
 
 /// [`run`] with the commands as a compact line (`exp=+0.5 con+=10`).
 pub fn run_compact(req: &EditRequest) -> Result<EditReport, Error> {
-    apply(req, &crate::compact::parse(req.commands)?)
+    run_inside(req, true, &|| None)
 }
 
-fn apply(req: &EditRequest, commands: &[crate::Command]) -> Result<EditReport, Error> {
+/// [`run`], or with `compact` [`run_compact`], on the sidecar of a photo
+/// that may keep an edit inside its own file (`inside` reads that XMP
+/// packet). With no sidecar yet the commands change that edit, not an empty
+/// one, and the new sidecar keeps it
+/// ([`DevelopState::load_or_inside`]). A program reaches it through
+/// `amb_library::edit::run`, which finds the photo's packet.
+pub fn run_inside(
+    req: &EditRequest,
+    compact: bool,
+    inside: &dyn Fn() -> Option<String>,
+) -> Result<EditReport, Error> {
+    let commands = if compact {
+        crate::compact::parse(req.commands)?
+    } else {
+        parse_commands(req.commands)?
+    };
+    apply(req, &commands, inside)
+}
+
+fn apply(
+    req: &EditRequest,
+    commands: &[crate::Command],
+    inside: &dyn Fn() -> Option<String>,
+) -> Result<EditReport, Error> {
     let created = !req.sidecar.exists();
-    let mut state = DevelopState::load_or_new(req.sidecar)?;
+    let (mut state, inside) = DevelopState::load_or_inside(req.sidecar, inside)?;
     if !req.ai_ok && state.adds_first_ai_part(commands) {
         return Err(Error::AiAsk);
     }
@@ -76,7 +104,8 @@ fn apply(req: &EditRequest, commands: &[crate::Command]) -> Result<EditReport, E
                     .map_err(|e| Error::Io(format!("{}: {e}", req.sidecar.display())))?,
             )
         } else {
-            None
+            // A new sidecar keeps what the photo's own packet holds.
+            inside.clone()
         };
         state.save_merged(dest, base.as_deref())?;
         Some(dest.to_path_buf())
@@ -84,6 +113,7 @@ fn apply(req: &EditRequest, commands: &[crate::Command]) -> Result<EditReport, E
     Ok(EditReport {
         sidecar: req.sidecar.to_path_buf(),
         created,
+        from_photo: inside.is_some(),
         results,
         written,
         dry_run: req.dry_run,
@@ -113,7 +143,13 @@ impl EditReport {
     /// Human-readable diff, one block per command.
     pub fn to_text(&self) -> String {
         let mut out = String::new();
-        if self.created {
+        if self.from_photo {
+            let _ = writeln!(
+                out,
+                "note: {} did not exist; starting from the edit kept inside the photo",
+                self.sidecar.display()
+            );
+        } else if self.created {
             let _ = writeln!(
                 out,
                 "note: {} did not exist; starting from an empty sidecar",
@@ -203,8 +239,19 @@ impl EditReport {
 /// `amb query <state> --queries <json>`: answer each query against the state
 /// loaded from `path` (an empty state if it does not exist).
 pub fn run_queries(path: &Path, queries: &str) -> Result<serde_json::Value, Error> {
+    run_queries_inside(path, queries, &|| None)
+}
+
+/// [`run_queries`] on the sidecar of a photo that may keep an edit inside
+/// its own file (`inside` reads that XMP packet): with no sidecar yet, the
+/// answers are about that edit, as [`run_inside`] changes it.
+pub fn run_queries_inside(
+    path: &Path,
+    queries: &str,
+    inside: &dyn Fn() -> Option<String>,
+) -> Result<serde_json::Value, Error> {
     let queries = parse_queries(queries)?;
-    let state = DevelopState::load_or_new(path)?;
+    let (state, _) = DevelopState::load_or_inside(path, inside)?;
     let answers = queries
         .iter()
         .enumerate()

@@ -26,14 +26,11 @@ pub fn context_for_file(
 ) -> Result<amb_plugin::Context, String> {
     use amb_plugin::Permission;
     let sidecar = crate::session::sidecar_path(photo);
-    let settings = if sidecar.is_file() || amb_presets::linked::get(&sidecar).is_some() {
-        amb_protocol::DevelopState::load(&sidecar)
-            .map_err(|e| format!("{}: {e}", sidecar.display()))?
-            .settings()
-            .clone()
-    } else {
-        BTreeMap::new()
-    };
+    let settings = amb_library::edit::load(photo)
+        .map_err(|e| format!("{}: {e}", sidecar.display()))?
+        .state
+        .settings()
+        .clone();
     let wants = |p: Permission| permissions.contains(&p);
     let img = if wants(Permission::PhotoInfo) || wants(Permission::PhotoStats) {
         let source = amb_engine::source_path(photo);

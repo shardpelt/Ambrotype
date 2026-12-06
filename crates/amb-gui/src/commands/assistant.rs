@@ -160,6 +160,7 @@ pub(crate) async fn assistant_ask(
                     let report = amb_protocol::edit::EditReport {
                         sidecar: s.sidecar.clone(),
                         created: false,
+                        from_photo: false,
                         results,
                         written: None,
                         dry_run: false,

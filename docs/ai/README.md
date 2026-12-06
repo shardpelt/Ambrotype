@@ -147,7 +147,7 @@ set_param ToneCurvePV2012
 wrote IMG_0001.xmp (3 change(s))
 ```
 
-If the sidecar does not exist yet, `amb edit` starts from an empty one and creates it. It writes only `.xmp` or `.json` files and refuses anything else (it will never write into a DNG or JPEG).
+If the sidecar does not exist yet, `amb edit` creates it. It starts from an empty edit, or from the edit the photo keeps inside its own file (Lightroom writes a DNG's and a JPEG's edit there), so the new sidecar holds that edit and your change. It writes only `.xmp` or `.json` files and refuses anything else (it will never write into a DNG or JPEG).
 
 ### 3. Render a preview
 

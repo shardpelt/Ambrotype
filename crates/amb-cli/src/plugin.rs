@@ -368,13 +368,19 @@ pub fn run(
     let is_sidecar = target
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
-    let sidecar = if is_sidecar {
-        target.to_path_buf()
-    } else {
-        amb_engine::sidecar_path(target)
+    let sidecar = amb_library::edit::sidecar_of(target);
+    let state = amb_library::edit::load(target)
+        .map_err(|e| format!("{}: {e}", sidecar.display()))?
+        .state;
+    let edit = |commands: &str| {
+        let commands = amb_library::edit::Commands {
+            text: commands,
+            compact: false,
+            dry_run,
+            ai_ok: true,
+        };
+        amb_library::edit::run(target, &commands).map_err(|e| e.to_string())
     };
-    let state = amb_protocol::DevelopState::load_or_new(&sidecar)
-        .map_err(|e| format!("{}: {e}", sidecar.display()))?;
     if plugin.manifest.is_effect() {
         // An effect isn't run once: it is added to the edit and rendered with it.
         let params = plugin.manifest.resolve_params(&parse_params(params)?)?;
@@ -400,14 +406,7 @@ pub fn run(
             { "cmd": "set_param", "name": "amb:Effects", "value": value }
         ]))
         .map_err(|e| e.to_string())?;
-        let report = amb_protocol::edit::run(&amb_protocol::edit::EditRequest {
-            sidecar: &sidecar,
-            commands: &commands,
-            out: None,
-            dry_run,
-            ai_ok: true,
-        })
-        .map_err(|e| e.to_string())?;
+        let report = edit(&commands)?;
         return if json {
             serde_json::to_string_pretty(&report.to_json()).map_err(|e| e.to_string())
         } else {
@@ -443,14 +442,7 @@ pub fn run(
         eprintln!("log: {line}");
     }
     let commands = serde_json::to_string(&out.commands).map_err(|e| e.to_string())?;
-    let report = amb_protocol::edit::run(&amb_protocol::edit::EditRequest {
-        sidecar: &sidecar,
-        commands: &commands,
-        out: None,
-        dry_run,
-        ai_ok: true,
-    })
-    .map_err(|e| e.to_string())?;
+    let report = edit(&commands)?;
     if json {
         let mut v = report.to_json();
         v["message"] = Value::from(out.message);

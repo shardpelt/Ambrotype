@@ -33,7 +33,6 @@ use amb_engine::matching;
 use amb_engine::raw::CameraImage;
 use amb_presets::Value;
 use amb_presets::registry::Registry;
-use amb_protocol::DevelopState;
 use image::RgbImage;
 use serde::Serialize;
 
@@ -138,15 +137,10 @@ fn clamp(name: &str, value: f64) -> Result<f64, String> {
     Ok(value.clamp(info.min.unwrap_or(f64::MIN), info.max.unwrap_or(f64::MAX)))
 }
 
-/// The settings of a photo's sidecar (none without one).
+/// The settings of a photo's edit: its sidecar's, else those it keeps
+/// inside its own file (`amb_library::edit`), none without either.
 pub fn sidecar_settings(photo: &Path) -> Result<BTreeMap<String, Value>, String> {
-    let sidecar = amb_engine::sidecar_path(photo);
-    if !sidecar.is_file() {
-        return Ok(BTreeMap::new());
-    }
-    DevelopState::load(&sidecar)
-        .map(|s| s.settings().clone())
-        .map_err(|e| format!("{}: {e}", sidecar.display()))
+    amb_library::look::photo_settings(photo)
 }
 
 /// The photo loaded once, at about the size the sheet needs.

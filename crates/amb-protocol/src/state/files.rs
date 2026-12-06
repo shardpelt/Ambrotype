@@ -171,11 +171,35 @@ impl DevelopState {
     /// [`load`](Self::load) a sidecar, or a new state when there is none
     /// (and no Lightroom catalogue opened in place knows its photo).
     pub fn load_or_new(path: &Path) -> Result<Self, Error> {
+        Self::load_or_inside(path, || None).map(|(state, _)| state)
+    }
+
+    /// [`load_or_new`](Self::load_or_new) for the sidecar of a photo that
+    /// may keep an edit inside its own file, as Lightroom writes a DNG's or
+    /// a JPEG's. `inside` reads that XMP packet (`amb_library::edit` is the
+    /// one place that does); it is asked only when there is no sidecar and
+    /// no catalogue that knows the photo. The edit is then the one inside:
+    /// started from nothing, the sidecar saved next would hide the photo's
+    /// own edit. The packet comes back with it, to save with
+    /// ([`save_merged`](Self::save_merged)) so its rating and keywords reach
+    /// the new sidecar. A packet that isn't readable is left alone.
+    pub fn load_or_inside(
+        path: &Path,
+        inside: impl FnOnce() -> Option<String>,
+    ) -> Result<(Self, Option<String>), Error> {
         if path.exists() || amb_presets::linked::get(path).is_some() {
-            Self::load(path)
-        } else {
-            Ok(Self::new())
+            return Ok((Self::load(path)?, None));
         }
+        Ok(Self::inside_or_new(inside()))
+    }
+
+    /// The edit a photo keeps inside its own file (`inside`: that XMP
+    /// packet), with the packet. A new edit, and no packet, when the photo
+    /// has none or it isn't XMP we can read: it is left alone.
+    pub fn inside_or_new(inside: Option<String>) -> (Self, Option<String>) {
+        inside
+            .and_then(|text| Some((Self::from_xmp_str(&text).ok()?, Some(text))))
+            .unwrap_or_else(|| (Self::new(), None))
     }
 
     /// Save to `.json` or `.xmp`, both with the history (in the XMP as

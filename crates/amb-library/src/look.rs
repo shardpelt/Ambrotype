@@ -7,27 +7,17 @@ use std::path::Path;
 
 use amb_engine::matching::{self, LookStats};
 use amb_presets::Value;
-use amb_protocol::{Command, DevelopState};
+use amb_protocol::Command;
 
 /// Long edge of the renders that matching measures and searches on.
 pub const EDGE: usize = 256;
 
-/// A photo's own edit: its sidecar's settings, or none.
+/// A photo's own edit: its sidecar's settings, else those it keeps inside
+/// its own file ([`crate::edit`]), or none.
 pub fn photo_settings(photo: &Path) -> Result<matching::Settings, String> {
-    let is_xmp = photo
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
-    let sidecar = if is_xmp {
-        photo.to_path_buf()
-    } else {
-        amb_engine::sidecar_path(photo)
-    };
-    if !sidecar.is_file() && amb_presets::linked::get(&sidecar).is_none() {
-        return Ok(Default::default());
-    }
-    Ok(DevelopState::load(&sidecar)
-        .map_err(|e| format!("{}: {e}", sidecar.display()))?
+    Ok(crate::edit::load(photo)
+        .map_err(|e| format!("{}: {e}", crate::edit::sidecar_of(photo).display()))?
+        .state
         .settings()
         .clone())
 }
@@ -71,6 +61,7 @@ pub fn commands(changes: &[(String, Value)]) -> Vec<Command> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use amb_protocol::DevelopState;
 
     #[test]
     fn a_reference_with_its_edit_and_commands_from_changes() {

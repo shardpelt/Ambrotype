@@ -51,10 +51,10 @@ pub struct Edit {
     pub xmp: Option<String>,
 }
 
-/// Read the edit of `path` (a photo or a virtual copy) whose pixels are
-/// `img`. An empty sidecar counts as none; a Lightroom catalogue opened in
-/// place may know the photo instead.
-pub fn read_edit(path: &Path, img: &CameraImage) -> Result<Edit, String> {
+/// Read the edit of `path` (a photo or a virtual copy). An empty sidecar
+/// counts as none; a Lightroom catalogue opened in place may know the photo
+/// instead.
+pub fn read_edit(path: &Path) -> Result<Edit, String> {
     let (state, xmp) = match amb_engine::sidecar_text(path) {
         Some(text) => {
             let state = DevelopState::from_xmp_str(&text).map_err(|e| {
@@ -67,20 +67,11 @@ pub fn read_edit(path: &Path, img: &CameraImage) -> Result<Edit, String> {
         }
         // No sidecar yet: a DNG, JPEG or TIFF may carry Lightroom's edits
         // inside (Lightroom keeps a DNG's edit in the file, not beside it);
-        // metadata there that isn't readable is left alone.
-        None => (img.rendered || is_dng(path))
-            .then(|| std::fs::read(path).ok())
-            .flatten()
-            .and_then(|b| amb_presets::find_embedded_xmp(&b).map(str::to_string))
-            .and_then(|text| Some((DevelopState::from_xmp_str(&text).ok()?, Some(text))))
-            .unwrap_or_else(|| (DevelopState::new(), None)),
+        // metadata there that isn't readable is left alone. Found the way a
+        // change to the edit finds it (`amb_library::edit`).
+        None => DevelopState::inside_or_new(amb_library::edit::inside(path)),
     };
     Ok(Edit { state, xmp })
-}
-
-fn is_dng(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("dng"))
 }
 
 /// The lens profile for `img`'s shot under `develop`'s profile choice. The
@@ -205,7 +196,7 @@ pub fn photo(
     let source = amb_engine::source_path(photo);
     let mut img =
         amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
-    let edit = read_edit(photo, &img)?;
+    let edit = read_edit(photo)?;
     let mut export = export.clone();
     if o.include_tags {
         let info = (edit.xmp.as_deref())
@@ -365,8 +356,7 @@ mod tests {
             ..Default::default()
         };
         amb_testkit::dng::write(&raw, &img, &opts).unwrap();
-        let loaded = amb_engine::raw::load(&raw).unwrap();
-        let edit = read_edit(&raw, &loaded).unwrap();
+        let edit = read_edit(&raw).unwrap();
         let exposure = edit
             .state
             .settings()

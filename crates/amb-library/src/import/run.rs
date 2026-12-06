@@ -78,11 +78,16 @@ fn add_keywords(photo: &Path, keywords: &[String]) -> Result<(), String> {
     crate::info::write_info(photo, &info).map(|_| ())
 }
 
-/// Apply `preset` to `photo`'s edit, unless its sidecar already has
-/// develop settings (an edit made before import).
+/// Apply `preset` to `photo`'s edit, unless its sidecar, or without one
+/// the photo itself (a DNG edited in Lightroom), already has develop
+/// settings (an edit made before import).
 fn apply_preset(photo: &Path, preset: &Path) -> Result<bool, String> {
     let path = amb_engine::sidecar_path(photo);
-    if let Ok(text) = std::fs::read_to_string(&path) {
+    let own = match std::fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(_) => crate::edit::inside(photo),
+    };
+    if let Some(text) = own {
         let settings = amb_presets::xmp::parse_crs(&text).unwrap_or_default();
         if settings
             .keys()
@@ -92,14 +97,13 @@ fn apply_preset(photo: &Path, preset: &Path) -> Result<bool, String> {
         }
     }
     let command = serde_json::json!({ "cmd": "apply_preset", "path": preset });
-    amb_protocol::edit::run(&amb_protocol::edit::EditRequest {
-        sidecar: &path,
-        commands: &command.to_string(),
-        out: None,
+    let commands = crate::edit::Commands {
+        text: &command.to_string(),
+        compact: false,
         dry_run: false,
         ai_ok: true,
-    })
-    .map_err(|e| e.to_string())?;
+    };
+    crate::edit::run(photo, &commands).map_err(|e| e.to_string())?;
     Ok(true)
 }
 

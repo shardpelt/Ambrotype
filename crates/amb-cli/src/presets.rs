@@ -5,7 +5,7 @@ use crate::*;
 
 pub(crate) fn query(state: &Path, queries: &str) -> Result<(), String> {
     let queries = read_input(queries)?;
-    let answers = amb_protocol::edit::run_queries(state, &queries).map_err(|e| e.to_string())?;
+    let answers = amb_library::edit::query_file(state, &queries).map_err(|e| e.to_string())?;
     print_json(&answers)
 }
 

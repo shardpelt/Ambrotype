@@ -296,7 +296,7 @@ impl Session {
         let amb_ops::render::Edit {
             state,
             xmp: base_xmp,
-        } = amb_ops::render::read_edit(path, &full)?;
+        } = amb_ops::render::read_edit(path)?;
         let saved = state.settings().clone();
         let saved_snapshots = state.snapshots().to_vec();
         Ok(Session {

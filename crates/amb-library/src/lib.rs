@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod collections;
 pub mod contact;
 pub mod duplicates;
+pub mod edit;
 pub mod files;
 pub mod flat_fields;
 pub mod folder;

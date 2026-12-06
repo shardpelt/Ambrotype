@@ -8,8 +8,6 @@ use std::path::Path;
 
 use amb_presets::Value;
 
-use crate::edit::edit_target;
-
 /// Read the recipe (a file, or `-` for stdin) and show what it becomes; with
 /// `--out`, write it as a preset in the Fuji group; with a photo and `--apply`, put
 /// it on the photo as one undo step.
@@ -45,13 +43,11 @@ pub(crate) fn fuji(
     }
     let apply = photo.filter(|_| options.contains_key("--apply"));
     if let Some(photo) = apply {
-        let sidecar = edit_target(photo);
-        let mut state =
-            amb_protocol::DevelopState::load_or_new(&sidecar).map_err(|e| e.to_string())?;
-        state
+        let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
+        edit.state
             .execute_grouped(&format!("Fuji recipe: {name}"), &made.commands)
             .map_err(|e| e.to_string())?;
-        state.save(&sidecar).map_err(|e| e.to_string())?;
+        edit.save().map_err(|e| e.to_string())?;
     }
     let settings = amb_plugin::Context::settings_json(&made.settings);
     if json {

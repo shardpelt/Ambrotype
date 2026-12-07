@@ -80,9 +80,9 @@ Shapes, evaluated per output pixel at its frame position (through the crop's map
 | after Texture/Clarity | Texture, Clarity; Saturation and Color (toning) | a copy through the local-contrast filter blended in; chroma scale and an OkLab tint |
 | after sharpening | Sharpness (below 0: a soft blur), Noise | a sharpened, blurred or denoised copy blended in |
 
-Mask curves (`MainCurve`, `RedCurve`, `GreenCurve`, `BlueCurve`) apply after the global curves, the same way, faded by the mask (`Drawn::apply_curves`); we read them like the global point curve, which is a guess until a Lightroom sample confirms it.
+Mask curves (`MainCurve`, `RedCurve`, `GreenCurve`, `BlueCurve`) apply after the global curves, the same way, faded by the mask (`Drawn::apply_curves`); we read them like the global point curve, as Lightroom does (trial, 2026-12-07, `19b-grade`: points from 0 to 255, and through a full mask the same render as the global curve). We also take points written 0 to 1, which Lightroom drops; and Lightroom keeps a `RedCurve` on its own.
 
-Not rendered yet (kept in the file, reported): Moire, `LocalHue`, `LocalGrain`, `LocalPointColors`. Strengths are in `Calibration.masks` (`MaskStrengths`) for fitting.
+Not rendered yet (kept in the file, reported): Moire, `LocalHue`, `LocalGrain`, `LocalPointColors`. Lightroom's scales (trial, 2026-12-07): `LocalHue` −1 to 1 for −180° to 180°, `LocalGrain` and its own `LocalGlow` fractions (0.25, 0.5 and 1 were held; whole numbers were dropped), colour grading in a mask (`LocalColorGrade…`, which we don't name yet) in whole numbers ([lightroom-trial-plan.md](../lightroom-trial-plan.md), Last batch). Strengths are in `Calibration.masks` (`MaskStrengths`) for fitting.
 
 **Overlay.** The editor's preview can tint one mask red (`DevelopSettings.masks.overlay`, by its position in `MaskGroupBasedCorrections`), after everything else, as Lightroom's overlay does.
 

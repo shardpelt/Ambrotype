@@ -37,5 +37,5 @@ The Calibration panel's primaries still apply on top of the profile's matrix.
 
 ## Open questions
 
-1. ~~Whether the user's Exposure goes before or after the look table.~~ Answered for the DNG reference render (brightening before, darkening after). Whether Lightroom does the same is not stated anywhere.
+1. ~~Whether the user's Exposure goes before or after the look table.~~ Answered for the DNG reference render (brightening before, darkening after). Whether Lightroom does the same is not stated anywhere; its renders of Exposure ±1 and ±2 with and without a look are kept for it (trial, 2026-12-07, `lr-out/19c-order`), not analysed.
 2. The exact white-temperature mixing near and beyond the illuminants (we clamp).

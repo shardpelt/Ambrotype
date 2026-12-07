@@ -84,7 +84,7 @@ Lightroom keeps the correction it found for each mode in the photo's settings, a
 - The transformed frame has the size of the uncropped photo. Areas the photo no longer covers are blank, filled like the lens pass's.
 - Constrain Crop finds the smallest zoom about the centre that leaves no blanks, after the lens's own fill.
 - Upright is applied first, then the sliders: H = sliders · Upright, on the lens-corrected frame. Upright is Lightroom's stored matrix or the correction we found, never both.
-- Masks and spots use the crop's frame, which is now the transformed frame. Whether Lightroom places them before or after the Transform is unknown.
+- Masks and spots use the crop's frame, which is now the transformed frame. Lightroom's side is rendered (trial, 2026-12-05, `13-masks-spots`: a mask with distortion, with Transform and with a crop), to compare.
 
 ## Open questions (for the Lightroom trial)
 

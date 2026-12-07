@@ -245,7 +245,7 @@ Read from Lightroom's catalogue: a copy of `amb-measure.lrcat` with its `-wal` a
   - **Medium and Strong Contrast:** setting `ToneCurveName2012` alone left the points straight and the render unchanged. The point sets themselves weren't read: the Tone Curve's mode buttons ignore clicks.
   - **`True` against `1`:** Lightroom read `LensProfileEnable` and `AutoLateralCA` as on from `1` and as off from `True`. It writes those two and `CropConstrainToWarp` as `1` and `0`, its other switches as `True` and `False`. Our writer wrote `True` for all; fixed the same day (`NUMBER_SWITCHES` in `crates/amb-presets/src/xmp_writer.rs`).
   - **Snapshots:** after Save Metadata, `amblib:Snapshots` was still in the sidecar, unchanged.
-- **Last batch** (2026-12-06 and 07). Collected and saved, not yet compared with ours: notes in `lr-out/ui/last`, renders in `lr-out/18-last`, `lr-out/18h-colour` and `lr-out/18h-colour-base`.
+- **Last batch** (2026-12-06 and 07). Collected and saved, not yet compared with ours: notes in `lr-out/ui/last`, renders in `lr-out/18-last`, `lr-out/18h-colour`, `lr-out/18h-colour-base` and the five `lr-out/19…` folders.
   - **Process versions** (Settings → Process Version, read from the history steps): Version 1 is `5.0`, 2 `5.7`, 3 `6.7`, 4 `10.0`, 5 `11.0`, 6 (Current) `15.4`. A file that says 12.0, 13.0, 14.0 or 15.0 is held as 11.0, and one that says 16.0 as 15.4.
   - **Medium and Strong Contrast** (the owner chose them on `15-hand/eyes.dng`): Medium is the points 0,0 32,22 64,56 128,128 192,196 255,255; Strong is 0,0 32,16 64,50 128,128 192,202 255,255.
   - **Guided Upright** as stored (two guides drawn by the owner): `PerspectiveUpright` 5, `UprightFourSegmentsCount` 2, each `UprightFourSegments_N` one guide as `x1,y1,x2,y2` in fractions of the photo, the matrix in `UprightTransform_5`, and `UprightGuidedDependentDigest` ([design/transform.md](design/transform.md)).
@@ -253,8 +253,19 @@ Read from Lightroom's catalogue: a copy of `amb-measure.lrcat` with its `-wal` a
   - **`18-last`** (70 synthetic DNGs from a scratch script, all ok): Rotate, Vertical and Horizontal at more values, pairs of Transform sliders, Upright with sliders, a crop with Transform, Constrain Crop (on as `1`, on as `True`, off), turned crop boxes that leave the photo, and each process version written in the file. What Lightroom held for each after reading it is in `18-last-catalogue.txt`. The Constrain Crop rows show no crop there, so only the renders can answer them.
   - **A turned crop box that leaves the photo** is rewritten when Lightroom reads it (2048×1365 target). The full frame became 0.034 to 0.966 on both axes at +3° (1981×1330), 0.082 to 0.918 at +10° (1909×967), 0.099 to 0.901 at +20° (1963×595), and 0.142 to 0.858 at −10° (1254×1339). At +10°: the box 0.1,0,0.9,1 became 0.103,0.004,0.897,0.996; 0,0.2,1,0.8 became 0.043,0.226,0.957,0.774; the quarter 0,0,0.5,0.5 moved to 0.049 to 0.549 across; 0.5,0.5,1,1 moved to 0.451 to 0.951 across; 0.4,0.1,0.9,0.6, which fits, stayed. The box 0.3 to 0.7 at 45° showed as not cropped.
   - **Colour range masks** (`18h-colour`: three copies of the colour chart, one click on its red patch, the mask's Exposure +1, which is stored as `LocalExposure2012` 0.25). Refine goes from 1 to 100 (0 is refused) and is stored as `ColorAmount` = (Refine − 1) / 99. At Refine 1 only that patch rose (1.03 stops; every other patch 0.00). At 50 like colours rose in part: light red 0.78, magenta 0.48, dark skin 0.29, orange 0.20. At 100 nearly all rose, the grey frame by 0.4 stops. The sample was stored as `0.458602 0.970421 0.604534 0.417925 0.621318 0` for a patch of linear ProPhoto 0.242, 0.071, 0.046. The per-patch table and the masks as stored are in `18h-colour-masks.txt`.
-  - Computer use: a mask in the Masks panel and a mask's number field each need a second click before they take; Shift+J makes a colour range mask; never press Ctrl+A unless a field shows as being edited.
-- Left: copying the catalogue once Lightroom is closed, and the fitting, which includes comparing this last batch with ours.
+  - **Settings Lightroom 16 writes that our registry doesn't name** (its sidecars against `tags.json`): `CurveRefineSaturation` (the point curve's Refine Saturation, 0 to 100, default 100), `ReshapeAmount` and its own `Glow` (both rendered in `11-detail-effects`), the bookkeeping `AutoToneDigest`, `AutoToneDigestNoSat` and `LensProfileIsEmbedded`, and inside a mask `LocalCurveRefineSaturation`, `LocalGlow`, the twelve `LocalColorGrade…` settings and `RangeMaskMapInfo`.
+  - **Five probe sessions** (2026-12-07: `19-refine`, `19b-grade`, `19c-order`, `19d-local`, `19e-local`; 139 steps from scratch scripts, all ok). What Lightroom held for each, and a first look at each render, are in `19-refine.txt` and `19cde-probes.txt`. The masks are one gradient that covers the frame.
+    - **Refine Saturation** at 100, 50 and 0 under an S curve and a brightening curve, on the chart and the hue grid. At 100 the S curve raises the chart's mean saturation from 0.37 to 0.42; at 0 it stays near 0.375.
+    - **A mask's own curve:** Lightroom reads `MainCurve` as we do, a list of `x, y` points from 0 to 255, and through a full mask renders it as the same global curve, pixel for pixel. Points written 0 to 1 are dropped. A `RedCurve` alone is kept (the global R, G and B curves are only read as a set of four). `LocalCurveRefineSaturation` acts as the global one.
+    - **Colour grading in a mask** is held in whole numbers: hue in degrees, Sat 0 to 100, Lum −100 to 100, Blending 0 to 100 (default 50), Balance −100 to 100. A fraction is rounded (0.5 became 0). Rendered: each range's hue at Sat 50, the midtones at 100, each Lum at 50, and a split tone at three Blending and three Balance values.
+    - **Hue, Grain and Glow in a mask are fractions** (`LocalHue`, `LocalGrain`, `LocalGlow`): whole numbers were dropped. `LocalHue` runs from −1 to 1 for −180° to 180° (−1 and 1 render the same). Rendered: Hue at six values, Grain and Glow at 0.25, 0.5 and 1. `LocalPointColors` takes a swatch written as the global `PointColors` are, and renders it.
+    - **Grain:** the global grain repeats exactly. Two copies of one DNG, and the render of the same bytes made two days earlier, are the same pixel for pixel, and no `GrainSeed` is stored. Grain in a mask doesn't repeat: each photo gets its own `GrainSeed` when it is read, and two copies of one file differ (at the same strength).
+    - **HDR editing** switched on in the file (`HDREditMode` 1) is read, with `HDRMaxValue` 2.3. The 16-bit export changes (darker: the ramp's mean 0.34 became 0.25); `SDRBrightness` 50 changes it again, `SDRBlend` 100 doesn't.
+    - **Exposure under a profile's look** (the raw 983, full size): Exposure ±1 and ±2 alone and under Vintage 01, ±1 under Modern 01, for the order question in [design/camera-profiles.md](design/camera-profiles.md). Rendered, not analysed.
+  - **Lens Blur** switched on by hand on a synthetic ramp, for its format (`lensblur-by-hand.xmp`): a `LensBlur` block (`Active`, `BlurAmount` 50, `BokehShape`, `HighlightsBoost`, `CatEyeAmount`, `FocalRange` as four numbers and more) and a `DepthMapInfo` block of digests.
+  - **Double-click:** on a slider's name or on its knob it puts that slider back to its default (Temp and Tint go back to the As Shot numbers, and the menu goes on saying Custom). On a group's name (Tone) it puts the whole group back, as one history step named Reset Settings.
+  - Computer use: a mask in the Masks panel and a mask's number field each need a second click before they take, and so may a panel's header; Shift+J makes a colour range mask; never press Ctrl+A unless a field shows as being edited; the HDR button ignores clicks, as the other segmented buttons do.
+- Left: the fitting, which includes comparing this last batch with ours. Lightroom was closed on 2026-12-07 and its catalogue copied (Finish as run, below).
 - A slip on the way: keys typed when the folder filter hadn't taken focus selected every photo and rated them (Ctrl+A, 1, 5); Edit → Undo, step by step, put the ratings back. Click into a field and check it has focus before typing.
 
 ## 5. Finish
@@ -265,6 +276,42 @@ Read from Lightroom's catalogue: a copy of `amb-measure.lrcat` with its `-wal` a
 4. Cancel the subscription.
 
 The fitting (matching our sliders to these renders) runs afterwards on your computer, offline, from `lr-out` and the manifests. Only fitted numbers go into the repo.
+
+### Finish as run (2026-12-07): what is kept, and what it is for
+
+Everything that needs the Lightroom program is collected, and Lightroom was closed for the last time. The check of step 2 passed: 10,765 manifest rows in 32 sessions, each with its export (`lr-out/ui/scripts/finish_check.py`). None of what follows is in the repo: Adobe's renders stay private ([legal.md](legal.md)).
+
+| Kept | Where | Why |
+|---|---|---|
+| Lightroom's renders, a folder per kit session, each with the plug-in's `kit-log.csv` | `D:\lr-out` (84 GB), and a second copy in `E:\lr-out-copy` | The fitting compares ours with these |
+| The kit: every session's files and its `manifest.csv` (which says what each render is), the ten raws, and copies of the owner's photos (`own`) | `E:\lr-kit` (33 GB) | Our side of each comparison is rendered from these |
+| Notes, the sidecars Lightroom wrote, the slider table | `lr-out/ui` (`findings.md`, `sliders.csv`, `auto/`, `amount/`, `profiles/`, `last/`) | Every number in this plan comes from them |
+| The scratch scripts that built the probe sessions and compared renders | `lr-out/ui/scripts` (`README.txt`) | The fitting can start from them |
+| Lightroom's catalogue, closed (3,304 photos, 22,394 history steps) | `lr-out/catalogue/amb-measure.lrcat` | What Lightroom held for each photo: history steps, Upright's matrices, As Shot. Also a real Lightroom 16 catalogue to try `.lrcat` import on (`lrcat-real-catalogues`) |
+
+The folders in `lr-out` that end in `-amb` are our own renders of the same sessions: `amb render` makes them again. Not needed any more: Lightroom itself, the catalogue in `Pictures\Lightroom` with its previews, and the Camera Raw cache.
+
+What each session is for:
+
+| Sessions | Hold | Roadmap item |
+|---|---|---|
+| `0-check`, `1a-synthetic`, `1b-synthetic-detail`, `2-real`, `3-real-detail`, `6-interaction` | Every global slider's sweep, and pairs of sliders | `fit-model-constants` |
+| `4-lens` | Lens corrections | `fit-model-constants` (lens) |
+| `7-profiles`, `19c-order` | Adobe's profiles and looks at several Amounts; Exposure under a look | `base-look`, `fit-preset-amount` |
+| `8-transform`, `14-upright`, `17b-upright`, `18-last`, `16-own`, the crops of `12-crop-wb` | Transform, Upright, crop | `fit-transform-crop` |
+| `9-masks`, `13-masks-spots`, `13s-spots`, `18h-colour`, `19b-grade`, `19d-local`, `19e-local` | Masks: fall-offs, each local setting, range masks, grading, curves, Hue, Grain and Glow in a mask; heal and clone spots | `fit-model-constants` (masks), `lr16-settings` |
+| `10-tone-colour`, `10b-probe`, `10c-redo`, `19-refine` | Point and parametric curves, Refine Saturation, the B&W mixer, Point Color | `fit-model-constants` (tone), `point-color`, `lr16-settings` |
+| `11-detail-effects` | Sharpening, noise reduction, grain, vignette, Lightroom's Glow, `ReshapeAmount` | `fit-model-constants`, `glow-styles`, `lr16-settings` |
+| `12-crop-wb`, `17-probes` | White balance presets, As Shot | [GAPS §4](GAPS.md#4-raw-decoding-and-colour) |
+| `15-hand`, `15h-merge`, `15h-wl`, `15h-cmp` | Red and pet eye, heal and clone by hand, HDR merge | `red-eye`; [design/hdr-merge.md](design/hdr-merge.md) |
+| `ui/auto`, `ui/amount` | What Auto writes; preset Amount | `fit-auto`; `fit-preset-amount` |
+
+Not collected, and out of reach without Lightroom:
+
+- Our panorama merge's DNG was never opened in Lightroom (no overlapping raws were at hand). Adobe's free DNG Converter can still say whether it reads.
+- What Lightroom itself writes when HDR editing is switched on with its button (the button ignored clicks; a file that says `HDREditMode` 1 was read).
+- Lightroom's AI masks for people parts and depth ranges: none was made in this trial.
+- Presets of the owner's (they have none), and brackets from a camera for HDR (the albums hold none).
 
 ## The plug-in
 

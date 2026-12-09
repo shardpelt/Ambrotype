@@ -19,6 +19,7 @@ A short running list, kept up to date as work lands. Newest decisions first. Eve
 The order is [ROADMAP.md](ROADMAP.md)'s. The first open rows:
 
 - **The first language file** (`first-language`): once the owner picks the language, a small model drafts `data/lang/<code>.json` (the photography terms with it), a person checks
+- **The fitting** (`fit-model-constants` and the other rows of ROADMAP §5 that the trial fed): compare Lightroom's renders with ours and fit our numbers, on the owner's computer only, from `D:\lr-out` and `E:\lr-kit` ([lightroom-trial-plan.md](lightroom-trial-plan.md), Finish as run, says which session is for what). The release `amb.exe` there predates 2026-12-06's fixes, and a build needs Visual Studio Build Tools repaired (they lost `lib` and `include` on 2026-12-06)
 
 Not ready yet (need a decision before a brief):
 

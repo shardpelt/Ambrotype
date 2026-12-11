@@ -16,6 +16,7 @@ use crate::{Error, dng_opcodes};
 
 mod embedded;
 mod metadata;
+mod panasonic;
 mod preview;
 
 pub use embedded::EmbeddedCurve;
@@ -105,7 +106,8 @@ fn load_raw(
     if let Some((w, h)) = raw_size(path) {
         crate::decode::check_size(w as u64, h as u64)?;
     }
-    let raw = rawler::decode_file(path).map_err(|e| Error::Decode(e.to_string()))?;
+    let mut raw = rawler::decode_file(path).map_err(|e| Error::Decode(e.to_string()))?;
+    panasonic::apply_crop(path, &mut raw);
     if raw.cpp == 1 && raw.cfa_is_four_color() {
         return Err(Error::Unsupported(
             "four-colour CFA sensors are not supported yet".into(),

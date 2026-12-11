@@ -59,8 +59,10 @@ fn params(part: Part) -> Vec<Param> {
             param("Whites2012", 100.0, AUTO_ENDS_SCALE),
             param("Blacks2012", 100.0, AUTO_ENDS_SCALE),
         ],
-        // Twice the tone sliders' typical move: the curve's regions overlap
-        // with Shadows and Highlights, so the sliders go first.
+        // The tone sliders' typical move: the curve's regions overlap with
+        // Shadows and Highlights, so the sliders go first. (Lightroom's
+        // regions, fitted 2026-12-12, move about twice as far per unit as
+        // ours did, when this was 100.)
         Part::Curve => [
             "ParametricShadows",
             "ParametricDarks",
@@ -68,7 +70,7 @@ fn params(part: Part) -> Vec<Param> {
             "ParametricHighlights",
         ]
         .iter()
-        .map(|k| param(k, 100.0, 100.0))
+        .map(|k| param(k, 100.0, 50.0))
         .collect(),
         Part::Detail => vec![
             param("Clarity2012", 100.0, 50.0),

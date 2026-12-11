@@ -15,10 +15,11 @@ use amb_presets::Value;
 /// and a hazy one isn't forced to full contrast. Fitted to the tones
 /// Lightroom Classic 16's Auto reaches on the trial's ten raws, rendered
 /// here (`lr-out/ui/auto`, 2026-12-11; a straight line per point through
-/// the ten, rounded: L* 2.8, 49.6 and 87.6, pulls 0.38, 0.74, 0.75).
-const AUTO_ANCHORS: [f32; 3] = [3.0, 50.0, 88.0];
+/// the ten, rounded: L* 2.0, 49.0 and 89.2, pulls 0.43, 0.70, 0.78; refitted
+/// after Shadows and Highlights were fitted).
+const AUTO_ANCHORS: [f32; 3] = [2.0, 49.0, 89.0];
 
-const AUTO_TONE_PULL: [f32; 3] = [0.4, 0.75, 0.75];
+const AUTO_TONE_PULL: [f32; 3] = [0.43, 0.7, 0.78];
 
 /// The moves Lightroom's Auto makes on every photo, whatever its tones:
 /// the median of what Lightroom Classic 16's Auto wrote on the trial's ten

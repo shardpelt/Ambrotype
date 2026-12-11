@@ -16,13 +16,17 @@ use std::sync::OnceLock;
 
 use crate::math::smoothstep_f64;
 
-/// Strength constants, at slider = ±100. Fitted later; these are starting guesses.
+/// Strength constants, at slider = ±100, fitted to the trial's renders where noted.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct ToneStrengths {
     /// Contrast S-curve: mid-tone slope change at ±100 (slope 1 ± this).
+    /// Lightroom's renders (`2-real`, 2026-12-11) move tones as much as
+    /// this does; its measured luminance curve fitted no better.
     pub contrast: f64,
-    /// Peak lift/drop of the shadows (centred at 0.25) and highlights (0.75) bumps.
+    /// Peak lift/drop of the shadows (centred at 0.25) and highlights (0.75)
+    /// bumps. Lightroom's renders of the ten trial raws (`2-real`,
+    /// 2026-12-11) moved 1/1.43 and 1/1.33 as much as 0.25 did.
     pub shadows: f64,
     pub highlights: f64,
     /// Whites and Blacks: how much of Lightroom's measured move (1 = all of it).
@@ -46,8 +50,8 @@ impl Default for ToneStrengths {
 
 pub const DEFAULT_STRENGTHS: ToneStrengths = ToneStrengths {
     contrast: 0.6,
-    shadows: 0.25,
-    highlights: 0.25,
+    shadows: 0.175,
+    highlights: 0.19,
     whites: 1.0,
     blacks: 1.0,
     parametric: 0.12,
@@ -359,6 +363,26 @@ mod tests {
             N,
         );
         assert!(0.25 - at(&blacks, 0.25) > 3.0 * (0.8 - at(&blacks, 0.8)).abs());
+    }
+
+    #[test]
+    fn shadows_and_highlights_hold_lightrooms_strength() {
+        // Fitted to Lightroom's renders of the ten trial raws (`2-real`):
+        // Shadows +100 lifts a 0.25 base by 0.13, Highlights −100 takes a
+        // 0.75 base down by 0.14 (0.25 strength moved 1.4 times as much).
+        let at = |shadows, highlights, x: f64| {
+            let c = ToneControls {
+                shadows,
+                highlights,
+                ..Default::default()
+            };
+            let lut = region_lut(&c, &DEFAULT_STRENGTHS, 4097);
+            lut[(x * 4096.0).round() as usize] as f64 - x
+        };
+        let lift = at(100.0, 0.0, 0.25);
+        let drop = at(0.0, -100.0, 0.75);
+        assert!((lift - 0.131).abs() < 0.005, "Shadows +100: {lift}");
+        assert!((drop + 0.143).abs() < 0.005, "Highlights -100: {drop}");
     }
 
     #[test]

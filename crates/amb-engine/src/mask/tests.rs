@@ -512,6 +512,48 @@ fn exposure_brightens_only_under_the_mask() {
 }
 
 #[test]
+fn local_temp_and_tint_move_grey_as_lightrooms() {
+    // Lightroom Classic 16 at +50 on a flat grey (trial session `9-masks`):
+    // Temp R ×1.18, G ×1.11, B ×0.76; Tint R ×1.00, G ×0.92, B ×1.09.
+    let gains = |tag: &str| {
+        let mut c = correction(vec![linear("0.55", "0.45")]);
+        if let Value::Struct(m) = &mut c {
+            m.insert("LocalExposure2012".into(), text("0"));
+            m.insert(tag.into(), text("0.5"));
+        }
+        let (m, _) = Masks::from_settings(&settings(vec![c]));
+        let mut img = Image::from_fn(4, 20, |_, _| [0.2, 0.2, 0.2]);
+        let k = MaskStrengths::default();
+        draw(&m, &img, (4, 20), None, |v| v, &k).apply_light(&mut img, &k);
+        img.get(1, 1).map(|v| v / 0.2)
+    };
+    let close = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01);
+    let temp = gains("LocalTemperature");
+    let tint = gains("LocalTint");
+    assert!(close(temp, [1.18, 1.114, 0.759]), "Temp: {temp:?}");
+    assert!(close(tint, [1.003, 0.917, 1.087]), "Tint: {tint:?}");
+}
+
+#[test]
+fn local_tone_sliders_move_as_far_as_lightrooms() {
+    // Fitted on the synthetic targets: local Blacks and Highlights move
+    // further than the global ones, local Shadows less.
+    let k = MaskStrengths::default();
+    let a = LocalAdjustments {
+        blacks: 50.0,
+        whites: 50.0,
+        highlights: 50.0,
+        shadows: 50.0,
+        ..Default::default()
+    };
+    let t = a.tone(&k);
+    assert_eq!(
+        (t.blacks, t.whites, t.highlights, t.shadows),
+        (100.0, 60.0, 150.0, 30.0)
+    );
+}
+
+#[test]
 fn a_masks_curve_applies_only_under_it() {
     // A curve that darkens the midtones, and no sliders.
     let mut c = correction(vec![linear("0.55", "0.45")]);

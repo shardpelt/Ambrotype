@@ -184,7 +184,7 @@ pub fn reach(masks: &Masks, cal: &Calibration, glow: &Glow, scale: f32) -> usize
                 0
             };
             local::reach(&contrast, &cal.local, scale)
-                + crate::local_tone::reach(&a.tone(), &cal.tone, scale)
+                + crate::local_tone::reach(&a.tone(k), &cal.tone, scale)
                 + glow_reach
                 + noise.map_or(0, |n| detail::noise_reduction_reach(&n, &cal.detail))
                 + sharpness
@@ -217,19 +217,12 @@ impl Drawn {
 
     /// Exposure, Temp and Tint on scene-linear ProPhoto.
     pub fn apply_light(&self, img: &mut Image, k: &MaskStrengths) {
-        let lw = luminance_weights();
         for (a, alpha) in self.each(|a| a.exposure != 0.0 || a.temperature != 0.0 || a.tint != 0.0)
         {
-            let t = a.temperature / 100.0;
-            let g = [
-                (k.temperature * t).exp(),
-                (-k.tint * a.tint / 100.0).exp(),
-                (-k.temperature * t).exp(),
-            ];
-            // Keep luminance: a colour shift, not a brightness one.
-            let norm = lw[0] as f64 * g[0] + lw[1] as f64 * g[1] + lw[2] as f64 * g[2];
-            let log_gain =
-                g.map(|v| ((v / norm).ln() + a.exposure * std::f64::consts::LN_2) as f32);
+            let (t, n) = (a.temperature / 100.0, a.tint / 100.0);
+            let log_gain: [f32; 3] = std::array::from_fn(|c| {
+                (k.temperature[c] * t + k.tint[c] * n + a.exposure * std::f64::consts::LN_2) as f32
+            });
             img.rgb
                 .par_chunks_mut(3)
                 .zip(alpha.par_iter())
@@ -306,13 +299,18 @@ impl Drawn {
         let lw = luminance_weights();
         for (a, alpha) in self.each(|a| a.highlights != 0.0 || a.shadows != 0.0) {
             let mut alt = img.clone();
-            crate::local_tone::apply_scaled(&mut alt, &a.tone(), &cal.tone, self.tile.scale());
+            crate::local_tone::apply_scaled(
+                &mut alt,
+                &a.tone(&cal.masks),
+                &cal.tone,
+                self.tile.scale(),
+            );
             blend(img, &alt, alpha);
         }
         let curve = |a: &LocalAdjustments| ToneControls {
             highlights: 0.0,
             shadows: 0.0,
-            ..a.tone()
+            ..a.tone(&cal.masks)
         };
         for (a, alpha) in self.each(|a| !curve(a).is_neutral()) {
             let lut = tone::tone_lut(&curve(a), &cal.tone, lut_size);

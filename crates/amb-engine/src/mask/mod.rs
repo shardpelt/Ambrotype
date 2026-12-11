@@ -51,16 +51,32 @@ use crate::{dehaze, detail, local};
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MaskStrengths {
-    /// Red/blue gain exponent at Temp ±100 (scene-linear).
-    pub temperature: f64,
-    /// Green gain exponent at Tint ±100.
-    pub tint: f64,
+    /// Natural-log gain of ProPhoto linear R, G and B at local Temp +100;
+    /// −100 is the negative. Lightroom Classic 16 at +50 on a flat grey
+    /// (trial session `9-masks`, 2026-12-12): R ×1.18, G ×1.11, B ×0.76, so
+    /// it warms mostly by taking blue away, and brightens.
+    pub temperature: [f64; 3],
+    /// The same at local Tint +100 (Lightroom at +50: R ×1.00, G ×0.92,
+    /// B ×1.09).
+    pub tint: [f64; 3],
     /// Global Sharpening amount added at local Sharpness +100.
     pub sharpness: f64,
     /// Blur sigma (pixels at the 24 MP reference) at local Sharpness −100.
     pub soften_sigma: f64,
-    /// OkLab chroma of the Color tint at amount 100.
+    /// OkLab chroma of the Color tint at amount 100. 0.05 puts Lightroom's
+    /// Color at 30° and 50 % within 2.5 to 3 ΔE00 of ours on the four
+    /// synthetic targets (`9-masks`, 2026-12-12; 0.08 was 1.4 to 1.9 times
+    /// too strong).
     pub toning: f64,
+    /// Local Whites, Blacks, Highlights and Shadows as a multiple of the
+    /// global sliders' move. Lightroom's local Blacks and Highlights move
+    /// further, its Shadows less: at +50 on the four synthetic targets
+    /// (`9-masks`, 2026-12-12) these put ours within 0.75 to 1.33 ΔE00
+    /// median of its (1 gave 1.06 to 5.0).
+    pub tone_whites: f64,
+    pub tone_blacks: f64,
+    pub tone_highlights: f64,
+    pub tone_shadows: f64,
     /// Colour range: OkLab distance accepted at Refine 0 and at Refine 100.
     pub color_tolerance_min: f64,
     pub color_tolerance_max: f64,
@@ -71,11 +87,15 @@ pub struct MaskStrengths {
 impl Default for MaskStrengths {
     fn default() -> Self {
         MaskStrengths {
-            temperature: 0.35,
-            tint: 0.25,
+            temperature: [0.331, 0.216, -0.551],
+            tint: [0.006, -0.173, 0.167],
             sharpness: 60.0,
             soften_sigma: 4.0,
-            toning: 0.08,
+            toning: 0.05,
+            tone_whites: 1.2,
+            tone_blacks: 2.0,
+            tone_highlights: 3.0,
+            tone_shadows: 0.6,
             color_tolerance_min: 0.02,
             color_tolerance_max: 0.2,
             defringe: 10.0,
@@ -139,13 +159,14 @@ impl LocalAdjustments {
         }
     }
 
-    pub(crate) fn tone(&self) -> ToneControls {
+    /// The mask's tone sliders as the global ones that move the same way.
+    pub(crate) fn tone(&self, k: &MaskStrengths) -> ToneControls {
         ToneControls {
             contrast: self.contrast,
-            highlights: self.highlights,
-            shadows: self.shadows,
-            whites: self.whites,
-            blacks: self.blacks,
+            highlights: self.highlights * k.tone_highlights,
+            shadows: self.shadows * k.tone_shadows,
+            whites: self.whites * k.tone_whites,
+            blacks: self.blacks * k.tone_blacks,
         }
     }
 

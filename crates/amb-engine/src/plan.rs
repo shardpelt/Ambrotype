@@ -412,7 +412,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
             lum_weights: luminance_weights(),
         });
     }
-    if any(|a| !a.tone().is_neutral()) {
+    if any(|a| !a.tone(&crate::mask::MaskStrengths::default()).is_neutral()) {
         let cal = cal.clone();
         steps.push(masked(&drawn, "mask tone", move |m, img| {
             m.apply_tone(img, &cal, LUT)

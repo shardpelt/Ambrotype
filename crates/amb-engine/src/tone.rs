@@ -32,7 +32,8 @@ pub struct ToneStrengths {
     /// Whites and Blacks: how much of Lightroom's measured move (1 = all of it).
     pub whites: f64,
     pub blacks: f64,
-    /// Peak height of a parametric-curve region bump.
+    /// Parametric curve: how much of Lightroom's measured move
+    /// ([`PARAMETRIC_SHAPES`]; 1 = all of it).
     pub parametric: f64,
     /// Highlights/Shadows: radius of the edge-aware base, as a fraction of the
     /// image diagonal (larger = moves bigger areas as a whole).
@@ -54,7 +55,7 @@ pub const DEFAULT_STRENGTHS: ToneStrengths = ToneStrengths {
     highlights: 0.19,
     whites: 1.0,
     blacks: 1.0,
-    parametric: 0.12,
+    parametric: 1.0,
     local_radius_frac: 0.012,
     local_edge_eps: 0.01,
 };
@@ -112,11 +113,25 @@ fn gaussian(x: f64, centre: f64, width: f64) -> f64 {
     (-d * d).exp()
 }
 
-/// Smooth bump that is 1 in the middle of [lo, hi] and fades to 0 just outside it.
-fn region_bump(x: f64, lo: f64, hi: f64) -> f64 {
-    let centre = 0.5 * (lo + hi);
-    let width = (0.5 * (hi - lo)).max(0.02);
-    gaussian(x, centre, width * 1.2)
+/// The parametric curve's regions (Shadows, Darks, Lights, Highlights) at
+/// ±100: where each bump peaks, as a fraction of the way through its region
+/// (between its splits), its Gaussian width as a fraction of the region's,
+/// and its height in encoded luminance. Fitted to Lightroom Classic 16's
+/// renders of the trial's ten raws at the default splits (`2-real`,
+/// 2026-12-11; within 0.007 rms at every tone): the Darks and Lights reach
+/// well past their regions, and each moves in proportion to its slider.
+const PARAMETRIC_SHAPES: [(f64, f64, f64); 4] = [
+    (0.52, 0.82, 0.154),
+    (0.31, 1.61, 0.225),
+    (0.8, 1.45, 0.255),
+    (0.54, 0.97, 0.174),
+];
+
+/// One parametric region's move at ±100 between its splits `lo` and `hi`,
+/// with its shape from [`PARAMETRIC_SHAPES`].
+fn region_bump(x: f64, lo: f64, hi: f64, (at, width, peak): (f64, f64, f64)) -> f64 {
+    let span = (hi - lo).max(0.02);
+    peak * gaussian(x, lo + at * (hi - lo), width * span)
 }
 
 /// Make a table non-decreasing and clamp to 0..1 (sliders must never invert tones).
@@ -251,10 +266,11 @@ pub fn parametric_lut(p: &ParametricCurve, k: &ToneStrengths, size: usize) -> Ve
             let x = i as f64 / (size - 1) as f64;
             // Endpoint taper keeps black and white fixed (x·(1−x) factor, normalised).
             let taper = (4.0 * x * (1.0 - x)).min(1.0).sqrt();
-            let delta = p.shadows * region_bump(x, 0.0, s1)
-                + p.darks * region_bump(x, s1, s2)
-                + p.lights * region_bump(x, s2, s3)
-                + p.highlights * region_bump(x, s3, 1.0);
+            let [sh, da, li, hi] = PARAMETRIC_SHAPES;
+            let delta = p.shadows * region_bump(x, 0.0, s1, sh)
+                + p.darks * region_bump(x, s1, s2, da)
+                + p.lights * region_bump(x, s2, s3, li)
+                + p.highlights * region_bump(x, s3, 1.0, hi);
             (x + k.parametric * delta / 100.0 * taper) as f32
         })
         .collect();
@@ -409,6 +425,42 @@ mod tests {
         let mid = m.blacks.delta(-87.5, 0.3);
         let (a, b) = (m.blacks.delta(-75.0, 0.3), m.blacks.delta(-100.0, 0.3));
         assert!((mid - (a + b) / 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn parametric_regions_move_as_lightrooms() {
+        // Lightroom's median move on the trial's ten raws at the default
+        // splits: Shadows +100 lifts 0.2 by 0.11, Darks +100 lifts 0.35 by
+        // 0.20, Highlights −100 takes 0.85 down by 0.13.
+        let one =
+            |p: ParametricCurve, x: f64| at(&parametric_lut(&p, &DEFAULT_STRENGTHS, N), x) - x;
+        let shadows = one(
+            ParametricCurve {
+                shadows: 100.0,
+                ..Default::default()
+            },
+            0.2,
+        );
+        let darks = one(
+            ParametricCurve {
+                darks: 100.0,
+                ..Default::default()
+            },
+            0.35,
+        );
+        let highlights = one(
+            ParametricCurve {
+                highlights: -100.0,
+                ..Default::default()
+            },
+            0.85,
+        );
+        assert!((shadows - 0.11).abs() < 0.015, "Shadows: {shadows}");
+        assert!((darks - 0.20).abs() < 0.02, "Darks: {darks}");
+        assert!(
+            (highlights + 0.13).abs() < 0.015,
+            "Highlights: {highlights}"
+        );
     }
 
     #[test]

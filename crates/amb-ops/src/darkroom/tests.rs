@@ -153,8 +153,9 @@ fn flat_photo(name: &str, grey: f32) -> std::path::PathBuf {
 
 #[test]
 fn a_dark_patch_goes_up_to_zone_v_by_raising_exposure() {
-    // The pipeline's tone curve is not one stop per zone: 3 % grey prints at
-    // zone II and takes about 2 stops to reach V.
+    // The pipeline's tone curve is not one stop per zone: 3 % grey prints
+    // near zone III and takes about 1.6 stops to reach V (the base curve
+    // fitted to Lightroom's, `amb-engine`'s base_curve.rs).
     let photo = flat_photo("v", 0.03);
     let o = PlaceOptions {
         zone: 5,
@@ -164,7 +165,7 @@ fn a_dark_patch_goes_up_to_zone_v_by_raising_exposure() {
     let p = place_in_zone(&photo, &BTreeMap::new(), &o, &|_, _| {}).unwrap();
     assert_eq!(p.setting, "Exposure2012");
     assert!(p.reached, "{p:?}");
-    assert!((p.to - 2.0).abs() < 0.3, "{p:?}");
+    assert!((p.to - 1.6).abs() < 0.3, "{p:?}");
     assert!(p.zone_before < 3.0, "{p:?}");
     assert!((p.zone_after - 5.0).abs() < 0.1, "{p:?}");
     assert_eq!(p.changes["Exposure2012"], p.to);

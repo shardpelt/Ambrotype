@@ -382,6 +382,26 @@ The largest visible error for the effort first. The base look comes first becaus
 
 (One entry per item as it lands: the numbers before and after, the commit.)
 
+**1. `base-look` part 1, the tone curve and an exposure per camera** (2026-12-11). The ramp couldn't give the curve: the kit's DNGs embed a linear `ProfileToneCurve`, which Lightroom honours. So the curve is fitted from the ten `2-real` baselines (Adobe Standard), against our `--look linear` renders of them: Lightroom's output as one curve of our scene value times one exposure per camera, on neutral, smooth pixels (`fitbase2.py`, one camera group as reference, the curve made monotone). The curve can't be told from the exposures, so it is set where the median camera needs no shift; it ends near (1, 1), which agrees. Per camera (stops): E-M1 II +0.65, GH5 +0.15, Z 6 +0.09, A7 III +0.08, a6400 +0.03, 90D 0, R6 −0.03, 5D IV −0.04, X-T3 −0.08, K-1 −0.69; with them every camera's residual is within ±0.05 stop from scene 0.02 up. In the code: `amb-engine`'s `base_curve.rs` (29 knots; on the GPU it is the profile-curve kernel, and the old curve's shader is gone) and `data/camera-exposure.json`, applied in the camera stage like a profile's exposure offset (not to rendered images or negatives).
+
+| Baseline (ΔE00 median / p95) | Before | After |
+|---|---|---|
+| A7 III (2414) | 11.0 / 13.5 | 0.9 / 2.2 |
+| a6400 (3151) | 10.8 / 14.1 | 1.3 / 2.8 |
+| 90D (4650) | 7.4 / 12.8 | 1.2 / 2.5 |
+| R6 (4662) | 8.9 / 11.4 | 1.0 / 2.2 |
+| 5D IV (983) | 7.7 / 12.3 | 0.8 / 3.0 |
+| E-M1 II (1993) | 11.3 / 22.9 | 1.5 / 4.3 |
+| K-1 (2469) | 1.5 / 2.2 | 1.2 / 3.0 |
+| X-T3 (2783) | 7.2 / 19.6 | 2.1 / 17.2 |
+| Z 6 (3581) | 12.4 / 29.3 | 3.1 / 29.2 |
+| GH5 (1516) | not comparable (4:3 against 3:2) | the same |
+| `1a` ramp | 2.2 / 9.2 | 2.8 / 19.3 |
+| `1a` hue | 7.4 / 10.2 | 14.5 / 20.4 |
+| `1a` chart | 6.5 / 9.8 | 13.5 / 19.2 |
+
+Seven of nine raws are now within the target (median under 2, p95 under 5). The X-T3 and Z 6 keep a high p95 from something other than the tone (GAPS). The synthetic targets got worse because Lightroom used their embedded linear curve and we don't (GAPS; next, with the GH5's crop). Tests: `base_curve`'s `it_holds_lightrooms_measured_curve`, `camera_exposure`'s table test. Tests whose numbers stood on the old curve: the auto white balance test's wall is darker (0.2–0.3), the darkroom zone test's 3 % grey takes 1.6 stops to reach zone V (was 2), and the GPU lens-edges test has the 5e-3 limit the crop-and-transform test has, for the same reason (hard edges of the clipped patch, now under a steeper curve).
+
 ## The plug-in
 
 `tools/lightroom-kit/ambrotype-kit.lrplugin`, our own code (Lua, Lightroom Classic SDK 6 or later). It runs on your trial, offline, with your own files.

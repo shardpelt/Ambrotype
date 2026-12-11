@@ -474,16 +474,24 @@ pub(crate) fn camera_to_working<'a>(
     }
     let m = m.map(|row| row.map(|v| v as f32));
     let shadow_tint = s.camera_calibration.shadow_tint(&cal.primaries);
-    let gain = 2f32.powf(s.exposure_ev as f32);
+    // Lightroom's own exposure for this camera's raws, before anything else
+    // (camera_exposure.rs); none for a rendered image or a negative.
+    let baseline = if img.rendered || s.negative.enabled {
+        1.0
+    } else {
+        2f32.powf(crate::camera_exposure::stops(&img.make, &img.model))
+    };
+    let exposure = 2f32.powf(s.exposure_ev as f32);
+    let gain = baseline * exposure;
     let hue_sat_map = profile.and_then(|p| p.hue_sat_map(p.white_temperature(neutral)));
     let look_table = profile.and_then(|p| p.look_table.as_ref());
-    let profile_gain = profile.map_or(1.0, |p| 2f32.powf(p.exposure_offset as f32));
+    let profile_gain = baseline * profile.map_or(1.0, |p| 2f32.powf(p.exposure_offset as f32));
     // As in the DNG reference render, a brightening Exposure goes in before
     // the look table and a darkening one after it (DNG spec, look table).
-    let (gain_before_look, gain_after_look) = if gain >= 1.0 {
-        (profile_gain * gain, 1.0)
+    let (gain_before_look, gain_after_look) = if exposure >= 1.0 {
+        (profile_gain * exposure, 1.0)
     } else {
-        (profile_gain, gain)
+        (profile_gain, exposure)
     };
     let clipped = (!s.negative.enabled && img.clip.iter().any(|c| c.is_finite()))
         .then(|| Unclip::new(img.clip, neutral, img.highlights_rebuilt));

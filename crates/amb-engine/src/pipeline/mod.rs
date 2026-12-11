@@ -560,8 +560,9 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
         s.base_look_for(img.rendered),
         profile.and_then(|p| p.tone_curve.as_ref()),
     ) {
-        // A profile's tone curve stands in for our default base look.
+        // A profile's tone curve stands in for our default one.
         (BaseLook::Default, Some(curve)) => Base::Curve(curve),
+        (BaseLook::Default, None) => Base::Curve(crate::base_curve::curve()),
         (look, _) => Base::Look(look),
     };
     let masks = (!s.masks.is_empty()).then(|| {

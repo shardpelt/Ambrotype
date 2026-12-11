@@ -443,5 +443,5 @@ Speed today: a 24 MP raw with a typical edit renders in about 3.5 s on a 4-core 
 - **A native GPU viewport.** The editor is complete (above), but previews are developed on the GPU and still sent to the page as JPEGs. All remaining gaps are listed in [GAPS.md](GAPS.md).
 - GPU versions of spot removal and masks (they run as CPU steps inside the GPU preview), and caching per stage (region renders exist for the 100% view).
 - Red eye, and reading Lightroom's own Guided Upright guides ([design/transform.md](design/transform.md)).
-- Adobe-like base looks: without a camera profile (DCP) on the computer, a placeholder filmic base look is used.
+- Adobe-like colour per camera: without a camera profile (DCP) on the computer, the tone is our fit to Lightroom's (`amb-engine`'s `base_curve.rs`, with an exposure per camera from `data/camera-exposure.json`), the colour the plain camera matrix.
 - Masks, crop and spots from the assistant panel ([ai/assistant.md](ai/assistant.md)).

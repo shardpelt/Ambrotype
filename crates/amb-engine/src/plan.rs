@@ -105,7 +105,8 @@ pub enum Step {
     ProfileTables(Box<ProfileTablesPlan>),
     /// Defringe, on scene-linear ProPhoto.
     Defringe(Box<DefringePlan>),
-    /// A camera profile's tone curve, standing in for the base look.
+    /// The base tone curve: a camera profile's, or our default one
+    /// (`base_curve.rs`).
     ProfileCurve(std::sync::Arc<ToneCurve>),
     /// The edges a lens correction leaves, painted at the end.
     BlankFill(Box<BlankFill>),
@@ -278,13 +279,15 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
             shadow_tint,
         });
     }
-    // The base look (linear for rendered images and paper prints), or the
-    // profile's tone curve standing in for the default one.
+    // The base look (linear for rendered images and paper prints), else a
+    // tone curve: the profile's, or our default one.
     let look = s.base_look_for(img.rendered);
-    let curve = profile
-        .filter(|_| look == BaseLook::Default)
-        .and_then(|p| p.tone_curve.clone())
-        .map(std::sync::Arc::new);
+    let curve = (look == BaseLook::Default).then(|| {
+        profile
+            .and_then(|p| p.tone_curve.clone())
+            .map(std::sync::Arc::new)
+            .unwrap_or_else(|| crate::base_curve::curve().clone())
+    });
     // Spot removal, masks and Defringe on the scene-linear photo as the CPU
     // does them, with the engine's own code.
     if !s.spots.is_empty() {

@@ -79,9 +79,8 @@ pub struct IncrementalWhiteBalance {
 pub enum BaseLook {
     /// Scene-linear straight to output (for measurements).
     Linear,
-    /// Placeholder "normal raw look": a filmic toe and shoulder (ACES fit).
-    /// NOT Adobe's curve; to be replaced by a base curve fitted to
-    /// Lightroom renders (docs/lightroom-trial-plan.md, week 3).
+    /// The tone curve Lightroom gives a raw, measured ([`crate::base_curve`]),
+    /// unless a camera profile brings its own.
     Default,
 }
 
@@ -90,12 +89,7 @@ impl BaseLook {
     pub(crate) fn apply(self, x: f32) -> f32 {
         match self {
             BaseLook::Linear => x,
-            BaseLook::Default => {
-                // Narkowicz's fit of the ACES filmic curve: toe for contrast, smooth
-                // shoulder for highlights; scene 0.18 lands near display 0.27 (sRGB ~0.55).
-                let x = x.max(0.0);
-                ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).min(1.0)
-            }
+            BaseLook::Default => crate::base_curve::curve().eval(x),
         }
     }
 }

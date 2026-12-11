@@ -15,9 +15,11 @@
 pub const MAX_PIXELS: u64 = 512_000_000;
 
 pub mod ai_free;
+pub(crate) mod base_curve;
 pub mod brush;
 pub mod buffer;
 pub mod calibration;
+pub(crate) mod camera_exposure;
 pub mod color;
 pub mod crop;
 pub mod curve;

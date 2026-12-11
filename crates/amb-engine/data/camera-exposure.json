@@ -1,0 +1,15 @@
+{
+  "about": "How much brighter Lightroom renders a camera's raws than ours before the base curve, in stops: Lightroom Classic 16's default render (Adobe Standard) of one raw per camera against ours through the same curve, the median over the photo's neutral pixels (docs/lightroom-trial-plan.md, section 6, base-look, 2026-12-09). Black-box measurement, no Adobe data. The base curve sits where these ten have a median of 0; a camera not listed gets 0. The Z 6's value rests on few neutral pixels (a tungsten-lit photo).",
+  "cameras": [
+    { "make": "Olympus", "model": "E-M1MarkII", "stops": 0.65 },
+    { "make": "Panasonic", "model": "DC-GH5", "stops": 0.15 },
+    { "make": "Nikon", "model": "Z 6", "stops": 0.09 },
+    { "make": "Sony", "model": "ILCE-7M3", "stops": 0.08 },
+    { "make": "Sony", "model": "ILCE-6400", "stops": 0.03 },
+    { "make": "Canon", "model": "EOS 90D", "stops": 0.0 },
+    { "make": "Canon", "model": "EOS R6", "stops": -0.03 },
+    { "make": "Canon", "model": "EOS 5D Mark IV", "stops": -0.04 },
+    { "make": "Fujifilm", "model": "X-T3", "stops": -0.08 },
+    { "make": "Pentax", "model": "K-1", "stops": -0.69 }
+  ]
+}

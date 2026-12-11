@@ -5,7 +5,6 @@
 
 use amb_engine::buffer::Image;
 use amb_engine::color::ColorPlan;
-use amb_engine::pipeline::BaseLook;
 use amb_engine::plan::{Plan, Step};
 use bytemuck::{Pod, Zeroable};
 
@@ -42,7 +41,6 @@ struct MatrixParams {
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct ToneParams {
-    base: u32,
     lum: [f32; 3],
     tone_lut: u32,
     curves: [u32; 5],
@@ -158,7 +156,6 @@ pub(crate) struct Kernels {
     pub(crate) fringe: crate::fringe::FringeKernels,
     unclip_weights: Kernel,
     matrix: Kernel,
-    base_look: Kernel,
     tone_curve: Kernel,
     curves: Kernel,
     color: Kernel,
@@ -205,7 +202,6 @@ impl Kernels {
             fringe: crate::fringe::FringeKernels::new(gpu, COMMON),
             unclip_weights: Kernel::new(gpu, "unclip_weights", &matrix, "unclip_weights", MATRIX),
             matrix: Kernel::new(gpu, "matrix", &matrix, "matrix", MATRIX),
-            base_look: Kernel::new(gpu, "base_look", &tone, "base_look", IMAGE),
             tone_curve: Kernel::new(gpu, "tone_curve", &tone, "tone_curve", IMAGE),
             curves: Kernel::new(gpu, "curves", &tone, "curves", IMAGE),
             color: Kernel::new(gpu, "color", &color, "color", IMAGE),
@@ -286,19 +282,9 @@ impl Gpu {
                     }
                     k.matrix.dispatch(self, &mut enc, &bindings, n);
                 }
-                Step::BaseLook(look) => {
-                    if *look == BaseLook::Default {
-                        let params = self.storage(&ToneParams {
-                            base: 1,
-                            lum: [0.0; 3],
-                            tone_lut: NONE,
-                            curves: [NONE; 5],
-                        });
-                        let luts = self.upload(&[0.0]);
-                        k.base_look
-                            .dispatch(self, &mut enc, &[&img, &size, &params, &luts], n);
-                    }
-                }
+                // Only the linear look comes as this step (nothing to do):
+                // the default one is a tone curve, `ProfileCurve`.
+                Step::BaseLook(_) => {}
                 Step::HighlightsShadows(p) => {
                     crate::local::Planes::new(self, &mut enc).highlights_shadows(
                         &img,
@@ -446,7 +432,6 @@ impl Gpu {
                 }
                 Step::ToneCurve { lut, lum_weights } => {
                     let params = self.storage(&ToneParams {
-                        base: 0,
                         lum: *lum_weights,
                         tone_lut: 0,
                         curves: [NONE; 5],
@@ -480,7 +465,6 @@ impl Gpu {
                         place(&c.channels[2]),
                     ];
                     let params = self.storage(&ToneParams {
-                        base: 0,
                         lum: [0.0; 3],
                         tone_lut: NONE,
                         curves,
@@ -1067,7 +1051,16 @@ pub(crate) mod tests {
         ]);
         let plan = amb_engine::plan::plan(&photo(160, 120), &settings(&tags)).unwrap();
         assert!(plan.steps.iter().any(|s| format!("{s:?}") == "lens edges"));
-        check("lens edges", &tags);
+        let Some(gpu) = gpu() else { return };
+        let img = photo(160, 120);
+        let ours = gpu.render(&plan);
+        let cpu = pipeline::render(&img, &settings(&tags));
+        let (max, mean) = compare(&ours.rgb, &cpu.rgb);
+        eprintln!("lens edges: max {max:.2e}, mean {mean:.2e}");
+        // As in the crop and transform test: the warp is within 5e-4, and
+        // highlight recovery at the clipped patch's hard edges, then the
+        // base curve's steep midtones, magnify that.
+        assert!(max < 5e-3 && mean < 1e-4, "max {max}, mean {mean}");
     }
 
     #[test]

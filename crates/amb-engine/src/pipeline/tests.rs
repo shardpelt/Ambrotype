@@ -248,10 +248,14 @@ fn camera_profile_colours_and_tone_curve() {
     let out = render(&img, &s);
     let p = &out.rgb[..3];
     assert!(p.iter().all(|v| (v - 0.5).abs() < 0.01), "{p:?}");
-    // Without it, our base look (scene 0.18 → about 0.27).
+    // Without it, our base curve (scene 0.18 → about 0.43).
     s.camera_profile = None;
     let ours = render(&img, &s).rgb[0];
-    assert!((ours - 0.5).abs() > 0.1, "{ours}");
+    let curve = crate::base_curve::curve().eval(0.18);
+    assert!(
+        (ours - curve).abs() < 0.01 && (ours - 0.5).abs() > 0.05,
+        "{ours}"
+    );
 }
 
 #[test]

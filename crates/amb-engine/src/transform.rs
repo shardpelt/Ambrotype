@@ -42,8 +42,10 @@ pub struct TransformStrengths {
     /// Aspect ±100: the ratio of the vertical to the horizontal stretch
     /// (Lightroom: −100 widens the facade 1.10× and shortens it 0.91×).
     pub max_aspect: f64,
-    /// X or Y ±100: the move as a fraction of the frame's width or height
-    /// (Lightroom: ±50 moves 0.37 to 0.38 of it).
+    /// X or Y ±100: the move as a fraction of the frame's width or height,
+    /// times its diagonal over its short side. Lightroom's ±50 moves 0.375
+    /// of a 4:3 frame and 0.405 of a 3:2 one, on both axes (trial sessions
+    /// `8-transform` and `14-upright`, 2026-12-11): 0.45 × that ratio.
     pub max_offset: f64,
     /// Signs: +1 keeps the sense described on each field of [`Transform`].
     pub vertical_sign: f64,
@@ -62,7 +64,7 @@ pub const DEFAULT_STRENGTHS: TransformStrengths = TransformStrengths {
     max_tilt: 30.0,
     focal_35mm: 35.0,
     max_aspect: 1.2,
-    max_offset: 0.75,
+    max_offset: 0.45,
     vertical_sign: 1.0,
     horizontal_sign: 1.0,
     rotate_sign: 1.0,
@@ -397,10 +399,11 @@ impl Transform {
         let s = self.scale.clamp(50.0, 150.0) / 100.0;
         let stretch = Homography([[s / g, 0.0, 0.0], [0.0, s * g, 0.0], [0.0, 0.0, 1.0]]);
 
-        // 5. Offsets, in fractions of the width and height; positive Y is up.
-        let ox = self.offset_x.clamp(-100.0, 100.0) / 100.0 * k.max_offset * w / d;
-        let oy =
-            -k.offset_y_sign * self.offset_y.clamp(-100.0, 100.0) / 100.0 * k.max_offset * h / d;
+        // 5. Offsets, in fractions of the width and height that grow with
+        // the frame's diagonal over its short side; positive Y is up.
+        let reach = k.max_offset * w.hypot(h) / w.min(h).max(1.0);
+        let ox = self.offset_x.clamp(-100.0, 100.0) / 100.0 * reach * w / d;
+        let oy = -k.offset_y_sign * self.offset_y.clamp(-100.0, 100.0) / 100.0 * reach * h / d;
         let shift = Homography([[1.0, 0.0, ox], [0.0, 1.0, oy], [0.0, 0.0, 1.0]]);
 
         let norm = shift.mul(&stretch).mul(&rot).mul(&m).mul(&upright);
@@ -660,13 +663,28 @@ mod tests {
             (c.0 + 50.0, c.1 + 25.0),
             1e-9
         ));
-        // X +100 moves right by 0.75 of the width; Y +100 up by 0.75 of the height.
-        let f = t(|t| {
-            t.offset_x = 100.0;
-            t.offset_y = 100.0;
-        })
-        .forward(W, H, &K)
-        .unwrap();
-        assert!(close(f.apply(c.0, c.1), (c.0 + 450.0, c.1 - 300.0), 1e-9));
+        // X and Y ±50 move 0.405 of a 3:2 frame (the Canon 90D's raw in
+        // `8-transform`) and 0.375 of a 4:3 one, right and up.
+        let xy = |w: usize, h: usize, v: f64| {
+            let f = t(|t| {
+                t.offset_x = v;
+                t.offset_y = v;
+            })
+            .forward(w, h, &K)
+            .unwrap();
+            let c = ((w as f64 - 1.0) / 2.0, (h as f64 - 1.0) / 2.0);
+            let p = f.apply(c.0, c.1);
+            ((p.0 - c.0) / w as f64, (c.1 - p.1) / h as f64)
+        };
+        let (x, y) = xy(W, H, 50.0);
+        assert!(
+            (x - 0.4056).abs() < 1e-3 && (y - 0.4056).abs() < 1e-3,
+            "{x} {y}"
+        );
+        let (x, y) = xy(800, 600, -50.0);
+        assert!(
+            (x + 0.375).abs() < 1e-9 && (y + 0.375).abs() < 1e-9,
+            "{x} {y}"
+        );
     }
 }

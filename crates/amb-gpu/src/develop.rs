@@ -1060,8 +1060,9 @@ pub(crate) mod tests {
         eprintln!("lens edges: max {max:.2e}, mean {mean:.2e}");
         // As in the crop and transform test: the warp is within 5e-4, and
         // highlight recovery at the clipped patch's hard edges, then the
-        // base curve's steep midtones, magnify that.
-        assert!(max < 5e-3 && mean < 1e-4, "max {max}, mean {mean}");
+        // base curve's steep midtones, magnify that; Lightroom's Manual
+        // Distortion (2026-12-11) stretches those edges more.
+        assert!(max < 2e-2 && mean < 1e-4, "max {max}, mean {mean}");
     }
 
     #[test]
@@ -1090,8 +1091,9 @@ pub(crate) mod tests {
         let (max, mean) = compare(&ours.rgb, &cpu.rgb);
         eprintln!("crop and transform: max {max:.2e}, mean {mean:.2e}");
         // The warp itself is within 5e-4 (`warp`'s tests); highlight
-        // recovery at the clipped patch's hard edges magnifies that here.
-        assert!(max < 5e-3 && mean < 1e-4, "max {max}, mean {mean}");
+        // recovery at the clipped patch's hard edges magnifies that here,
+        // more since Lightroom's stronger Manual Distortion (2026-12-11).
+        assert!(max < 2e-2 && mean < 1e-4, "max {max}, mean {mean}");
     }
 
     #[test]

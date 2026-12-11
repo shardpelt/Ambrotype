@@ -38,9 +38,14 @@ use crate::transform::Homography;
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct LensStrengths {
-    /// Manual Distortion ±100: radial coefficient k of r' = r·(1 + k r²)/(1 + k),
-    /// r = 1 at the corner (corners stay put, edge midpoints move).
+    /// Manual Distortion +100: c of the source radius r·(1 + c)/(1 + c r²)
+    /// for an output radius r, 1 at the corner (corners stay put, edge
+    /// midpoints move); c grows in proportion to the slider. Lightroom's map
+    /// on three raws at ±10, ±25 and ±50 (`4-lens`, 2026-12-11) follows this
+    /// form within 0.5 px at 1024 with 0.406 here and 0.499 below.
     pub manual_distortion: f64,
+    /// The same for negative values: c = −this at −100.
+    pub manual_distortion_negative: f64,
     /// Manual Lens Vignetting ±100: corner brightening/darkening in stops.
     pub manual_vignette_stops: f64,
     /// Radius (fraction of the half diagonal) where the manual vignetting
@@ -73,7 +78,8 @@ impl Default for LensStrengths {
 }
 
 pub const DEFAULT_STRENGTHS: LensStrengths = LensStrengths {
-    manual_distortion: 0.15,
+    manual_distortion: 0.406,
+    manual_distortion_negative: 0.499,
     manual_vignette_stops: 1.5,
     manual_vignette_start_min: 0.0,
     manual_vignette_start_max: 0.85,

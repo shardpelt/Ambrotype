@@ -51,7 +51,12 @@ impl LensMap {
             g.has_tca() && wanted && auto_ca.is_none()
         });
         let distortion = profile.filter(|g| g.has_distortion() && lc.distortion_scale != 0.0);
-        let manual_k = -k.manual_distortion * lc.manual_distortion / 100.0;
+        let strength = if lc.manual_distortion < 0.0 {
+            k.manual_distortion_negative
+        } else {
+            k.manual_distortion
+        };
+        let manual_k = strength * lc.manual_distortion.clamp(-100.0, 100.0) / 100.0;
         if distortion.is_none()
             && manual_k == 0.0
             && auto_ca.is_none()
@@ -109,7 +114,7 @@ impl LensMap {
         }
         let (dx, dy) = (x - self.cx, y - self.cy);
         let r2 = (dx * dx + dy * dy) / (self.half_diag * self.half_diag);
-        let m = (1.0 + self.manual_k * r2) / (1.0 + self.manual_k);
+        let m = (1.0 + self.manual_k) / (1.0 + self.manual_k * r2);
         (self.cx + dx * m, self.cy + dy * m)
     }
 

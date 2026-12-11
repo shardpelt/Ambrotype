@@ -559,3 +559,40 @@ fn the_grid_follows_the_map() {
     eprintln!("grid: worst {worst:.4} px");
     assert!(worst < 0.05, "{worst} px");
 }
+
+#[test]
+fn manual_distortion_moves_as_lightrooms() {
+    // Lightroom on three raws (trial session `4-lens`): a point half way to
+    // the corner comes from 1.030 of its radius at +10, 1.072 at +25, 0.963
+    // at −10 and 0.908 at −25, corners staying put.
+    let (w, h) = (3000, 2000);
+    let at = |amount: f64| {
+        let lc = LensCorrections {
+            manual_distortion: amount,
+            ..Default::default()
+        };
+        let input = CameraInput {
+            rgb: &[],
+            width: w,
+            height: h,
+            crop_factor: None,
+            lc: &lc,
+            k: &DEFAULT_STRENGTHS,
+            crop: None,
+            warp: None,
+            window: None,
+        };
+        let map = LensMap::new(&input, None).expect("a map");
+        let (cx, cy) = ((w as f64 - 1.0) / 2.0, (h as f64 - 1.0) / 2.0);
+        let half = 0.25 * (w as f64).hypot(h as f64);
+        let (x, _) = map.source_at(cx + half, cy)[1];
+        (x - cx) / half
+    };
+    let plus = at(10.0);
+    let minus = at(-10.0);
+    assert!((plus - 1.030).abs() < 0.002, "+10: {plus}");
+    assert!((minus - 0.963).abs() < 0.002, "-10: {minus}");
+    let (plus, minus) = (at(25.0), at(-25.0));
+    assert!((plus - 1.072).abs() < 0.005, "+25: {plus}");
+    assert!((minus - 0.908).abs() < 0.006, "-25: {minus}");
+}

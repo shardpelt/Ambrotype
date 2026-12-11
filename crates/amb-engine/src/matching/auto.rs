@@ -12,10 +12,25 @@ use amb_presets::Value;
 /// Where Auto puts the darkest tones, the middle and the brightest (L* at
 /// the 1st, 50th and 99th percentiles), and how far it moves each there:
 /// not all the way, so a dark, low-key photo stays darker than a bright one
-/// and a hazy one isn't forced to full contrast.
-const AUTO_ANCHORS: [f32; 3] = [2.0, 46.0, 95.0];
+/// and a hazy one isn't forced to full contrast. Fitted to the tones
+/// Lightroom Classic 16's Auto reaches on the trial's ten raws, rendered
+/// here (`lr-out/ui/auto`, 2026-12-11; a straight line per point through
+/// the ten, rounded: L* 2.8, 49.6 and 87.6, pulls 0.38, 0.74, 0.75).
+const AUTO_ANCHORS: [f32; 3] = [3.0, 50.0, 88.0];
 
-const AUTO_TONE_PULL: [f32; 3] = [0.5, 0.7, 0.5];
+const AUTO_TONE_PULL: [f32; 3] = [0.4, 0.75, 0.75];
+
+/// The moves Lightroom's Auto makes on every photo, whatever its tones:
+/// the median of what Lightroom Classic 16's Auto wrote on the trial's ten
+/// raws (`lr-out/ui/auto`, 2026-12-03; black-box: Highlights −52 to −74,
+/// Shadows +33 to +54, Contrast +5 to +7, Vibrance +12 to +15). Exposure,
+/// Whites and Blacks are then solved per photo.
+const AUTO_MOVES: [(&str, f64); 4] = [
+    ("Contrast2012", 6.0),
+    ("Highlights2012", -60.0),
+    ("Shadows2012", 40.0),
+    ("Vibrance", 15.0),
+];
 
 /// Share of the near-grey cast Auto white balance takes out: near-grey
 /// pixels may be a beige wall or dry grass, not grey, so not all of it.
@@ -39,10 +54,10 @@ pub fn auto_target(current: &LookStats, tone: bool, white: bool) -> LookStats {
         let l = &current.lightness;
         let (lo, mid, hi) = (l[0], l[4], l[8]);
         let pull = |v: f32, i: usize| v + AUTO_TONE_PULL[i] * (AUTO_ANCHORS[i] - v);
-        // The black and white points only move outwards: Auto never
-        // flattens a photo that already reaches black or white.
-        let lo2 = pull(lo, 0).min(lo);
-        let hi2 = pull(hi, 2).max(hi);
+        // Both ways, as Lightroom's: a white point past the anchor comes
+        // down a little too.
+        let lo2 = pull(lo, 0);
+        let hi2 = pull(hi, 2);
         let mid2 = pull(mid, 1);
         for v in t.lightness.iter_mut() {
             *v = if *v <= mid {
@@ -91,6 +106,12 @@ pub fn auto(
     if tone {
         cleared.retain(|k, _| !TONE.contains(&k.as_str()));
     }
+    // Lightroom's moves first; the target is set from the photo with them.
+    if tone {
+        for (k, v) in AUTO_MOVES {
+            cleared.insert(k.to_string(), Value::Number(v));
+        }
+    }
     let base = &cleared;
     let current = look_stats(&pipeline::render(img, &develop(base)));
     let target = auto_target(&current, tone, white);
@@ -100,7 +121,7 @@ pub fn auto(
         parts.push(Part::WhiteBalance);
     }
     if tone {
-        parts.push(Part::Tone);
+        parts.push(Part::Levels);
     }
     let opts = MatchOptions {
         parts,
@@ -116,6 +137,12 @@ pub fn auto(
     };
     let (mut r, start, reached) = solve_stats(img, base, &target, &opts, develop);
     r.evaluations += 1;
+    // The moves are in the base, so the solver doesn't list them: after
+    // the solved sliders, which say best why the photo changed.
+    if tone {
+        let moves = AUTO_MOVES.map(|(k, v)| (k.to_string(), Value::Number(v)));
+        r.changes.extend(moves);
+    }
     // Sliders Auto left at zero that the photo had set.
     for k in TONE {
         let had = original

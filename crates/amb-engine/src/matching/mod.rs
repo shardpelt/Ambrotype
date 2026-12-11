@@ -85,6 +85,9 @@ pub enum Part {
     Grading,
     /// The Color Mixer: hue, saturation and luminance per colour band.
     Hsl,
+    /// Exposure, Whites and Blacks alone: what Auto solves for, after the
+    /// moves it always makes (not in [`Part::ALL`]).
+    Levels,
 }
 
 impl Part {

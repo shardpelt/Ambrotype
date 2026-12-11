@@ -9,7 +9,10 @@
 //! (docs/research/05 §4): their curve ([`region_lut`]) is evaluated on an
 //! edge-aware smooth base of the photo ([`crate::local_tone`]). All strength
 //! constants live in [`ToneStrengths`] so the calibration harness can fit them
-//! against Lightroom sweeps instead of us guessing.
+//! against Lightroom sweeps instead of us guessing. Whites and Blacks follow
+//! Lightroom's measured response (`data/whites-blacks.json`).
+
+use std::sync::OnceLock;
 
 use crate::math::smoothstep_f64;
 
@@ -22,7 +25,7 @@ pub struct ToneStrengths {
     /// Peak lift/drop of the shadows (centred at 0.25) and highlights (0.75) bumps.
     pub shadows: f64,
     pub highlights: f64,
-    /// Endpoint push for Whites/Blacks: added at the extreme, fading towards mid-grey.
+    /// Whites and Blacks: how much of Lightroom's measured move (1 = all of it).
     pub whites: f64,
     pub blacks: f64,
     /// Peak height of a parametric-curve region bump.
@@ -45,8 +48,8 @@ pub const DEFAULT_STRENGTHS: ToneStrengths = ToneStrengths {
     contrast: 0.6,
     shadows: 0.25,
     highlights: 0.25,
-    whites: 0.2,
-    blacks: 0.15,
+    whites: 1.0,
+    blacks: 1.0,
     parametric: 0.12,
     local_radius_frac: 0.012,
     local_edge_eps: 0.01,
@@ -132,13 +135,86 @@ pub fn tone_lut(c: &ToneControls, k: &ToneStrengths, size: usize) -> Vec<f32> {
             let a = k.contrast * c.contrast / 100.0;
             let tau = 2.0 * std::f64::consts::PI;
             let mut y = x + a * (tau * (x - 0.5)).sin() / tau;
-            y += k.blacks * c.blacks / 100.0 * (1.0 - y).powi(4);
-            y += k.whites * c.whites / 100.0 * y.powi(4);
+            y += k.blacks * measured().blacks.delta(c.blacks, y);
+            y += k.whites * measured().whites.delta(c.whites, y);
             y as f32
         })
         .collect();
     monotone(&mut lut);
     lut
+}
+
+// ---------------------------------------------------------------- Whites and Blacks, measured
+
+/// One slider's measured move of encoded luminance: rows by slider value
+/// (with 0 as no move), each sampled at [`Measured::x`].
+struct Response {
+    rows: Vec<(f64, Vec<f64>)>,
+}
+
+struct Measured {
+    x: Vec<f64>,
+    whites: Response,
+    blacks: Response,
+}
+
+const WHITES_BLACKS_JSON: &str = include_str!("../data/whites-blacks.json");
+
+fn measured() -> &'static Measured {
+    static M: OnceLock<Measured> = OnceLock::new();
+    M.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct File {
+            x: Vec<f64>,
+            #[serde(rename = "Whites2012")]
+            whites: std::collections::BTreeMap<String, Vec<f64>>,
+            #[serde(rename = "Blacks2012")]
+            blacks: std::collections::BTreeMap<String, Vec<f64>>,
+        }
+        let f: File = serde_json::from_str(WHITES_BLACKS_JSON)
+            .expect("whites-blacks.json is checked in and tested");
+        let n = f.x.len();
+        let response = |m: std::collections::BTreeMap<String, Vec<f64>>| {
+            let mut rows: Vec<(f64, Vec<f64>)> = m
+                .into_iter()
+                .filter_map(|(k, v)| Some((k.parse::<f64>().ok()?, v)))
+                .filter(|(_, v)| v.len() == n)
+                .collect();
+            rows.push((0.0, vec![0.0; n]));
+            rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+            Response { rows }
+        };
+        Measured {
+            x: f.x,
+            whites: response(f.whites),
+            blacks: response(f.blacks),
+        }
+    })
+}
+
+impl Response {
+    /// The move at slider value `s` of tone `y`: linear between the measured
+    /// slider values and between the sampled tones.
+    fn delta(&self, s: f64, y: f64) -> f64 {
+        if s == 0.0 || self.rows.len() < 2 {
+            return 0.0;
+        }
+        let xs = &measured().x;
+        let at = |row: &[f64]| {
+            let y = y.clamp(xs[0], xs[xs.len() - 1]);
+            let j = xs.partition_point(|&x| x <= y).clamp(1, xs.len() - 1);
+            let t = (y - xs[j - 1]) / (xs[j] - xs[j - 1]);
+            row[j - 1] + t * (row[j] - row[j - 1])
+        };
+        let s = s.clamp(self.rows[0].0, self.rows[self.rows.len() - 1].0);
+        let i = self
+            .rows
+            .partition_point(|r| r.0 <= s)
+            .clamp(1, self.rows.len() - 1);
+        let (a, b) = (&self.rows[i - 1], &self.rows[i]);
+        let t = (s - a.0) / (b.0 - a.0);
+        at(&a.1) + t * (at(&b.1) - at(&a.1))
+    }
 }
 
 /// Encoded → encoded table for Highlights and Shadows: smooth bumps centred
@@ -273,7 +349,7 @@ mod tests {
             k,
             N,
         );
-        assert!(at(&whites, 0.95) > 0.95 && (at(&whites, 0.2) - 0.2).abs() < 0.01);
+        assert!(at(&whites, 0.6) - 0.6 > 3.0 * (at(&whites, 0.2) - 0.2).abs());
         let blacks = tone_lut(
             &ToneControls {
                 blacks: -100.0,
@@ -282,7 +358,33 @@ mod tests {
             k,
             N,
         );
-        assert!(at(&blacks, 0.05) < 0.05 && (at(&blacks, 0.8) - 0.8).abs() < 0.01);
+        assert!(0.25 - at(&blacks, 0.25) > 3.0 * (0.8 - at(&blacks, 0.8)).abs());
+    }
+
+    #[test]
+    fn whites_and_blacks_hold_lightrooms_measured_move() {
+        // Lightroom's median move on the trial's ten raws (whites-blacks.json):
+        // Whites +100 lifts 0.6 to about 0.9, Blacks −100 takes 0.25 to
+        // about 0.04, and half the slider moves less than half as far.
+        let lut = |whites, blacks| {
+            let c = ToneControls {
+                whites,
+                blacks,
+                ..Default::default()
+            };
+            tone_lut(&c, &DEFAULT_STRENGTHS, N)
+        };
+        assert!((at(&lut(100.0, 0.0), 0.6) - 0.9).abs() < 0.01);
+        assert!((at(&lut(50.0, 0.0), 0.6) - 0.67).abs() < 0.01);
+        assert!((at(&lut(-100.0, 0.0), 0.85) - 0.75).abs() < 0.01);
+        assert!((at(&lut(0.0, -100.0), 0.25) - 0.04).abs() < 0.01);
+        assert!((at(&lut(0.0, 100.0), 0.25) - 0.35).abs() < 0.01);
+        assert!((at(&lut(0.0, -50.0), 0.25) - 0.19).abs() < 0.01);
+        // Between measured values: halfway between −75's move and −100's.
+        let m = measured();
+        let mid = m.blacks.delta(-87.5, 0.3);
+        let (a, b) = (m.blacks.delta(-75.0, 0.3), m.blacks.delta(-100.0, 0.3));
+        assert!((mid - (a + b) / 2.0).abs() < 1e-9);
     }
 
     #[test]

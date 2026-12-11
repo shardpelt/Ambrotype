@@ -9,6 +9,12 @@ use crate::raw::CameraImage;
 use amb_presets::Value;
 use amb_presets::registry::Registry;
 
+/// Auto's normal move of Whites and Blacks (Tone's is 50): what makes
+/// Exposure, not Whites, lift a dark photo's middle, as Lightroom's Auto does
+/// (its Whites +5 to +50 and Blacks −9 to −36 on the trial's ten raws, where
+/// Exposure moves ±0.7 stop). Fitted against those ten, 2026-12-11.
+const AUTO_ENDS_SCALE: f64 = 20.0;
+
 /// One searched parameter: an offset from the photo's own setting.
 #[derive(Debug, Clone)]
 struct Param {
@@ -46,6 +52,13 @@ fn params(part: Part) -> Vec<Param> {
             }
             p
         }
+        // Whites and Blacks cost more than in Tone: as in Lightroom's Auto,
+        // Exposure moves the middle and they only set the ends.
+        Part::Levels => vec![
+            param("Exposure2012", 3.0, 1.0),
+            param("Whites2012", 100.0, AUTO_ENDS_SCALE),
+            param("Blacks2012", 100.0, AUTO_ENDS_SCALE),
+        ],
         // Twice the tone sliders' typical move: the curve's regions overlap
         // with Shadows and Highlights, so the sliders go first.
         Part::Curve => [

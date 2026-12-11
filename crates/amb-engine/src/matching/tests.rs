@@ -128,7 +128,10 @@ fn auto_brightens_a_dark_photo() {
     img.rgb.iter_mut().for_each(|v| *v *= 0.15);
     let r = auto(&img, &Settings::new(), true, false, &develop_plain);
     let got: Settings = r.changes.iter().cloned().collect();
-    assert!(num(&got, "Exposure2012").unwrap_or(0.0) > 0.8, "{r:?}");
+    // Exposure and Whites share the lift, as in Lightroom's Auto on the
+    // trial's darkest raw (E-M1 II, middle at L* 35: Exposure +0.44,
+    // Whites +50).
+    assert!(num(&got, "Exposure2012").unwrap_or(0.0) > 0.3, "{r:?}");
     let after = look_stats(&pipeline::render(&img, &develop_plain(&got)));
     assert!(after.lightness[4] > 30.0, "{after:?}");
     assert!(!got.contains_key("WhiteBalance"), "{r:?}");
@@ -143,6 +146,21 @@ fn auto_brightens_a_dark_photo() {
         num(&a, "Contrast2012").unwrap_or(0.0),
         num(&got, "Contrast2012").unwrap_or(0.0)
     );
+}
+
+#[test]
+fn auto_makes_lightrooms_moves_and_sets_the_levels() {
+    // As Lightroom's Auto on the trial's ten raws: Highlights down, Shadows
+    // up, a little Contrast and Vibrance; Exposure, Whites and Blacks per
+    // photo.
+    let img = photo(48, 32);
+    let r = auto(&img, &Settings::new(), true, false, &develop_plain);
+    let got: Settings = r.changes.iter().cloned().collect();
+    assert_eq!(num(&got, "Highlights2012"), Some(-60.0), "{r:?}");
+    assert_eq!(num(&got, "Shadows2012"), Some(40.0), "{r:?}");
+    assert_eq!(num(&got, "Contrast2012"), Some(6.0), "{r:?}");
+    assert_eq!(num(&got, "Vibrance"), Some(15.0), "{r:?}");
+    assert!(num(&got, "Blacks2012").unwrap_or(0.0) <= 0.0, "{r:?}");
 }
 
 #[test]

@@ -64,8 +64,8 @@ USAGE:
                                             step, --explain says why each setting moved, --out also writes
                                             them as a preset
     amb auto <PHOTO> [--tone] [--wb] [--apply] [--explain] [--out PRESET.xmp] [--json]
-                                            Lightroom-style Auto: the tone sliders (and Vibrance for dull
-                                            colour) and the white balance (as Auto), from the photo's own
+                                            Lightroom-style Auto: the tone sliders and Vibrance, as
+                                            Lightroom's Auto sets them, and the white balance (as Auto), from the photo's own
                                             look; --tone or --wb for one of them. Shows the changes;
                                             --apply makes them one undoable step; --explain says why
                                             each setting moved

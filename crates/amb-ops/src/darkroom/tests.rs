@@ -147,7 +147,12 @@ fn flat_photo(name: &str, grey: f32) -> std::path::PathBuf {
     let path = dir.join("flat.dng");
     let mut img = amb_testkit::dng::LinearImage::new(96, 64);
     img.data.fill(grey);
-    amb_testkit::dng::write(&path, &img, &Default::default()).unwrap();
+    // No embedded curve, so the photo renders through our base curve.
+    let opts = amb_testkit::dng::DngOptions {
+        linear_tone_curve: false,
+        ..Default::default()
+    };
+    amb_testkit::dng::write(&path, &img, &opts).unwrap();
     path
 }
 

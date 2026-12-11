@@ -562,7 +562,9 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     ) {
         // A profile's tone curve stands in for our default one.
         (BaseLook::Default, Some(curve)) => Base::Curve(curve),
-        (BaseLook::Default, None) => Base::Curve(crate::base_curve::curve()),
+        (BaseLook::Default, None) => Base::Curve(
+            crate::base_curve::embedded(img, s).unwrap_or_else(|| crate::base_curve::curve()),
+        ),
         (look, _) => Base::Look(look),
     };
     let masks = (!s.masks.is_empty()).then(|| {

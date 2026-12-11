@@ -259,6 +259,52 @@ fn camera_profile_colours_and_tone_curve() {
 }
 
 #[test]
+fn a_dngs_embedded_tone_curve_stands_in_for_ours() {
+    // Lightroom renders a DNG with its embedded profile's curve when the
+    // edit names that profile (or none, with no profile of the camera's
+    // own): the kit's DNGs carry a linear one, so grey stays 0.18.
+    use amb_testkit::dng::{DngOptions, LinearImage, write};
+    let dir = std::env::temp_dir().join(format!("amb-embedded-curve-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut grey = LinearImage::new(16, 16);
+    for y in 0..16 {
+        for x in 0..16 {
+            grey.set(x, y, [0.18; 3]);
+        }
+    }
+    let path = |name: &str, curve: bool| {
+        let p = dir.join(name);
+        let opts = DngOptions {
+            linear_tone_curve: curve,
+            ..Default::default()
+        };
+        write(&p, &grey, &opts).unwrap();
+        crate::raw::load(&p).unwrap()
+    };
+    let with = path("with.dng", true);
+    let without = path("without.dng", false);
+    let mid = |img: &CameraImage, profile: Option<&str>| {
+        let tags: Vec<(&str, &str)> = profile.map(|p| ("CameraProfile", p)).into_iter().collect();
+        let mut s = linear(&tags);
+        s.base_look = BaseLook::Default;
+        let out = render(img, &s);
+        out.rgb[(8 * 16 + 8) * 3 + 1]
+    };
+    let ours = crate::base_curve::curve().eval(0.18);
+    for profile in [None, Some("Embedded"), Some("Ambrotype Linear ProPhoto")] {
+        let v = mid(&with, profile);
+        assert!((v - 0.18).abs() < 0.01, "{profile:?}: {v}");
+    }
+    // Another profile named (not on this computer), or no curve in the
+    // file: our own base curve.
+    let v = mid(&with, Some("Adobe Standard"));
+    assert!((v - ours).abs() < 0.01, "{v}");
+    let v = mid(&without, None);
+    assert!((v - ours).abs() < 0.01, "{v}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn brightening_exposure_goes_before_the_look_table() {
     use crate::profile::{Dcp, tests::sample};
     // A look table that darkens bright values: value scale 1 at V = 0,
@@ -573,6 +619,7 @@ fn camera(w: usize, h: usize, f: impl Fn(usize, usize) -> [f32; 3]) -> CameraIma
         xyz_to_cam: invert3_or_identity(&PROPHOTO_TO_XYZ_D50),
         matrices: Vec::new(),
         highlights_rebuilt: false,
+        embedded_curve: None,
         as_shot_neutral: [1.0; 3],
         clip: [f32::INFINITY; 3],
         rendered: false,

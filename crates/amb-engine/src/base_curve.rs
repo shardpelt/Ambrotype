@@ -7,7 +7,9 @@
 //! measurement, no Adobe code or data. It runs like a camera profile's tone
 //! curve, keeping hue ([`ToneCurve::apply_rgb`]).
 
+use crate::pipeline::DevelopSettings;
 use crate::profile::ToneCurve;
+use crate::raw::CameraImage;
 use std::sync::{Arc, LazyLock};
 
 /// The curve's knots: (scene-linear in, display-linear out), ProPhoto, 0..1,
@@ -57,6 +59,26 @@ static CURVE: LazyLock<Arc<ToneCurve>> = LazyLock::new(|| {
 /// The default base curve, shared.
 pub(crate) fn curve() -> &'static Arc<ToneCurve> {
     &CURVE
+}
+
+/// A DNG's embedded profile curve, when it stands in for ours: the edit
+/// names that profile or `Embedded`, or names none and no camera profile
+/// was found. Lightroom picked the trial's synthetic DNGs' embedded profile
+/// so (`CameraProfile` "Ambrotype Linear ProPhoto" in its renders). Not for
+/// rendered images or converted negatives, which get no camera profile.
+pub(crate) fn embedded<'a>(
+    img: &'a CameraImage,
+    s: &DevelopSettings,
+) -> Option<&'a Arc<ToneCurve>> {
+    let e = img.embedded_curve.as_ref()?;
+    if img.rendered || s.negative.enabled {
+        return None;
+    }
+    let picked = match s.profile_name.as_deref().map(str::trim) {
+        None | Some("") => s.camera_profile.is_none(),
+        Some(name) => name.eq_ignore_ascii_case("Embedded") || name == e.profile,
+    };
+    picked.then_some(&e.curve)
 }
 
 #[cfg(test)]

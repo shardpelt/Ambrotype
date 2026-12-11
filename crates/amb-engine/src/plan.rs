@@ -280,12 +280,13 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         });
     }
     // The base look (linear for rendered images and paper prints), else a
-    // tone curve: the profile's, or our default one.
+    // tone curve: the profile's, a DNG's embedded one, or our default one.
     let look = s.base_look_for(img.rendered);
     let curve = (look == BaseLook::Default).then(|| {
         profile
             .and_then(|p| p.tone_curve.clone())
             .map(std::sync::Arc::new)
+            .or_else(|| crate::base_curve::embedded(img, s).cloned())
             .unwrap_or_else(|| crate::base_curve::curve().clone())
     });
     // Spot removal, masks and Defringe on the scene-linear photo as the CPU

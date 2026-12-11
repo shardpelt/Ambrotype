@@ -14,9 +14,11 @@ use rayon::prelude::*;
 
 use crate::{Error, dng_opcodes};
 
+mod embedded;
 mod metadata;
 mod preview;
 
+pub use embedded::EmbeddedCurve;
 pub use metadata::{Gps, PhotoMetadata, Ratio, read_metadata, read_shot};
 use metadata::{calibration_matrices, color_matrix};
 pub use preview::{embedded_preview, embedded_thumbnail, raw_size};
@@ -55,6 +57,9 @@ pub struct CameraImage {
     pub shot: amb_lens::ShotInfo,
     /// Metadata carried into exports (EXIF), including the orientation.
     pub metadata: PhotoMetadata,
+    /// A DNG's embedded profile curve, which stands in for our base curve
+    /// when the edit picks that profile ([`crate::base_curve::embedded`]).
+    pub embedded_curve: Option<EmbeddedCurve>,
 }
 
 /// Photo metadata for exports. Values keep their EXIF form.
@@ -221,6 +226,7 @@ fn load_raw(
         xyz_to_cam,
         matrices,
         highlights_rebuilt: rebuilt > 0,
+        embedded_curve: embedded::embedded_curve(path),
         as_shot_neutral,
         make: raw.clean_make.clone(),
         model: raw.clean_model.clone(),
@@ -483,6 +489,7 @@ impl CameraImage {
             xyz_to_cam: self.xyz_to_cam,
             matrices: self.matrices.clone(),
             highlights_rebuilt: self.highlights_rebuilt,
+            embedded_curve: self.embedded_curve.clone(),
             as_shot_neutral: self.as_shot_neutral,
             clip: self.clip,
             rendered: self.rendered,
@@ -712,6 +719,7 @@ mod matrix_tests {
             xyz_to_cam: d65,
             matrices: vec![(2856.0, a), (6504.0, d65)],
             highlights_rebuilt: false,
+            embedded_curve: None,
             as_shot_neutral: [1.0; 3],
             clip: [f32::INFINITY; 3],
             rendered: false,

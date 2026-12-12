@@ -227,18 +227,24 @@ fn tone_curve_panel() -> Panel {
         id: "tone_curve",
         label: "Tone Curve",
         groups: vec!["tone_curve"],
-        sections: vec![section(
-            "Parametric",
-            &plain(&[
-                "ParametricHighlights",
-                "ParametricLights",
-                "ParametricDarks",
-                "ParametricShadows",
-                "ParametricShadowSplit",
-                "ParametricMidtoneSplit",
-                "ParametricHighlightSplit",
-            ]),
-        )],
+        sections: vec![
+            section(
+                "Point curve",
+                &[("CurveRefineSaturation", Some("Refine Saturation"))],
+            ),
+            section(
+                "Parametric",
+                &plain(&[
+                    "ParametricHighlights",
+                    "ParametricLights",
+                    "ParametricDarks",
+                    "ParametricShadows",
+                    "ParametricShadowSplit",
+                    "ParametricMidtoneSplit",
+                    "ParametricHighlightSplit",
+                ]),
+            ),
+        ],
     }
 }
 

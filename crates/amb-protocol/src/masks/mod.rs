@@ -574,7 +574,7 @@ pub fn merge(next: &mut BTreeMap<String, Value>, incoming: &Value, amount: f64) 
         let Value::Struct(c) = item else { continue };
         let mut c = c.clone();
         if amount != 1.0 {
-            for s in LOCAL_SLIDERS.iter().filter(|s| s.tag != "LocalToningHue") {
+            for s in LOCAL_SLIDERS.iter().filter(|s| s.scales) {
                 if let Some(v) = masks::num(&c, s.tag) {
                     let ui = (v * s.scale * amount).clamp(s.min, s.max);
                     c.insert(s.tag.into(), number(ui / s.scale));

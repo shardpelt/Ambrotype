@@ -44,6 +44,7 @@ struct ToneParams {
     lum: [f32; 3],
     tone_lut: u32,
     curves: [u32; 5],
+    refine: f32,
 }
 
 #[repr(C)]
@@ -435,6 +436,7 @@ impl Gpu {
                         lum: *lum_weights,
                         tone_lut: 0,
                         curves: [NONE; 5],
+                        refine: 1.0,
                     });
                     let luts = self.upload(lut);
                     k.tone_curve
@@ -468,6 +470,7 @@ impl Gpu {
                         lum: [0.0; 3],
                         tone_lut: NONE,
                         curves,
+                        refine: c.refine,
                     });
                     let luts = self.upload(&luts);
                     k.curves
@@ -830,6 +833,16 @@ pub(crate) mod tests {
                 ("ToneCurvePV2012Blue", points(&[0.0, 20.0, 255.0, 240.0])),
             ],
         );
+        same_as_cpu(
+            "a point curve that keeps the colour",
+            &[
+                (
+                    "ToneCurvePV2012",
+                    points(&[0.0, 0.0, 64.0, 50.0, 192.0, 210.0, 255.0, 255.0]),
+                ),
+                ("CurveRefineSaturation", n(20.0)),
+            ],
+        );
     }
 
     #[test]
@@ -1167,6 +1180,15 @@ pub(crate) mod tests {
                 &[("LocalSharpness", "0.5"), ("LocalLuminanceNoise", "0.4")],
             ),
             ("defringe", &[("LocalDefringe", "0.6")]),
+            (
+                "hue and grading",
+                &[
+                    ("LocalHue", "0.2"),
+                    ("LocalColorGradeShadowHue", "240"),
+                    ("LocalColorGradeShadowSat", "50"),
+                ],
+            ),
+            ("grain", &[("LocalGrain", "0.5")]),
         ];
         for (name, adjust) in each {
             check(&format!("mask {name}"), &pixel_stages(&[masks(adjust)]));

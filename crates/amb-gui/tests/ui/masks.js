@@ -131,6 +131,22 @@ await t.step("a mask has a Glow slider, and moving it sets amb:LocalGlow", async
   await t.until("undone", () => !selectedMask()?.sliders[tag] && t.historyLength() === steps);
 });
 
+await t.step("a mask has its own colour grading, folded until it is used", async () => {
+  const steps = t.historyLength();
+  const tag = "LocalColorGradeShadowSat";
+  const input = $("mask-sliders").querySelector(`label[title="${tag}"]`)?.closest(".row")?.querySelector('input[type="range"]');
+  t.expect(input && !input.closest("details").open, "a grading slider in a folded section");
+  input.value = "50";
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await t.until("the mask's grading", () => selectedMask()?.sliders[tag] === 50, 30000);
+  t.expect(Number(t.setting(MASK_TAG)[mk.selected][tag]) === 50, "held as Lightroom holds it, a whole number");
+  t.expect($("mask-sliders").querySelector("details")?.open, "the section is open now");
+  const blending = $("mask-sliders").querySelector('label[title="LocalColorGradeBlending"]')?.closest(".row")?.querySelector('input[type="range"]');
+  t.expect(blending?.value === "50", "Blending starts at its default");
+  t.key("Ctrl+Z");
+  await t.until("undone", () => !selectedMask()?.sliders[tag] && t.historyLength() === steps);
+});
+
 await t.step("rename, hide and invert a mask, each one step", async () => {
   const i = masks0;
   const row = () => $("mask-list").querySelectorAll(".mask-row")[i];

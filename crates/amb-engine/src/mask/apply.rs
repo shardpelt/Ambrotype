@@ -2,6 +2,8 @@
 //! Applying a mask: what a render draws, and the local adjustments through it.
 
 use super::*;
+use crate::color::{ColorControls, ColorOp};
+use crate::effects::{self, Grain};
 
 /// Masks drawn for one render, with the adjustments they carry.
 pub struct Drawn {
@@ -207,6 +209,33 @@ pub(super) fn blend(img: &mut Image, alt: &Image, alpha: &[f32]) {
         });
 }
 
+/// A turn of encoded colours about the greys ([`MaskStrengths::hue_grey`]).
+struct HueTurn {
+    grey: [f32; 3],
+    quarter: [[f32; 3]; 3],
+}
+
+impl HueTurn {
+    fn new(k: &MaskStrengths) -> HueTurn {
+        HueTurn {
+            grey: k.hue_grey.map(|v| v as f32),
+            quarter: k.hue_turn.map(|[r, g]| [r, g, -r - g].map(|v| v as f32)),
+        }
+    }
+
+    /// `rgb` turned by `angle` (radians).
+    fn by(&self, rgb: [f32; 3], angle: f32) -> [f32; 3] {
+        let e = rgb.map(|v| local::srgb_encode(v.max(0.0)));
+        let dot = |w: &[f32; 3]| w[0] * e[0] + w[1] * e[1] + w[2] * e[2];
+        let (sin, cos) = angle.sin_cos();
+        let grey = dot(&self.grey);
+        std::array::from_fn(|c| {
+            let v = grey + cos * (e[c] - grey) + sin * dot(&self.quarter[c]);
+            local::srgb_decode(v.max(0.0))
+        })
+    }
+}
+
 impl Drawn {
     fn each(
         &self,
@@ -374,23 +403,33 @@ impl Drawn {
                     if m <= 0.0 {
                         return;
                     }
-                    for (ch, v) in p.iter_mut().enumerate() {
-                        let mut e = local::srgb_encode(v.clamp(0.0, 1.0));
-                        if let Some(lut) = &main {
-                            e = local::lookup(lut, e);
-                        }
-                        if let Some(lut) = &channels[ch] {
-                            e = local::lookup(lut, e);
-                        }
+                    let mut e = [p[0], p[1], p[2]].map(|v| local::srgb_encode(v.clamp(0.0, 1.0)));
+                    if let Some(lut) = &main {
+                        let moved = e.map(|e| local::lookup(lut, e));
+                        e = tone::refine_saturation(e, moved, k.refine);
+                    }
+                    for ((v, e), lut) in p.iter_mut().zip(e).zip(&channels) {
+                        let e = lut.as_ref().map_or(e, |lut| local::lookup(lut, e));
                         *v += (local::srgb_decode(e) - *v) * m;
                     }
                 });
         }
     }
 
-    /// Saturation and the Color tint, in OkLab.
-    pub fn apply_color(&self, img: &mut Image, k: &MaskStrengths) {
+    /// Hue, then Saturation and the Color tint in OkLab, then the mask's own
+    /// colour grading.
+    pub fn apply_color(&self, img: &mut Image, cal: &Calibration) {
+        let k = &cal.masks;
         let ok = OkLab::new();
+        for (a, alpha) in self.each(|a| a.hue != 0.0) {
+            let turn = HueTurn::new(k);
+            let angle = a.hue.to_radians() as f32;
+            img.rgb
+                .par_chunks_mut(3)
+                .zip(alpha.par_iter())
+                .filter(|(_, m)| **m > 0.0)
+                .for_each(|(p, &m)| p.copy_from_slice(&turn.by([p[0], p[1], p[2]], angle * m)));
+        }
         for (a, alpha) in self.each(|a| a.saturation != 0.0 || a.toning_saturation != 0.0) {
             let sat = (a.saturation / 100.0) as f32;
             // Lightroom's hue 0 is red, about 29° in OkLab.
@@ -411,6 +450,35 @@ impl Drawn {
                     let rgb = ok.to_working(lab);
                     p.copy_from_slice(&rgb);
                 });
+        }
+        for (a, alpha) in self.each(|a| !a.grading.is_neutral()) {
+            let controls = ColorControls {
+                grading: a.grading,
+                ..Default::default()
+            };
+            let op = ColorOp::new(&controls, cal.color);
+            img.rgb
+                .par_chunks_mut(3)
+                .zip(alpha.par_iter())
+                .filter(|(_, m)| **m > 0.0)
+                .for_each(|(p, &m)| p.copy_from_slice(&op.grade_by([p[0], p[1], p[2]], m)));
+        }
+    }
+
+    /// Local Grain: the photo's grain (its Size and Roughness) through the
+    /// mask, each mask with a pattern of its own.
+    pub fn apply_grain(&self, img: &mut Image, global: &Grain, k: &Calibration) {
+        for (i, (a, alpha)) in self.each(|a| a.grain > 0.0).enumerate() {
+            let g = a.grain / 100.0;
+            let grain = Grain {
+                amount: 100.0 * g * (1.0 + k.masks.grain_curve * (1.0 - g)),
+                seed: global.seed.wrapping_add(i as u64 + 1),
+                film: false,
+                ..*global
+            };
+            let mut alt = img.clone();
+            effects::apply_grain_in(&mut alt, &grain, &k.effects, &self.tile);
+            blend(img, &alt, alpha);
         }
     }
 
@@ -468,5 +536,200 @@ impl Drawn {
                     p[c] += (red[c] - p[c]) * a;
                 }
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pipeline::{DevelopSettings, render, tests::camera};
+    use crate::raw::CameraImage;
+
+    /// A whole-frame mask with `adjust`, or an edit with `tags`.
+    fn edit(adjust: &[(&str, &str)], tags: &[(&str, &str)]) -> DevelopSettings {
+        let text = |v: &str| Value::Text(v.into());
+        let fields = |p: &[(&str, &str)]| -> BTreeMap<String, Value> {
+            p.iter().map(|(k, v)| (k.to_string(), text(v))).collect()
+        };
+        let mut all = fields(tags);
+        if !adjust.is_empty() {
+            let mut c = fields(adjust);
+            c.insert("What".into(), text("Correction"));
+            let whole = fields(&[
+                ("What", "Mask/Gradient"),
+                ("MaskValue", "1"),
+                ("ZeroX", "0.5"),
+                ("ZeroY", "-0.2"),
+                ("FullX", "0.5"),
+                ("FullY", "-0.1"),
+            ]);
+            let masks = Value::Seq(vec![Value::Struct(whole)]);
+            c.insert("CorrectionMasks".into(), masks);
+            all.insert(MASK_TAG.into(), Value::Seq(vec![Value::Struct(c)]));
+        }
+        all.insert("Sharpness".into(), text("0"));
+        all.insert("ColorNoiseReduction".into(), text("0"));
+        let (s, missing) = DevelopSettings::from_settings(&all);
+        assert!(missing.is_empty(), "{missing:?}");
+        s
+    }
+
+    fn colours() -> CameraImage {
+        camera(64, 48, |x, y| {
+            let t = y as f32 / 47.0;
+            let h = x as f32 / 64.0 * std::f32::consts::TAU;
+            [0.0, 2.1, 4.2].map(|p| t * t * (0.6 + 0.35 * (h + p).sin()))
+        })
+    }
+
+    fn most_apart(a: &Image, b: &Image) -> f32 {
+        a.rgb
+            .iter()
+            .zip(&b.rgb)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max)
+    }
+
+    /// Six chart colours in linear ProPhoto, then Lightroom Classic 16's at a
+    /// mask's Hue of 0.25 and -0.25 (`19d-local`, `19e-local`, 2026-12-12).
+    #[test]
+    fn a_masks_hue_turns_colours_as_lightrooms() {
+        let chart: [[[f32; 3]; 3]; 6] = [
+            [
+                [0.1225, 0.0876, 0.0583],
+                [0.1000, 0.1176, 0.0539],
+                [0.1253, 0.0635, 0.0816],
+            ],
+            [
+                [0.1035, 0.1376, 0.0633],
+                [0.0785, 0.1474, 0.0846],
+                [0.1308, 0.1068, 0.0624],
+            ],
+            [
+                [0.4264, 0.2455, 0.0531],
+                [0.2569, 0.4396, 0.0552],
+                [0.4780, 0.1063, 0.1418],
+            ],
+            [
+                [0.0908, 0.0500, 0.1330],
+                [0.1201, 0.0485, 0.0969],
+                [0.0650, 0.0724, 0.1414],
+            ],
+            [
+                [0.1354, 0.2629, 0.0892],
+                [0.0944, 0.2552, 0.1507],
+                [0.2025, 0.2034, 0.0690],
+            ],
+            [
+                [0.1246, 0.2113, 0.3338],
+                [0.1767, 0.1252, 0.3627],
+                [0.1152, 0.3153, 0.2300],
+            ],
+        ];
+        let turn = HueTurn::new(&MaskStrengths::default());
+        for [from, plus, minus] in chart {
+            for (angle, lightroom) in [(45f32, plus), (-45.0, minus)] {
+                let ours = turn.by(from, angle.to_radians());
+                for (a, b) in ours.iter().zip(lightroom) {
+                    let off = local::srgb_encode(*a) - local::srgb_encode(b);
+                    assert!(
+                        off.abs() < 0.025,
+                        "{from:?} {angle}: {ours:?} {lightroom:?}"
+                    );
+                }
+            }
+        }
+        // Greys stay, at any angle.
+        let grey = turn.by([0.3; 3], 2.0);
+        assert!(grey.iter().all(|v| (v - 0.3).abs() < 1e-5), "{grey:?}");
+    }
+
+    /// Lightroom's renders of the two are the same to the last level (eight
+    /// steps of `19b-grade` against `1a-synthetic`, 2026-12-12).
+    #[test]
+    fn a_masks_colour_grading_is_the_global_one() {
+        let img = colours();
+        let mask = edit(
+            &[
+                ("LocalColorGradeShadowHue", "240"),
+                ("LocalColorGradeShadowSat", "50"),
+                ("LocalColorGradeMidtoneLum", "-30"),
+                ("LocalColorGradeHighlightHue", "40"),
+                ("LocalColorGradeHighlightSat", "50"),
+                ("LocalColorGradeBlending", "80"),
+                ("LocalColorGradeBalance", "25"),
+            ],
+            &[],
+        );
+        let global = edit(
+            &[],
+            &[
+                ("SplitToningShadowHue", "240"),
+                ("SplitToningShadowSaturation", "50"),
+                ("ColorGradeMidtoneLum", "-30"),
+                ("SplitToningHighlightHue", "40"),
+                ("SplitToningHighlightSaturation", "50"),
+                ("ColorGradeBlending", "80"),
+                ("SplitToningBalance", "25"),
+            ],
+        );
+        let (a, b) = (render(&img, &mask), render(&img, &global));
+        assert!(most_apart(&a, &b) < 1e-5);
+        assert!(most_apart(&a, &render(&img, &edit(&[], &[]))) > 0.02);
+        // Only Blending or Balance is no grading at all.
+        let none = edit(&[("LocalColorGradeBlending", "80")], &[]);
+        assert!(none.masks.corrections[0].adjust.is_neutral());
+    }
+
+    #[test]
+    fn a_masks_refine_saturation_is_the_global_one() {
+        let img = colours();
+        let curve = Value::Seq(
+            ["0, 0", "64, 48", "192, 208", "255, 255"]
+                .map(|p| Value::Text(p.into()))
+                .to_vec(),
+        );
+        let mut mask = edit(&[("LocalCurveRefineSaturation", "20")], &[]);
+        let mut c: BTreeMap<String, Value> = BTreeMap::new();
+        c.insert("MainCurve".into(), curve.clone());
+        c.insert("LocalCurveRefineSaturation".into(), Value::Number(20.0));
+        mask.masks.corrections[0].curves = LocalCurves::read(&c).map(std::sync::Arc::new);
+        let global = |refine: f64| {
+            let tags = BTreeMap::from([
+                ("ToneCurvePV2012".to_string(), curve.clone()),
+                ("CurveRefineSaturation".to_string(), Value::Number(refine)),
+                ("Sharpness".to_string(), Value::Number(0.0)),
+                ("ColorNoiseReduction".to_string(), Value::Number(0.0)),
+            ]);
+            render(&img, &DevelopSettings::from_settings(&tags).0)
+        };
+        let ours = render(&img, &mask);
+        assert!(most_apart(&ours, &global(20.0)) < 1e-5);
+        assert!(most_apart(&ours, &global(100.0)) > 0.01);
+    }
+
+    /// Half and quarter of Lightroom's mask grain (see `grain_curve`), and the
+    /// whole numbers it drops.
+    #[test]
+    fn a_masks_grain_grows_with_its_slider_as_lightrooms() {
+        let img = camera(256, 256, |_, _| [0.18; 3]);
+        let spread = |v: &str| {
+            let out = render(&img, &edit(&[("LocalGrain", v)], &[]));
+            let reds = out.rgb.iter().step_by(3);
+            let e: Vec<f64> = reds.map(|v| local::srgb_encode(*v) as f64).collect();
+            let mean = e.iter().sum::<f64>() / e.len() as f64;
+            (e.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / e.len() as f64).sqrt()
+        };
+        let full = spread("1");
+        assert!(full > 0.005, "{full}");
+        for (v, lightroom) in [("0.25", 0.314), ("0.5", 0.586)] {
+            let ours = spread(v) / full;
+            assert!((ours - lightroom).abs() < 0.02, "{v}: {ours}");
+        }
+        assert!(spread("50") < 1e-6, "a whole number is no grain");
+        // The photo's own Size and Roughness.
+        let soft = edit(&[("LocalGrain", "1")], &[("GrainFrequency", "100")]);
+        let plain = edit(&[("LocalGrain", "1")], &[]);
+        assert!(most_apart(&render(&img, &soft), &render(&img, &plain)) > 0.01);
     }
 }

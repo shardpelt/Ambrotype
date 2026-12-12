@@ -278,6 +278,32 @@ pub fn parametric_lut(p: &ParametricCurve, k: &ToneStrengths, size: usize) -> Ve
     lut
 }
 
+/// Red, green and blue's share in the brightness that Refine Saturation keeps
+/// of a curve's move, on encoded values. Fitted freely to Lightroom Classic
+/// 16's two point curves at Refine Saturation 0 (session `19-refine`,
+/// 2026-12-12) they came out at 0.30, 0.58 to 0.60 and 0.10 to 0.11: these.
+const CURVE_LUMA: [f32; 3] = [0.30, 0.59, 0.11];
+
+/// `CurveRefineSaturation` (0 to 100) as 0..1; not set is 100.
+pub(crate) fn refine_of(v: Option<f64>) -> f32 {
+    (v.unwrap_or(100.0) / 100.0).clamp(0.0, 1.0) as f32
+}
+
+/// The point curve's Refine Saturation: `e` are a pixel's encoded values,
+/// `moved` the same after the curve. At `refine` 1 that is the result; at 0
+/// all three move by the same step, the curve's average one, so the curve
+/// changes the brightness and leaves the colour; in between it is blended.
+pub fn refine_saturation(e: [f32; 3], moved: [f32; 3], refine: f32) -> [f32; 3] {
+    if refine >= 1.0 {
+        return moved;
+    }
+    let step: f32 = (0..3).map(|c| CURVE_LUMA[c] * (moved[c] - e[c])).sum();
+    std::array::from_fn(|c| {
+        let plain = e[c] + step;
+        plain + (moved[c] - plain) * refine
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -461,6 +487,38 @@ mod tests {
             (highlights + 0.13).abs() < 0.015,
             "Highlights: {highlights}"
         );
+    }
+
+    /// Two chart patches under the S curve (0,0 64,48 192,208 255,255) as
+    /// Lightroom Classic 16 renders them at Refine Saturation 0, 50 and 100
+    /// (encoded values, session `19-refine`, 2026-12-12).
+    #[test]
+    fn refine_saturation_keeps_the_colour_as_lightrooms() {
+        let patches = [
+            (
+                [0.7471, 0.6587, 0.3034],
+                [0.7898, 0.7014, 0.3461],
+                [0.8032, 0.7019, 0.2948],
+                [0.8166, 0.7024, 0.2435],
+            ),
+            (
+                [0.3029, 0.2439, 0.5538],
+                [0.2504, 0.1914, 0.5012],
+                [0.2510, 0.1837, 0.5371],
+                [0.2516, 0.1760, 0.5730],
+            ),
+        ];
+        for (e, at0, at50, at100) in patches {
+            for (refine, lightroom) in [(0.0, at0), (0.5, at50), (1.0, at100)] {
+                let ours = refine_saturation(e, at100, refine);
+                for (a, b) in ours.iter().zip(lightroom) {
+                    let off: f32 = a - b;
+                    assert!(off.abs() < 0.003, "{refine}: {ours:?} {lightroom:?}");
+                }
+            }
+        }
+        assert_eq!(refine_of(None), 1.0);
+        assert_eq!(refine_of(Some(-5.0)), 0.0);
     }
 
     #[test]

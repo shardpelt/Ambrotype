@@ -605,7 +605,7 @@ fn a_cube_lut_is_applied_by_its_amount() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn camera(w: usize, h: usize, f: impl Fn(usize, usize) -> [f32; 3]) -> CameraImage {
+pub(crate) fn camera(w: usize, h: usize, f: impl Fn(usize, usize) -> [f32; 3]) -> CameraImage {
     let mut rgb = Vec::with_capacity(w * h * 3);
     for y in 0..h {
         for x in 0..w {

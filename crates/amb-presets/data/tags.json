@@ -572,6 +572,15 @@
    "status": "approx"
   },
   {
+   "name": "CurveRefineSaturation",
+   "group": "tone_curve",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 100,
+   "status": "approx"
+  },
+  {
    "name": "ToneCurve",
    "group": "tone_curve",
    "kind": "curve",

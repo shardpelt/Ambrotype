@@ -42,6 +42,8 @@ pub struct UnclipPlan {
 pub struct Curves {
     pub parametric: Option<Vec<f32>>,
     pub rgb: Option<Vec<f32>>,
+    /// Refine Saturation 0..1 of the RGB curve ([`tone::refine_saturation`]).
+    pub refine: f32,
     pub channels: [Option<Vec<f32>>; 3],
 }
 
@@ -422,13 +424,11 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     if let Some(p) = local::plan(&s.local, &cal.local, tile.scale(), w, h) {
         steps.push(Step::Local(Box::new(p)));
     }
-    if any(|a| a.texture != 0.0 || a.clarity != 0.0)
-        || any(|a| a.saturation != 0.0 || a.toning_saturation != 0.0)
-    {
+    if any(|a| a.texture != 0.0 || a.clarity != 0.0) || any(|a| a.changes_colour()) {
         let cal = cal.clone();
         steps.push(masked(&drawn, "mask texture/colour", move |m, img| {
             m.apply_local_contrast(img, &cal);
-            m.apply_color(img, &cal.masks);
+            m.apply_color(img, &cal);
         }));
     }
     // 5. Colour, then the curves.
@@ -441,6 +441,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         parametric: (!s.parametric.is_neutral())
             .then(|| tone::parametric_lut(&s.parametric, &cal.tone, LUT)),
         rgb: s.curve_rgb.as_ref().map(|c| c.lut(LUT)),
+        refine: s.curve_refine,
         channels: std::array::from_fn(|i| s.curve_channels[i].as_ref().map(|c| c.lut(LUT))),
     };
     if !curves.is_empty() {
@@ -489,6 +490,12 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         effects::grain_plan(&s.grain, &cal.effects, (tile.full_width, tile.full_height))
     {
         steps.push(Step::Grain(Box::new(p)));
+    }
+    if any(|a| a.grain != 0.0) {
+        let (grain, cal) = (s.grain, cal.clone());
+        steps.push(masked(&drawn, "mask grain", move |m, img| {
+            m.apply_grain(img, &grain, &cal)
+        }));
     }
     if s.masks.overlay.is_some() {
         steps.push(masked(&drawn, "mask overlay", |m, img| {

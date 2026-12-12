@@ -65,6 +65,7 @@ pub const RENDERED_TAGS: &[&str] = &[
     "GrainFrequency",
     "GrainSeed",
     "ToneCurvePV2012",
+    "CurveRefineSaturation",
     "ToneCurvePV2012Red",
     "ToneCurvePV2012Green",
     "ToneCurvePV2012Blue",

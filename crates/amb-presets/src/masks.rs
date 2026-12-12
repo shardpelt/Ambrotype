@@ -76,6 +76,11 @@ pub struct LocalSlider {
     pub step: f64,
     /// Stored value = UI value / `scale`.
     pub scale: f64,
+    /// Value (UI units) of a mask that doesn't name it.
+    pub default: f64,
+    /// Whether a mask's Amount, and a preset's, scale it: not a hue, nor
+    /// how the grading's regions meet.
+    pub scales: bool,
     /// Panel section in the editor.
     pub section: &'static str,
     /// Whether the engine renders it yet.
@@ -95,10 +100,34 @@ const fn slider(
         max: 100.0,
         step: 1.0,
         scale: 100.0,
+        default: 0.0,
+        scales: true,
         section,
         rendered,
     }
 }
+
+/// A slider of the Color Grading section: Lightroom holds these as whole
+/// numbers, on the panel's own scale.
+const fn grading(
+    tag: &'static str,
+    label: &'static str,
+    (min, max): (f64, f64),
+    default: f64,
+    scales: bool,
+) -> LocalSlider {
+    LocalSlider {
+        min,
+        max,
+        scale: 1.0,
+        default,
+        scales,
+        ..slider(tag, label, GRADING_SECTION, true)
+    }
+}
+
+/// The panel section of the mask's colour grading.
+pub const GRADING_SECTION: &str = "Color Grading";
 
 /// Lightroom's local sliders, in panel order.
 pub const LOCAL_SLIDERS: &[LocalSlider] = &[
@@ -111,8 +140,7 @@ pub const LOCAL_SLIDERS: &[LocalSlider] = &[
         max: 4.0,
         step: 0.01,
         scale: 4.0,
-        section: "Light",
-        rendered: true,
+        ..slider("", "", "Light", true)
     },
     slider("LocalContrast2012", "Contrast", "Light", true),
     slider("LocalHighlights2012", "Highlights", "Light", true),
@@ -127,11 +155,23 @@ pub const LOCAL_SLIDERS: &[LocalSlider] = &[
         tag: "amb:LocalGlow",
         label: "Glow",
         min: 0.0,
-        max: 100.0,
-        step: 1.0,
-        scale: 100.0,
-        section: "Effects",
-        rendered: true,
+        ..slider("", "", "Effects", true)
+    },
+    // A fraction in the file; Size and Roughness are the photo's own.
+    LocalSlider {
+        tag: "LocalGrain",
+        label: "Grain",
+        min: 0.0,
+        ..slider("", "", "Effects", true)
+    },
+    // Stored as -1 to 1 for half a turn either way.
+    LocalSlider {
+        tag: "LocalHue",
+        label: "Hue",
+        min: -180.0,
+        max: 180.0,
+        scale: 180.0,
+        ..slider("", "", "Color", true)
     },
     slider("LocalSaturation", "Saturation", "Color", true),
     LocalSlider {
@@ -139,30 +179,98 @@ pub const LOCAL_SLIDERS: &[LocalSlider] = &[
         label: "Color hue",
         min: 0.0,
         max: 360.0,
-        step: 1.0,
         scale: 1.0,
-        section: "Color",
-        rendered: true,
+        scales: false,
+        ..slider("", "", "Color", true)
     },
     LocalSlider {
         tag: "LocalToningSaturation",
         label: "Color amount",
         min: 0.0,
-        max: 100.0,
-        step: 1.0,
-        scale: 100.0,
-        section: "Color",
-        rendered: true,
+        ..slider("", "", "Color", true)
     },
     slider("LocalSharpness", "Sharpness", "Detail", true),
     slider("LocalLuminanceNoise", "Noise", "Detail", true),
     slider("LocalMoire", "Moire", "Detail", false),
     slider("LocalDefringe", "Defringe", "Detail", true),
+    grading("LocalColorGradeShadowHue", "Shadows hue", HUE, 0.0, false),
+    grading(
+        "LocalColorGradeShadowSat",
+        "Shadows saturation",
+        SAT,
+        0.0,
+        true,
+    ),
+    grading(
+        "LocalColorGradeShadowLum",
+        "Shadows luminance",
+        LUM,
+        0.0,
+        true,
+    ),
+    grading("LocalColorGradeMidtoneHue", "Midtones hue", HUE, 0.0, false),
+    grading(
+        "LocalColorGradeMidtoneSat",
+        "Midtones saturation",
+        SAT,
+        0.0,
+        true,
+    ),
+    grading(
+        "LocalColorGradeMidtoneLum",
+        "Midtones luminance",
+        LUM,
+        0.0,
+        true,
+    ),
+    grading(
+        "LocalColorGradeHighlightHue",
+        "Highlights hue",
+        HUE,
+        0.0,
+        false,
+    ),
+    grading(
+        "LocalColorGradeHighlightSat",
+        "Highlights saturation",
+        SAT,
+        0.0,
+        true,
+    ),
+    grading(
+        "LocalColorGradeHighlightLum",
+        "Highlights luminance",
+        LUM,
+        0.0,
+        true,
+    ),
+    grading("LocalColorGradeGlobalHue", "Global hue", HUE, 0.0, false),
+    grading(
+        "LocalColorGradeGlobalSat",
+        "Global saturation",
+        SAT,
+        0.0,
+        true,
+    ),
+    grading(
+        "LocalColorGradeGlobalLum",
+        "Global luminance",
+        LUM,
+        0.0,
+        true,
+    ),
+    grading("LocalColorGradeBlending", "Blending", SAT, 50.0, false),
+    grading("LocalColorGradeBalance", "Balance", LUM, 0.0, false),
 ];
+
+/// The ranges of a grading wheel's hue, saturation and luminance.
+const HUE: (f64, f64) = (0.0, 360.0);
+const SAT: (f64, f64) = (0.0, 100.0);
+const LUM: (f64, f64) = (-100.0, 100.0);
 
 /// Correction fields that change the image but are not rendered yet (besides
 /// the sliders marked so in [`LOCAL_SLIDERS`]).
-pub const UNRENDERED_FIELDS: &[&str] = &["LocalHue", "LocalGrain", "LocalPointColors"];
+pub const UNRENDERED_FIELDS: &[&str] = &["LocalPointColors", "LocalGlow"];
 
 pub fn local_slider(tag: &str) -> Option<&'static LocalSlider> {
     LOCAL_SLIDERS.iter().find(|s| s.tag == tag)
@@ -668,6 +776,23 @@ mod tests {
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())
         );
         assert_ne!(id, new_sync_id());
+    }
+
+    /// Lightroom Classic 16's own scales (trial, 2026-12-07).
+    #[test]
+    fn hue_grain_and_grading_keep_lightrooms_scales() {
+        let of = |t: &str| *local_slider(t).expect("listed");
+        assert_eq!(of("LocalHue").max / of("LocalHue").scale, 1.0);
+        assert_eq!(of("LocalGrain").max / of("LocalGrain").scale, 1.0);
+        let blending = of("LocalColorGradeBlending");
+        assert_eq!((blending.scale, blending.default), (1.0, 50.0));
+        assert!(!blending.scales && !of("LocalColorGradeShadowHue").scales);
+        assert!(of("LocalColorGradeShadowSat").scales);
+        let grading = LOCAL_SLIDERS
+            .iter()
+            .filter(|s| s.tag.starts_with("LocalColorGrade"));
+        assert!(grading.clone().all(|s| s.section == GRADING_SECTION));
+        assert_eq!(grading.count(), 14);
     }
 
     #[test]

@@ -25,6 +25,9 @@ pub(crate) struct MaskSlider {
     pub(crate) min: f64,
     pub(crate) max: f64,
     pub(crate) step: f64,
+    /// Stored value = value / `scale`.
+    pub(crate) scale: f64,
+    pub(crate) default: f64,
     pub(crate) section: &'static str,
     pub(crate) rendered: bool,
 }
@@ -47,6 +50,8 @@ pub(crate) fn mask_sliders() -> Vec<MaskSlider> {
             min: s.min,
             max: s.max,
             step: s.step,
+            scale: s.scale,
+            default: s.default,
             section: s.section,
             rendered: s.rendered,
         })

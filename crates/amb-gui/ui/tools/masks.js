@@ -43,6 +43,7 @@ const mk = {
   // auto: keep each stroke to the colour it starts on (Lightroom's Auto Mask).
   brush: { size: 5, feather: 50, flow: 100, density: 100, erase: false, auto: store.get("amb.maskAutoMask", false) },
   draft: null,          // edited copy of the corrections being previewed
+  gradingOpen: false,   // the Color Grading sliders are unfolded
 };
 
 // ---------------------------------------------------------------- state

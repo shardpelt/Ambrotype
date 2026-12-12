@@ -251,25 +251,33 @@ function renderMaskDetail(m) {
     onChange: (v) => run([{ cmd: "set_mask", mask: m.index, values: { amount: v } }]),
   }));
   let section = null;
+  let into = sl;
   for (const s of mk.sliders) {
     if (s.section !== section) {
       section = s.section;
-      sl.append(el("div", { class: "section-label" }, t(section)));
+      if (section === "Color Grading") {
+        // Fourteen sliders few masks use: folded until one is set or opened.
+        const used = mk.sliders.some((x) => x.section === section && x.tag in m.sliders);
+        into = el("details", { open: used || mk.gradingOpen || null }, el("summary", { class: "section-label" }, t(section)));
+        into.addEventListener("toggle", (e) => { mk.gradingOpen = e.target.open; });
+        sl.append(into);
+      } else {
+        sl.append(el("div", { class: "section-label" }, t(section)));
+      }
     }
-    const value = m.sliders[s.tag] ?? (s.tag === "LocalToningHue" ? 0 : 0);
-    const scale = s.tag === "LocalExposure2012" ? 4 : s.tag === "LocalToningHue" ? 1 : 100;
-    sl.append(sliderRow({
+    const value = m.sliders[s.tag] ?? s.default;
+    into.append(sliderRow({
       label: t(s.label), min: s.min, max: s.max, step: s.step, value,
       title: s.rendered ? s.tag : t("{tag}: kept in the file, not rendered yet", { tag: s.tag }),
       disabled: !s.rendered && !value,
-      onInput: (v) => draftCorrection({ [s.tag]: fmt6(v / scale) }),
+      onInput: (v) => draftCorrection({ [s.tag]: fmt6(v / s.scale) }),
       onChange: (v) => run([{ cmd: "set_mask", mask: m.index, values: { [s.tag]: v } }]),
     }));
   }
 }
 
 // Effect: named slider settings, ours and the user's. Picking one sets every
-// slider (the ones it doesn't name go to 0), as Lightroom's Effect menu does.
+// slider (the ones it doesn't name go to their default), as Lightroom's Effect menu does.
 function effectRow(m) {
   const fx = mk.effects ?? { builtin: [], mine: [] };
   const select = el("select", { title: t("Set this mask's sliders from a saved effect") });
@@ -319,7 +327,7 @@ function applyEffect(m, effect) {
   const values = {};
   for (const s of mk.sliders) {
     if (!s.rendered && !(s.tag in effect.values)) continue;
-    values[s.tag] = effect.values[s.tag] ?? 0;
+    values[s.tag] = effect.values[s.tag] ?? s.default;
   }
   run([{ cmd: "set_mask", mask: m.index, values }], `Effect: ${effect.name}`);
 }

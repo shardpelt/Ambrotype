@@ -384,7 +384,7 @@ impl ColorOp {
             let mix: f32 = weights.iter().map(|(i, w)| w * self.bands[*i].1[3]).sum();
             let colourfulness = smoothstep(0.0, 0.08, chroma);
             l *= (1.0 + mix * self.k.hsl_lum * 1.5 * colourfulness).max(0.0);
-            return self.grade(l, 0.0, 0.0);
+            return self.grade(l, 0.0, 0.0, 1.0);
         }
         let mut dh = 0.0;
         let mut sat_gain = 1.0;
@@ -413,14 +413,20 @@ impl ColorOp {
         }
         chroma *= (1.0 + self.saturation).max(0.0);
 
-        self.grade(l, chroma * hue.cos(), chroma * hue.sin())
+        self.grade(l, chroma * hue.cos(), chroma * hue.sin(), 1.0)
     }
 
-    /// Color grading, then back to the working space.
-    fn grade(&self, mut l: f32, mut a: f32, mut b: f32) -> [f32; 3] {
+    /// Only the colour grading, at a mask's strength `m` (0..1).
+    pub(crate) fn grade_by(&self, rgb: [f32; 3], m: f32) -> [f32; 3] {
+        let [l, a, b] = self.lab.from_working(rgb);
+        self.grade(l, a, b, m)
+    }
+
+    /// Color grading at strength `m`, then back to the working space.
+    fn grade(&self, mut l: f32, mut a: f32, mut b: f32, m: f32) -> [f32; 3] {
         // Color grading: tonal regions from OkLab lightness.
         let t = smoothstep(self.pivot - self.width, self.pivot + self.width, l);
-        let region = [(1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t, 1.0];
+        let region = [(1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t, 1.0].map(|w| w * m);
         for ((w, [sat, lum]), dir) in region.iter().zip(self.grade_amounts).zip(self.grade_dirs) {
             if sat == 0.0 && lum == 0.0 {
                 continue;

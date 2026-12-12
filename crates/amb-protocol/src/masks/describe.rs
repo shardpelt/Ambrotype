@@ -34,8 +34,10 @@ pub fn describe(settings: &BTreeMap<String, Value>) -> serde_json::Value {
 fn describe_correction(index: usize, c: &Fields) -> serde_json::Value {
     let mut sliders = Map::new();
     for s in LOCAL_SLIDERS {
-        if let Some(v) = masks::num(c, s.tag).filter(|v| *v != 0.0) {
-            let ui = v * s.scale;
+        if let Some(ui) = masks::num(c, s.tag)
+            .map(|v| v * s.scale)
+            .filter(|ui| *ui != s.default)
+        {
             sliders.insert(s.tag.into(), json!((ui * 1e4).round() / 1e4));
         }
     }

@@ -9,6 +9,8 @@ struct Tone {
     // curve, then the parametric, RGB, red, green and blue curves.
     tone_lut: u32,
     curves: array<u32, 5>,
+    // Refine Saturation of the RGB curve, 0..1 (tone.rs `refine_saturation`).
+    refine: f32,
 }
 
 @group(0) @binding(0) var<storage, read_write> img: array<f32>;
@@ -53,17 +55,26 @@ fn curves(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups)
         return;
     }
     // Curves act on encoded values.
+    var e: vec3<f32>;
     for (var c = 0u; c < 3u; c++) {
-        var e = srgb_encode(clamp(img[i * 3u + c], 0.0, 1.0));
+        e[c] = srgb_encode(clamp(img[i * 3u + c], 0.0, 1.0));
         if (tp.curves[0] != NONE) {
-            e = lut_at(tp.curves[0], e);
+            e[c] = lut_at(tp.curves[0], e[c]);
         }
-        if (tp.curves[1] != NONE) {
-            e = lut_at(tp.curves[1], e);
+    }
+    if (tp.curves[1] != NONE) {
+        var moved: vec3<f32>;
+        for (var c = 0u; c < 3u; c++) {
+            moved[c] = lut_at(tp.curves[1], e[c]);
         }
+        // `CURVE_LUMA` in tone.rs.
+        let plain = e + dot(vec3<f32>(0.30, 0.59, 0.11), moved - e);
+        e = mix(plain, moved, tp.refine);
+    }
+    for (var c = 0u; c < 3u; c++) {
         if (tp.curves[2u + c] != NONE) {
-            e = lut_at(tp.curves[2u + c], e);
+            e[c] = lut_at(tp.curves[2u + c], e[c]);
         }
-        img[i * 3u + c] = srgb_decode(e);
+        img[i * 3u + c] = srgb_decode(e[c]);
     }
 }

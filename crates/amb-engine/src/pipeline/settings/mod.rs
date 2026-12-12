@@ -140,6 +140,9 @@ pub struct DevelopSettings {
     pub color: ColorControls,
     pub parametric: ParametricCurve,
     pub curve_rgb: Option<Spline>,
+    /// `CurveRefineSaturation` as 0..1 (1, the default, is Lightroom's plain
+    /// curve on each channel): see [`crate::tone::refine_saturation`].
+    pub curve_refine: f32,
     pub curve_channels: [Option<Spline>; 3],
     pub dehaze: f64,
     pub local: LocalContrast,
@@ -194,6 +197,7 @@ impl Default for DevelopSettings {
             color: ColorControls::default(),
             parametric: ParametricCurve::default(),
             curve_rgb: None,
+            curve_refine: 1.0,
             curve_channels: [None, None, None],
             dehaze: 0.0,
             local: LocalContrast::default(),

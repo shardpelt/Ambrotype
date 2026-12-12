@@ -173,6 +173,7 @@ impl DevelopSettings {
             .unwrap_or(0.0)
             .clamp(0.0, 100.0);
         s.curve_rgb = spline_of(settings, "ToneCurvePV2012");
+        s.curve_refine = crate::tone::refine_of(num(settings, "CurveRefineSaturation"));
         s.curve_channels = [
             spline_of(settings, "ToneCurvePV2012Red"),
             spline_of(settings, "ToneCurvePV2012Green"),

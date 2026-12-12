@@ -651,7 +651,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     }
     if let Some(m) = &masks {
         m.apply_local_contrast(&mut out, cal);
-        m.apply_color(&mut out, &cal.masks);
+        m.apply_color(&mut out, cal);
     }
     stages.mark("texture/clarity");
 
@@ -675,18 +675,15 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
             }
             if has_curves {
                 // Curves act on encoded values (sRGB transfer for now; to be calibrated, see docs/research/05 §8).
-                for (ch, v) in p.iter_mut().enumerate() {
-                    let mut e = srgb_encode(v.clamp(0.0, 1.0));
-                    if let Some(lut) = &parametric_lut {
-                        e = lookup(lut, e);
-                    }
-                    if let Some(lut) = &rgb_lut {
-                        e = lookup(lut, e);
-                    }
-                    if let Some(lut) = &channel_luts[ch] {
-                        e = lookup(lut, e);
-                    }
-                    *v = srgb_decode(e);
+                let mut e = p.map(|v| srgb_encode(v.clamp(0.0, 1.0)));
+                if let Some(lut) = &parametric_lut {
+                    e = e.map(|e| lookup(lut, e));
+                }
+                if let Some(lut) = &rgb_lut {
+                    e = tone::refine_saturation(e, e.map(|e| lookup(lut, e)), s.curve_refine);
+                }
+                for ((v, e), lut) in p.iter_mut().zip(e).zip(&channel_luts) {
+                    *v = srgb_decode(lut.as_ref().map_or(e, |lut| lookup(lut, e)));
                 }
             }
             p
@@ -722,6 +719,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
         effects::apply_grain_in(&mut out, &s.grain, &cal.effects, &tile);
     }
     if let Some(m) = &masks {
+        m.apply_grain(&mut out, &s.grain, cal);
         m.apply_overlay(&mut out);
     }
     if let Some(blank) = lens_pass.as_ref().and_then(|p| p.blank.as_deref()) {
@@ -732,4 +730,4 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

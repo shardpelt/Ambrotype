@@ -241,6 +241,7 @@ input[type=search], input[type=number], select {
 .panel > summary .reset { visibility: hidden; }
 .panel > summary:hover .reset { visibility: visible; }
 .panel-body { padding: 2px 12px 12px; }
+summary.section-label { cursor: pointer; }
 .section-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; margin: 10px 0 4px; }
 .row { display: grid; grid-template-columns: 96px 1fr 56px; align-items: center; gap: 8px; padding: 2px 0; }
 .row[hidden] { display: none; }

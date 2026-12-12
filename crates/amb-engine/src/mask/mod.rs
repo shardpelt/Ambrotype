@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 use crate::brush;
 use crate::buffer::{Image, Tile, luminance_weights};
 use crate::calibration::Calibration;
-use crate::color::OkLab;
+use crate::color::{Grading, OkLab, Wheel};
 use crate::crop::CropGeometry;
 use crate::detail::{NoiseReduction, Sharpening};
 use crate::filters::{gaussian_blur, gaussian_reach};
@@ -82,6 +82,20 @@ pub struct MaskStrengths {
     pub color_tolerance_max: f64,
     /// Defringe Purple and Green Amount (0..20) at local Defringe +100.
     pub defringe: f64,
+    /// Local Hue turns a pixel's sRGB-encoded R, G and B about the greys by
+    /// its angle. This is the grey a colour turns about, as weights of R, G
+    /// and B; with `hue_turn` it puts ours within 0.4 to 1.1 ΔE00 (median) of
+    /// Lightroom Classic 16's on the chart's 18 colours at five angles, where
+    /// the change itself is 10 to 55 (sessions `19d-local` and `19e-local`,
+    /// 2026-12-12).
+    pub hue_grey: [f64; 3],
+    /// What a quarter turn gives each of R, G and B, per unit of R and G (and
+    /// as much less of B, so greys stay).
+    pub hue_turn: [[f64; 2]; 3],
+    /// The photo's grain at local Grain `g` (0..1) is at Amount
+    /// `g·(1 + c·(1 − g))`: Lightroom's is 0.314 and 0.586 of its strongest at
+    /// a quarter and a half (`19e-local`, 2026-12-12).
+    pub grain_curve: f64,
 }
 
 impl Default for MaskStrengths {
@@ -99,9 +113,16 @@ impl Default for MaskStrengths {
             color_tolerance_min: 0.02,
             color_tolerance_max: 0.2,
             defringe: 10.0,
+            hue_grey: [0.385, 0.325, 0.29],
+            hue_turn: [[0.007, -0.468], [0.586, -0.013], [-0.681, 0.643]],
+            grain_curve: 0.343,
         }
     }
 }
+
+/// Local settings Lightroom holds as fractions and drops when they are past
+/// 1: a whole number in one of these does nothing there (trial, 2026-12-07).
+const FRACTIONS: [&str; 2] = ["LocalHue", "LocalGrain"];
 
 /// A mask's local sliders in UI units (Exposure in EV, the rest −100..100,
 /// toning hue in degrees), already scaled by the mask's Amount.
@@ -120,12 +141,18 @@ pub struct LocalAdjustments {
     pub dehaze: f64,
     /// Glow Amount 0..100 (`amb:LocalGlow`).
     pub glow: f64,
+    /// Grain 0..100, at the photo's own Size and Roughness.
+    pub grain: f64,
+    /// Degrees, -180..180.
+    pub hue: f64,
     pub saturation: f64,
     pub toning_hue: f64,
     pub toning_saturation: f64,
     pub sharpness: f64,
     pub noise: f64,
     pub defringe: f64,
+    /// The mask's own colour grading: the global one's maths.
+    pub grading: Grading,
 }
 
 impl LocalAdjustments {
@@ -133,10 +160,18 @@ impl LocalAdjustments {
         let amount = num(c, "CorrectionAmount").unwrap_or(1.0).clamp(0.0, 1.0);
         let ui = |tag: &str| -> f64 {
             let s = masks::local_slider(tag).expect("known slider");
-            let v = num(c, tag).unwrap_or(0.0) * s.scale;
+            let mut v = num(c, tag).map_or(s.default, |v| v * s.scale);
+            if FRACTIONS.contains(&tag) && (v < s.min || v > s.max) {
+                v = s.default;
+            }
             v.clamp(s.min, s.max)
         };
         let scaled = |tag: &str| ui(tag) * amount;
+        let wheel = |region: &str| Wheel {
+            hue: ui(&format!("LocalColorGrade{region}Hue")),
+            sat: scaled(&format!("LocalColorGrade{region}Sat")),
+            lum: scaled(&format!("LocalColorGrade{region}Lum")),
+        };
         LocalAdjustments {
             exposure: scaled("LocalExposure2012"),
             temperature: scaled("LocalTemperature"),
@@ -150,13 +185,31 @@ impl LocalAdjustments {
             clarity: scaled("LocalClarity2012"),
             dehaze: scaled("LocalDehaze"),
             glow: scaled("amb:LocalGlow"),
+            grain: scaled("LocalGrain"),
+            hue: scaled("LocalHue"),
             saturation: scaled("LocalSaturation"),
             toning_hue: ui("LocalToningHue"),
             toning_saturation: scaled("LocalToningSaturation"),
             sharpness: scaled("LocalSharpness"),
             noise: scaled("LocalLuminanceNoise"),
             defringe: scaled("LocalDefringe"),
+            grading: Grading {
+                shadows: wheel("Shadow"),
+                midtones: wheel("Midtone"),
+                highlights: wheel("Highlight"),
+                global: wheel("Global"),
+                blending: ui("LocalColorGradeBlending"),
+                balance: ui("LocalColorGradeBalance"),
+            },
         }
+    }
+
+    /// Whether it needs [`Drawn::apply_color`].
+    pub(crate) fn changes_colour(&self) -> bool {
+        self.saturation != 0.0
+            || self.toning_saturation != 0.0
+            || self.hue != 0.0
+            || !self.grading.is_neutral()
     }
 
     /// The mask's tone sliders as the global ones that move the same way.
@@ -171,10 +224,12 @@ impl LocalAdjustments {
     }
 
     pub fn is_neutral(&self) -> bool {
-        LocalAdjustments {
-            toning_hue: 0.0,
-            ..*self
-        } == LocalAdjustments::default()
+        self.grading.is_neutral()
+            && LocalAdjustments {
+                toning_hue: 0.0,
+                grading: Grading::default(),
+                ..*self
+            } == LocalAdjustments::default()
     }
 }
 
@@ -325,6 +380,8 @@ pub struct Correction {
 #[derive(Debug, Clone)]
 pub struct LocalCurves {
     pub main: Option<crate::curve::Spline>,
+    /// `LocalCurveRefineSaturation` as 0..1, for `main`.
+    pub refine: f32,
     pub channels: [Option<crate::curve::Spline>; 3],
 }
 
@@ -337,7 +394,8 @@ impl PartialEq for LocalCurves {
             (None, None) => true,
             _ => false,
         };
-        same(&self.main, &other.main)
+        self.refine == other.refine
+            && same(&self.main, &other.main)
             && self
                 .channels
                 .iter()
@@ -361,6 +419,7 @@ impl LocalCurves {
         };
         let curves = LocalCurves {
             main: spline("MainCurve"),
+            refine: tone::refine_of(num(c, "LocalCurveRefineSaturation")),
             channels: [
                 spline("RedCurve"),
                 spline("GreenCurve"),

@@ -248,7 +248,7 @@ Masks are Lightroom's own (`MaskGroupBasedCorrections`), so they open in Lightro
 - **Luminance:** `LumRange` [none below, full from, full to, none above], 0-1 brightness.
 - **Color:** `ColorSamples` [[x, y], ...] positions of colours to select, `ColorAmount` (refine) 0-100.
 - **Brush:** `{"cmd": "paint_mask", "points": [[0.2, 0.8], [0.4, 0.82]], "size": 0.04}` paints a new brush mask (`size` is the radius as a fraction of the photo's width); add `"mask": 0, "part": 2` to paint more into a brush part, `"erase": true` to erase.
-- **Sliders** (`set_mask` without `part`) are in UI units, by label or tag: Exposure (EV, -4..4), Contrast, Highlights, Shadows, Whites, Blacks, Temp, Tint, Texture, Clarity, Dehaze, Saturation, Sharpness, Noise (-100..100); "Color hue" (0-360) and "Color amount" (0-100) tint; `amount` 0-100 scales them all.
+- **Sliders** (`set_mask` without `part`) are in UI units, by label or tag: Exposure (EV, -4..4), Contrast, Highlights, Shadows, Whites, Blacks, Temp, Tint, Texture, Clarity, Dehaze, Saturation, Sharpness, Noise (-100..100); "Color hue" (0-360) and "Color amount" (0-100) tint; Hue (-180..180) turns the colours, Grain (0-100) adds the photo's grain; its own colour grading is "Shadows hue" (0-360), "Shadows saturation" (0-100), "Shadows luminance" (-100..100), the same for Midtones, Highlights and Global, then Blending (0-100, 50) and Balance (-100..100); `amount` 0-100 scales them all.
 - **Subject, background, people:** `{"cmd": "add_mask", "kind": "people"}` (or `subject`, `background`). A local model finds them (below); `background` is the subject inverted. People is everyone at once: Lightroom's per-person and face or body parts (eyes, lips, hair…) are kept and reported as not rendered.
 
 ## AI models

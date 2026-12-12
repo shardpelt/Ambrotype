@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The post-crop vignette (amb-engine's effects.rs is the reference): a
+// The post-crop vignette (amb-engine's effects/vignette.rs is the reference): a
 // separable superellipse mask, then exposure with highlight protection
 // (Highlight or Color Priority) or a paint overlay.
 
@@ -92,7 +92,7 @@ fn vignette(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroup
             }
         }
     } else if (vp.style == 0u) {
-        // Highlight Priority: a blend towards black or white (effects.rs).
+        // Highlight Priority: a blend towards black or white (effects/vignette.rs).
         let a = 1.0 - pow(max(1.0 - vp.opacity * m, 0.0), vp.power);
         let inv = 1.0 / vp.gamma;
         for (var k = 0u; k < 3u; k++) {

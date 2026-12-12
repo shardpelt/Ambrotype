@@ -137,7 +137,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S6-13 | Should | open | Renaming a keyword over 100k photos is quadratic, and stops half-way | `crates/amb-cli/src/keywords.rs:109-119` | R7 |
 | S6-14 | Should | open | `--json` output differs from the text, and the guard doesn't see it | `crates/amb-cli/src/library.rs:201-217` | R7 |
 | S6-15 | Should | fixed 2026-11-30 (common::production_lines) | The size and "may only fall" guards stop reading at the first `#[cfg(test)]`, so big files pass | `crates/amb-cli/tests/code_size.rs:56-67` | R7 |
-| S6-15b | Should | open | Split `crates/amb-engine/src/effects.rs`: about 984 production lines, past 800, hidden by the old count (on `OVER_BUDGET`) | `crates/amb-engine/src/effects.rs` | R7 |
+| S6-15b | Should | fixed 2026-12-12 (effects/vignette.rs) | Split `crates/amb-engine/src/effects.rs`: about 984 production lines, past 800, hidden by the old count (on `OVER_BUDGET`) | `crates/amb-engine/src/effects/` | R7 |
 | S6-15c | Should | open | `main` in `crates/amb-gui/src/main.rs` is 173 lines, past 150, hidden by the old count (on `LONG_FUNCTIONS`): split it into helpers | `crates/amb-gui/src/main.rs` | R7 |
 | S6-16 | Should | open | Missing tests on the paths an agent can reach | `crates/amb-cli/tests/mcp.rs` | R7 |
 | S6-17 | Should | open | Logic that lives in the CLI but belongs in a library | `crates/amb-cli/src/library.rs:9-131` | R7 |
@@ -204,7 +204,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-13 | Nice | open | Fade Restoration does about 9 `log10`/`powf` calls per pixel in f64 | `crates/amb-engine/src/fade.rs:176-194` | R11 |
 | E2-14 | Nice | open | Calibration constants are not checked, and two can divide by zero or loop for ever | `crates/amb-engine/src/lens/ca.rs:116-117` | R11 |
 | E2-15 | Nice | open | A zero-width window underflows the warp grid | `crates/amb-engine/src/lens/warp.rs:149-150` | R11 |
-| E2-16 | Nice | open | `apply_vignette_in` panics if the tile reaches past the frame | `crates/amb-engine/src/effects.rs:494` | R11 |
+| E2-16 | Nice | open | `apply_vignette_in` panics if the tile reaches past the frame | `crates/amb-engine/src/effects/vignette.rs` | R11 |
 | E3-1 | Must | fixed (F3b) | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
 | E3-2 | Must | fixed (F3b) | A strip's frame count has no limit | `negative/frames.rs:161-172` | R12 |
 | E3-3 | Should | open | Empty masks still cost a full-frame pass each, and the effect code is written five times | `mask/apply.rs:121-136` | R12 |

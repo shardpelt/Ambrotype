@@ -17,10 +17,7 @@ const JS_BUDGET: usize = 700;
 /// day the limit was set (2026-11-12) rounded up to the next 50. Splitting a
 /// file takes it off this list. A file that grows past its number is split
 /// (docs/codestyle.md §11 says how), not given a bigger number.
-const OVER_BUDGET: &[(&str, usize)] = &[
-    // Measured 2026-11-30, when the count stopped skipping code after a #[cfg(test)]; split it (docs/codestyle.md §11).
-    ("crates/amb-engine/src/effects.rs", 984),
-];
+const OVER_BUDGET: &[(&str, usize)] = &[];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Film grain (amb-engine's effects.rs is the reference): white noise from
+// Film grain (amb-engine's effects/mod.rs is the reference): white noise from
 // an integer hash of (x, y, seed), blurred at a fine and a coarse scale,
 // then a midtone-weighted log-normal luminance ratio. The hash is 64-bit,
 // done here on pairs of u32 (lo, hi), so the noise is the CPU's bit for bit.
@@ -70,7 +70,7 @@ fn mix64(z0: vec2<u32>) -> vec2<u32> {
     return xor_shr(z, 31u);
 }
 
-// Uniform noise in (−1, 1) with mean 0 (effects.rs's hash_noise).
+// Uniform noise in (−1, 1) with mean 0 (effects/mod.rs's hash_noise).
 fn hash_noise(x: i32, y: i32) -> f32 {
     let key = vec2<u32>(bitcast<u32>(x), bitcast<u32>(y));
     let z = mix64(add64(mul64(key, vec2<u32>(0x7F4A7C15u, 0x9E3779B9u)), vec2<u32>(gp.seed_lo, gp.seed_hi)));

@@ -223,7 +223,7 @@ amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
      → Exposure → Calibration shadow tint → Defringe
      → spot removal (heal, clone and AI Remove, retouch/) → masks drawn (alpha per mask, mask/; polygon parts mask/polygon.rs, Auto mask strokes guided by the OkLab image in brush.rs)
      → local Exposure, Temp, Tint
-  2  Dehaze (then local Dehaze) → glow: halation, bloom, diffusion, motion, streak (amb:Halation … amb:GlowSoftness, glow/) → highlight roll-off (amb:HighlightRolloff, rolloff.rs)
+  2  Dehaze (then local Dehaze) → glow: Lightroom's (Glow, GlowStyle …, glow/styled.rs), then ours: halation, bloom, diffusion, motion, streak (amb:Halation … amb:GlowSoftness, glow/) → highlight roll-off (amb:HighlightRolloff, rolloff.rs)
   3  base look (or the camera profile's tone curve) → Highlights/Shadows (local: guided-filter base) → Contrast, Whites, Blacks (global curve)
      → local tone sliders
   4  Texture / Clarity (then local Texture, Clarity, Saturation, Color)

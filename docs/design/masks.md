@@ -75,7 +75,7 @@ Shapes, evaluated per output pixel at its frame position (through the crop's map
 | after white balance and Exposure (scene-linear) | Defringe | above 0, a Defringe of its own (both colours at `MaskStrengths.defringe` × the slider, the global hue ranges) weighted by alpha; below 0, the global Defringe weakened by alpha × the slider |
 | after white balance and Exposure (scene-linear) | Exposure, Temp, Tint | gain 2^(EV × alpha); Temp/Tint as red/blue and green gains that keep luminance |
 | after global Dehaze | Dehaze | a dehazed copy blended in |
-| after the global Glow | Glow (`amb:LocalGlow`, ours) | a copy with Bloom at the slider (the global Glow's Size, Range and Softness), blended in |
+| after the global Glow | Glow (Lightroom) (`LocalGlow`, a fraction), Glow (`amb:LocalGlow`, ours) | a copy with Lightroom's glow at the slider in the photo's own style and shape, then with our Bloom (our global Size, Range and Softness), blended in |
 | after the global tone controls | Contrast, Highlights, Shadows, Whites, Blacks | the tone curve with the local values, as a luminance ratio raised to alpha (hue-preserving) |
 | after Texture/Clarity | Texture, Clarity; Hue; Saturation and Color (toning); Color Grading (`LocalColorGrade…`) | a copy through the local-contrast filter blended in; a turn of the encoded colour about the greys, by the slider's angle × alpha; chroma scale and an OkLab tint; the global Color Grading's curves, blended in |
 | after sharpening | Sharpness (below 0: a soft blur), Noise | a sharpened, blurred or denoised copy blended in |
@@ -83,7 +83,7 @@ Shapes, evaluated per output pixel at its frame position (through the crop's map
 
 Mask curves (`MainCurve`, `RedCurve`, `GreenCurve`, `BlueCurve`) apply after the global curves, the same way, faded by the mask (`Drawn::apply_curves`); we read them like the global point curve, as Lightroom does (trial, 2026-12-07, `19b-grade`: points from 0 to 255, and through a full mask the same render as the global curve). We also take points written 0 to 1, which Lightroom drops; and Lightroom keeps a `RedCurve` on its own. A mask curve's Refine Saturation (`LocalCurveRefineSaturation`) works as the global curve's.
 
-Not rendered yet (kept in the file, reported): Moire, Lightroom's own `LocalGlow`, `LocalPointColors`. Lightroom's scales (trial, 2026-12-07): `LocalHue` −1 to 1 for −180° to 180°, `LocalGrain` and `LocalGlow` fractions (0.25, 0.5 and 1 were held; whole numbers were dropped, and we ignore them in Hue and Grain too), colour grading in a mask (`LocalColorGrade…`) in whole numbers ([lightroom-trial-plan.md](../lightroom-trial-plan.md), Last batch). Strengths are in `Calibration.masks` (`MaskStrengths`) for fitting.
+Not rendered yet (kept in the file, reported): Moire, `LocalPointColors`. Lightroom's scales (trial, 2026-12-07): `LocalHue` −1 to 1 for −180° to 180°, `LocalGrain` and `LocalGlow` fractions (0.25, 0.5 and 1 were held; whole numbers were dropped, and we ignore them too), colour grading in a mask (`LocalColorGrade…`) in whole numbers ([lightroom-trial-plan.md](../lightroom-trial-plan.md), Last batch). Strengths are in `Calibration.masks` (`MaskStrengths`) for fitting.
 
 **Overlay.** The editor's preview can tint one mask red (`DevelopSettings.masks.overlay`, by its position in `MaskGroupBasedCorrections`), after everything else, as Lightroom's overlay does.
 

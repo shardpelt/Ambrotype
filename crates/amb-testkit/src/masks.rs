@@ -106,7 +106,7 @@ pub(crate) fn sweeps() -> Vec<Sweep> {
             // Ours, with no Lightroom tag; toning goes as a pair below.
             "amb:LocalGlow" | "LocalToningHue" | "LocalToningSaturation" => continue,
             // Rendered by the probe sessions 19b-grade, 19d-local and 19e-local.
-            "LocalHue" | "LocalGrain" => continue,
+            "LocalHue" | "LocalGrain" | "LocalGlow" => continue,
             t if t.starts_with("LocalColorGrade") => continue,
             _ => LOCAL_STRENGTH,
         };

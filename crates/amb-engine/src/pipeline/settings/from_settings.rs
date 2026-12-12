@@ -161,6 +161,7 @@ impl DevelopSettings {
             warmth: num(settings, "amb:GlowWarmth").unwrap_or(gl.warmth),
             direction: num(settings, "amb:GlowDirection").unwrap_or(gl.direction),
             softness: num(settings, "amb:GlowSoftness").unwrap_or(gl.softness),
+            styled: styled_glow(settings),
         };
         s.rolloff = num(settings, "amb:HighlightRolloff").unwrap_or(0.0);
         s.lens = lens_corrections(settings);
@@ -254,6 +255,21 @@ pub(super) fn text(settings: &BTreeMap<String, Value>, key: &str) -> Option<Stri
         .and_then(Value::as_str)
         .map(str::to_string)
         .filter(|t| !t.is_empty())
+}
+
+/// Lightroom 16's own Glow.
+fn styled_glow(settings: &BTreeMap<String, Value>) -> crate::glow::styled::Styled {
+    use crate::glow::styled::{Style, Styled};
+    let d = Styled::default();
+    Styled {
+        amount: num(settings, "Glow").unwrap_or(d.amount),
+        style: num(settings, "GlowStyle").map_or(d.style, Style::of),
+        spread: num(settings, "GlowSpread").unwrap_or(d.spread),
+        range: num(settings, "GlowRange").unwrap_or(d.range),
+        warmth: num(settings, "GlowWarmth").unwrap_or(d.warmth),
+        direction: num(settings, "GlowDirection").unwrap_or(d.direction),
+        softness: num(settings, "GlowDirectionalSoftness").unwrap_or(d.softness),
+    }
 }
 
 pub(super) fn lens_corrections(settings: &BTreeMap<String, Value>) -> LensCorrections {

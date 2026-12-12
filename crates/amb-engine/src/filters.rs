@@ -93,13 +93,7 @@ pub fn gaussian_plan(sigma: f32) -> GaussianPlan {
         return GaussianPlan::Identity;
     }
     if sigma <= 3.0 {
-        let r = (3.0 * sigma).ceil() as isize;
-        let mut k: Vec<f32> = (-r..=r)
-            .map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp())
-            .collect();
-        let s: f32 = k.iter().sum();
-        k.iter_mut().for_each(|v| *v /= s);
-        return GaussianPlan::Kernel(k);
+        return exact_gaussian_plan(sigma);
     }
     // Three box passes approximating a Gaussian (Kovesi's box sizes).
     let n = 3.0f32;
@@ -116,6 +110,21 @@ pub fn gaussian_plan(sigma: f32) -> GaussianPlan {
         let size = if (i as i32) < m { wl } else { wu };
         ((size - 1) / 2).max(0) as usize
     }))
+}
+
+/// The true kernel out to 3 sigma, whatever it costs: for small planes where
+/// three boxes are too far off.
+pub(crate) fn exact_gaussian_plan(sigma: f32) -> GaussianPlan {
+    if sigma.is_nan() || sigma < 0.3 {
+        return GaussianPlan::Identity;
+    }
+    let r = (3.0 * sigma).ceil() as isize;
+    let mut k: Vec<f32> = (-r..=r)
+        .map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp())
+        .collect();
+    let s: f32 = k.iter().sum();
+    k.iter_mut().for_each(|v| *v /= s);
+    GaussianPlan::Kernel(k)
 }
 
 pub fn gaussian_blur(plane: &[f32], w: usize, h: usize, sigma: f32) -> Vec<f32> {

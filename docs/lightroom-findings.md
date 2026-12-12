@@ -1,0 +1,165 @@
+# What Lightroom does, what we had, what we do now
+
+Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, by setting. The trial is over and the renders it left are on one computer, so this page must be enough without them. It says **what** Lightroom does, in numbers; [lightroom-trial-plan.md](lightroom-trial-plan.md) §6 Results says how each was measured and which tests hold it, and [GAPS.md](GAPS.md) what is still off.
+
+**How to read it.**
+- Everything is black-box measurement ([legal.md](legal.md)): our own charts and raws in, pixels out.
+- An error is ΔE00 against Lightroom's render, "median / 95th percentile"; "adds" is the part the setting itself brings. The target is under 2 / 5. "Gain" is how much of Lightroom's change ours makes (1 is the same).
+- "Encoded" is the sRGB curve on linear ProPhoto values, unless a row says otherwise. Sizes are in pixels of the photo named.
+- `amb testimage ramp chart.dng` (or `colorchecker`, `hue`, `edges`, `flat`, `noise`, `lights`, `keystone`) makes the charts again. Lightroom renders them with the straight tone curve they embed; a raw gets Adobe Standard.
+- When an item is fitted, change its row here in the same commit.
+
+## The photo before any setting
+
+| What | Before | Lightroom (measured) | Now |
+|---|---|---|---|
+| Base tone curve of a raw | A placeholder, 0.7 to 2 stops darker: 7–12 / 11–29 | One curve for all ten cameras (Adobe Standard), given an exposure per camera | Fitted: 0.8–1.5 / 2–4 on seven raws. `crates/amb-engine/src/base_curve.rs` |
+| Exposure per camera (stops) | None | E-M1 II +0.65, GH5 +0.15, Z 6 +0.09, A7 III +0.08, a6400 +0.03, 90D 0, R6 −0.03, 5D IV −0.04, X-T3 −0.08, K-1 −0.69 | The same. `crates/amb-engine/data/camera-exposure.json` |
+| A DNG's embedded curve | Ignored | Used when its profile is | Used: charts 0.25–0.54 / 0.6–1.4 (were 2.2–7.4 / 9–10) |
+| A Panasonic raw's frame | The whole 4:3 sensor | The crop the raw carries (3:2) | The same, within 1 px |
+| Each camera's colour | Our matrix | Adobe Standard; Camera Matching profiles differ from it by 1.9–3.4 / 4–8 | Not fitted (`base-look` part 2). The X-T3 and Z 6 keep a high p95 |
+| White balance in kelvin | – | Our 17 known white points (1800 to 20000 K) read the same, within its 50 K rounding; tint ±30 per 0.01 off the locus | The same. Four cameras' As Shot is 220–460 K apart, from their matrices |
+
+## Tone
+
+| Setting | Before | Lightroom (measured) | Now |
+|---|---|---|---|
+| Exposure | Fitted earlier | – | Within 0.02 encoded from −4 to +4 EV; adds 1.5 / 6.2, the p95 from clipped highlights |
+| Contrast | Gain 0.62 on the old curve | – | Gain 0.95, adds 1.5 / 3.5; left as it was |
+| Highlights | 1.33 times too strong: 0.65 / 3.3 | – | Strength 0.19 at ±100: 0.61 / 2.9, gain 1.02 |
+| Shadows | 1.43 times too strong: 1.05 / 4.5 | – | Strength 0.175 at ±100: 0.79 / 3.0, gain 1.00 |
+| Whites | Gain 0.35: 8.3 / 9.5 | +100 sends the photo's own highlights to white (from encoded 0.5 to 0.85 by photo, 0.62 on the ramp); −100 brings the top down about 0.1 on every photo | The median of ten raws as a table: 0.28 / 1.2. It doesn't adapt to the photo |
+| Blacks | Gain 0.19: 9.0 / 13 | The same on every photo: −100 sends encoded 0.2 to black, +100 lifts black to about 0.1 | The same, as a table: 0.74 / 2.1. `crates/amb-engine/data/whites-blacks.json` |
+| Point curve | Right already | Acts on encoded ProPhoto channels; R, G and B curves are read only as a set of four with the master | Within 0.004. Through many points Lightroom's curve isn't our spline |
+| Contrast presets of the curve | – | Medium 0,0 32,22 64,56 128,128 192,196 255,255; Strong 0,0 32,16 64,50 128,128 192,202 255,255 | Not offered |
+| Refine Saturation | Not read | 100: the curve per channel. 0: all three channels move by one step, the curve's moves weighted 0.30, 0.59, 0.11. Between: a straight blend | The same: 0.14–0.43 / 1.0–1.2 |
+| Parametric curve | Half as strong, stopped at its region: up to 0.11 off | Darks and Lights reach far past their regions (peak 0.22 and 0.25), in proportion to the slider | A bump per region: within 0.004–0.015. With moved splits 0.031 on average. `PARAMETRIC_SHAPES` |
+| Auto | Highlights and Shadows the wrong way | Below | Mean gap: Exposure 0.23, Contrast 0.8, Highlights 5.8, Shadows 6.1, Whites 7.5, Blacks 9.8, Vibrance 0.9 |
+| HDR editing on (16-bit export) | Not built | Darker: the ramp's mean goes from 0.34 to 0.25; `SDRBrightness` acts, `SDRBlend` doesn't | Not built |
+
+**Auto's values** on the ten raws. It never sets white balance, Texture, Clarity or Dehaze. Auto white balance is its own button.
+
+| Raw | Exposure | Contrast | Highlights | Shadows | Whites | Blacks | Vibrance | Saturation | Auto white balance |
+|---|---|---|---|---|---|---|---|---|---|
+| GH5 (1516) | +0.68 | +5 | −53 | +41 | +13 | −9 | +15 | +1 | 5500 K, +4 |
+| E-M1 II (1993) | +0.44 | +7 | −54 | +38 | +50 | −11 | +15 | +1 | 3000 K, +6 |
+| A7 III (2414) | −0.60 | +7 | −53 | +33 | +14 | −28 | +15 | +2 | 5700 K, +9 |
+| K-1 (2469) | +0.16 | +7 | −61 | +51 | +46 | −23 | +13 | −1 | 7500 K, +3 |
+| X-T3 (2783) | −0.43 | +6 | −68 | +54 | +11 | −12 | +13 | −1 | 5400 K, +30 |
+| a6400 (3151) | −0.11 | +7 | −59 | +38 | +19 | −36 | +12 | −3 | 7500 K, +15 |
+| Z 6 (3581) | −0.12 | +7 | −64 | +39 | +22 | −17 | +15 | −3 | 2850 K, 0 |
+| 90D (4650) | +0.22 | +6 | −74 | +51 | +11 | −23 | +13 | −2 | 7500 K, +18 |
+| R6 (4662) | +0.56 | +5 | −52 | +38 | +10 | −19 | +15 | −2 | 4550 K, +1 |
+| 5D IV (983) | +0.14 | +5 | −62 | +50 | +5 | −17 | +15 | −1 | 6350 K, +7 |
+
+## Colour
+
+| Setting | Before | Lightroom (measured) | Now |
+|---|---|---|---|
+| White balance presets | Rendered As Shot | Fixed numbers on every camera: Daylight 5500 K +10, Cloudy 6500 +10, Shade 7500 +10, Tungsten 2850 0, Fluorescent 3800 +21, Flash 5500 0. A Temperature in the file wins over the name | The same. `amb_presets::white_balance` |
+| Temperature, Tint | Right strength | – | Gain 1.02–1.15; adds 1.5–2.3 near daylight, 3.6–5.6 at the ends (the camera's colour) |
+| Saturation | Right strength | – | Gain 1.16, adds 2.7 / 4.9 |
+| Vibrance | A third as strong | Not only stronger but another shape: 3 times ours moves as far and fits worse | Unchanged: gain 0.34, adds 3.7 / 8.2 |
+| HSL bands | Near, but Purple | Purple is the worst | Unchanged: Purple adds 6–8 / 15–34, the others under 2.2 / 8 |
+| Color Grading, split toning | OkLab wheels: 4–8 / 10–15, gain 0.09–0.5 | One curve per channel in linear ProPhoto; formulas in §6 Results 6b | The same: 0.02–0.5 median, gain 0.98–1.02. `crates/amb-engine/src/grading.rs` |
+| Calibration | – | – | Unchanged: 2.3–4.8 / 4.5–6.5 |
+| B&W mixer | – | – | Unchanged: 5.8 / 25, gain 0.88 |
+| Point Color | Not built | Format below; its effect on our charts is small (0.01 / 2.5) | Not built |
+
+## Presence, effects, detail
+
+| Setting | Before | Lightroom (measured) | Now |
+|---|---|---|---|
+| Texture | Gain 0.5–0.6: 0.19 / 0.95 | – | Unchanged |
+| Clarity, negative | Gain 0.28: 0.79 / 7.0 at −100 | Softens across strong edges | Gain 0.83: 0.85 / 4.5 |
+| Clarity, positive | Gain 0.14: 2.33 / 7.9 at +100 | Far stronger than ours | Gain 0.21: 2.38 / 7.4 |
+| Dehaze, negative | A veil: 9.4 / 21 at −100 | A tone curve per channel: darks are multiplied (2 to 5 times), black stays, the haze's colour stays put | `F·I·g / (F + I·(g − 1))`, g = e^1.6 at −100: 6.7 / 13 |
+| Dehaze, positive | 7.6 median at +100 | – | Unchanged |
+| Vignette, Highlight Priority | An exposure change: up to 7.9 / 56 | A blend to black or white in a 2.2 encoding; +25 lifts a linear 0.045 to 0.39–0.55 in the corner | `1 − (1 − amount·mask)^k`, k 1.7 darker, 2.8 lighter: 1.8–2.8 / 8–20 |
+| Vignette, the other styles and sliders | – | Style adds 2.7 / 20, Roundness 3.9 / 12, Midpoint 1.5 / 13, Feather 0.6 / 9 against our old mask | Not fitted to the new mask |
+| Grain | A luminance ratio, nearly none in the darks, stronger with Size | One Gaussian noise on all three encoded channels at every tone, exactly in proportion to Amount, weaker with Size; formulas in §6 Results 7. Repeats exactly for one photo | The same: strength and grain size within 5 % |
+| Glow | Not read: 3.3 / 15 missing | The tone (R + 2G + B) / 4 picks the light, boosted near white; formulas in §6 Results 9 | The same: under 0.5 ΔE00 median, gain 1.00–1.06. `crates/amb-engine/src/glow/styled.rs` |
+| Sharpening | – | Far stronger than ours | Unchanged: gain 0.09–0.25, adds 0.6 / 2.5 at full size |
+| Noise reduction | – | – | Unchanged: gain 0.54–0.75, adds 0.2–0.8 / 0.6–2.2 |
+| Lens Blur | Not built | Stored as `LensBlur` (`Active`, `BlurAmount` 50, `BokehShape`, `HighlightsBoost`, `CatEyeAmount`, `FocalRange` of four numbers) and `DepthMapInfo` | Not built |
+
+## Masks
+
+| What | Before | Lightroom (measured) | Now |
+|---|---|---|---|
+| Linear fall-off | Close (0.47 in the middle) | 0.02, 0.08, 0.17, 0.29, 0.43, 0.59, 0.74, 0.87, 0.96 at each tenth from Zero to Full, at any width | Unchanged |
+| Radial fall-off | Ends at the ellipse | Table below; the soft edge reaches past the ellipse | Unchanged |
+| Luminance range 25–75 | Ours selects flat 18 % grey fully | Full from encoded 0.27 to 0.41, partial at 0.51, none from 0.60; flat grey gets 0.42 of the effect. It sees Exposure, and isn't one fixed encoding | Unchanged |
+| Colour range | Selects nothing from its samples | Table below. Refine r is stored as `ColorAmount` (r − 1) / 99 | Not built for its samples |
+| Exposure | – | Stored as EV / 4 | The same |
+| Temp, Tint | Kept luminance: 8.3 / 12 and 2.8 / 5.0 | +50 Temp on grey: R ×1.18, G ×1.11, B ×0.76; linear in the slider's logarithm | One gain per channel: 0.68 / 6.1 and 0.64 / 3.3 |
+| Color | 4–5.6 median | – | 2.8 / 4.8 |
+| Blacks, Whites, Highlights, Shadows | 5.0, 1.46, 1.48, 1.06 median | 2, 1.2, 3 and 0.6 times the global slider's effect | The same: 1.33, 0.83, 1.13, 0.75 median |
+| Hue | Not read | A turn of the encoded colour about the greys, −1 to 1 for −180° to 180° | The same: 0.14–0.38 / 0.8–4.8 |
+| Grain, Glow | Not read | Fractions, 0 to 1. Grain g is Amount 100·g·(1 + 0.343·(1 − g)) at the default Size and Roughness; Glow 1 is Amount 100 | The same |
+| Colour grading, curves, Refine Saturation | Grading not read | The global ones, pixel for pixel, through the mask | The same |
+| Point Color | – | Written as the global swatches | Not built |
+
+**Radial fall-off**, the share of the effect by distance from the centre (1 is the ellipse):
+
+| Feather | 0.05 | 0.15 | 0.25 | 0.35 | 0.45 | 0.55 | 0.65 | 0.75 | 0.85 | 0.95 | 1.05 | 1.15 | 1.25 | 1.35 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 0.98 | 0 | 0 | 0 | 0 |
+| 25 | 1 | 1 | 1 | 1 | 0.99 | 0.96 | 0.90 | 0.79 | 0.60 | 0.34 | 0.11 | 0.03 | 0.01 | 0 |
+| 50 | 1 | 1 | 0.99 | 0.97 | 0.93 | 0.85 | 0.72 | 0.56 | 0.39 | 0.25 | 0.14 | 0.07 | 0.03 | 0.01 |
+| 75 | 0.99 | 0.94 | 0.89 | 0.83 | 0.76 | 0.67 | 0.55 | 0.43 | 0.30 | 0.20 | 0.12 | 0.06 | 0.02 | 0.01 |
+| 100 | 0.97 | 0.89 | 0.79 | 0.69 | 0.58 | 0.48 | 0.38 | 0.30 | 0.22 | 0.15 | 0.09 | 0.05 | 0.02 | 0 |
+
+**Colour range**, one click on the chart's red patch (linear ProPhoto 0.242, 0.071, 0.046; stored as `0.458602 0.970421 0.604534`, then its place 0.417925 0.621318 and 0), the mask at Exposure +1: stops gained by each patch, in the chart's reading order.
+
+| Refine | Row 1 | Row 2 | Row 3 | Row 4 (greys) | The dark frame |
+|---|---|---|---|---|---|
+| 1 | 0 0 0 0 0 0 | 0 0 0.01 0 0 0 | 0 0 **1.03** 0 0 0 | 0 0 0 0 0 0 | 0 |
+| 50 | 0.29 0.06 0 0 0 0 | 0.20 0 0.78 0.15 0 0 | 0 0 **1.03** 0 0.48 0 | 0 0 0 0.01 0.02 0 | 0 |
+| 100 | 0.70 0.49 0.30 0.27 0.38 0.01 | 0.62 0.35 0.92 0.60 0.03 0.33 | 0.33 0.02 **1.03** 0.10 0.79 0.07 | 0.13 0.17 0.29 0.41 0.45 0.43 | 0.40 |
+
+## Geometry
+
+| What | Before | Lightroom (measured) | Now |
+|---|---|---|---|
+| Transform X, Y | 21–63 px off on 3:2 (of 1024) | ±50 moves 0.375 of a 4:3 frame, 0.405 of a 3:2 one: 0.45 × diagonal / short side at ±100 | 0.01–0.13 px |
+| Rotate, Scale, Aspect | Signs and sizes wrong | Rotate clockwise and Y up when positive; Aspect ±100 is a ratio of 1.2 | Under 1 px |
+| Vertical, Horizontal | – | Not linear | Unchanged: ±10 is 3–5 px off (of 2048), ±25 8–13, ±75 31–39 |
+| Upright's modes | Numbers mixed up | 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided; it renders from the matrix it stored (`UprightTransform_N`, 3×3 in fractions of the frame) | The same from a stored matrix (0.05 px; mode 4 is 12.5 px off). From our own lines 4–5 px median, up to 74 |
+| Guided | – | `UprightFourSegments_N` is a guide as `x1,y1,x2,y2`, the matrix is `UprightTransform_5` | The guides are read |
+| Manual Distortion | A third as strong: 23–43 px off at ±50 (of 1024) | Source radius r(1 + c) / (1 + c·r²), c 0.406 at +100 and −0.499 at −100, in proportion | 0.2–5 px |
+| Lens profiles | lensfun's | Its own | Unchanged; on the a6400 our profile's amounts do nothing (to find) |
+| A turned crop that leaves the photo | Left as it is | Pulled in when read: the full 3:2 frame at +3° becomes 0.034–0.966, +10° 0.082–0.918, +20° 0.099–0.901, −10° 0.142–0.858 | Not pulled in |
+| `ReshapeAmount` | Not read | A barrel with blank corners, nearly the same at 50 and 100 | Not built |
+
+## Profiles and presets
+
+- **A preset's Amount** scales each number from the setting's default, rounds half away from zero and clamps it; 0 to 200. Hues, Balance, Blending and Grain Size aren't scaled. Curves blend toward the straight line; above 100 they are resampled every 17 levels and extended. The photo's own value is replaced, not blended. Ours does the same (`amb_presets::amount`).
+- **A creative look's Amount** grows about linearly from 0 (almost Adobe Standard) to 200. At 100 the looks add: Adobe Color 1.1 / 2, Landscape 2.4 / 5, Monochrome 3.2 / 10, Artistic 9.5 / 16, Modern 6 / 8, B&W 5.5 / 13, Vintage 2.2 / 4.3. We don't render looks.
+- **No `CameraProfile` in a sidecar** means Adobe Standard with no look, not Adobe Color.
+- **Exposure and a look** aren't a plain product in either order (Vintage 01 and Modern 01 at ±1 and ±2 EV).
+
+## How its files behave
+
+- **No `ProcessVersion`** and a setting old versions had too (`Sharpness`, `LuminanceSmoothing`): the 2012 settings are dropped. With only 2012 names they stay. We write 15.4.
+- **Process versions:** 1 is `5.0`, 2 `5.7`, 3 `6.7`, 4 `10.0`, 5 `11.0`, 6 `15.4`. A file that says 12.0 to 15.0 is held as 11.0, 16.0 as 15.4.
+- **Switches:** `LensProfileEnable`, `AutoLateralCA` and `CropConstrainToWarp` are on only as `1` (not `True`).
+- **Whole numbers in `LocalHue`, `LocalGrain`, `LocalGlow`** are dropped, fractions in a mask's grading are rounded, mask curve points run 0 to 255.
+- **Our own tags** (`amb:`, `amblib:`) survive Save Metadata to File.
+- **A DNG, JPEG or TIFF** keeps its edit inside the file; an export is marked `crs:AlreadyApplied`.
+- **Grain in a mask** gets a new `GrainSeed` each time a photo is read; the global grain has none.
+- **Red eye** is `RedEyeInfo`, spots need `Seed`, `Alpha`, `CenterValue` and `PerimeterValue` ([design/spot-removal.md](design/spot-removal.md)).
+- **Radial masks:** (Left, Top) and (Right, Bottom) are the box's corners after the turn, `Angle` is clockwise. Brush erasing is a stroke of `MaskValue` 0.
+- **Point Color** (`PointColors`, one line of 19 numbers per swatch): 1–3 the sampled hue in radians, saturation, luminance; 4–6 the shifts as fractions; 7 the range as a fraction; 8–19 three four-point fall-offs, which depend on the sample. Two swatches as stored, with Hue +20, Sat −30, Lum +10, Range 50 and Hue −15, Range 70:
+  - `0.352951, 0.684448, 0.203451, 0.2, -0.3, 0.1, 0.5, 0, 0, 0.33, 0.67, 1, 0, 0.5, 0.86, 1, 0, 0.31, 0.67, 1`
+  - `1.325340, 0.517528, 0.413391, -0.15, 0, 0, 0.7, 0, 0, 0.33, 0.67, 1, 0, 0.34, 0.70, 1, 0, 0.5, 0.86, 1`
+  - `ColorVariance` is a list beside it, one value per swatch. A swatch whose colour can't exist is dropped: a red of saturation 0.7 at luminance 0.5 was, at 0.2 it wasn't.
+- **An HDR merge** is a DNG 1.7 with JPEG XL. A merged DNG of ours keeps its light above white only with a raised `WhiteLevel` and `BaselineExposure`.
+
+## Traps in the renders
+
+- `2-real`: every step from Vibrance on carries 5500 K and Tint +150. Compare it with `SOURCE__Tint_p150`, and render ours with the same.
+- Lightroom wrote its settings back into the kit's synthetic DNGs; the kit's own values are in each `manifest.csv`'s `extra` column.
+- `15-hand` has no render with the red eye fixed.
+- Two renders never share a grain pattern: compare deviation and spectrum, not pixels.
+- `flat` shows how a setting treats the photo's edges, `lights` how it treats small lights: Glow needed both.

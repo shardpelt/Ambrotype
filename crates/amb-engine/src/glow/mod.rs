@@ -14,6 +14,9 @@
 //! - **Bloom:** light scattered in the emulsion and the lens: highlights
 //!   spread a soft glow of their own colour over their surroundings.
 //!
+//! Lightroom 16's own Glow is a setting of its own, fitted to its renders
+//! ([`styled`]).
+//!
 //! - **Diffusion:** a soft mist over the whole picture ([`diffusion`]).
 //! - **Motion and Streak:** highlights smeared, or drawn out into thin
 //!   lines, along a direction ([`directional`]).
@@ -25,6 +28,7 @@
 
 mod diffusion;
 mod directional;
+pub mod styled;
 
 use rayon::prelude::*;
 
@@ -49,6 +53,8 @@ pub struct Glow {
     pub direction: f64,
     /// `amb:GlowSoftness` (50): Motion and Streak's falloff.
     pub softness: f64,
+    /// Lightroom's Glow (`Glow`, `GlowStyle`, ...).
+    pub styled: styled::Styled,
 }
 
 impl Default for Glow {
@@ -64,6 +70,7 @@ impl Default for Glow {
             warmth: 50.0,
             direction: 0.0,
             softness: 50.0,
+            styled: styled::Styled::default(),
         }
     }
 }
@@ -74,7 +81,8 @@ impl Glow {
             || self.bloom > 0.0
             || self.diffusion > 0.0
             || self.motion > 0.0
-            || self.streak > 0.0)
+            || self.streak > 0.0
+            || !self.styled.is_neutral())
     }
 }
 
@@ -90,8 +98,20 @@ pub fn local(global: &Glow, amount: f64) -> Glow {
         diffusion: 0.0,
         motion: 0.0,
         streak: 0.0,
+        styled: styled::Styled {
+            amount: 0.0,
+            ..global.styled
+        },
         ..*global
     }
+}
+
+/// The glow of a mask's `LocalGlow` (0..100): the photo's own style and
+/// shape, as Grain takes its Size, at the mask's amount and nothing else.
+pub fn local_styled(global: &Glow, amount: f64) -> Glow {
+    let mut g = local(global, 0.0);
+    g.styled.amount = amount;
+    g
 }
 
 /// Scene-linear level (18 % grey = 0.18) above which light makes a halo:
@@ -180,7 +200,8 @@ pub fn reach(g: &Glow, scale: f32) -> usize {
     if g.streak > 0.0 {
         reach = reach.max(streak);
     }
-    reach.ceil() as usize + 2
+    // The long edge is at most the diagonal.
+    (reach.ceil() as usize + 2) + g.styled.reach(scale * crate::local::REFERENCE_DIAGONAL)
 }
 
 /// The light above `threshold`, per pixel (one plane, from luminance) or per
@@ -212,6 +233,7 @@ pub fn apply_in(img: &mut Image, g: &Glow, tile: &Tile) {
     if g.is_neutral() || img.width == 0 || img.height == 0 {
         return;
     }
+    styled::apply(img, &g.styled, tile);
     if g.halation > 0.0 || g.bloom > 0.0 {
         halation_and_bloom(img, g, tile);
     }

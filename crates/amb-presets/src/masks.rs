@@ -150,10 +150,17 @@ pub const LOCAL_SLIDERS: &[LocalSlider] = &[
     slider("LocalTexture", "Texture", "Effects", true),
     slider("LocalClarity2012", "Clarity", "Effects", true),
     slider("LocalDehaze", "Dehaze", "Effects", true),
-    // Ours: Lightroom's own local Glow tag is not known. Bloom's amount.
+    // Ours: our film glow's Bloom. First, so "Glow" by its label stays ours.
     LocalSlider {
         tag: "amb:LocalGlow",
         label: "Glow",
+        min: 0.0,
+        ..slider("", "", "Effects", true)
+    },
+    // A fraction in the file; the style and its shape are the photo's own.
+    LocalSlider {
+        tag: "LocalGlow",
+        label: "Glow (Lightroom)",
         min: 0.0,
         ..slider("", "", "Effects", true)
     },
@@ -270,7 +277,7 @@ const LUM: (f64, f64) = (-100.0, 100.0);
 
 /// Correction fields that change the image but are not rendered yet (besides
 /// the sliders marked so in [`LOCAL_SLIDERS`]).
-pub const UNRENDERED_FIELDS: &[&str] = &["LocalPointColors", "LocalGlow"];
+pub const UNRENDERED_FIELDS: &[&str] = &["LocalPointColors"];
 
 pub fn local_slider(tag: &str) -> Option<&'static LocalSlider> {
     LOCAL_SLIDERS.iter().find(|s| s.tag == tag)

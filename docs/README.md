@@ -26,6 +26,7 @@ One home per fact. If something is written in two places, one of them goes out o
 | What the owner decided or turned down since, and lessons that cost a round of fixes | [decisions.md](decisions.md) | the owner settles something |
 | Legal and licence questions | [legal.md](legal.md) | a question is settled |
 | Building, releasing, setting up a desktop | [desktop-setup.md](desktop-setup.md), [releasing.md](releasing.md), [release-notes/](release-notes/) | a release |
+| What Lightroom does, by setting: what we had, what was measured, what ours does now | [lightroom-findings.md](lightroom-findings.md) | a setting is fitted or measured |
 | Measuring Lightroom during a trial | [lightroom-trial-plan.md](lightroom-trial-plan.md), [design/calibration.md](design/calibration.md) | the plan changes |
 | Other projects, and when we last looked | [research/watchlist.md](research/watchlist.md); the numbered files in [research/](research/) are dated and not updated | the monthly recheck |
 | Code audits: how they run, the plan, what has been read, the findings to fix | [audits/README.md](audits/README.md), [audits/coverage.md](audits/coverage.md), [audits/to-fix.md](audits/to-fix.md); one dated report per slice in [audits/](audits/) | an audit runs; a finding is fixed |

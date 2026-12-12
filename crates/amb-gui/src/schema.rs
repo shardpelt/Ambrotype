@@ -68,6 +68,13 @@ fn choice_options(name: &str) -> Vec<(serde_json::Value, String)> {
             (json!(2), "Color Priority".into()),
             (json!(3), "Paint Overlay".into()),
         ],
+        "GlowStyle" => vec![
+            (json!(0), "Diffusion".into()),
+            (json!(1), "Bloom".into()),
+            (json!(2), "Halation".into()),
+            (json!(3), "Motion".into()),
+            (json!(4), "Streak".into()),
+        ],
         // Filled per photo by the UI with the profiles found for its camera.
         "CameraProfile" => vec![(json!(""), "Default (Ambrotype)".into())],
         // Filled by the UI with the LUTs in the LUT folder.
@@ -446,6 +453,18 @@ fn effects_panel() -> Panel {
             ),
             section(
                 "Glow",
+                &[
+                    ("Glow", Some("Amount")),
+                    ("GlowStyle", Some("Style")),
+                    ("GlowSpread", Some("Spread")),
+                    ("GlowRange", Some("Range")),
+                    ("GlowWarmth", Some("Warmth")),
+                    ("GlowDirection", Some("Direction")),
+                    ("GlowDirectionalSoftness", Some("Softness")),
+                ],
+            ),
+            section(
+                "Film glow",
                 &[
                     ("amb:Halation", Some("Halation")),
                     ("amb:Bloom", Some("Bloom")),

@@ -122,7 +122,7 @@ impl Default for MaskStrengths {
 
 /// Local settings Lightroom holds as fractions and drops when they are past
 /// 1: a whole number in one of these does nothing there (trial, 2026-12-07).
-const FRACTIONS: [&str; 2] = ["LocalHue", "LocalGrain"];
+const FRACTIONS: [&str; 3] = ["LocalHue", "LocalGrain", "LocalGlow"];
 
 /// A mask's local sliders in UI units (Exposure in EV, the rest −100..100,
 /// toning hue in degrees), already scaled by the mask's Amount.
@@ -141,6 +141,8 @@ pub struct LocalAdjustments {
     pub dehaze: f64,
     /// Glow Amount 0..100 (`amb:LocalGlow`).
     pub glow: f64,
+    /// Lightroom's Glow 0..100, in the photo's own style.
+    pub styled_glow: f64,
     /// Grain 0..100, at the photo's own Size and Roughness.
     pub grain: f64,
     /// Degrees, -180..180.
@@ -156,6 +158,11 @@ pub struct LocalAdjustments {
 }
 
 impl LocalAdjustments {
+    /// Whether either glow is on.
+    pub fn glows(&self) -> bool {
+        self.glow > 0.0 || self.styled_glow > 0.0
+    }
+
     fn from_correction(c: &BTreeMap<String, Value>) -> LocalAdjustments {
         let amount = num(c, "CorrectionAmount").unwrap_or(1.0).clamp(0.0, 1.0);
         let ui = |tag: &str| -> f64 {
@@ -185,6 +192,7 @@ impl LocalAdjustments {
             clarity: scaled("LocalClarity2012"),
             dehaze: scaled("LocalDehaze"),
             glow: scaled("amb:LocalGlow"),
+            styled_glow: scaled("LocalGlow"),
             grain: scaled("LocalGrain"),
             hue: scaled("LocalHue"),
             saturation: scaled("LocalSaturation"),

@@ -180,11 +180,8 @@ pub fn reach(masks: &Masks, cal: &Calibration, glow: &Glow, scale: f32) -> usize
             } else {
                 0
             };
-            let glow_reach = if a.glow > 0.0 {
-                crate::glow::reach(&crate::glow::local(glow, a.glow), scale)
-            } else {
-                0
-            };
+            let glow_reach = crate::glow::reach(&crate::glow::local(glow, a.glow), scale)
+                + crate::glow::reach(&crate::glow::local_styled(glow, a.styled_glow), scale);
             local::reach(&contrast, &cal.local, scale)
                 + crate::local_tone::reach(&a.tone(k), &cal.tone, scale)
                 + glow_reach
@@ -364,12 +361,19 @@ impl Drawn {
         }
     }
 
-    /// Local Glow: each mask's own glow pass (see [`crate::glow::local`]),
-    /// run on a copy of the image and blended in through the mask.
+    /// Local Glow: each mask's own glow passes (see [`crate::glow::local`]
+    /// and [`crate::glow::local_styled`]), run on a copy of the image and
+    /// blended in through the mask.
     pub fn apply_glow(&self, img: &mut Image, global: &Glow) {
-        for (a, alpha) in self.each(|a| a.glow > 0.0) {
+        for (a, alpha) in self.each(LocalAdjustments::glows) {
             let mut alt = img.clone();
-            crate::glow::apply_in(&mut alt, &crate::glow::local(global, a.glow), &self.tile);
+            let passes = [
+                crate::glow::local_styled(global, a.styled_glow),
+                crate::glow::local(global, a.glow),
+            ];
+            for glow in &passes {
+                crate::glow::apply_in(&mut alt, glow, &self.tile);
+            }
             blend(img, &alt, alpha);
         }
     }

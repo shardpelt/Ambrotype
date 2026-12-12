@@ -1742,6 +1742,69 @@
    "status": "exact"
   },
   {
+   "name": "Glow",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 0,
+   "status": "approx"
+  },
+  {
+   "name": "GlowStyle",
+   "group": "effects",
+   "kind": "enum",
+   "min": 0,
+   "max": 4,
+   "default": 1,
+   "status": "approx"
+  },
+  {
+   "name": "GlowSpread",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 50,
+   "status": "approx"
+  },
+  {
+   "name": "GlowRange",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 50,
+   "status": "approx"
+  },
+  {
+   "name": "GlowWarmth",
+   "group": "effects",
+   "kind": "number",
+   "min": -100,
+   "max": 100,
+   "default": 0,
+   "status": "approx"
+  },
+  {
+   "name": "GlowDirection",
+   "group": "effects",
+   "kind": "number",
+   "min": -180,
+   "max": 180,
+   "default": 0,
+   "status": "approx"
+  },
+  {
+   "name": "GlowDirectionalSoftness",
+   "group": "effects",
+   "kind": "number",
+   "min": 0,
+   "max": 100,
+   "default": 50,
+   "status": "approx"
+  },
+  {
    "name": "amb:Halation",
    "group": "effects",
    "kind": "number",

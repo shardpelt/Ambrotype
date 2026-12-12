@@ -60,21 +60,12 @@ const WB_PRESETS: [&str; 6] = [
 /// Every raw file type the kit takes (not the synthetic DNGs).
 const RAWS: &[&str] = &["cr2", "cr3", "nef", "arw", "raf", "orf", "rw2", "pef"];
 
-/// Lightroom 16's settings our registry doesn't hold yet (Glow, Reshape,
-/// Point Color's variance), with their range from its sliders
+/// Lightroom 16's settings our registry doesn't hold yet (Reshape, Point
+/// Color's variance), with their range from its sliders
 /// (`lr-out/ui/sliders.csv`), so the plan's own test can check them.
 #[cfg(test)]
-pub(crate) const LIGHTROOM_ONLY: &[(&str, f64, f64)] = &[
-    ("Glow", 0.0, 100.0),
-    ("GlowStyle", 0.0, 4.0),
-    ("GlowSpread", 0.0, 100.0),
-    ("GlowRange", 0.0, 100.0),
-    ("GlowWarmth", -100.0, 100.0),
-    ("GlowDirection", -180.0, 180.0),
-    ("GlowDirectionalSoftness", 0.0, 100.0),
-    ("ReshapeAmount", 0.0, 100.0),
-    ("ColorVariance", 0.0, 1.0),
-];
+pub(crate) const LIGHTROOM_ONLY: &[(&str, f64, f64)] =
+    &[("ReshapeAmount", 0.0, 100.0), ("ColorVariance", 0.0, 1.0)];
 
 fn num(v: f64) -> Value {
     Value::Number(v)
@@ -205,8 +196,7 @@ fn effects() -> Vec<Sweep> {
     ]
 }
 
-/// Lightroom 16's Glow (Effects), whose names and maths we don't have yet
-/// (roadmap `glow-styles`), and ReshapeAmount.
+/// Lightroom 16's Glow (Effects) and ReshapeAmount.
 fn glow() -> Vec<Sweep> {
     let on = |tag: &str, values: &[f64]| Sweep::new("glow", tag, values).with("Glow", num(50.0));
     let mut out = vec![

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Dehaze's per-pixel parts (amb-engine's dehaze.rs is the reference): the
 // non-finite values zeroed, the block-averaged copy the haze is measured on
-// (on the CPU), and the haze map applied: recovery or fog, then the
-// exposure compensation.
+// (on the CPU), and the haze map applied: recovery and its exposure
+// compensation, or fog.
 
 struct Dehaze {
     w: u32,
@@ -15,8 +15,7 @@ struct Dehaze {
     shadow_keep: f32,
     airlight: array<f32, 3>,
     inv_airlight: array<f32, 3>,
-    fog: f32,
-    fog_depth: f32,
+    fog_gain: f32,
     fog_colour: array<f32, 3>,
     comp: f32,
     inv_airlight_y: f32,
@@ -100,10 +99,15 @@ fn dehaze_apply(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workg
     let guide = sqrt(max(y, 0.0) * dp.inv_airlight_y);
     let d = clamp(bilerp_a(cx, cy) * guide + bilerp_b(cx, cy), 0.0, 1.0);
     var out: vec3<f32>;
-    if (dp.fog > 0.0) {
-        let veil = min(dp.fog * (1.0 - dp.fog_depth + dp.fog_depth * d), 1.0);
-        let fc = vec3<f32>(dp.fog_colour[0], dp.fog_colour[1], dp.fog_colour[2]);
-        out = p + (fc - p) * veil;
+    if (dp.fog_gain > 1.0) {
+        for (var c = 0u; c < 3u; c++) {
+            let f = dp.fog_colour[c];
+            let v = max(p[c], 0.0);
+            out[c] = v;
+            if (f > 0.0) {
+                out[c] = f * v * dp.fog_gain / (f + v * (dp.fog_gain - 1.0));
+            }
+        }
     } else {
         var t = max(1.0 - dp.omega * d, dp.min_transmission);
         // Soft shadow floor (dehaze.rs `Recovery::apply`).

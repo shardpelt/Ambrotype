@@ -206,9 +206,37 @@ fn negative_amount_adds_haze() {
         d100 < d50 && d50 < d0,
         "mean → fog colour: {d0} {d50} {d100}"
     );
-    let (c0, c50, c100) = (spread(&before), spread(&fog50), spread(&fog100));
+    // Relative to the mean: Lightroom's haze multiplies the darks, so their
+    // linear spread grows while their contrast falls (to 0.36–0.49 of it at
+    // −100 on four trial raws).
+    let contrast = |px: &[[f32; 3]]| spread(px) / (mean(px).iter().sum::<f32>() / 3.0);
+    let (c0, c50, c100) = (contrast(&before), contrast(&fog50), contrast(&fog100));
     assert!(c100 < c50 && c50 < c0, "contrast: {c0} {c50} {c100}");
-    assert!(c100 < 0.7 * c0, "contrast at -100: {c0} → {c100}");
+    assert!(c100 < 0.8 * c0, "contrast at -100: {c0} → {c100}");
+}
+
+#[test]
+fn adding_haze_lifts_darks_as_lightrooms() {
+    // The darks' gain at −50 and −100 (its square), no floor under black, and
+    // the haze colour left alone.
+    let img = Image::from_fn(120, 80, |x, y| match (x, y) {
+        (0..60, 0..40) => [0.8; 3],
+        (_, 0..40) => [0.002; 3],
+        _ => [0.0; 3],
+    });
+    let at = |amount: f64| {
+        let out = dehazed(&img, amount);
+        (
+            out.get(100, 5)[1] / 0.002,
+            out.get(100, 70)[1],
+            out.get(5, 5)[1],
+        )
+    };
+    let ((g50, black50, _), (g100, black100, sky)) = (at(-50.0), at(-100.0));
+    assert!((2.1..2.3).contains(&g50), "-50: {g50}");
+    assert!((4.7..5.0).contains(&g100), "-100: {g100}");
+    assert!(black50 == 0.0 && black100 == 0.0, "{black50} {black100}");
+    assert!((sky - 0.8).abs() < 0.03, "{sky}");
 }
 
 #[test]

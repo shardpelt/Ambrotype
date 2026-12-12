@@ -39,12 +39,13 @@
 //!    negatives, `t` is raised per pixel just enough for the darkest channel to
 //!    keep a fraction ([`DehazeStrengths::shadow_keep`]) of its value: one `t`
 //!    for all three channels, so hues stay consistent where shadows get crushed.
-//! 5. **Negative amounts** blend towards a fog colour derived from `A`:
-//!    `J = I·t' + A_fog·(1 − t')`, `t' = 1 − |amount|·fog·(uniform + depth·d)`,
-//!    a mostly uniform, nearly neutral veil that is a little denser where the
-//!    image is already hazy (far away).
-//! 6. A mild exposure compensation undoes part of the change in mean lightness.
-//!    When removing haze it is weighted per pixel by `1 − d`, so it lifts the
+//! 5. **Negative amounts** lift every channel towards a fog colour `F` derived
+//!    from `A`: `J = F·I·g / (F + I·(g − 1))`, `g = e^(fog_gain·|amount|)`, so
+//!    darks are multiplied by `g`, black stays black and `F` stays itself. As
+//!    measured on Lightroom Classic 16's renders (`2-real`, 2026-12-12), which
+//!    put no floor under the blacks and whose −100 is close to −50 done twice.
+//! 6. When removing haze, a mild exposure compensation undoes part of the
+//!    change in mean lightness, weighted per pixel by `1 − d`, so it lifts the
 //!    clearer areas without undoing the darkening of the haziest ones.
 //!
 //! Non-finite input values are treated as 0 so one bad pixel cannot poison the
@@ -60,7 +61,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::buffer::{Image, Tile, luminance_weights};
 
-/// Tunable constants. Fitted later against Lightroom sweeps; these are starting values.
+/// Tunable constants. `fog_gain` and `fog_level` are fitted to Lightroom Classic 16's −25, −50
+/// and −100 on four trial raws (2026-12-12); the others are starting values.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DehazeStrengths {
@@ -95,10 +97,8 @@ pub struct DehazeStrengths {
     /// Fraction of a pixel's darkest channel that haze removal always keeps
     /// (soft floor instead of clipping crushed shadows to zero).
     pub shadow_keep: f64,
-    /// Veil opacity at -100 where the fog is densest.
-    pub fog: f64,
-    /// Share of the fog that follows the haze map (denser far away); the rest is uniform.
-    pub fog_depth: f64,
+    /// Natural log of the gain the darks get at -100.
+    pub fog_gain: f64,
     /// Fog colour luminance as a multiple of the airlight luminance.
     pub fog_level: f64,
     /// Share of the measured airlight colour the fog keeps (0 = neutral grey; at
@@ -106,9 +106,9 @@ pub struct DehazeStrengths {
     /// haze the airlight is often a sunlit (warm) surface, and a tinted veil
     /// reads as a colour cast.
     pub fog_saturation: f64,
-    /// Fraction of the change in mean lightness that is undone (0 = none, 1 = all).
-    /// Removing haze lifts each pixel by the factor raised to `1 − d` (haze map
-    /// `d`), so the haziest areas keep their darkening; adding fog applies it uniformly.
+    /// Fraction of the change in mean lightness that haze removal undoes (0 =
+    /// none, 1 = all). It lifts each pixel by the factor raised to `1 − d` (haze
+    /// map `d`), so the haziest areas keep their darkening.
     pub exposure_compensation: f64,
 }
 
@@ -131,15 +131,16 @@ pub const DEFAULT_STRENGTHS: DehazeStrengths = DehazeStrengths {
     refine_eps: 1e-3,
     min_transmission: 0.3,
     shadow_keep: 0.15,
-    fog: 0.5,
-    fog_depth: 0.3,
-    fog_level: 0.9,
+    fog_gain: 1.6,
+    fog_level: 1.0,
     fog_saturation: 0.25,
     exposure_compensation: 0.3,
 };
 
 /// Bounds on the exposure compensation factor, whatever the strengths say.
 const MAX_COMPENSATION: f32 = 2.0;
+/// Upper bound on `fog_gain` (a gain of 1000), whatever the strengths say.
+const MAX_FOG_GAIN: f64 = 6.9;
 
 pub fn apply(img: &mut Image, amount: f64, k: &DehazeStrengths) {
     if amount == 0.0 || !amount.is_finite() || img.width == 0 || img.height == 0 {
@@ -347,7 +348,7 @@ impl Estimate {
     /// lightness (cube root of luminance), measured on the downscaled copy.
     fn compensation(&self, op: &Recovery, k: &DehazeStrengths) -> f32 {
         let strength = k.exposure_compensation as f32;
-        if strength == 0.0 {
+        if strength == 0.0 || op.adding() {
             return 1.0;
         }
         let lum = luminance_weights();
@@ -394,8 +395,8 @@ pub struct ApplyNumbers {
     pub shadow_keep: f32,
     pub airlight: [f32; 3],
     pub inv_airlight: [f32; 3],
-    pub fog: f32,
-    pub fog_depth: f32,
+    /// The darks' gain when adding haze; 1 when removing it.
+    pub fog_gain: f32,
     pub fog_colour: [f32; 3],
     /// Exposure compensation; per pixel `comp^(1 − d)` when removing haze.
     pub comp: f32,
@@ -418,8 +419,7 @@ pub fn apply_numbers(amount: f64, est: &Estimate, k: &DehazeStrengths) -> ApplyN
         shadow_keep: op.shadow_keep,
         airlight: op.airlight,
         inv_airlight: op.inv_airlight,
-        fog: op.fog,
-        fog_depth: op.fog_depth,
+        fog_gain: op.fog_gain,
         fog_colour: op.fog_colour,
         comp,
         inv_airlight_y: est.inv_airlight_y,
@@ -440,9 +440,8 @@ struct Recovery {
     /// Airlight for haze removal (the measured one plus `airlight_headroom`).
     airlight: [f32; 3],
     inv_airlight: [f32; 3],
-    /// Negative: fog·|amount| (veil opacity). Zero when removing haze.
-    fog: f32,
-    fog_depth: f32,
+    /// Negative: e^(fog_gain·|amount|), the darks' gain. 1 when removing haze.
+    fog_gain: f32,
     fog_colour: [f32; 3],
 }
 
@@ -461,22 +460,32 @@ impl Recovery {
             shadow_keep: (k.shadow_keep as f32).clamp(0.0, 0.99),
             airlight: removal_airlight,
             inv_airlight: removal_airlight.map(|v| 1.0 / v),
-            fog: if removing {
-                0.0
+            fog_gain: if removing {
+                1.0
             } else {
-                (k.fog as f32 * -amount).clamp(0.0, 1.0)
+                (k.fog_gain.clamp(0.0, MAX_FOG_GAIN) as f32 * -amount).exp()
             },
-            fog_depth: (k.fog_depth as f32).clamp(0.0, 1.0),
             fog_colour: fog_colour(est.airlight, k),
         }
+    }
+
+    /// Whether this adds haze rather than removing it.
+    fn adding(&self) -> bool {
+        self.fog_gain > 1.0
     }
 
     /// Pixel `p` with haze map value `d` (0..1) → dehazed or fogged pixel (before
     /// exposure compensation and the final non-negativity clamp).
     fn apply(&self, p: [f32; 3], d: f32) -> [f32; 3] {
-        if self.fog > 0.0 {
-            let veil = (self.fog * (1.0 - self.fog_depth + self.fog_depth * d)).min(1.0);
-            return [0, 1, 2].map(|c| p[c] + (self.fog_colour[c] - p[c]) * veil);
+        if self.adding() {
+            return [0, 1, 2].map(|c| {
+                let (f, v) = (self.fog_colour[c], p[c].max(0.0));
+                if f > 0.0 {
+                    f * v * self.fog_gain / (f + v * (self.fog_gain - 1.0))
+                } else {
+                    v
+                }
+            });
         }
         let mut t = (1.0 - self.omega * d).max(self.min_transmission);
         // Soft shadow floor: J_c >= keep·I_c for every channel needs

@@ -59,8 +59,7 @@ struct DehazeParams {
     shadow_keep: f32,
     airlight: [f32; 3],
     inv_airlight: [f32; 3],
-    fog: f32,
-    fog_depth: f32,
+    fog_gain: f32,
     fog_colour: [f32; 3],
     comp: f32,
     inv_airlight_y: f32,
@@ -350,8 +349,7 @@ impl Gpu {
                     p.shadow_keep = a.shadow_keep;
                     p.airlight = a.airlight;
                     p.inv_airlight = a.inv_airlight;
-                    p.fog = a.fog;
-                    p.fog_depth = a.fog_depth;
+                    p.fog_gain = a.fog_gain;
                     p.fog_colour = a.fog_colour;
                     p.comp = a.comp;
                     p.inv_airlight_y = a.inv_airlight_y;

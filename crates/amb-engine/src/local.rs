@@ -18,7 +18,8 @@
 //!   [`LocalStrengths::clarity_radius_frac`] of the image diagonal and an `eps`
 //!   that keeps strong edges in the base (no halos there); `detail = Lc - base`.
 //!   Positive Clarity adds `gain · detail · w(base)`, `w` a midtone weight that
-//!   tapers to 0 at black and white; negative Clarity blends towards the base.
+//!   tapers to 0 at black and white; negative Clarity blends towards the base,
+//!   with its own `eps`, limit and midtone weight (`clarity_soften_…`).
 //! - **Texture.** A band-pass `band = Lt - base_t`: `Lt` is `L` blurred at a
 //!   fine scale (~1.2 px at 24 MP, leaving noise alone) and `base_t` a self-guided
 //!   filter of `Lt` at a medium radius (~10 px at 24 MP), so strong edges stay in
@@ -68,7 +69,10 @@ impl LocalContrast {
     }
 }
 
-/// Tunable constants. Starting guesses, to be fitted against Lightroom sweeps.
+/// Tunable constants. Clarity's gain, softening, edge thresholds and the
+/// softening's limit and midtone weight are fitted to Lightroom Classic 16's
+/// ±50 and ±100 on four trial raws (`2-real`, 2026-12-12); the rest are
+/// starting guesses.
 /// Lengths in `_px` are pixels of a 24 MP (6000 × 4000) frame and scale with
 /// the image diagonal. Luminance quantities are in encoded (sRGB-transfer) units.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -87,9 +91,8 @@ pub struct LocalStrengths {
     /// Detail gain at Clarity +100: `L += gain · w · detail`.
     pub clarity_gain: f32,
     /// Fraction of the way from the image to the base at Clarity -100 (capped
-    /// at 1), for detail well below `clarity_detail_limit`. Larger detail goes
-    /// through the same soft limit, so at most `clarity_soften ·
-    /// clarity_detail_limit` is removed.
+    /// at 1), for detail well below `clarity_soften_detail_limit`. Larger detail
+    /// goes through that soft limit (off by default).
     pub clarity_soften: f32,
     /// Soft amplitude limit of the detail (encoded L): `detail → c · sat(detail / c)`
     /// with `sat(x) = x / sqrt(1 + x²)`.
@@ -100,6 +103,12 @@ pub struct LocalStrengths {
     /// Midtone weight exponent `p` in `w(b) = (4 b (1 - b))^p`, evaluated at the
     /// local base level `b`. 0 = no tonal weighting; larger = more midtone-only.
     pub clarity_midtone_power: f32,
+    /// Negative Clarity's own edge threshold, detail limit and midtone
+    /// exponent: Lightroom's softens across stronger edges than its positive
+    /// side boosts, and without a limit.
+    pub clarity_soften_edge_eps: f32,
+    pub clarity_soften_detail_limit: f32,
+    pub clarity_soften_midtone_power: f32,
     /// Texture's lower cutoff: Gaussian sigma (px at 24 MP) removing the finest
     /// detail and noise from the band.
     pub texture_fine_sigma_px: f32,
@@ -135,12 +144,15 @@ impl Default for LocalStrengths {
 
 pub const DEFAULT_STRENGTHS: LocalStrengths = LocalStrengths {
     clarity_radius_frac: 0.015,
-    clarity_edge_eps: 0.01,
+    clarity_edge_eps: 0.004,
     clarity_fine_sigma_px: 1.2,
-    clarity_gain: 1.0,
-    clarity_soften: 0.8,
+    clarity_gain: 2.4,
+    clarity_soften: 0.68,
     clarity_detail_limit: 0.05,
     clarity_midtone_power: 0.75,
+    clarity_soften_edge_eps: 0.1,
+    clarity_soften_detail_limit: 0.0,
+    clarity_soften_midtone_power: 2.0,
     texture_fine_sigma_px: 1.2,
     texture_medium_radius_px: 10.0,
     texture_edge_eps: 0.004,
@@ -189,6 +201,31 @@ pub fn reference_scale(width: usize, height: usize) -> f32 {
     (width as f32).hypot(height as f32) / REFERENCE_DIAGONAL
 }
 
+/// Clarity's filter for one sign of the slider.
+struct ClarityFilter {
+    edge_eps: f32,
+    detail_limit: f32,
+    midtone_power: f32,
+}
+
+impl ClarityFilter {
+    fn new(clarity: f64, k: &LocalStrengths) -> Self {
+        if clarity < 0.0 {
+            ClarityFilter {
+                edge_eps: k.clarity_soften_edge_eps,
+                detail_limit: k.clarity_soften_detail_limit,
+                midtone_power: k.clarity_soften_midtone_power,
+            }
+        } else {
+            ClarityFilter {
+                edge_eps: k.clarity_edge_eps,
+                detail_limit: k.clarity_detail_limit,
+                midtone_power: k.clarity_midtone_power,
+            }
+        }
+    }
+}
+
 /// Apply Texture and Clarity in place, with spatial scales relative to this
 /// image's size.
 pub fn apply(img: &mut Image, p: &LocalContrast, k: &LocalStrengths) {
@@ -217,6 +254,7 @@ pub fn apply_scaled(img: &mut Image, p: &LocalContrast, k: &LocalStrengths, scal
     let share = src_c.is_some() && sigma_t == sigma_c;
     let src_t = (p.texture != 0.0 && !share).then(|| prefilter(&l, w, h, sigma_t));
 
+    let cf = ClarityFilter::new(p.clarity, k);
     let clarity = src_c.as_deref().map(|src| Band {
         src,
         base: GuidedBase::new(
@@ -224,12 +262,12 @@ pub fn apply_scaled(img: &mut Image, p: &LocalContrast, k: &LocalStrengths, scal
             w,
             h,
             scaled_radius(k.clarity_radius_frac * REFERENCE_DIAGONAL, scale),
-            k.clarity_edge_eps,
+            cf.edge_eps,
             CLARITY_LOW_RES_RADIUS,
         ),
         amount: signed_amount(p.clarity, k.clarity_gain, k.clarity_soften),
-        weight: midtone_weight_lut(k.clarity_midtone_power),
-        limit: k.clarity_detail_limit,
+        weight: midtone_weight_lut(cf.midtone_power),
+        limit: cf.detail_limit,
     });
     let texture = (p.texture != 0.0).then(|| {
         let src = src_t.as_deref().or(src_c.as_deref()).unwrap_or(&l);
@@ -556,18 +594,19 @@ pub fn plan(
     let gauss = crate::filters::gaussian_plan;
     let mut bands = Vec::new();
     if p.clarity != 0.0 {
+        let cf = ClarityFilter::new(p.clarity, k);
         bands.push(BandPlan {
             prefilter: gauss(k.clarity_fine_sigma_px * scale),
             guided: GuidedPlan::new(
                 w,
                 h,
                 scaled_radius(k.clarity_radius_frac * REFERENCE_DIAGONAL, scale),
-                k.clarity_edge_eps,
+                cf.edge_eps,
                 CLARITY_LOW_RES_RADIUS,
             ),
             amount: signed_amount(p.clarity, k.clarity_gain, k.clarity_soften),
-            weight: midtone_weight_lut(k.clarity_midtone_power),
-            limit: k.clarity_detail_limit,
+            weight: midtone_weight_lut(cf.midtone_power),
+            limit: cf.detail_limit,
         });
     }
     if p.texture != 0.0 {
@@ -836,6 +875,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn negative_clarity_softens_across_edges_as_lightrooms() {
+        // A step of 0.2 encoded, narrower than the radius: Lightroom's −100
+        // removes about two thirds of it in the midtones, without a limit
+        // (ours stopped at 0.04); its −50 half of that.
+        let (w, h) = (1200, 24);
+        let bar = |x: usize, _: usize| if x.abs_diff(w / 2) < 4 { 0.6 } else { 0.4 };
+        let original = grey(w, h, bar);
+        let drop = |amount: f64| {
+            let mut out = original.clone();
+            apply(&mut out, &lc(0.0, amount), &K);
+            0.6 - row(&out, h / 2)[w / 2]
+        };
+        let (d50, d100) = (drop(-50.0), drop(-100.0));
+        assert!((0.07..0.14).contains(&d100), "-100: {d100}");
+        assert!((d50 / d100 - 0.5).abs() < 0.05, "-50: {d50}");
     }
 
     #[test]

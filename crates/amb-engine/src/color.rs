@@ -30,6 +30,14 @@ pub struct ColorStrengths {
     pub grade_tint: f32,
     /// Color-grading luminance shift at ±100, in OkLab L units.
     pub grade_lum: f32,
+    /// Each wheel's tint and luminance as a multiple of `grade_tint` and
+    /// `grade_lum`, in the order shadows, midtones, highlights, global.
+    /// Swept against Lightroom Classic 16's renders of two trial raws
+    /// (`2-real`, 2026-12-12): the midtone wheel, which reaches only half
+    /// weight, and the shadow one tinted a sixth and a third as much as
+    /// Lightroom's; the global wheel's luminance moved 1.8 times as far.
+    pub grade_tint_wheels: [f32; 4],
+    pub grade_lum_wheels: [f32; 4],
 }
 
 impl Default for ColorStrengths {
@@ -44,6 +52,8 @@ pub const DEFAULT_STRENGTHS: ColorStrengths = ColorStrengths {
     vibrance: 0.8,
     grade_tint: 0.06,
     grade_lum: 0.1,
+    grade_tint_wheels: [2.5, 4.0, 1.15, 1.0],
+    grade_lum_wheels: [1.0, 1.0, 0.82, 0.6],
 };
 
 /// HSL band order used by Camera Raw tags.
@@ -331,7 +341,12 @@ impl ColorOp {
             grayscale: c.grayscale,
             orange_index,
             grade_dirs: wheels.map(|w| wheel_dir(w.hue)),
-            grade_amounts: wheels.map(|w| [w.sat as f32 / 100.0, w.lum as f32 / 100.0]),
+            grade_amounts: std::array::from_fn(|i| {
+                [
+                    wheels[i].sat as f32 / 100.0 * k.grade_tint_wheels[i],
+                    wheels[i].lum as f32 / 100.0 * k.grade_lum_wheels[i],
+                ]
+            }),
             pivot: 0.5 - 0.25 * g.balance as f32 / 100.0,
             width: 0.08 + 0.4 * g.blending as f32 / 100.0,
         }
@@ -522,6 +537,28 @@ mod tests {
         // The tint points towards blue-ish (negative b in OkLab for hue 220).
         let [_, _, b] = op.lab.from_working(op.apply(dark));
         assert!(b < 0.0);
+    }
+
+    #[test]
+    fn grading_wheels_hold_lightrooms_strengths() {
+        // A mid grey (OkLab L 0.5, where the midtone wheel has half weight)
+        // under each wheel at full saturation: the midtone wheel tints it
+        // 2 × 0.06 in OkLab chroma, the global one 0.06.
+        let tint = |pick: fn(&mut Grading) -> &mut Wheel| {
+            let mut c = ColorControls::default();
+            *pick(&mut c.grading) = Wheel {
+                hue: 220.0,
+                sat: 100.0,
+                lum: 0.0,
+            };
+            let op = ColorOp::new(&c, DEFAULT_STRENGTHS);
+            let grey = op.lab.to_working([0.5, 0.0, 0.0]);
+            chroma(&op, op.apply(grey))
+        };
+        let mid = tint(|g| &mut g.midtones);
+        let global = tint(|g| &mut g.global);
+        assert!((mid - 0.12).abs() < 0.01, "midtones: {mid}");
+        assert!((global - 0.06).abs() < 0.01, "global: {global}");
     }
 
     #[test]

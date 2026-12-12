@@ -3,14 +3,14 @@
 //! `PerspectiveHorizontal`, `PerspectiveRotate`, `PerspectiveAspect`,
 //! `PerspectiveScale`, `PerspectiveX`, `PerspectiveY`), docs/design/transform.md.
 //!
-//! **Model v1 (ours, not Adobe's).** The sliders build one homography on the
-//! lens-corrected frame, in stored orientation, before the crop:
+//! **Model v2 (ours, fitted to Lightroom Classic 16's renders).** The sliders
+//! build one homography on the lens-corrected frame, in stored orientation,
+//! before the crop:
 //!
-//! 1. Vertical and Horizontal turn a virtual camera about the frame's
-//!    horizontal and vertical axes (H = K·R·K⁻¹, K a pinhole camera with a
-//!    fixed focal length), then the frame centre is put back in place at its
-//!    old local size, so the sliders keystone the photo about its centre;
-//! 2. Rotate turns it about the centre;
+//! 1. Rotate turns the photo about its centre;
+//! 2. Vertical and Horizontal keystone it about the centre, in proportion to
+//!    the slider, and stretch it along the keystone's direction
+//!    ([`keystone`]);
 //! 3. Aspect stretches it vertically (positive) or horizontally (negative),
 //!    keeping its area;
 //! 4. Scale scales it about the centre;
@@ -25,22 +25,27 @@
 //! it into its single resampling pass: output pixel → crop → transformed
 //! frame → this map → lens-corrected frame → lens maps → source.
 //!
-//! Strengths and signs are kept in [`TransformStrengths`]. Rotate's and Y's
-//! signs, the offsets and Aspect are measured on Lightroom Classic 16's
-//! renders (the trial's `14-upright`, 2026-12-05); the keystone's tilt and
-//! focal length are still guesses.
+//! Strengths and signs are kept in [`TransformStrengths`]. All of them are
+//! measured: Lightroom's own matrix for each step was recovered from its
+//! renders (the trial's `8-transform`, `14-upright` and `18-last`,
+//! 2026-12-12), and ours is within 0.0004 of it in every entry at 35 mm.
 
 /// Strength and sign constants, fitted later against Lightroom sweeps.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct TransformStrengths {
-    /// Virtual camera tilt at Vertical or Horizontal ±100, in degrees.
-    pub max_tilt: f64,
-    /// Focal length of the virtual camera, as a 35 mm equivalent (the frame's
-    /// diagonal stands for 35 mm film's 43.3 mm).
+    /// The keystone at Vertical or Horizontal ±100: how much the scale
+    /// changes over half the frame's diagonal.
+    pub max_keystone: f64,
+    /// The keystone's most at ±100 for a long lens, as the tangent of the
+    /// camera's tilt it stands for (tilt = keystone × focal length in half
+    /// diagonals). One photo at 54 mm gives it; 32 and 35 mm stay under it.
+    pub max_tilt_tangent: f64,
+    /// The focal length taken when the photo doesn't tell, as a 35 mm
+    /// equivalent.
     pub focal_35mm: f64,
     /// Aspect ±100: the ratio of the vertical to the horizontal stretch
-    /// (Lightroom: −100 widens the facade 1.10× and shortens it 0.91×).
+    /// (−100 the other way round). ±50 is halfway: 1.1.
     pub max_aspect: f64,
     /// X or Y ±100: the move as a fraction of the frame's width or height,
     /// times its diagonal over its short side. Lightroom's ±50 moves 0.375
@@ -61,7 +66,8 @@ impl Default for TransformStrengths {
 }
 
 pub const DEFAULT_STRENGTHS: TransformStrengths = TransformStrengths {
-    max_tilt: 30.0,
+    max_keystone: 0.6,
+    max_tilt_tangent: 1.337,
     focal_35mm: 35.0,
     max_aspect: 1.2,
     max_offset: 0.45,
@@ -70,6 +76,44 @@ pub const DEFAULT_STRENGTHS: TransformStrengths = TransformStrengths {
     rotate_sign: 1.0,
     offset_y_sign: 1.0,
 };
+
+/// Half the diagonal of a 35 mm film frame, in mm.
+const HALF_DIAGONAL_35MM: f64 = 0.5 * 43.267;
+
+/// The keystone also stretches the photo along its direction, as a camera
+/// turned by that much would, but for a focal length that grows with the
+/// slider `v` (0..1): √(a + b·v + c·v²) half diagonals at 35 mm. Lightroom's,
+/// from its renders of the facade at seven settings (±10 to ±100, and both
+/// sliders at 50), within 0.0003 of every stretch.
+const STRETCH_FOCAL: [f64; 3] = [0.6124, 3.174, 1.271];
+
+/// How fast that focal length follows the photo's own: a + b·v. From two
+/// raws, at 32 and 54 mm (the stretch within 0.012 at ±50 and ±100).
+const STRETCH_FOLLOWS: [f64; 2] = [1.57, 0.14];
+
+/// Vertical and Horizontal together (each −1..1), in normalised coordinates,
+/// for a camera of `focal` half diagonals: the scale falls by the keystone
+/// along its direction, the centre stays, and the photo is stretched along
+/// that direction only.
+fn keystone(vertical: f64, horizontal: f64, focal: f64, k: &TransformStrengths) -> Homography {
+    let (h, v) = (k.horizontal_sign * horizontal, k.vertical_sign * vertical);
+    let slider = h.hypot(v);
+    if slider == 0.0 {
+        return Homography::IDENTITY;
+    }
+    let (ux, uy) = (h / slider, v / slider);
+    let p = slider * k.max_keystone.min(k.max_tilt_tangent / focal);
+    let [a, b, c] = STRETCH_FOCAL;
+    let follows = STRETCH_FOLLOWS[0] + STRETCH_FOLLOWS[1] * slider;
+    let f = (a + b * slider + c * slider * slider).sqrt()
+        + follows * (focal - k.focal_35mm / HALF_DIAGONAL_35MM);
+    let s = 1.0_f64.hypot(p * f.max(0.0)) - 1.0;
+    Homography([
+        [1.0 + s * ux * ux, s * ux * uy, 0.0],
+        [s * ux * uy, 1.0 + s * uy * uy, 0.0],
+        [-p * ux, -p * uy, 1.0],
+    ])
+}
 
 /// The Transform panel's sliders, as stored.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -99,6 +143,9 @@ pub struct Transform {
     /// (`UprightTransform_N`, [`stored_upright`]). With one, nothing is
     /// found from the photo's lines: it is the Upright correction.
     pub upright_stored: Option<Homography>,
+    /// The photo's focal length as a 35 mm equivalent, when it is known.
+    /// Filled in at render time.
+    pub focal_35mm: Option<f64>,
 }
 
 /// Lightroom's Upright modes (`PerspectiveUpright` 0..5: Off, Auto, Full,
@@ -233,6 +280,68 @@ impl Keystone {
     }
 }
 
+/// The least of the photo Upright may leave in a frame it fills. With less,
+/// it fills one side only and leaves blank corners, as Lightroom: its Auto
+/// filled the facade's frame with 0.78 of the photo, its Full and Vertical
+/// didn't with 0.75.
+const UPRIGHT_LEAST_KEPT: f64 = 0.765;
+
+impl Keystone {
+    /// The correction on a `width`×`height` frame, in normalised coordinates,
+    /// placed as Lightroom places it: the box between the corrected photo's
+    /// inner corners is centred, and the photo scaled until it fills the
+    /// frame, or one side of it when filling it would cut too much
+    /// ([`UPRIGHT_LEAST_KEPT`]). Within 0.016 half diagonals at every corner
+    /// of the trial's 16 Upright results, and 0.0015 for 12 of them.
+    pub fn placed(&self, width: usize, height: usize) -> Option<Homography> {
+        let turn = self.matrix()?;
+        let d = 0.5 * (width as f64).hypot(height as f64);
+        let (hw, hh) = (0.5 * width as f64 / d, 0.5 * height as f64 / d);
+        let frame = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)];
+        // The corners in front of the camera only.
+        let [.., p] = turn.0;
+        if frame
+            .iter()
+            .any(|(x, y)| p[0] * x + p[1] * y + p[2] <= 1e-6)
+        {
+            return Some(turn);
+        }
+        let c = frame.map(|(x, y)| turn.apply(x, y));
+        let (left, right) = (c[0].0.max(c[3].0), c[1].0.min(c[2].0));
+        let (top, bottom) = (c[0].1.max(c[1].1), c[2].1.min(c[3].1));
+        let (cx, cy) = (0.5 * (left + right), 0.5 * (top + bottom));
+        let c = c.map(|(x, y)| (x - cx, y - cy));
+        // How much of the frame's size fits in the photo: whole, and between
+        // the inner corners of its best side.
+        let whole = (0..4).fold(f64::MAX, |t, i| {
+            let (a, b) = (c[i], c[(i + 1) % 4]);
+            let (nx, ny) = (b.1 - a.1, a.0 - b.0);
+            t.min((nx * a.0 + ny * a.1) / (nx.abs() * hw + ny.abs() * hh))
+        });
+        let side = (0.5 * (right - left) / hw).max(0.5 * (bottom - top) / hh);
+        if !(whole > 1e-3 && side.is_finite()) {
+            return Some(turn);
+        }
+        let back = turn.inverse()?;
+        let kept = quad_area(&frame.map(|(x, y)| back.apply(x * whole + cx, y * whole + cy)))
+            / (4.0 * hw * hh);
+        let s = 1.0
+            / if kept < UPRIGHT_LEAST_KEPT {
+                side
+            } else {
+                whole
+            };
+        let place = Homography([[s, 0.0, -s * cx], [0.0, s, -s * cy], [0.0, 0.0, 1.0]]);
+        Some(place.mul(&turn))
+    }
+}
+
+/// The area of a quadrilateral.
+fn quad_area(q: &[(f64, f64); 4]) -> f64 {
+    let cross = |i: usize| q[i].0 * q[(i + 1) % 4].1 - q[(i + 1) % 4].0 * q[i].1;
+    0.5 * (0..4).map(cross).sum::<f64>().abs()
+}
+
 /// Turn a pinhole camera of focal length `f` (half diagonals) by `alpha`
 /// about the x axis and `beta` about the y axis: H = K·R·K⁻¹ in normalised
 /// coordinates, then the centre moved back to its place at its old local
@@ -296,6 +405,7 @@ impl Default for Transform {
             upright_mode: UprightMode::Off,
             upright: None,
             upright_stored: None,
+            focal_35mm: None,
         }
     }
 }
@@ -315,6 +425,7 @@ impl Transform {
                 upright_mode: UprightMode::Off,
                 upright: None,
                 upright_stored: None,
+                focal_35mm: None,
                 ..*self
             } == Transform::default()
     }
@@ -372,30 +483,31 @@ impl Transform {
                 let (to_fractions, from_fractions) = fractions(width, height);
                 from_fractions.mul(stored).mul(&to_fractions)
             }
-            (None, Some(u)) => u.matrix()?,
+            (None, Some(u)) => u.placed(width, height)?,
             (None, None) => Homography::IDENTITY,
         };
 
-        // 1. Keystone: turn a pinhole camera of focal length f (in half
-        // diagonals) by α about the x axis and β about the y axis.
-        let f = k.focal_35mm.max(1.0) / (0.5 * 43.267);
-        // (A camera turned by a positive α about x, y down, sees the top of
-        // the frame wider, so negative Vertical turns it by a positive α.)
-        let alpha = -(k.vertical_sign * self.vertical.clamp(-100.0, 100.0) / 100.0 * k.max_tilt)
-            .to_radians();
-        let beta = (k.horizontal_sign * self.horizontal.clamp(-100.0, 100.0) / 100.0 * k.max_tilt)
-            .to_radians();
-        let m = tilt(alpha, beta, f)?;
-
-        // 2. Rotate: clockwise on screen for a positive value.
+        // 1. Rotate: clockwise on screen for a positive value.
         let rot = rotation(-(k.rotate_sign * self.rotate.clamp(-10.0, 10.0)).to_radians());
 
-        // 3. Aspect, keeping the area; 4. Scale.
-        let g = k
-            .max_aspect
+        // 2. Vertical and Horizontal.
+        let focal = self
+            .focal_35mm
+            .filter(|f| f.is_finite() && *f > 0.0)
+            .unwrap_or(k.focal_35mm)
             .max(1.0)
-            .powf(self.aspect.clamp(-100.0, 100.0) / 100.0)
-            .sqrt();
+            / HALF_DIAGONAL_35MM;
+        let m = keystone(
+            self.vertical.clamp(-100.0, 100.0) / 100.0,
+            self.horizontal.clamp(-100.0, 100.0) / 100.0,
+            focal,
+            k,
+        );
+
+        // 3. Aspect, keeping the area; 4. Scale.
+        let aspect = self.aspect.clamp(-100.0, 100.0) / 100.0;
+        let ratio = 1.0 + (k.max_aspect.max(1.0) - 1.0) * aspect.abs();
+        let g = if aspect < 0.0 { 1.0 / ratio } else { ratio }.sqrt();
         let s = self.scale.clamp(50.0, 150.0) / 100.0;
         let stretch = Homography([[s / g, 0.0, 0.0], [0.0, s * g, 0.0], [0.0, 0.0, 1.0]]);
 
@@ -406,7 +518,7 @@ impl Transform {
         let oy = -k.offset_y_sign * self.offset_y.clamp(-100.0, 100.0) / 100.0 * reach * h / d;
         let shift = Homography([[1.0, 0.0, ox], [0.0, 1.0, oy], [0.0, 0.0, 1.0]]);
 
-        let norm = shift.mul(&stretch).mul(&rot).mul(&m).mul(&upright);
+        let norm = shift.mul(&stretch).mul(&m).mul(&rot).mul(&upright);
         Some(to_px.mul(&norm).mul(&to_norm))
     }
 }
@@ -645,6 +757,160 @@ mod tests {
     }
 
     #[test]
+    fn sliders_build_lightrooms_matrices() {
+        // Lightroom Classic 16's own matrices, recovered from its renders of
+        // the 4:3 facade (trial sessions `14-upright` and `18-last`): centre
+        // 0, half diagonal 1, y down.
+        let near = |t: &Transform, (w, h): (usize, usize), want: [[f64; 3]; 3], tol: f64| {
+            let (to_norm, to_px) = normalising(w, h);
+            let m = to_norm.mul(&t.forward(w, h, &K).unwrap()).mul(&to_px).0;
+            for (r, row) in want.iter().enumerate() {
+                for (c, want) in row.iter().enumerate() {
+                    let got = m[r][c] / m[2][2];
+                    assert!(
+                        (got - want).abs() < tol,
+                        "{t:?} [{r}][{c}]: {got} for {want}"
+                    );
+                }
+            }
+        };
+        let facade = (2048, 1536);
+        for (v, s, p) in [
+            (-10.0, 1.0017, 0.06),
+            (25.0, 1.0166, -0.15),
+            (50.0, 1.1074, -0.3),
+            (-75.0, 1.3231, 0.45),
+            (100.0, 1.6798, -0.6),
+        ] {
+            let upright = [[1.0, 0.0, 0.0], [0.0, s, 0.0], [0.0, p, 1.0]];
+            near(&t(|t| t.vertical = v), facade, upright, 4e-4);
+            let across = [[s, 0.0, 0.0], [0.0, 1.0, 0.0], [p, 0.0, 1.0]];
+            near(&t(|t| t.horizontal = v), facade, across, 4e-4);
+        }
+        let both = t(|t| {
+            t.vertical = 50.0;
+            t.horizontal = 50.0;
+        });
+        let want = [[1.138, 0.138, 0.0], [0.138, 1.138, 0.0], [-0.3, -0.3, 1.0]];
+        near(&both, facade, want, 4e-4);
+        // Every slider at once: Rotate first, then the keystone, Aspect,
+        // Scale and the offsets.
+        let all = t(|t| {
+            t.vertical = 50.0;
+            t.horizontal = -30.0;
+            t.rotate = 5.0;
+            t.aspect = 50.0;
+            t.scale = 75.0;
+            t.offset_x = 20.0;
+            t.offset_y = -20.0;
+        });
+        let want = [
+            [0.7755, -0.1919, 0.24],
+            [0.0478, 0.8262, 0.18],
+            [0.1532, -0.3145, 1.0],
+        ];
+        near(&all, facade, want, 4e-4);
+        // Both raws at ±50 and ±100: a 90D's, 3:2 at 32 mm, and a GH5's at
+        // 54 mm on its whole 4:3 sensor, whose keystone is weaker and
+        // stretch larger.
+        for (focal, frame, v, s, p) in [
+            (32.0, (1536, 1024), 100.0, 1.5634, -0.5998),
+            (32.0, (1536, 1024), 50.0, 1.0789, -0.2999),
+            (54.0, (1536, 1152), 100.0, 2.2453, -0.5356),
+            (54.0, (1536, 1152), 50.0, 1.2785, -0.2678),
+        ] {
+            let photo = t(|t| {
+                t.vertical = v;
+                t.focal_35mm = Some(focal);
+            });
+            let want = [[1.0, 0.0, 0.0], [0.0, s, 0.0], [0.0, p, 1.0]];
+            near(&photo, frame, want, 0.013);
+        }
+    }
+
+    #[test]
+    fn upright_is_placed_as_lightrooms() {
+        // Corners of Lightroom's own Upright results, in half diagonals: the
+        // facade (4:3, no focal length known) stored in its file, and a
+        // 90D's photo at 32 mm, read back from its render.
+        let (f, f32mm) = (4.0 / 3.0, 32.0 / HALF_DIAGONAL_35MM);
+        let facade = (2048, 1536);
+        for (angles, focal, (w, h), want, tol) in [
+            // Vertical: the bottom of the photo touches the frame, blank at
+            // the sides.
+            (
+                [16.3188, 0.0, -1.8769],
+                f,
+                facade,
+                [
+                    (-0.9428, -0.5986),
+                    (0.869, -0.658),
+                    (0.6991, 0.6),
+                    (-0.6909, 0.6455),
+                ],
+                0.006,
+            ),
+            // Full: the same.
+            (
+                [16.2939, 0.7198, -1.8771],
+                f,
+                facade,
+                [
+                    (-0.9444, -0.5964),
+                    (0.8763, -0.6757),
+                    (0.7027, 0.6),
+                    (-0.6952, 0.6434),
+                ],
+                0.008,
+            ),
+            // Level: the frame filled.
+            (
+                [0.0, 0.0, -2.0572],
+                f,
+                facade,
+                [
+                    (-0.8598, -0.5979),
+                    (0.8147, -0.658),
+                    (0.8598, 0.5979),
+                    (-0.8147, 0.658),
+                ],
+                1e-4,
+            ),
+            // A smaller Vertical: the frame filled.
+            (
+                [-5.5841, 0.0, -0.0222],
+                f32mm,
+                (1536, 1024),
+                [
+                    (-0.8312, -0.578),
+                    (0.8307, -0.5786),
+                    (0.8965, 0.578),
+                    (-0.8919, 0.5787),
+                ],
+                3e-3,
+            ),
+        ] {
+            let [alpha, beta, theta] = angles.map(f64::to_radians);
+            let m = Keystone {
+                alpha,
+                beta,
+                theta: -theta,
+                focal,
+            }
+            .placed(w, h)
+            .unwrap();
+            let d = 0.5 * (w as f64).hypot(h as f64);
+            let (hw, hh) = (0.5 * w as f64 / d, 0.5 * h as f64 / d);
+            let corners = [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)];
+            for ((x, y), want) in corners.into_iter().zip(want) {
+                let got = m.apply(x, y);
+                let off = (got.0 - want.0).hypot(got.1 - want.1);
+                assert!(off < tol, "{angles:?}: {got:?} for {want:?}");
+            }
+        }
+    }
+
+    #[test]
     fn rotate_aspect_scale_and_offsets() {
         let c = ((W as f64 - 1.0) / 2.0, (H as f64 - 1.0) / 2.0);
         // Lightroom Classic 16's renders (trial session 14-upright).
@@ -656,6 +922,11 @@ mod tests {
         let sx = f.apply(c.0 + 1.0, c.1).0 - c.0;
         let sy = f.apply(c.0, c.1 + 1.0).1 - c.1;
         assert!((sy / sx - 1.2).abs() < 1e-9 && (sx * sy - 1.0).abs() < 1e-9);
+        // Halfway, 1.1 (and 1 / 1.1 the other way).
+        let f = t(|t| t.aspect = -50.0).forward(W, H, &K).unwrap();
+        let sx = f.apply(c.0 + 1.0, c.1).0 - c.0;
+        let sy = f.apply(c.0, c.1 + 1.0).1 - c.1;
+        assert!((sx / sy - 1.1).abs() < 1e-9 && (sx * sy - 1.0).abs() < 1e-9);
         // Scale 50: half size about the centre.
         let f = t(|t| t.scale = 50.0).forward(W, H, &K).unwrap();
         assert!(close(

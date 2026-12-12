@@ -310,7 +310,10 @@ pub(crate) fn develop_from(
     }
     let wants_lens = develop.lens.profile_enable || develop.lens.auto_ca;
     let wants_dcp = develop.profile_name.is_some() && !img.rendered;
-    let sources = sources(options, wants_lens, wants_dcp)?;
+    // (A Transform needs the camera's crop factor, which the lens database
+    // knows.)
+    let wants_db = wants_lens || develop.transform != Default::default();
+    let sources = sources(options, wants_db, wants_dcp)?;
     amb_ops::render::resolve(img, &mut develop, &sources);
     if wants_lens {
         let lens = img.shot.lens_model.as_deref().unwrap_or("unknown lens");

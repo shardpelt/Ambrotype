@@ -59,7 +59,8 @@ pub struct UprightStrengths {
     /// Largest tilt and roll found, degrees.
     pub max_tilt: f64,
     pub max_roll: f64,
-    /// Focal length (35 mm equivalent) when the photo doesn't say.
+    /// Focal length (35 mm equivalent) when the photo doesn't say: 4/3 of
+    /// half the diagonal, Lightroom's.
     pub default_focal_35mm: f64,
 }
 
@@ -80,7 +81,7 @@ pub const DEFAULT_STRENGTHS: UprightStrengths = UprightStrengths {
     fit_damping: 0.0003,
     max_tilt: 35.0,
     max_roll: 20.0,
-    default_focal_35mm: 35.0,
+    default_focal_35mm: 28.845,
 };
 
 /// A straight edge, in normalised coordinates (centre 0, half diagonal 1,
@@ -113,10 +114,7 @@ pub fn analyse(
     let pass = lens::apply_camera(&small, w, h, img.shot.crop_factor, lc, lens_k);
     let lum = luminance(&pass.rgb);
     let segments = detect(&lum, pass.width, pass.height, pass.blank.as_deref(), k);
-    let focal_35mm = match (img.shot.focal_mm, img.shot.crop_factor) {
-        (Some(f), Some(c)) if f > 0.0 && c > 0.0 => f * c,
-        _ => k.default_focal_35mm,
-    };
+    let focal_35mm = img.shot.focal_35mm().unwrap_or(k.default_focal_35mm);
     solve(&segments, mode, focal_35mm / (0.5 * 43.267), k)
 }
 
@@ -542,11 +540,13 @@ pub struct GuidedSliders {
 /// Transform sliders: Rotate always, Vertical when two or more guides are
 /// vertical, Horizontal when two or more are horizontal. Lightroom stores
 /// its own guides in a way we can't read, so the result is the sliders,
-/// which Lightroom reads. `None` with no usable guide.
+/// which Lightroom reads. `focal_35mm` is the photo's focal length, when it
+/// is known. `None` with no usable guide.
 pub fn guided(
     guides: &[Segment],
     width: usize,
     height: usize,
+    focal_35mm: Option<f64>,
     k: &crate::transform::TransformStrengths,
 ) -> Option<GuidedSliders> {
     use crate::transform::Transform;
@@ -579,6 +579,7 @@ pub fn guided(
         vertical: p[0] * 100.0,
         horizontal: p[1] * 100.0,
         rotate: p[2] * 10.0,
+        focal_35mm,
         ..Transform::default()
     };
     let errors = |p: &[f64; 3]| -> Option<Vec<f64>> {
@@ -727,16 +728,16 @@ mod tests {
             guide((600.0, 300.0), (600.0, 1700.0)),
             guide((2300.0, 200.0), (2300.0, 1800.0)),
         ];
-        let g = guided(&guides, w, h, &TK).unwrap();
+        let g = guided(&guides, w, h, None, &TK).unwrap();
         assert!((g.vertical + 40.0).abs() <= 1.0, "{g:?}");
         assert!(g.horizontal == 0.0, "{g:?}");
         assert!((g.rotate - 3.0).abs() < 0.05, "{g:?}");
         assert!(g.worst_degrees < 0.1, "{g:?}");
         // One guide only turns the photo.
-        let one = guided(&guides[..1], w, h, &TK).unwrap();
+        let one = guided(&guides[..1], w, h, None, &TK).unwrap();
         assert_eq!(one.vertical, 0.0);
         assert!(one.worst_degrees < 0.1, "{one:?}");
-        assert!(guided(&[], w, h, &TK).is_none());
+        assert!(guided(&[], w, h, None, &TK).is_none());
     }
 
     const K: UprightStrengths = DEFAULT_STRENGTHS;

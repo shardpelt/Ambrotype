@@ -250,12 +250,13 @@ pub(crate) fn camera_stage(img: &CameraImage, s: &DevelopSettings, pass: &Pass) 
 fn camera_stage_on(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> CameraStage {
     let cal = &s.calibration;
     let lens = s.lens.for_image(&img.shot);
-    let crop = s.crop.geometry(img.width, img.height);
+    let crop = s.crop.rendered(img.width, img.height);
     let mut transform = s.transform;
     if transform.needs_upright() {
         transform.upright =
             upright::analyse(img, &lens, &cal.lens, transform.upright_mode, &cal.upright);
     }
+    transform.focal_35mm = img.shot.focal_35mm();
     let warp = transform.sampling_map(img.width, img.height, &cal.transform);
     let (out_w, out_h) = crop
         .as_ref()

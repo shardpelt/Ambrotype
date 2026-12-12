@@ -333,6 +333,7 @@ pub(super) fn transform_settings(settings: &BTreeMap<String, Value>) -> Transfor
         upright_mode,
         upright: None,
         upright_stored,
+        focal_35mm: None,
     }
 }
 

@@ -46,6 +46,17 @@ pub struct ShotInfo {
     pub embedded: Option<Correction>,
 }
 
+impl ShotInfo {
+    /// The focal length as a 35 mm equivalent, when both the focal length and
+    /// the sensor's crop factor are known.
+    pub fn focal_35mm(&self) -> Option<f64> {
+        match (self.focal_mm, self.crop_factor) {
+            (Some(f), Some(c)) if f > 0.0 && c > 0.0 => Some(f * c),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("{path}: {message}")]

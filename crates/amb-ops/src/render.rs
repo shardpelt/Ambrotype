@@ -82,6 +82,18 @@ pub fn lens_profile(
     develop: &DevelopSettings,
     sources: &Sources,
 ) -> Option<amb_lens::Correction> {
+    fill_crop_factor(img, sources);
+    let hint = amb_lens::ProfileHint {
+        name: develop.lens.profile_name.clone(),
+        filename: develop.lens.profile_filename.clone(),
+    };
+    amb_lens::resolve(&img.shot, &hint, sources.lcp.as_ref(), sources.db.as_ref())
+}
+
+/// Takes the camera's crop factor, when the file lacks it, from the lensfun
+/// database and keeps it on `img`. The lens profile needs it, and so do
+/// Upright and the Transform sliders, whose keystone follows the focal length.
+pub fn fill_crop_factor(img: &mut CameraImage, sources: &Sources) {
     let shot = &mut img.shot;
     if shot.crop_factor.is_none() {
         shot.crop_factor = sources
@@ -89,11 +101,6 @@ pub fn lens_profile(
             .as_ref()
             .and_then(|db| db.camera_crop(&shot.camera_make, &shot.camera_model));
     }
-    let hint = amb_lens::ProfileHint {
-        name: develop.lens.profile_name.clone(),
-        filename: develop.lens.profile_filename.clone(),
-    };
-    amb_lens::resolve(shot, &hint, sources.lcp.as_ref(), sources.db.as_ref())
 }
 
 /// The camera profile called `name` for `img`'s camera (none for rendered
@@ -130,6 +137,9 @@ pub fn resolve(img: &mut CameraImage, develop: &mut DevelopSettings, sources: &S
     }
     if let Some(name) = develop.profile_name.clone() {
         develop.camera_profile = camera_profile(img, &name, sources);
+    }
+    if develop.transform != Default::default() {
+        fill_crop_factor(img, sources);
     }
     if develop.transform.needs_upright() {
         // Too few lines stays uncorrected.
@@ -253,6 +263,36 @@ mod tests {
         };
         assert!(mean(&b) > mean(&a), "Exposure +1 brightens");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_transform_knows_the_photos_focal_length_without_a_lens_profile() {
+        let mut db = LensfunDb::load_files(Vec::<std::path::PathBuf>::new());
+        let xml = "<lensdatabase><camera><maker>Maker</maker><model>Body</model>\
+                   <mount>M</mount><cropfactor>1.6</cropfactor></camera></lensdatabase>";
+        db.load_str(xml, Path::new("test.xml")).unwrap();
+        let sources = Sources {
+            db: Some(db),
+            ..Default::default()
+        };
+        let dir = std::env::temp_dir().join(format!("amb-ops-focal-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let raw = dir.join("edges.dng");
+        let chart = amb_testkit::patterns::generate("edges").unwrap();
+        amb_testkit::dng::write(&raw, &chart, &Default::default()).unwrap();
+        let mut img = amb_engine::raw::load(&raw).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        img.shot.camera_make = "Maker".into();
+        img.shot.camera_model = "Body".into();
+        img.shot.focal_mm = Some(20.0);
+
+        // Nothing needs it: not looked up.
+        develop(&mut img, &BTreeMap::new(), &sources);
+        assert_eq!(img.shot.focal_35mm(), None);
+        let vertical = [("PerspectiveVertical".to_string(), Value::Number(50.0))];
+        let d = develop(&mut img, &vertical.into_iter().collect(), &sources);
+        assert!(!d.lens.profile_enable);
+        assert_eq!(img.shot.focal_35mm(), Some(32.0));
     }
 
     #[test]

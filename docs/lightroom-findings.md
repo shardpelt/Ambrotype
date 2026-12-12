@@ -123,13 +123,13 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 | What | Before | Lightroom (measured) | Now |
 |---|---|---|---|
 | Transform X, Y | 21–63 px off on 3:2 (of 1024) | ±50 moves 0.375 of a 4:3 frame, 0.405 of a 3:2 one: 0.45 × diagonal / short side at ±100 | 0.01–0.13 px |
-| Rotate, Scale, Aspect | Signs and sizes wrong | Rotate clockwise and Y up when positive; Aspect ±100 is a ratio of 1.2 | Under 1 px |
-| Vertical, Horizontal | – | Not linear | Unchanged: ±10 is 3–5 px off (of 2048), ±25 8–13, ±75 31–39 |
-| Upright's modes | Numbers mixed up | 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided; it renders from the matrix it stored (`UprightTransform_N`, 3×3 in fractions of the frame) | The same from a stored matrix (0.05 px; mode 4 is 12.5 px off). From our own lines 4–5 px median, up to 74 |
+| Rotate, Scale, Aspect | Signs and sizes wrong | Rotate clockwise and Y up when positive; Aspect's ratio is 1 + 0.2 · \|a\| / 100 (one over it when negative), the area kept. Order: Upright, Rotate, Vertical and Horizontal, Aspect and Scale, X and Y | Under 0.1 px |
+| Vertical, Horizontal | ±10 3–5 px off (of 2048), ±25 8–13, ±75 31–39; before that a 30° camera turn | In half diagonals: 1 / (1 − p·x) along the direction, p 0.6 at ±100, and a stretch along it of 1.0017 at 10, 1.0166 at 25, 1.1074 at 50, 1.3230 at 75, 1.6798 at 100 (35 mm). 32 mm: 1.0789 at 50, 1.5634 at 100. 54 mm (of the whole sensor): p 0.536, 1.2785 and 2.2453. No focal length in the file: 35 mm | 0.03–0.06 px; the 32 mm raw 0.2–1.8 px of 1024 (the formula: [design/transform.md](design/transform.md)) |
+| Upright's modes | Numbers mixed up; our own result 18–53 px off on the facade (of 1024) | 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided; it renders from the matrix it stored (`UprightTransform_N`, 3×3 in fractions of the frame), or solves afresh when it has none yet. Each is a pure camera turn (tilt, then roll) for the photo's focal length, 4/3 of half the diagonal (28.8 mm) when unknown; the inner corners' box centred; scaled to fill the frame, or one side only when that would keep under about 0.765 of the photo | The same from a stored matrix (0.05 px). From our own lines: Vertical 1–4 px on two photos, the others 2–25 |
 | Guided | – | `UprightFourSegments_N` is a guide as `x1,y1,x2,y2`, the matrix is `UprightTransform_5` | The guides are read |
 | Manual Distortion | A third as strong: 23–43 px off at ±50 (of 1024) | Source radius r(1 + c) / (1 + c·r²), c 0.406 at +100 and −0.499 at −100, in proportion | 0.2–5 px |
 | Lens profiles | lensfun's | Its own | Unchanged; on the a6400 our profile's amounts do nothing (to find) |
-| A turned crop that leaves the photo | Left as it is | Pulled in when read: the full 3:2 frame at +3° becomes 0.034–0.966, +10° 0.082–0.918, +20° 0.099–0.901, −10° 0.142–0.858 | Not pulled in |
+| A turned crop that leaves the photo | Left as it is (12 px off at −10° on 3:2, of 1024) | Pulled in when read: shrunk about its centre until the upright box round it fits, then moved the least. The full 4:3 frame at +3° becomes 0.034–0.966, +10° 0.082–0.918, +20° 0.099–0.901, −10° 0.142–0.858 | The same to six decimals (0.01 px) |
 | `ReshapeAmount` | Not read | A barrel with blank corners, nearly the same at 50 and 100 | Not built |
 
 ## Profiles and presets

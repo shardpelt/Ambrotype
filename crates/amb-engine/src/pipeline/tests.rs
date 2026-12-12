@@ -1088,6 +1088,18 @@ fn crop_tags_parse_and_render() {
 }
 
 #[test]
+fn a_turned_crop_is_pulled_into_the_photo_and_its_size_says_so() {
+    // The whole frame at 10 degrees: Lightroom keeps 0.0820 to 0.9180 of it.
+    let img = camera(400, 300, |_, _| [0.5; 3]);
+    let s = linear(&[("HasCrop", "True"), ("CropAngle", "10")]);
+    let out = render(&img, &s);
+    assert_eq!((out.width, out.height), (373, 189));
+    assert_eq!(output_size(&img, &s), (out.width, out.height));
+    let dark = out.rgb.iter().filter(|v| **v < 0.45).count();
+    assert_eq!(dark, 0, "no blank corners");
+}
+
+#[test]
 fn crop_renders_the_sub_rectangle() {
     let img = camera(200, 100, ramp);
     let full = render(&img, &linear(&[]));

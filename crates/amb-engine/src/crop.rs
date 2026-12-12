@@ -58,6 +58,29 @@ impl Default for Crop {
 }
 
 impl Crop {
+    /// [`Crop::geometry`] of the crop as Lightroom renders it: a turned one
+    /// that leaves the photo is pulled in first ([`pulled_in`]). What the
+    /// pipeline uses.
+    pub fn rendered(&self, width: usize, height: usize) -> Option<CropGeometry> {
+        let mut c = *self;
+        let values = [c.left, c.top, c.right, c.bottom, c.angle];
+        if c.enabled && width > 0 && height > 0 && values.iter().all(|v| v.is_finite()) {
+            let (w, h) = (width as f64, height as f64);
+            let turn = ANGLE_SIGN * c.angle.clamp(-MAX_ANGLE, MAX_ANGLE);
+            let (tl, br) = pulled_in(
+                (c.left * w, c.top * h),
+                (c.right * w, c.bottom * h),
+                turn.to_radians().sin_cos(),
+                (w, h),
+            );
+            if tl != (c.left * w, c.top * h) || br != (c.right * w, c.bottom * h) {
+                (c.left, c.top) = (tl.0 / w, tl.1 / h);
+                (c.right, c.bottom) = (br.0 / w, br.1 / h);
+            }
+        }
+        c.geometry(width, height)
+    }
+
     /// The resampling geometry for an image of `width`×`height` (the frame the
     /// coordinates refer to). `None` when the crop is off, degenerate or the
     /// whole unrotated frame.
@@ -101,6 +124,50 @@ impl Crop {
         };
         (!g.is_identity(width, height)).then_some(g)
     }
+}
+
+/// How far outside the photo a turned crop may reach before it is pulled in,
+/// in pixels (Lightroom writes the corners with six decimals).
+const OUTSIDE: f64 = 0.02;
+
+/// The corners (top-left, bottom-right, in pixels) of a crop turned by the
+/// angle of `sin_cos`, pulled inside the `frame` as Lightroom does when it
+/// reads one that leaves the photo: made smaller about its centre, in its own
+/// shape, until it fits the photo's size, then moved the least that puts it
+/// inside. A crop inside the photo, or an unturned one, stays as it is.
+/// Checked on nine boxes Lightroom rewrote (the trial's `18-last`).
+fn pulled_in(
+    tl: (f64, f64),
+    br: (f64, f64),
+    (sin, cos): (f64, f64),
+    frame: (f64, f64),
+) -> ((f64, f64), (f64, f64)) {
+    let d = (br.0 - tl.0, br.1 - tl.1);
+    let (crop_w, crop_h) = (d.0 * cos + d.1 * sin, d.1 * cos - d.0 * sin);
+    if sin == 0.0 || crop_w <= 0.0 || crop_h <= 0.0 {
+        return (tl, br);
+    }
+    // The upright box round the turned crop, which has the same centre.
+    let half = (
+        0.5 * (crop_w * cos + crop_h * sin.abs()),
+        0.5 * (crop_w * sin.abs() + crop_h * cos),
+    );
+    let centre = (0.5 * (tl.0 + br.0), 0.5 * (tl.1 + br.1));
+    let inside = |c: f64, half: f64, size: f64| c - half >= -OUTSIDE && c + half <= size + OUTSIDE;
+    if inside(centre.0, half.0, frame.0) && inside(centre.1, half.1, frame.1) {
+        return (tl, br);
+    }
+    let s = (0.5 * frame.0 / half.0)
+        .min(0.5 * frame.1 / half.1)
+        .min(1.0);
+    // (`max` then `min`, not `clamp`: rounding may cross the two ends.)
+    let moved = |c: f64, half: f64, size: f64| c.max(s * half).min(size - s * half);
+    let c = (
+        moved(centre.0, half.0, frame.0),
+        moved(centre.1, half.1, frame.1),
+    );
+    let d = (0.5 * s * d.0, 0.5 * s * d.1);
+    ((c.0 - d.0, c.1 - d.1), (c.0 + d.0, c.1 + d.1))
 }
 
 /// Output pixel → frame position map of a crop: an affine map (rotation and
@@ -252,6 +319,63 @@ mod tests {
         // The centre of the output is the centre of the crop.
         let mid = g.source(149.5, 74.5);
         assert!(close((mid.0 + 0.5, mid.1 + 0.5), (cx, cy)), "{mid:?}");
+    }
+
+    #[test]
+    fn a_turned_crop_that_leaves_the_photo_is_pulled_in_as_lightrooms() {
+        // What Lightroom Classic 16 made of these boxes on a 4:3 photo when
+        // it read them (the trial's `18-last`).
+        let (w, h) = (2048.0, 1536.0);
+        for (angle, asked, made) in [
+            (
+                3.0,
+                [0.0, 0.0, 1.0, 1.0],
+                [0.033981, 0.033981, 0.966019, 0.966019],
+            ),
+            (
+                10.0,
+                [0.0, 0.0, 1.0, 1.0],
+                [0.082012, 0.082012, 0.917988, 0.917988],
+            ),
+            (
+                20.0,
+                [0.0, 0.0, 1.0, 1.0],
+                [0.099402, 0.099402, 0.900598, 0.900598],
+            ),
+            (
+                -10.0,
+                [0.0, 0.0, 1.0, 1.0],
+                [0.141762, 0.141762, 0.858238, 0.858238],
+            ),
+            (
+                10.0,
+                [0.1, 0.0, 0.9, 1.0],
+                [0.103281, 0.004101, 0.896719, 0.995899],
+            ),
+            (
+                10.0,
+                [0.0, 0.2, 1.0, 0.8],
+                [0.042795, 0.225677, 0.957205, 0.774323],
+            ),
+            (10.0, [0.0, 0.0, 0.5, 0.5], [0.049052, 0.0, 0.549052, 0.5]),
+            (10.0, [0.5, 0.5, 1.0, 1.0], [0.450948, 0.5, 0.950948, 1.0]),
+            (10.0, [0.4, 0.1, 0.9, 0.6], [0.4, 0.1, 0.9, 0.6]),
+        ] {
+            let t = (ANGLE_SIGN * f64::to_radians(angle)).sin_cos();
+            let [l, u, r, b] = asked;
+            let (tl, br) = pulled_in((l * w, u * h), (r * w, b * h), t, (w, h));
+            let got = [tl.0 / w, tl.1 / h, br.0 / w, br.1 / h];
+            for (got, want) in got.iter().zip(made) {
+                assert!(
+                    (got - want).abs() < 2e-6,
+                    "{angle}° {asked:?}: {got} for {want}"
+                );
+            }
+            // And what it made stays as it is.
+            let [l, u, r, b] = made;
+            let (a, c) = ((l * w, u * h), (r * w, b * h));
+            assert_eq!(pulled_in(a, c, t, (w, h)), (a, c));
+        }
     }
 
     #[test]

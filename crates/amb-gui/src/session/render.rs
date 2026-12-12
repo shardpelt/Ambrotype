@@ -33,6 +33,9 @@ impl Session {
             develop.camera_profile = render::camera_profile(&self.full, &name, lens);
         }
         self.profile_note = develop.profile_note();
+        if develop.transform != Default::default() {
+            render::fill_crop_factor(&mut self.full, lens);
+        }
         let mode = develop.transform.upright_mode;
         // (Not when the sidecar keeps Lightroom's own correction for the mode.)
         if develop.transform.needs_upright() {
@@ -114,7 +117,7 @@ impl Session {
         let long = self.full.width.max(self.full.height);
         let crop_long = develop
             .crop
-            .geometry(self.full.width, self.full.height)
+            .rendered(self.full.width, self.full.height)
             .map_or(long, |g| g.width.max(g.height).max(1));
         let max_edge = (max_edge as f64 * long as f64 / crop_long as f64).round() as usize;
         let max_edge = max_edge.clamp(256, 4096);
@@ -396,7 +399,7 @@ impl Session {
         let (develop, _) = DevelopSettings::from_settings(self.state.settings());
         let (w, h) = (self.full.width, self.full.height);
         let o = self.full.metadata.orientation;
-        let g = develop.crop.geometry(w, h);
+        let g = develop.crop.rendered(w, h);
         let (cw, ch) = g.as_ref().map_or((w, h), |g| (g.width, g.height));
         let (s, t) = amb_export::geometry::stored_fraction(o, u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
         let (x, y) = (s * cw as f64 - 0.5, t * ch as f64 - 0.5);

@@ -9,7 +9,7 @@ impl Session {
         let (develop, _) = DevelopSettings::from_settings(self.state.settings());
         let (w, h) = (self.full.width, self.full.height);
         let o = self.full.metadata.orientation;
-        let g = develop.crop.geometry(w, h);
+        let g = develop.crop.rendered(w, h);
         let (cw, ch) = g.as_ref().map_or((w, h), |g| (g.width, g.height));
         let to_frame = |u: f64, v: f64| -> (f64, f64) {
             let (s, t) = amb_export::geometry::stored_fraction(o, u, v);
@@ -307,8 +307,14 @@ impl Session {
             .collect();
         let (develop, _) = DevelopSettings::from_settings(self.state.settings());
         let k = &develop.calibration.transform;
-        let found = upright::guided(&stored, self.full.width, self.full.height, k)
-            .ok_or("draw a guide along a line that should be vertical or horizontal")?;
+        let found = upright::guided(
+            &stored,
+            self.full.width,
+            self.full.height,
+            self.full.shot.focal_35mm(),
+            k,
+        )
+        .ok_or("draw a guide along a line that should be vertical or horizontal")?;
         let set = |name: &str, v: f64| {
             if v == 0.0 {
                 Command::ResetParam { name: name.into() }

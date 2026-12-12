@@ -275,10 +275,6 @@ const HUE: (f64, f64) = (0.0, 360.0);
 const SAT: (f64, f64) = (0.0, 100.0);
 const LUM: (f64, f64) = (-100.0, 100.0);
 
-/// Correction fields that change the image but are not rendered yet (besides
-/// the sliders marked so in [`LOCAL_SLIDERS`]).
-pub const UNRENDERED_FIELDS: &[&str] = &["LocalPointColors"];
-
 pub fn local_slider(tag: &str) -> Option<&'static LocalSlider> {
     LOCAL_SLIDERS.iter().find(|s| s.tag == tag)
 }

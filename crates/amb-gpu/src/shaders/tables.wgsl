@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Table stages: a .cube LUT (pipeline/camera.rs `apply_lut`, lut.rs
-// `CubeLut::apply`), highlight roll-off (rolloff.rs) and a camera profile's
-// hue/sat and look tables (profile.rs `HsvTable::apply`).
+// `CubeLut::apply`), highlight roll-off (rolloff.rs), Point Color
+// (point_color.rs `PointColors::apply`) and a camera profile's hue/sat and
+// look tables (profile.rs `HsvTable::apply`).
 
 // Where a table is in `tables` (in floats), and its shape; `at` is
 // 0xffffffff for a table that isn't there.
@@ -346,4 +347,67 @@ fn profile_curve(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_work
     img[i * 3u] = out[0];
     img[i * 3u + 1u] = out[1];
     img[i * 3u + 2u] = out[2];
+}
+
+// ---------------------------------------------------------------- Point Color
+
+// Floats per swatch in `tables` (point_color.rs NUMBERS): the hue, the turn,
+// the saturation and value gains less 1, and three fall-offs of four.
+const SWATCH: u32 = 16u;
+const VALUE_POWER: f32 = 0.577;
+const FALL_POWER: f32 = 1.75;
+
+// One side of a fall-off: 0 at `outer`, 1 from `inner` on.
+fn fall_side(x: f32, outer: f32, inner: f32) -> f32 {
+    let across = max(abs(inner - outer), 1e-4) * select(1.0, -1.0, inner < outer);
+    return clamp((x - outer) / across, 0.0, 1.0);
+}
+
+fn fall(x: f32, at: u32) -> f32 {
+    return fall_side(x, tables[at], tables[at + 1u]) * fall_side(x, tables[at + 3u], tables[at + 2u]);
+}
+
+@compute @workgroup_size(256)
+fn point_color(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
+    let i = pixel_index(id, g);
+    if (i >= size.pixels) {
+        return;
+    }
+    let c = load_px(i);
+    let value = max(c.x, max(c.y, c.z));
+    let d = value - min(c.x, min(c.y, c.z));
+    if (!(value > 0.0 && d > 0.0)) {
+        return;
+    }
+    var hue = 0.0;
+    if (value == c.x) {
+        hue = (c.y - c.z) / d;
+    } else if (value == c.y) {
+        hue = 2.0 + (c.z - c.x) / d;
+    } else {
+        hue = 4.0 + (c.x - c.y) / d;
+    }
+    hue *= 60.0;
+    let sat = d / value;
+    let v = pow(value, VALUE_POWER);
+    var turn = 0.0;
+    var sat_gain = 1.0;
+    var value_gain = 1.0;
+    for (var s = 0u; s + SWATCH <= arrayLength(&tables); s += SWATCH) {
+        let off = hue - tables[s] + 180.0;
+        let near = off - 360.0 * floor(off / 360.0) - 180.0;
+        let w = pow(fall(near, s + 4u) * fall(sat, s + 8u) * fall(v, s + 12u), FALL_POWER);
+        turn += tables[s + 1u] * w;
+        sat_gain *= 1.0 + tables[s + 2u] * w;
+        value_gain *= 1.0 + tables[s + 3u] * w;
+    }
+    if (turn == 0.0 && sat_gain == 1.0 && value_gain == 1.0) {
+        return;
+    }
+    let to_sat = min(sat * sat_gain, max(sat, 1.0));
+    let sextant = (hue + turn) / 60.0;
+    let k6 = vec3<f32>(5.0, 3.0, 1.0) + sextant;
+    let k = k6 - 6.0 * floor(k6 / 6.0);
+    let far = clamp(min(k, 4.0 - k), vec3<f32>(0.0), vec3<f32>(1.0));
+    store_px(i, value * value_gain * (1.0 - to_sat * far));
 }

@@ -440,6 +440,7 @@ impl Gpu {
                     k.tone_curve
                         .dispatch(self, &mut enc, &[&img, &size, &params, &luts], n);
                 }
+                Step::PointColor(p) => self.point_color_step(&mut enc, &img, &size, n, p),
                 Step::Color(cp) => {
                     let params = self.storage(&color_params(cp));
                     let none = [0.0];

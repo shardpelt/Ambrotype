@@ -44,6 +44,7 @@ use crate::glow::Glow;
 use crate::lens::{self, Defringe};
 use crate::local::LocalContrast;
 use crate::math::smoothstep_f64 as smoothstep;
+use crate::point_color::PointColors;
 use crate::tone::{self, ToneControls};
 use crate::{dehaze, detail, local};
 
@@ -164,7 +165,7 @@ impl LocalAdjustments {
     }
 
     fn from_correction(c: &BTreeMap<String, Value>) -> LocalAdjustments {
-        let amount = num(c, "CorrectionAmount").unwrap_or(1.0).clamp(0.0, 1.0);
+        let amount = amount(c);
         let ui = |tag: &str| -> f64 {
             let s = masks::local_slider(tag).expect("known slider");
             let mut v = num(c, tag).map_or(s.default, |v| v * s.scale);
@@ -381,6 +382,15 @@ pub struct Correction {
     pub adjust: LocalAdjustments,
     /// The mask's own point curves (`MainCurve`, `RedCurve`, ...).
     pub curves: Option<std::sync::Arc<LocalCurves>>,
+    /// The mask's own Point Color swatches (`LocalPointColors`).
+    pub point_colors: Option<PointColors>,
+}
+
+impl Correction {
+    /// Whether the mask does anything to the photo.
+    fn changes_anything(&self) -> bool {
+        !self.adjust.is_neutral() || self.curves.is_some() || self.point_colors.is_some()
+    }
 }
 
 /// A mask's point curves: the RGB curve, then per channel, on encoded values
@@ -498,7 +508,7 @@ impl Masks {
         let mut out = Vec::new();
         for c in &self.corrections {
             let shown = self.overlay.is_some() && self.overlay == c.index;
-            if !shown && c.adjust.is_neutral() && c.curves.is_none() {
+            if !shown && !c.changes_anything() {
                 continue;
             }
             let shapes = c.parts.iter().map(|p| &p.shape);
@@ -535,6 +545,11 @@ impl Masks {
             c.parts.iter().any(|p| f(&p.shape)) || c.range.as_ref().is_some_and(|(s, _)| f(s))
         })
     }
+}
+
+/// The mask's Amount, 0..1.
+fn amount(c: &BTreeMap<String, Value>) -> f64 {
+    num(c, "CorrectionAmount").unwrap_or(1.0).clamp(0.0, 1.0)
 }
 
 fn read_correction(tag: &str, c: &BTreeMap<String, Value>, notes: &mut Vec<String>) -> Correction {
@@ -586,11 +601,6 @@ fn read_correction(tag: &str, c: &BTreeMap<String, Value>, notes: &mut Vec<Strin
         }
         (shape, flag(r, "Invert").unwrap_or(false))
     });
-    for field in masks::UNRENDERED_FIELDS {
-        if c.get(*field).is_some_and(|v| !is_neutral_field(field, v)) {
-            notes.push(format!("{tag}: {field} in \"{name}\""));
-        }
-    }
     for s in masks::LOCAL_SLIDERS.iter().filter(|s| !s.rendered) {
         if num(c, s.tag).is_some_and(|v| v != 0.0) {
             notes.push(format!("{tag}: {} in \"{name}\"", s.tag));
@@ -603,16 +613,11 @@ fn read_correction(tag: &str, c: &BTreeMap<String, Value>, notes: &mut Vec<Strin
         range,
         adjust: LocalAdjustments::from_correction(c),
         curves: LocalCurves::read(c).map(std::sync::Arc::new),
+        point_colors: c
+            .get("LocalPointColors")
+            .and_then(PointColors::read)
+            .and_then(|p| p.scaled(amount(c))),
     }
-}
-
-/// Curves at the identity and zeroed sliders change nothing.
-fn is_neutral_field(field: &str, v: &Value) -> bool {
-    if field.ends_with("Curve") {
-        return amb_presets::curve_points(v)
-            .is_none_or(|pts| pts.iter().all(|(x, y)| (x - y).abs() < 1e-6));
-    }
-    v.as_f64() == Some(0.0)
 }
 
 fn read_shape(kind: &MaskKind, entries: &[&BTreeMap<String, Value>]) -> Shape {

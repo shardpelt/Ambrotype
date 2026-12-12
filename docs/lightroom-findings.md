@@ -64,7 +64,7 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 | Color Grading, split toning | OkLab wheels: 4–8 / 10–15, gain 0.09–0.5 | One curve per channel in linear ProPhoto; formulas in §6 Results 6b | The same: 0.02–0.5 median, gain 0.98–1.02. `crates/amb-engine/src/grading.rs` |
 | Calibration | – | – | Unchanged: 2.3–4.8 / 4.5–6.5 |
 | B&W mixer | – | – | Unchanged: 5.8 / 25, gain 0.88 |
-| Point Color | Not built | Format below; its effect on our charts is small (0.01 / 2.5) | Not built |
+| Point Color | Not built | Works on the hue, saturation and brightness of linear ProPhoto; rule and fall-offs below | Adds 0.01 / 0.02–0.56, gain 0.99–1.07 (not rendered, it missed up to 9 p95) |
 
 ## Presence, effects, detail
 
@@ -98,7 +98,7 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 | Hue | Not read | A turn of the encoded colour about the greys, −1 to 1 for −180° to 180° | The same: 0.14–0.38 / 0.8–4.8 |
 | Grain, Glow | Not read | Fractions, 0 to 1. Grain g is Amount 100·g·(1 + 0.343·(1 − g)) at the default Size and Roughness; Glow 1 is Amount 100 | The same |
 | Colour grading, curves, Refine Saturation | Grading not read | The global ones, pixel for pixel, through the mask | The same |
-| Point Color | – | Written as the global swatches | Not built |
+| Point Color | – | Written as the global swatches, and the same colour maths | Adds 0.01 / 0.08, gain 1.00 |
 
 **Radial fall-off**, the share of the effect by distance from the centre (1 is the ellipse):
 
@@ -150,9 +150,12 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 - **Grain in a mask** gets a new `GrainSeed` each time a photo is read; the global grain has none.
 - **Red eye** is `RedEyeInfo`, spots need `Seed`, `Alpha`, `CenterValue` and `PerimeterValue` ([design/spot-removal.md](design/spot-removal.md)).
 - **Radial masks:** (Left, Top) and (Right, Bottom) are the box's corners after the turn, `Angle` is clockwise. Brush erasing is a stroke of `MaskValue` 0.
-- **Point Color** (`PointColors`, one line of 19 numbers per swatch): 1–3 the sampled hue in radians, saturation, luminance; 4–6 the shifts as fractions; 7 the range as a fraction; 8–19 three four-point fall-offs, which depend on the sample. Two swatches as stored, with Hue +20, Sat −30, Lum +10, Range 50 and Hue −15, Range 70:
+- **Point Color** (`PointColors`, one line of 19 numbers per swatch): 1–3 the sampled hue in sixths of the colour wheel (0–6; it was first read as radians), saturation and brightness, all in linear ProPhoto's HSV; 4–6 the shifts as fractions; 7 the range as a fraction; 8–19 three four-point fall-offs, which depend on the sample. Two swatches as stored, with Hue +20, Sat −30, Lum +10, Range 50 and Hue −15, Range 70:
   - `0.352951, 0.684448, 0.203451, 0.2, -0.3, 0.1, 0.5, 0, 0, 0.33, 0.67, 1, 0, 0.5, 0.86, 1, 0, 0.31, 0.67, 1`
   - `1.325340, 0.517528, 0.413391, -0.15, 0, 0, 0.7, 0, 0, 0.33, 0.67, 1, 0, 0.34, 0.70, 1, 0, 0.5, 0.86, 1`
+  - Fitted (`pc7.py`–`pc12.py`): at full weight Hue ±100 turns 35°, Saturation scales by 1 + 0.9 × shift (− divides), Luminance by (1 + 0.5 × shift)² (− divides). The weight is the product of three fall-offs (hue, saturation, brightness), each rising as a ramp to the power 1.75.
+  - The hue reaches 45.4° each side, flat over 1.1 + 0.195 × range² of the stored ramp. The stored ramps of saturation and brightness widen towards their outer ends by range² (saturation 0.23 below and 0.585 above; brightness 0.571 and 0.109), and brightness is taken to the power 0.577 first.
+  - A swatch of all −1 is an empty one.
   - `ColorVariance` is a list beside it, one value per swatch. A swatch whose colour can't exist is dropped: a red of saturation 0.7 at luminance 0.5 was, at 0.2 it wasn't.
 - **An HDR merge** is a DNG 1.7 with JPEG XL. A merged DNG of ours keeps its light above white only with a raised `WhiteLevel` and `BaselineExposure`.
 

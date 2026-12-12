@@ -227,7 +227,7 @@ amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
   3  base look (or the camera profile's tone curve) → Highlights/Shadows (local: guided-filter base) → Contrast, Whites, Blacks (global curve)
      → local tone sliders
   4  Texture / Clarity (then local Texture, Clarity, Saturation, Color)
-  5  Vibrance, Saturation, HSL (or the B&W mix), Color Grading → parametric + point curves
+  5  Point Color (point_color.rs) → Vibrance, Saturation, HSL (or the B&W mix), Color Grading → parametric + point curves
      → a .cube LUT (amb:LUT, lut.rs)
   6  noise reduction → sharpening (then local Noise, Sharpness)
   7  post-crop vignette → grain → mask overlay (editor) → paint blank lens areas

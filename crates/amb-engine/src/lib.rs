@@ -51,6 +51,7 @@ pub mod pano;
 pub mod pipeline;
 pub mod plan;
 pub mod plugin_effects;
+pub mod point_color;
 pub mod primaries;
 pub mod profile;
 pub mod raster;

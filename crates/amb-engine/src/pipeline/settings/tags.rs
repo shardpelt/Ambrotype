@@ -17,6 +17,7 @@ pub const RENDERED_TAGS: &[&str] = &[
     "Shadows2012",
     "Whites2012",
     "Blacks2012",
+    "PointColors",
     "Vibrance",
     "Saturation",
     "ConvertToGrayscale",

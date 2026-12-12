@@ -992,7 +992,7 @@
    "min": null,
    "max": null,
    "default": null,
-   "status": "planned"
+   "status": "approx"
   },
   {
    "name": "ColorGradeMidtoneHue",

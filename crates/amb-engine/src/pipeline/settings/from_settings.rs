@@ -103,6 +103,9 @@ impl DevelopSettings {
         // Camera Raw reuses SplitToningBalance as the Color Grading balance.
         g.balance = num(settings, "SplitToningBalance").unwrap_or(0.0);
         s.color = c;
+        s.point_colors = settings
+            .get("PointColors")
+            .and_then(crate::point_color::PointColors::read);
         s.dehaze = num(settings, "Dehaze").unwrap_or(0.0);
         s.local = LocalContrast {
             texture: num(settings, "Texture").unwrap_or(0.0),
@@ -202,13 +205,17 @@ impl DevelopSettings {
                     (Some(v), Some(d)) => (v - d).abs() < 1e-9,
                     _ => false,
                 };
-                !is_default && k.as_str() != "ToneCurveName2012"
+                // Variance has a note of its own, when there is any.
+                !is_default && !["ToneCurveName2012", "ColorVariance"].contains(&k.as_str())
             })
             .cloned()
             .collect();
         not_rendered.extend(mask_notes);
         not_rendered.extend(spot_notes);
         not_rendered.extend(unused_legacy);
+        if crate::point_color::varies(settings) {
+            not_rendered.push("ColorVariance (Point Color's Variance)".to_string());
+        }
         if let Some(path) = text(settings, "amb:LUT") {
             let amount = num(settings, "amb:LUTAmount")
                 .unwrap_or(100.0)

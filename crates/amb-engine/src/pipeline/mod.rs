@@ -656,6 +656,9 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     stages.mark("texture/clarity");
 
     // 5. Colour, then parametric and point curves.
+    if let Some(p) = &s.point_colors {
+        p.apply_image(&mut out, None);
+    }
     let rgb_lut = s.curve_rgb.as_ref().map(|c| c.lut(LUT));
     let channel_luts: Vec<Option<Vec<f32>>> = s
         .curve_channels

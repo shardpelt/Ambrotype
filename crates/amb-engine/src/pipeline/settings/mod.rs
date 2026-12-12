@@ -138,6 +138,8 @@ pub struct DevelopSettings {
     pub exposure_ev: f64,
     pub tone: ToneControls,
     pub color: ColorControls,
+    /// Point Color's swatches (`PointColors`).
+    pub point_colors: Option<crate::point_color::PointColors>,
     pub parametric: ParametricCurve,
     pub curve_rgb: Option<Spline>,
     /// `CurveRefineSaturation` as 0..1 (1, the default, is Lightroom's plain
@@ -198,6 +200,7 @@ impl Default for DevelopSettings {
             parametric: ParametricCurve::default(),
             curve_rgb: None,
             curve_refine: 1.0,
+            point_colors: None,
             curve_channels: [None, None, None],
             dehaze: 0.0,
             local: LocalContrast::default(),

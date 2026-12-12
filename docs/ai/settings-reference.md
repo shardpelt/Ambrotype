@@ -250,7 +250,7 @@ Targeted changes to one sampled colour (up to eight swatches): Hue/Saturation/Lu
 
 | Tag | Control | Kind | Range | Default | Status | Description |
 |---|---|---|---|---|---|---|
-| `PointColors` | Point Color swatches | seq |  |  | planned | List of Point Color swatches (sampled colour, Hue/Saturation/Luminance Shift, Variance, Range). Edit through presets; structure is not documented by Adobe. |
+| `PointColors` | Point Color swatches | seq |  |  | rendered (approx.) | Up to eight swatches, each moving the colours near a sampled one. One text of 19 numbers per swatch: the sampled hue (0 to 6 round the circle, 0 red, 2 green, 4 blue), saturation and brightness (0 to 1); the hue, saturation and luminance shifts (-1 to 1); the range (0 to 1); then the fall-offs over hue (0, .33, .67, 1), saturation and brightness, four points each from 0 to 1. Variance isn't rendered. |
 
 <a id="color-grading"></a>
 

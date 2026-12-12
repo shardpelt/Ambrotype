@@ -10,6 +10,8 @@ pub struct Drawn {
     planes: Vec<(LocalAdjustments, Vec<f32>)>,
     /// The masks with point curves, and where they apply.
     curves: Vec<(std::sync::Arc<LocalCurves>, Vec<f32>)>,
+    /// The masks with Point Color swatches, and where they apply.
+    point_colors: Vec<(PointColors, Vec<f32>)>,
     overlay: Option<Vec<f32>>,
     /// The part of the output the planes cover.
     tile: Tile,
@@ -113,6 +115,7 @@ pub fn draw_in(
     };
     let mut planes = Vec::new();
     let mut curves = Vec::new();
+    let mut point_colors = Vec::new();
     let mut overlay = None;
     let mut targets = Targets {
         given: colour_targets,
@@ -122,7 +125,7 @@ pub fn draw_in(
     };
     for c in &masks.corrections {
         let shown = masks.overlay.is_some() && masks.overlay == c.index;
-        if !shown && c.adjust.is_neutral() && c.curves.is_none() {
+        if !shown && !c.changes_anything() {
             continue;
         }
         let alpha = draw_correction(c, &frame, &reference, &mut targets);
@@ -132,6 +135,9 @@ pub fn draw_in(
         if let Some(k) = &c.curves {
             curves.push((k.clone(), alpha.clone()));
         }
+        if let Some(p) = &c.point_colors {
+            point_colors.push((p.clone(), alpha.clone()));
+        }
         if !c.adjust.is_neutral() {
             planes.push((c.adjust, alpha));
         }
@@ -139,6 +145,7 @@ pub fn draw_in(
     Drawn {
         planes,
         curves,
+        point_colors,
         overlay,
         tile: *tile,
         colour_targets: targets.measured,
@@ -421,7 +428,7 @@ impl Drawn {
     }
 
     /// Hue, then Saturation and the Color tint in OkLab, then the mask's own
-    /// colour grading.
+    /// colour grading and Point Color.
     pub fn apply_color(&self, img: &mut Image, cal: &Calibration) {
         let k = &cal.masks;
         let ok = OkLab::new();
@@ -469,6 +476,9 @@ impl Drawn {
                         *v += (g - *v) * m;
                     }
                 });
+        }
+        for (p, alpha) in &self.point_colors {
+            p.apply_image(img, Some(alpha));
         }
     }
 

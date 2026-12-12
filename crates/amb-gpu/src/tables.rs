@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The table stages on the GPU: a `.cube` LUT, highlight roll-off and a
-//! camera profile's hue/sat and look tables and its tone curve. Tables sit in one storage
-//! buffer (not 3D textures), so the lookups are the CPU's own, interpolated
+//! The table stages on the GPU: a `.cube` LUT, highlight roll-off, Point
+//! Color's swatches and a camera profile's hue/sat and look tables and its
+//! tone curve. Tables sit in one storage buffer (not 3D textures), so the lookups are the CPU's own, interpolated
 //! the same way.
 
 use amb_engine::plan::{LutPlan, ProfileTablesPlan};
+use amb_engine::point_color::PointColors;
 use amb_engine::profile::{HsvTable, ToneCurve};
 use amb_engine::rolloff;
 use bytemuck::{Pod, Zeroable};
@@ -72,6 +73,7 @@ pub(crate) struct TableKernels {
     rolloff: Kernel,
     profile_tables: Kernel,
     profile_curve: Kernel,
+    point_color: Kernel,
 }
 
 impl TableKernels {
@@ -85,6 +87,7 @@ impl TableKernels {
             rolloff: k("rolloff"),
             profile_tables: k("profile_tables"),
             profile_curve: k("profile_curve"),
+            point_color: k("point_color"),
         }
     }
 }
@@ -198,6 +201,20 @@ impl Gpu {
         self.table_kernel(k, enc, (img, size, n), &TableParams::none(), floats);
     }
 
+    /// Point Color's swatches, their numbers as the tables.
+    pub(crate) fn point_color_step(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        img: &wgpu::Buffer,
+        size: &wgpu::Buffer,
+        n: usize,
+        colors: &PointColors,
+    ) {
+        let k = &self.kernels().tables.point_color;
+        let params = &TableParams::none();
+        self.table_kernel(k, enc, (img, size, n), params, colors.numbers());
+    }
+
     fn table_kernel(
         &self,
         kernel: &Kernel,
@@ -236,6 +253,25 @@ mod tests {
             let without = pipeline::render(&img, &settings(&tags[..3]));
             assert!(compare(&with.rgb, &without.rgb).1 > 1e-3);
         }
+    }
+
+    #[test]
+    fn point_color() {
+        let ramps = "0, .33, .67, 1, 0, .5, .86, 1, 0, .31, .67, 1";
+        let swatch = |s: &str| Value::Text(format!("{s}, {ramps}"));
+        let tags = pixel_stages(&[(
+            "PointColors",
+            Value::Seq(vec![
+                swatch("0.2, .7, .2, .6, -.8, .5, 1"),
+                swatch("2.1, .7, .4, -.5, .4, -.6, .8"),
+                swatch("4.2, .7, .1, .3, 0, .4, .5"),
+            ]),
+        )]);
+        check("point colour", &tags);
+        let img = photo(160, 120);
+        let with = pipeline::render(&img, &settings(&tags));
+        let without = pipeline::render(&img, &settings(&tags[..tags.len() - 1]));
+        assert!(compare(&with.rgb, &without.rgb).1 > 1e-2);
     }
 
     /// Colours around 0..1 and beyond it, with ties between channels (greys,

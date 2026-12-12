@@ -95,6 +95,8 @@ pub enum Step {
         lut: Vec<f32>,
         lum_weights: [f32; 3],
     },
+    /// Point Color's swatches.
+    PointColor(crate::point_color::PointColors),
     Color(Box<ColorPlan>),
     Curves(Curves),
     /// Highlight roll-off at `amount` (0..100, as `rolloff::apply` takes it).
@@ -134,6 +136,7 @@ impl std::fmt::Debug for Step {
             Step::Grain(_) => "grain",
             Step::LuminanceNr(_) => "luminance noise reduction",
             Step::ToneCurve { .. } => "tone curve",
+            Step::PointColor(_) => "point colour",
             Step::Color(_) => "colour",
             Step::Curves(_) => "curves",
             Step::Rolloff { .. } => "highlight roll-off",
@@ -424,7 +427,10 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     if let Some(p) = local::plan(&s.local, &cal.local, tile.scale(), w, h) {
         steps.push(Step::Local(Box::new(p)));
     }
-    if any(|a| a.texture != 0.0 || a.clarity != 0.0) || any(|a| a.changes_colour()) {
+    if any(|a| a.texture != 0.0 || a.clarity != 0.0)
+        || any(|a| a.changes_colour())
+        || s.masks.corrections.iter().any(|c| c.point_colors.is_some())
+    {
         let cal = cal.clone();
         steps.push(masked(&drawn, "mask texture/colour", move |m, img| {
             m.apply_local_contrast(img, &cal);
@@ -432,6 +438,9 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         }));
     }
     // 5. Colour, then the curves.
+    if let Some(p) = s.point_colors.clone() {
+        steps.push(Step::PointColor(p));
+    }
     if !s.color.is_neutral() {
         steps.push(Step::Color(Box::new(
             ColorOp::new(&s.color, cal.color).plan(),

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Film grain (amb-engine's effects/mod.rs is the reference): white noise from
-// an integer hash of (x, y, seed), blurred at a fine and a coarse scale,
-// then a midtone-weighted log-normal luminance ratio. The hash is 64-bit,
+// Film grain (amb-engine's effects/mod.rs is the reference): two white noises
+// from an integer hash of (x, y, seed), blurred into a band-pass and a soft
+// noise, then added to the encoded channels (or, with Film response, a
+// density-weighted log-normal luminance ratio). The hash is 64-bit,
 // done here on pairs of u32 (lo, hi), so the noise is the CPU's bit for bit.
 
 struct Grain {
@@ -11,11 +12,11 @@ struct Grain {
     margin: u32,
     fine_len: u32,
     coarse_len: u32,
-    with_coarse: u32,
+    with_film: u32,
     seed_lo: u32,
     seed_hi: u32,
-    coarse_weight: f32,
-    inv_std: f32,
+    band: f32,
+    soft: f32,
     strength: f32,
     variance: f32,
     lum: array<f32, 3>,
@@ -25,7 +26,8 @@ struct Grain {
 }
 
 @group(0) @binding(0) var<storage, read_write> img: array<f32>;
-@group(0) @binding(1) var<storage, read_write> white: array<f32>;
+// `band·a + soft·b`, and `band·a` alone.
+@group(0) @binding(1) var<storage, read_write> white: array<vec2<f32>>;
 @group(0) @binding(2) var<storage, read_write> hfine: array<f32>;
 @group(0) @binding(3) var<storage, read_write> hcoarse: array<f32>;
 // The fine half kernel, then the coarse one.
@@ -70,12 +72,12 @@ fn mix64(z0: vec2<u32>) -> vec2<u32> {
     return xor_shr(z, 31u);
 }
 
-// Uniform noise in (−1, 1) with mean 0 (effects/mod.rs's hash_noise).
-fn hash_noise(x: i32, y: i32) -> f32 {
+// Two uniform noises in (−1, 1) with mean 0 (effects/mod.rs's hash_noises).
+fn hash_noises(x: i32, y: i32) -> vec2<f32> {
     let key = vec2<u32>(bitcast<u32>(x), bitcast<u32>(y));
     let z = mix64(add64(mul64(key, vec2<u32>(0x7F4A7C15u, 0x9E3779B9u)), vec2<u32>(gp.seed_lo, gp.seed_hi)));
-    let k = i32(z.y >> 8u);
-    return f32(2 * k + 1 - (1 << 24)) * (1.0 / 16777216.0);
+    let k = vec2<i32>(vec2<u32>(z.y >> 8u, ((z.y & 0xffu) << 16u) | (z.x >> 16u)));
+    return vec2<f32>(2 * k + 1 - (1 << 24)) * (1.0 / 16777216.0);
 }
 
 @compute @workgroup_size(256)
@@ -84,16 +86,18 @@ fn grain_white(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgr
     let pw = gp.w + 2u * gp.margin;
     if (i >= pw * (gp.h + 2u * gp.margin)) { return; }
     let m = i32(gp.margin);
-    white[i] = hash_noise(i32(i % pw) - m + gp.x0, i32(i / pw) - m + gp.y0);
+    let n = hash_noises(i32(i % pw) - m + gp.x0, i32(i / pw) - m + gp.y0);
+    let a = gp.band * n.x;
+    white[i] = vec2<f32>(a + gp.soft * n.y, a);
 }
 
-// Horizontal blur of every padded row at the image's columns, taps summed
-// in the CPU's order: the centre, then each mirrored pair.
-fn blur_row(row: u32, x: u32, k0: u32, len: u32) -> f32 {
+// Horizontal blur of every padded row at the image's columns, of one of the
+// noise planes (`which`), taps summed in the CPU's order: the centre, then each mirrored pair.
+fn blur_row(row: u32, x: u32, k0: u32, len: u32, which: u32) -> f32 {
     let c = row * (gp.w + 2u * gp.margin) + gp.margin + x;
-    var d = taps[k0] * white[c];
+    var d = taps[k0] * white[c][which];
     for (var t = 1u; t < len; t++) {
-        d += taps[k0 + t] * (white[c - t] + white[c + t]);
+        d += taps[k0 + t] * (white[c - t][which] + white[c + t][which]);
     }
     return d;
 }
@@ -104,9 +108,9 @@ fn grain_horizontal(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_w
     if (i >= gp.w * (gp.h + 2u * gp.margin)) { return; }
     let row = i / gp.w;
     let x = i % gp.w;
-    hfine[i] = blur_row(row, x, 0u, gp.fine_len);
-    if (gp.with_coarse == 1u) {
-        hcoarse[i] = blur_row(row, x, gp.fine_len, gp.coarse_len);
+    hfine[i] = blur_row(row, x, 0u, gp.fine_len, 0u);
+    if (gp.band != 0.0) {
+        hcoarse[i] = blur_row(row, x, gp.fine_len, gp.coarse_len, 1u);
     }
 }
 
@@ -115,21 +119,26 @@ fn grain_apply(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgr
     let i = pixel_index(id, g);
     if (i >= gp.w * gp.h) { return; }
     let w = gp.w;
-    // Vertical passes: inv_std·(fine − c·coarse), scales folded into the taps.
+    // Vertical passes: fine − coarse.
     let c = (i / w + gp.margin) * w + i % w;
-    var n = (taps[0] * gp.inv_std) * hfine[c];
+    var n = taps[0] * hfine[c];
     for (var t = 1u; t < gp.fine_len; t++) {
-        n += (taps[t] * gp.inv_std) * (hfine[c - t * w] + hfine[c + t * w]);
+        n += taps[t] * (hfine[c - t * w] + hfine[c + t * w]);
     }
-    if (gp.with_coarse == 1u) {
-        let s = -gp.coarse_weight * gp.inv_std;
+    if (gp.band != 0.0) {
         let k0 = gp.fine_len;
-        n += (taps[k0] * s) * hcoarse[c];
+        n -= taps[k0] * hcoarse[c];
         for (var t = 1u; t < gp.coarse_len; t++) {
-            n += (taps[k0 + t] * s) * (hcoarse[c - t * w] + hcoarse[c + t * w]);
+            n -= taps[k0 + t] * (hcoarse[c - t * w] + hcoarse[c + t * w]);
         }
     }
     var px = vec3<f32>(img[i * 3u], img[i * 3u + 1u], img[i * 3u + 2u]);
+    if (gp.with_film == 0u) {
+        for (var c = 0u; c < 3u; c++) {
+            img[i * 3u + c] = srgb_decode(max(srgb_encode(max(px[c], 0.0)) + gp.strength * n, 0.0));
+        }
+        return;
+    }
     let y = gp.lum[0] * px.x + gp.lum[1] * px.y + gp.lum[2] * px.z;
     // Not above 0 also skips NaN.
     if (!(y > 0.0)) { return; }

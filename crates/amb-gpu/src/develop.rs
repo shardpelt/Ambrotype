@@ -115,11 +115,11 @@ struct GrainParams {
     margin: u32,
     fine_len: u32,
     coarse_len: u32,
-    with_coarse: u32,
+    with_film: u32,
     seed_lo: u32,
     seed_hi: u32,
-    coarse_weight: f32,
-    inv_std: f32,
+    band: f32,
+    soft: f32,
     strength: f32,
     variance: f32,
     lum: [f32; 3],
@@ -398,7 +398,7 @@ impl Gpu {
                 }
                 Step::Grain(gp) => {
                     let (f, op) = (&gp.field, &gp.op);
-                    let with_coarse = f.coarse_weight != 0.0;
+                    let with_band = f.band != 0.0;
                     let m = f.margin;
                     let (w, h) = (plan.width, plan.height);
                     let params = self.storage(&GrainParams {
@@ -407,11 +407,11 @@ impl Gpu {
                         margin: m as u32,
                         fine_len: f.fine.len() as u32,
                         coarse_len: f.coarse.len() as u32,
-                        with_coarse: with_coarse as u32,
+                        with_film: op.film.is_some() as u32,
                         seed_lo: f.seed_key as u32,
                         seed_hi: (f.seed_key >> 32) as u32,
-                        coarse_weight: f.coarse_weight,
-                        inv_std: f.inv_std,
+                        band: f.band,
+                        soft: f.soft,
                         strength: op.strength,
                         variance: op.variance,
                         lum: op.lum,
@@ -419,11 +419,11 @@ impl Gpu {
                         y0: plan.origin.1 as i32,
                     });
                     let taps = self.upload(&[f.fine.as_slice(), &f.coarse].concat());
-                    let weight = self.upload(&op.weight);
+                    let weight = self.upload(op.film.as_deref().unwrap_or(&[0.0]));
                     let rows = w * (h + 2 * m);
-                    let white = self.buffer((w + 2 * m) * (h + 2 * m));
+                    let white = self.buffer(2 * (w + 2 * m) * (h + 2 * m));
                     let fine = self.buffer(rows);
-                    let coarse = self.buffer(if with_coarse { rows } else { 1 });
+                    let coarse = self.buffer(if with_band { rows } else { 1 });
                     let b = [&img, &white, &fine, &coarse, &taps, &weight, &params];
                     k.grain_white
                         .dispatch(self, &mut enc, &b, (w + 2 * m) * (h + 2 * m));

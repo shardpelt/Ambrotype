@@ -45,21 +45,22 @@
 //!   reach black); mixing with white lifts the blacks, the flat look Adobe
 //!   describes.
 //!
-//! *Grain.* Zero-mean white noise from an integer hash of `(x, y, seed)` is
-//! blurred at two scales: `fine` at a sigma set by GrainSize (defined at a
-//! 24 MP / 6000 × 4000 reference and scaled with the image's linear size) and
-//! `coarse` at a multiple of it. Roughness mixes them as `fine − (1 − r)·coarse`:
-//! Roughness 0 is a band-pass (regular grains of one size), 100 keeps the
-//! coarse octave (clumpy, uneven grain). Strength is resolution independent
-//! too: the field has unit deviation at the reference size, and at any other
-//! size the deviation of the reference field box-averaged to that size, so a
-//! small render (or preview) shows what the full render scaled down shows.
-//! Both are exact expected variances, computed from the blur kernels (the
-//! 2-D kernel's autocorrelation is a sum of separable terms). The field `n`
-//! of variance `V` is applied as a monochrome luminance ratio
-//! `exp(a·n − a²·V/2)` (mean-preserving, never negative), with `a` weighted by
-//! `4·L·(1 − L)` on CIE lightness so grain is strongest in the midtones and
-//! fades towards black and white. Colours do not shift.
+//! *Grain.* As measured on Lightroom Classic 16's renders (the trial's flats,
+//! ramp and raws, 2026-12-12): the sum of two independent noises, the same on
+//! all three channels, added to the sRGB-encoded values with one deviation at
+//! every tone, black and white included. With `G(s)` a Gaussian blur of `s`
+//! pixels, they are `band·(G(s) − G(√2·s))`, weighted by `1 − Roughness`
+//! (even grains of one size), and `soft·G(s)`, weighted by Roughness (clumps).
+//! GrainSize and the photo's size set `s`, and `s` sets both strengths; that
+//! is within 1% of Lightroom's spectrum at each size measured. The noise
+//! itself is ours: an integer hash of `(x, y, seed)`.
+//!
+//! A render smaller than the 24 MP (6000 × 4000) reference is taken as a photo
+//! of that size scaled down, so a small render (or preview) has the deviation
+//! of the full render box-averaged to its size: exact expected variances,
+//! computed from the blur kernels (the 2-D kernel's autocorrelation is a sum
+//! of separable terms). With Film response (ours) the same field is applied
+//! as a luminance ratio instead, weighted by the film's density.
 //!
 //! The field is computed tile by tile with a margin of procedural noise around
 //! each tile, so it never touches a frame-sized plane: memory stays small, the
@@ -74,6 +75,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::buffer::{Image, Tile, luminance_weights};
 use crate::math::smoothstep;
+use crate::math::{srgb_decode, srgb_encode};
 
 mod vignette;
 
@@ -183,19 +185,29 @@ pub struct EffectsStrengths {
     pub vignette_paint_opacity: f64,
     /// Encoding gamma of the Paint Overlay blend.
     pub vignette_paint_gamma: f64,
-    /// Grain blur sigma in pixels at GrainSize 0, for a 24 MP reference image.
+    /// Grain blur sigma, the part that GrainSize sets, in pixels at Size 0 for
+    /// a 24 MP photo. It scales with the photo's linear size.
     pub grain_sigma_min_px: f64,
-    /// Grain blur sigma in pixels at GrainSize 100, for a 24 MP reference image.
+    /// The same at GrainSize 100.
     pub grain_sigma_max_px: f64,
     /// Shape of the GrainSize → sigma mapping: `(size / 100)^exponent`.
     pub grain_size_exponent: f64,
-    /// Sigma of the coarse grain octave relative to the fine one.
+    /// Grain blur sigma added at any GrainSize and photo size, in pixels.
+    pub grain_sigma_floor_px: f64,
+    /// Sigma of the blur the band-pass noise loses, relative to its own.
     pub grain_octave_ratio: f64,
-    /// Log-luminance deviation of the grain in the midtones at GrainAmount 100.
+    /// Band-pass noise at Roughness 0 and GrainAmount 100, in encoded units per
+    /// unit of white noise, at a sigma of 1 px.
+    pub grain_band: f64,
+    /// It falls with the sigma to this power.
+    pub grain_band_falloff: f64,
+    /// Soft noise at Roughness 100 and GrainAmount 100, at a sigma of 0 px.
+    pub grain_soft: f64,
+    /// What each pixel of sigma adds to it.
+    pub grain_soft_slope: f64,
+    /// Film response only (ours): log-luminance deviation of the grain where
+    /// the film shows it most, at GrainAmount 100.
     pub grain_strength: f64,
-    /// Exponent on the midtone weight `4·L·(1 − L)`; higher confines grain
-    /// more to the midtones.
-    pub grain_tone_power: f64,
 }
 
 impl Default for EffectsStrengths {
@@ -216,12 +228,16 @@ impl Default for EffectsStrengths {
             vignette_lighten_shoulder: 1.0,
             vignette_paint_opacity: 1.0,
             vignette_paint_gamma: 2.2,
-            grain_sigma_min_px: 0.5,
-            grain_sigma_max_px: 4.0,
-            grain_size_exponent: 1.5,
-            grain_octave_ratio: 2.5,
+            grain_sigma_min_px: 0.164,
+            grain_sigma_max_px: 1.531,
+            grain_size_exponent: 1.076,
+            grain_sigma_floor_px: 0.393,
+            grain_octave_ratio: std::f64::consts::SQRT_2,
+            grain_band: 0.665,
+            grain_band_falloff: 0.36,
+            grain_soft: 0.12,
+            grain_soft_slope: 0.199,
             grain_strength: 0.3,
-            grain_tone_power: 1.0,
         }
     }
 }
@@ -245,23 +261,30 @@ const WHITE_VARIANCE: f64 = (1.0 - 1.0 / (16_777_216.0 * 16_777_216.0)) / 3.0;
 /// Uniform noise in (−1, 1) at integer coordinates (either sign, |x|, |y| < 2^31)
 /// with mean exactly 0: the odd values `(2k + 1 − N) / N` for a 24-bit hash `k`,
 /// all exact in f32. `seed_key` is `mix64` of the seed.
-#[inline]
+#[cfg(test)]
 fn hash_noise(x: i64, y: i64, seed_key: u64) -> f32 {
+    hash_noises(x, y, seed_key)[0]
+}
+
+/// Two independent noises like that, from the hash's two upper 24-bit parts.
+#[inline]
+fn hash_noises(x: i64, y: i64, seed_key: u64) -> [f32; 2] {
     let key = ((y as u32 as u64) << 32) | (x as u32 as u64);
     let z = mix64(
         key.wrapping_mul(0x9E37_79B9_7F4A_7C15)
             .wrapping_add(seed_key),
     );
-    let k = (z >> 40) as i32;
-    (2 * k + 1 - (1 << 24)) as f32 * (1.0 / (1u32 << 24) as f32)
+    [z >> 40, (z >> 16) & 0xFF_FFFF]
+        .map(|k| (2 * k as i32 + 1 - (1 << 24)) as f32 * (1.0 / (1u32 << 24) as f32))
 }
 
-/// Grain blur sigma in pixels at the 24 MP reference for a GrainSize.
-fn grain_sigma_ref(size: f64, k: &EffectsStrengths) -> f32 {
+/// Grain blur sigma in pixels for a GrainSize, in a photo `scale` times as
+/// large (linear) as the 24 MP reference.
+fn grain_sigma(size: f64, scale: f32, k: &EffectsStrengths) -> f32 {
     let t = (size / 100.0).clamp(0.0, 1.0);
-    let sigma_ref = k.grain_sigma_min_px
+    let by_size = k.grain_sigma_min_px
         + (k.grain_sigma_max_px - k.grain_sigma_min_px) * t.powf(k.grain_size_exponent);
-    sigma_ref.max(0.0) as f32
+    (k.grain_sigma_floor_px + by_size * scale as f64).max(0.0) as f32
 }
 
 /// The image's linear size relative to the 24 MP reference.
@@ -269,15 +292,7 @@ fn grain_scale(w: usize, h: usize) -> f32 {
     ((w * h) as f64 / REFERENCE_PIXELS).sqrt() as f32
 }
 
-/// Grain blur sigma in pixels: GrainSize mapped at the 24 MP reference, scaled
-/// by the image's linear size relative to it.
-#[cfg(test)]
-fn grain_sigma_px(size: f64, w: usize, h: usize, k: &EffectsStrengths) -> f32 {
-    grain_sigma_ref(size, k) * grain_scale(w, h)
-}
-
-/// Safety bound on a grain blur sigma in pixels (Size 100 at 24 MP is a 10 px
-/// coarse octave), so extreme fitted constants or render sizes cannot ask for
+/// Safety bound on a grain blur sigma in pixels (Size 100 at 24 MP is 2 px), so extreme fitted constants or render sizes cannot ask for
 /// a huge kernel.
 const GRAIN_SIGMA_LIMIT_PX: f32 = 64.0;
 
@@ -341,104 +356,90 @@ fn box_variance(fine: &[f32], coarse: &[f32], c: f64, l: f64) -> f64 {
 /// procedural border stays a modest fraction of the work.
 const GRAIN_TILE_MIN: usize = 256;
 
-/// The grain field `n(x, y)`: zero-mean, a function of `(x, y, seed)` and the
-/// settings only. Computed in tiles (see the module docs).
+/// What resizing adds to the grain's blur in a scaled-down render, as a sigma
+/// in its pixels: neighbouring pixels of Lightroom Classic 16's 1024 px exports
+/// of a 30 MP raw are correlated by 0.19 (2026-12-12). Less than that when the
+/// render is hardly smaller than the photo.
+const GRAIN_RESIZE_BLUR_PX: f32 = 0.47;
+
+/// The grain field `n(x, y)` at GrainAmount 100, in sRGB-encoded units:
+/// zero-mean, a function of `(x, y, seed)` and the settings only:
+/// `fine ⊗ (band·a + soft·b) − coarse ⊗ (band·a)` with white noises `a` and
+/// `b`. Computed in tiles (see the module docs).
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrainField {
-    /// Fine and coarse Gaussian half kernels (pixels at this render size).
+    /// Gaussian half kernels of `s` and `√2·s` (pixels at this render size).
     pub fine: Vec<f32>,
     pub coarse: Vec<f32>,
-    /// Weight of the coarse octave subtracted from the fine one (`1 − roughness`).
-    pub coarse_weight: f32,
+    /// Weights of the noises `a` (band-pass) and `b` (soft).
+    pub band: f32,
+    pub soft: f32,
     /// Procedural noise border around each tile: the blurs' reach.
     pub margin: usize,
-    /// Scale from the filtered noise to the normalised field (0 when it is identically 0).
-    pub inv_std: f32,
-    /// Expected variance of the normalised field: 1 at the reference size, and
-    /// what the reference field box-averaged to this size has elsewhere.
+    /// The field's expected variance.
     pub variance: f32,
-    /// The white noise's hash key (`hash_noise`).
+    /// The expected variance before scaling down (the same when not).
+    pub native_variance: f32,
+    /// The white noise's hash key (`hash_noises`).
     pub seed_key: u64,
 }
 
 impl GrainField {
-    /// `sigma_ref`: fine sigma in pixels at the 24 MP reference; `scale`: this
-    /// render's linear size relative to the reference.
-    fn new(
-        sigma_ref: f32,
-        scale: f32,
-        roughness: f32,
-        seed: u64,
-        k: &EffectsStrengths,
-    ) -> GrainField {
-        let sigma_ref = if sigma_ref.is_finite() {
-            sigma_ref.max(0.0)
-        } else {
-            0.0
-        };
-        let scale = if scale.is_finite() && scale > 0.0 {
-            scale
+    /// `sigma`: the blur `s` in pixels of the photo at its own size; `shrink`:
+    /// this render's linear size relative to that (at most 1).
+    fn new(sigma: f32, shrink: f32, roughness: f32, seed: u64, k: &EffectsStrengths) -> GrainField {
+        let finite = |v: f32, or: f32| if v.is_finite() { v } else { or };
+        let sigma = finite(sigma, 0.0).clamp(0.0, GRAIN_SIGMA_LIMIT_PX);
+        let shrink = if shrink > 0.0 {
+            finite(shrink, 1.0).min(1.0)
         } else {
             1.0
         };
+        let r = finite(roughness, 0.5).clamp(0.0, 1.0) as f64;
         let ratio = k.grain_octave_ratio.max(1.0) as f32;
-        let r = if roughness.is_nan() {
-            0.5
-        } else {
-            roughness.clamp(0.0, 1.0)
-        };
-        let coarse_weight = 1.0 - r;
-        let c = coarse_weight as f64;
-        // The coarse octave is at least a pixel wide so the band-pass (Roughness 0)
-        // never collapses to nothing on small images.
-        let kernels = |sigma: f32| {
-            let sigma = sigma.min(GRAIN_SIGMA_LIMIT_PX);
-            (
-                gaussian_half_kernel(sigma),
-                gaussian_half_kernel((sigma * ratio).max(1.0)),
-            )
-        };
-        let (fine, coarse) = kernels(sigma_ref * scale);
-        let margin = if coarse_weight != 0.0 {
-            fine.len().max(coarse.len())
-        } else {
-            fine.len()
-        } - 1;
-        // Strength is defined at the reference size, so a render at another size
-        // matches the reference render box-averaged to that size. Below the
-        // reference the target is the reference field's variance averaged over
-        // `1/scale`-pixel boxes; above it, the field is set so that averaging it
-        // over `scale`-pixel boxes gives the reference's unit variance.
-        let per_pixel = box_variance(&fine, &coarse, c, 1.0);
-        let target = if scale < 1.0 {
-            let (f_ref, c_ref) = kernels(sigma_ref);
-            let unit = box_variance(&f_ref, &c_ref, c, 1.0);
-            if unit > 1e-20 {
-                box_variance(&f_ref, &c_ref, c, 1.0 / scale as f64) / unit
-            } else {
-                0.0
-            }
-        } else {
-            let averaged = box_variance(&fine, &coarse, c, scale as f64);
-            if averaged > 1e-20 {
-                per_pixel / averaged
-            } else {
-                0.0
-            }
-        };
-        let raw = WHITE_VARIANCE * per_pixel;
-        let (inv_std, variance) = if raw > 1e-20 && target.is_finite() && target > 0.0 {
-            ((target / raw).sqrt() as f32, target as f32)
-        } else {
-            (0.0, 0.0)
-        };
+        let s = sigma as f64;
+        let mut band = (1.0 - r) * k.grain_band * s.max(0.1).powf(-k.grain_band_falloff);
+        let mut soft = r * (k.grain_soft + k.grain_soft_slope * s);
+        let (mut fine, mut coarse) = (
+            gaussian_half_kernel(sigma),
+            gaussian_half_kernel(sigma * ratio),
+        );
+        // Each noise's variance per unit of white noise and weight.
+        let (mut vb, mut vs) = (
+            box_variance(&fine, &coarse, 1.0, 1.0),
+            box_variance(&fine, &coarse, 0.0, 1.0),
+        );
+        let native_variance = band * band * vb + soft * soft * vs;
+        if shrink < 1.0 {
+            // The photo's grain averaged over `1/shrink`-pixel boxes.
+            let l = 1.0 / shrink as f64;
+            let averaged = [1.0, 0.0].map(|c| box_variance(&fine, &coarse, c, l));
+            let resized = GRAIN_RESIZE_BLUR_PX * (1.0 - shrink * shrink).sqrt();
+            let at = |sigma: f32| gaussian_half_kernel((sigma * shrink).hypot(resized));
+            fine = at(sigma);
+            coarse = at(sigma * ratio);
+            vb = box_variance(&fine, &coarse, 1.0, 1.0);
+            vs = box_variance(&fine, &coarse, 0.0, 1.0);
+            let to = |averaged: f64, v: f64| {
+                if v > 1e-20 {
+                    (averaged / v).sqrt()
+                } else {
+                    0.0
+                }
+            };
+            band *= to(averaged[0], vb);
+            soft *= to(averaged[1], vs);
+        }
+        let margin = fine.len().max(if band != 0.0 { coarse.len() } else { 0 }) - 1;
+        let unit = WHITE_VARIANCE.sqrt();
         GrainField {
             fine,
             coarse,
-            coarse_weight,
+            band: (band / unit) as f32,
+            soft: (soft / unit) as f32,
             margin,
-            inv_std,
-            variance,
+            variance: (band * band * vb + soft * soft * vs) as f32,
+            native_variance: native_variance as f32,
             seed_key: mix64(seed ^ 0x6772_6169_6E5F_7631), // "grain_v1"
         }
     }
@@ -448,7 +449,7 @@ impl GrainField {
         GRAIN_TILE_MIN.max(6 * self.margin)
     }
 
-    /// Normalised field over `[x0, x0 + tw) × [y0, y0 + th)`, row-major, into
+    /// The field over `[x0, x0 + tw) × [y0, y0 + th)`, row-major, into
     /// `out`. The noise around the tile is generated too, so the blurs never
     /// clamp, and every value is summed in the same order whatever the tiling,
     /// so adjacent tiles join bit-identically.
@@ -461,20 +462,28 @@ impl GrainField {
         let m = self.margin;
         let (pw, ph) = (tw + 2 * m, th + 2 * m);
         let GrainScratch {
-            white,
+            noise,
+            banded,
             fine,
             coarse,
         } = scratch;
-        white.clear();
+        let with_band = self.band != 0.0;
+        noise.clear();
+        banded.clear();
         let x_start = x0 as i64 - m as i64;
         for j in 0..ph {
             let y = (y0 + j) as i64 - m as i64;
-            white.extend((0..pw as i64).map(|i| hash_noise(x_start + i, y, self.seed_key)));
+            for i in 0..pw as i64 {
+                let [a, b] = hash_noises(x_start + i, y, self.seed_key);
+                let a = self.band * a;
+                noise.push(a + self.soft * b);
+                if with_band {
+                    banded.push(a);
+                }
+            }
         }
-        let white: &[f32] = white;
         // Horizontal passes: every padded row, the tile's columns only.
-        let with_coarse = self.coarse_weight != 0.0;
-        let horizontal = |kernel: &[f32], dst: &mut Vec<f32>| {
+        let horizontal = |white: &[f32], kernel: &[f32], dst: &mut Vec<f32>| {
             dst.resize(ph * tw, 0.0);
             for (src, d) in white.chunks_exact(pw).zip(dst.chunks_exact_mut(tw)) {
                 blur_taps(d, kernel, 1.0, false, |t| {
@@ -482,21 +491,18 @@ impl GrainField {
                 });
             }
         };
-        horizontal(&self.fine, fine);
-        if with_coarse {
-            horizontal(&self.coarse, coarse);
+        horizontal(noise, &self.fine, fine);
+        if with_band {
+            horizontal(banded, &self.coarse, coarse);
         }
         let (fine, coarse): (&[f32], &[f32]) = (fine, coarse);
-        // Vertical passes, adding whole rows: `inv_std·(fine − c·coarse)`.
+        // Vertical passes, adding whole rows: `fine − coarse`.
         out.resize(tw * th, 0.0);
-        let coarse_scale = -self.coarse_weight * self.inv_std;
         for (j, d) in out.chunks_exact_mut(tw).enumerate() {
             let row = move |t: isize| ((j + m) as isize + t) as usize * tw;
-            blur_taps(d, &self.fine, self.inv_std, false, move |t| {
-                &fine[row(t)..][..tw]
-            });
-            if with_coarse {
-                blur_taps(d, &self.coarse, coarse_scale, true, move |t| {
+            blur_taps(d, &self.fine, 1.0, false, move |t| &fine[row(t)..][..tw]);
+            if with_band {
+                blur_taps(d, &self.coarse, -1.0, true, move |t| {
                     &coarse[row(t)..][..tw]
                 });
             }
@@ -515,7 +521,9 @@ impl GrainField {
 /// Per-thread buffers of [`GrainField::tile_into`], reused from tile to tile.
 #[derive(Default)]
 struct GrainScratch {
-    white: Vec<f32>,
+    /// `band·a + soft·b`, and `band·a` alone.
+    noise: Vec<f32>,
+    banded: Vec<f32>,
     fine: Vec<f32>,
     coarse: Vec<f32>,
 }
@@ -561,17 +569,6 @@ fn lightness(y: f32) -> f32 {
     }
 }
 
-/// Midtone weight `(4·L·(1 − L))^power` on CIE lightness, for luminance in 0..1.
-fn grain_tone_weight(y: f32, power: f32) -> f32 {
-    let l = lightness(y.clamp(0.0, 1.0));
-    let weight = (4.0 * l * (1.0 - l)).clamp(0.0, 1.0);
-    if power == 1.0 {
-        weight
-    } else {
-        weight.powf(power)
-    }
-}
-
 /// Film response (`amb:GrainFilm`), **ours**, from how a print shows a
 /// negative's grain: the grain's density noise grows with the square root of
 /// the negative's density (Selwyn's law; the negative is densest where the
@@ -600,16 +597,19 @@ fn film_tone_weight(y: f32) -> f32 {
 /// the weight is smooth there, so the error is far below a visible level).
 const GRAIN_WEIGHT_LUT: usize = 4096;
 
-/// Per-pixel grain application: a monochrome, midtone-weighted luminance ratio.
+/// Per-pixel grain application: added to the encoded channels, or, with Film
+/// response, a monochrome luminance ratio.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrainOp {
-    /// Log deviation at full weight for a unit-variance field.
+    /// Scale of the field: GrainAmount as a fraction, or with Film response the
+    /// log deviation at full weight per unit of field.
     pub strength: f32,
     /// Expected variance of the field (see [`GrainField`]).
     pub variance: f32,
-    /// [`grain_tone_weight`] at `i / GRAIN_WEIGHT_LUT`, `i = 0..=GRAIN_WEIGHT_LUT`, plus a
-    /// repeated last entry so interpolation at 1 stays in bounds.
-    pub weight: Vec<f32>,
+    /// Film response: [`film_tone_weight`] at `i / GRAIN_WEIGHT_LUT`,
+    /// `i = 0..=GRAIN_WEIGHT_LUT`, plus a repeated last entry so interpolation
+    /// at 1 stays in bounds.
+    pub film: Option<Vec<f32>>,
     pub lum: [f32; 3],
 }
 
@@ -627,52 +627,56 @@ pub fn grain_plan(p: &Grain, k: &EffectsStrengths, full: (usize, usize)) -> Opti
     if amount == 0.0 || amount.is_nan() || full.0 == 0 || full.1 == 0 {
         return None;
     }
+    let scale = grain_scale(full.0, full.1);
     let field = GrainField::new(
-        grain_sigma_ref(p.size, k),
-        grain_scale(full.0, full.1),
+        grain_sigma(p.size, scale.max(1.0), k),
+        scale,
         (p.roughness / 100.0) as f32,
         p.seed,
         k,
     );
-    let op = GrainOp::new(
-        (amount * k.grain_strength.max(0.0)) as f32,
-        field.variance,
-        k.grain_tone_power.max(0.0) as f32,
-        p.film,
-    );
-    (field.inv_std != 0.0 && op.strength != 0.0).then_some(GrainPlan { field, op })
+    if field.variance <= 0.0 || field.variance.is_nan() {
+        return None;
+    }
+    let op = if p.film {
+        let native = (field.native_variance as f64).sqrt();
+        let strength = amount * k.grain_strength.max(0.0) / native;
+        GrainOp::new(strength as f32, field.variance, true)
+    } else {
+        GrainOp::new(amount as f32, field.variance, false)
+    };
+    (op.strength != 0.0).then_some(GrainPlan { field, op })
 }
 
 impl GrainOp {
-    fn new(strength: f32, variance: f32, tone_power: f32, film: bool) -> GrainOp {
-        let mut weight: Vec<f32> = (0..=GRAIN_WEIGHT_LUT)
-            .map(|i| {
-                let y = i as f32 / GRAIN_WEIGHT_LUT as f32;
-                if film {
-                    film_tone_weight(y)
-                } else {
-                    grain_tone_weight(y, tone_power)
-                }
-            })
-            .collect();
-        weight.push(weight[GRAIN_WEIGHT_LUT]);
+    fn new(strength: f32, variance: f32, film: bool) -> GrainOp {
         GrainOp {
             strength,
             variance,
-            weight,
+            film: film.then(|| {
+                (0..=GRAIN_WEIGHT_LUT + 1)
+                    .map(|i| film_tone_weight(i as f32 / GRAIN_WEIGHT_LUT as f32))
+                    .collect()
+            }),
             lum: luminance_weights(),
         }
     }
 
     #[inline]
     fn apply(&self, px: &mut [f32], n: f32) {
+        let Some(weight) = &self.film else {
+            let n = self.strength * n;
+            px.iter_mut()
+                .for_each(|v| *v = srgb_decode((srgb_encode(v.max(0.0)) + n).max(0.0)));
+            return;
+        };
         let y = self.lum[0] * px[0] + self.lum[1] * px[1] + self.lum[2] * px[2];
         if y.is_nan() || y <= 0.0 {
             return;
         }
         let t = y.min(1.0) * GRAIN_WEIGHT_LUT as f32;
         let i = t as usize;
-        let weight = self.weight[i] + (self.weight[i + 1] - self.weight[i]) * (t - i as f32);
+        let weight = weight[i] + (weight[i + 1] - weight[i]) * (t - i as f32);
         let a = self.strength * weight;
         // Log-normal ratio: E[ratio] = 1 for Gaussian n of variance V, never negative.
         let ratio = (a * n - 0.5 * a * a * self.variance).exp();
@@ -771,13 +775,6 @@ mod tests {
         assert!((0.52..0.65).contains(&peak), "peak at L {peak}");
         assert!((at(peak) - 1.0).abs() < 0.01);
         assert!(at(0.75) > at(0.25) * 1.2, "{} vs {}", at(0.75), at(0.25));
-        // Lightroom's curve is even about the middle.
-        assert!(
-            (grain_tone_weight(((0.75f32 + 0.16) / 1.16).powi(3), 1.0)
-                - grain_tone_weight(((0.25f32 + 0.16) / 1.16).powi(3), 1.0))
-            .abs()
-                < 1e-3
-        );
     }
 
     fn grain(amount: f64) -> Grain {
@@ -794,9 +791,12 @@ mod tests {
         out
     }
 
-    /// The normalised grain field over `[0, w) × [0, h)` at an explicit sigma.
+    /// The grain field over `[0, w) × [0, h)` at an explicit sigma, scaled to
+    /// unit deviation.
     fn grain_field(w: usize, h: usize, sigma: f32, r: f32, seed: u64) -> Vec<f32> {
-        GrainField::new(sigma, 1.0, r, seed, &k()).tile(0, 0, w, h)
+        let field = GrainField::new(sigma, 1.0, r, seed, &k());
+        let unit = field.variance.sqrt();
+        field.tile(0, 0, w, h).iter().map(|v| v / unit).collect()
     }
 
     fn grained(img: &Image, g: &Grain) -> Image {
@@ -1367,7 +1367,10 @@ mod tests {
                         ..grain(100.0)
                     },
                 );
-                let (m0, m1) = (mean(&img.rgb), mean(&out.rgb));
+                // The mean of the encoded values, which the grain is added to.
+                let encoded =
+                    |i: &Image| mean(&i.rgb.iter().map(|&v| srgb_encode(v)).collect::<Vec<_>>());
+                let (m0, m1) = (encoded(&img), encoded(&out));
                 assert!(((m1 - m0) / m0).abs() < 0.005, "{m0} -> {m1}");
             }
         }
@@ -1512,22 +1515,27 @@ mod tests {
             let field = GrainField::new(sigma, 1.0, r, 21, &k());
             let (w, h, m) = (60usize, 50usize, field.margin);
             let (pw, ph) = (w + 2 * m, h + 2 * m);
-            let white: Vec<f32> = (0..pw * ph)
+            let noise: Vec<[f32; 2]> = (0..pw * ph)
                 .map(|i| {
-                    hash_noise(
+                    hash_noises(
                         (i % pw) as i64 - m as i64,
                         (i / pw) as i64 - m as i64,
                         field.seed_key,
                     )
                 })
                 .collect();
-            let fine = gaussian_blur(&white, pw, ph, sigma);
-            let coarse = gaussian_blur(&white, pw, ph, (sigma * 2.5).max(1.0));
+            let banded: Vec<f32> = noise.iter().map(|n| field.band * n[0]).collect();
+            let mixed: Vec<f32> = noise
+                .iter()
+                .map(|n| field.band * n[0] + field.soft * n[1])
+                .collect();
+            let fine = gaussian_blur(&mixed, pw, ph, sigma);
+            let coarse = gaussian_blur(&banded, pw, ph, sigma * std::f32::consts::SQRT_2);
             let tile = field.tile(0, 0, w, h);
             for y in 0..h {
                 for x in 0..w {
                     let i = (y + m) * pw + x + m;
-                    let expected = (fine[i] - (1.0 - r) * coarse[i]) * field.inv_std;
+                    let expected = fine[i] - coarse[i];
                     let got = tile[y * w + x];
                     assert!(
                         (got - expected).abs() < 1e-4,
@@ -1553,14 +1561,18 @@ mod tests {
     #[test]
     fn grain_strength_is_resolution_independent() {
         // A render at a reduced size has the grain of the reference render box-averaged
-        // to that size (what a viewer sees when the full render is scaled down), and a
-        // render above the reference averages down to the reference's unit deviation.
+        // to that size (what a viewer sees when the full render is scaled down).
         let k = k();
         for size in [0.0, 25.0, 100.0] {
-            let sigma_ref = grain_sigma_ref(size, &k);
+            let sigma_ref = grain_sigma(size, 1.0, &k);
             for r in [0.0f32, 0.5, 1.0] {
-                let reference = GrainField::new(sigma_ref, 1.0, r, 5, &k).tile(0, 0, 1024, 1024);
-                assert!((std(&reference) - 1.0).abs() < 0.05, "size {size} r {r}");
+                let full = GrainField::new(sigma_ref, 1.0, r, 5, &k);
+                let reference = full.tile(0, 0, 1024, 1024);
+                let expected = (full.variance as f64).sqrt();
+                assert!(
+                    (std(&reference) / expected - 1.0).abs() < 0.05,
+                    "size {size} r {r}"
+                );
                 for f in [2usize, 4] {
                     let averaged = std(&box_down(&reference, 1024, 1024, f));
                     let field = GrainField::new(sigma_ref, 1.0 / f as f32, r, 6, &k);
@@ -1573,9 +1585,6 @@ mod tests {
                     // The field's own variance is the one the grain op is told about.
                     assert!((direct / (field.variance as f64).sqrt() - 1.0).abs() < 0.06);
                 }
-                let big = GrainField::new(sigma_ref, 2.0, r, 7, &k).tile(0, 0, 1024, 1024);
-                let down = std(&box_down(&big, 1024, 1024, 2));
-                assert!((down - 1.0).abs() < 0.1, "size {size} r {r} x2: {down}");
             }
         }
         // Through the public path, with grain coarse enough (10 px at the reference)
@@ -1599,33 +1608,73 @@ mod tests {
         assert!((b / a - 1.0).abs() < 0.15, "{a} {b}");
     }
 
+    /// Deviation of the encoded values.
+    fn encoded_std(img: &Image) -> f64 {
+        std(&img.rgb.iter().map(|&v| srgb_encode(v)).collect::<Vec<_>>())
+    }
+
     #[test]
-    fn grain_is_monochrome_and_strongest_in_midtones() {
+    fn grain_is_the_same_on_every_channel_and_at_every_tone() {
+        // Lightroom adds one noise to the encoded red, green and blue, as strong
+        // in the shadows as in the midtones and the highlights.
         let coloured = Image::from_fn(120, 80, |_, _| [0.4, 0.2, 0.1]);
-        let out = grained(&coloured, &grain(100.0));
+        let out = grained(&coloured, &grain(50.0));
+        let before = [0.4, 0.2, 0.1].map(srgb_encode);
         for p in out.rgb.chunks(3) {
-            assert!((p[0] / p[1] - 2.0).abs() < 1e-4 && (p[2] / p[1] - 0.5).abs() < 1e-4);
+            let n = [0, 1, 2].map(|c| srgb_encode(p[c]) - before[c]);
+            assert!((n[0] - n[1]).abs() < 1e-4 && (n[2] - n[1]).abs() < 1e-4);
         }
-        // Relative (log) deviation, which is what the eye sees in each tone.
-        let rel_dev = |v: f32| {
-            let out = grained(&flat(120, 80, v), &grain(100.0));
-            std(&out.rgb) / v as f64
-        };
-        let (dark, mid, bright) = (rel_dev(0.004), rel_dev(0.18), rel_dev(0.97));
-        assert!(
-            mid > 2.0 * dark && mid > 2.0 * bright,
-            "{dark} {mid} {bright}"
-        );
+        let dev = |v: f32| encoded_std(&grained(&flat(120, 80, v), &grain(50.0)));
+        let (dark, mid, bright) = (dev(0.01), dev(0.18), dev(0.8));
+        assert!((dark / mid - 1.0).abs() < 0.02, "{dark} {mid}");
+        assert!((bright / mid - 1.0).abs() < 0.02, "{bright} {mid}");
+    }
+
+    #[test]
+    fn grain_is_as_strong_and_as_large_as_lightrooms() {
+        // Lightroom Classic 16 at Amount 100 (trial, 2026-12-12): deviation of
+        // the encoded values and correlation of neighbouring pixels, by the
+        // photo's size in pixels, GrainSize and Roughness.
+        for (w, h, size, roughness, deviation, neighbours) in [
+            (2048, 1536, 0.0, 50.0, 0.180, -0.17),
+            (2048, 1536, 50.0, 50.0, 0.089, 0.30),
+            (2048, 1536, 100.0, 50.0, 0.0615, 0.65),
+            (2048, 1536, 25.0, 0.0, 0.220, -0.09),
+            (2048, 1536, 25.0, 100.0, 0.1305, 0.35),
+            (6048, 4024, 25.0, 50.0, 0.066, 0.57),
+            (6720, 4480, 25.0, 50.0, 0.063, 0.63),
+        ] {
+            let k = k();
+            let sigma = grain_sigma(size, grain_scale(w, h), &k);
+            let f = GrainField::new(sigma, 1.0, roughness / 100.0, 3, &k).tile(0, 0, 512, 512);
+            let got = (std(&f), 1.0 - high_frequency_ratio(&f, 512) / 2.0);
+            assert!(
+                (got.0 / deviation - 1.0).abs() < 0.05 && (got.1 - neighbours).abs() < 0.05,
+                "{w}x{h} size {size} roughness {roughness}: {got:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn shrunken_grain_is_as_soft_as_lightrooms_exports() {
+        // Lightroom's 1024 px exports of a 30 MP and a 25 MP raw at the default
+        // Size and Roughness: neighbouring pixels are correlated by 0.19.
+        for (scale, shrink) in [(1.12f32, 1024.0 / 6720.0), (1.02, 1024.0 / 6000.0)] {
+            let sigma = grain_sigma(25.0, scale, &k());
+            let f = GrainField::new(sigma, shrink, 0.5, 3, &k()).tile(0, 0, 512, 512);
+            let neighbours = 1.0 - high_frequency_ratio(&f, 512) / 2.0;
+            assert!((neighbours - 0.19).abs() < 0.03, "{shrink}: {neighbours}");
+        }
     }
 
     #[test]
     fn grain_size_scales_with_resolution() {
+        // Lightroom's grain grows with the photo, from a blur every size has.
         let k = k();
         assert_eq!(grain_scale(6000, 4000), 1.0);
-        let at_ref = grain_sigma_px(25.0, 6000, 4000, &k);
-        let at_half = grain_sigma_px(25.0, 3000, 2000, &k);
-        assert!((at_ref / at_half - 2.0).abs() < 1e-5);
-        assert!(grain_sigma_px(100.0, 6000, 4000, &k) > grain_sigma_px(25.0, 6000, 4000, &k));
+        let by_size = |scale| grain_sigma(25.0, scale, &k) - k.grain_sigma_floor_px as f32;
+        assert!((by_size(1.0) / by_size(0.5) - 2.0).abs() < 1e-5);
+        assert!(grain_sigma(100.0, 1.0, &k) > grain_sigma(25.0, 1.0, &k));
     }
 
     #[test]
@@ -1650,19 +1699,13 @@ mod tests {
                 assert_eq!(out.rgb, grained(img, &g).rgb, "deterministic");
             }
         }
-        // Black stays black and pure white stays white.
-        assert!(
-            grained(&cases[3], &grain(100.0))
-                .rgb
-                .iter()
-                .all(|&v| v == 0.0)
+        // Black and white get grain too, as in Lightroom, and never go below 0.
+        let (black, white) = (
+            grained(&cases[3], &grain(100.0)),
+            grained(&cases[4], &grain(100.0)),
         );
-        assert!(
-            grained(&cases[4], &grain(100.0))
-                .rgb
-                .iter()
-                .all(|&v| v == 1.0)
-        );
+        assert!(black.rgb.iter().all(|&v| v >= 0.0) && black.rgb.iter().any(|&v| v > 0.0));
+        assert!(white.rgb.iter().any(|&v| v < 1.0));
     }
 
     #[test]

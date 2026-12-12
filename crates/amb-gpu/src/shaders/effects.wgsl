@@ -23,6 +23,7 @@ struct Vignette {
     opacity: f32,
     target_white: f32,
     gamma: f32,
+    power: f32,
     lum: array<f32, 3>,
 }
 
@@ -91,9 +92,17 @@ fn vignette(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroup
             }
         }
     } else if (vp.style == 0u) {
-        let gain = exp2(vp.stops * m);
+        // Highlight Priority: a blend towards black or white (effects.rs).
+        let a = 1.0 - pow(max(1.0 - vp.opacity * m, 0.0), vp.power);
+        let inv = 1.0 / vp.gamma;
         for (var k = 0u; k < 3u; k++) {
-            c[k] = protected_exposure(c[k], gain, vp.protect);
+            if (vp.target_white == 1.0 && c[k] >= 1.0) {
+                continue;
+            }
+            let e = signed_pow(c[k], inv);
+            let ec = clamp(e, 0.0, 1.0);
+            let ak = a * (1.0 - vp.protect * ec * ec);
+            c[k] = signed_pow(e + (vp.target_white - e) * ak, vp.gamma);
         }
     } else {
         let gain = exp2(vp.stops * m);

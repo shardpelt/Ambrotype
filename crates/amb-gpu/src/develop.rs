@@ -104,6 +104,7 @@ struct VignetteParams {
     opacity: f32,
     target_white: f32,
     gamma: f32,
+    power: f32,
     lum: [f32; 3],
 }
 
@@ -390,6 +391,7 @@ impl Gpu {
                         opacity: op.opacity,
                         target_white: op.target,
                         gamma: op.gamma,
+                        power: op.power,
                         lum: op.lum,
                     });
                     let (col, row) = (self.upload(&m.col), self.upload(&m.row));

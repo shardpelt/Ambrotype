@@ -26,13 +26,17 @@
 //! normalised coordinates, so the vignette is resolution independent.
 //!
 //! The mask then drives one of three styles:
-//! - **Highlight Priority** (1): an exposure-like gain `G = 2^(stops · amount · mask)`
-//!   applied per channel through `v·G / (1 + (G − 1)·h·v)`, which is a plain
-//!   exposure change for `h = 0` and pins white for `h = 1`. Darkening uses a
-//!   small base protection that HighlightContrast raises (bright corners keep
-//!   their contrast); lightening uses a full shoulder so nothing clips. Being
-//!   per channel, it shifts saturation slightly, as Adobe's help warns.
-//! - **Color Priority** (2): the same curve on luminance only, applied as an
+//! - **Highlight Priority** (1): per channel, a blend towards black (negative)
+//!   or white (positive) in a gamma-encoded space, by `1 − (1 − |amount|·mask)^k`,
+//!   as measured on Lightroom Classic 16's renders (`2-real`, 2026-12-12): its
+//!   corners reach black at −100 and white at +100, and lightening comes on
+//!   much faster than darkening. When darkening, bright values move less
+//!   (`h·e²` of the blend is kept back, `e` the encoded value), and
+//!   HighlightContrast raises `h`. Being per channel, it shifts saturation
+//!   slightly, as Adobe's help warns.
+//! - **Color Priority** (2): an exposure-like gain `G = 2^(stops · amount · mask)`
+//!   through `v·G / (1 + (G − 1)·h·v)` (a plain exposure change for `h = 0`,
+//!   white pinned for `h = 1`) on luminance only, applied as an
 //!   RGB ratio so hue and saturation are preserved; brightening is capped so
 //!   no channel is pushed past 1.
 //! - **Paint Overlay** (3): blend towards black (negative) or white (positive)
@@ -128,7 +132,10 @@ impl Default for Grain {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EffectsStrengths {
-    /// Centre of the vignette transition at Midpoint 0.
+    /// Centre of the vignette transition at Midpoint 0. This, Midpoint 100's
+    /// and the feather width were swept against Lightroom Classic 16's
+    /// post-crop vignette steps on four trial raws (2026-12-12): its
+    /// transition starts and ends further out than our old one (0.3, 0.9, 1.0).
     pub vignette_midpoint_min: f64,
     /// Centre of the vignette transition at Midpoint 100. Kept inside the frame
     /// (at most 1.5 px short of the corner), so a hard edge always shows.
@@ -140,12 +147,24 @@ pub struct EffectsStrengths {
     /// is 2 (ellipse); in between it is interpolated geometrically.
     pub vignette_rect_exponent: f64,
     /// Exposure change, in stops, where the mask is 1 at Amount −100
-    /// (Highlight and Color Priority).
+    /// (Color Priority).
     pub vignette_dark_stops: f64,
     /// Exposure change, in stops, where the mask is 1 at Amount +100.
     pub vignette_light_stops: f64,
-    /// Highlight protection `h` (0 = plain exposure, 1 = white pinned) for
-    /// negative amounts at HighlightContrast 0, Highlight Priority.
+    /// Highlight Priority's blend exponents `k` in `1 − (1 − |amount|·mask)^k`,
+    /// darkening and lightening. Fitted to Lightroom Classic 16 at the corners
+    /// of two trial raws (2026-12-12): darkening blends 0.37 and 0.72 of the
+    /// way to black at −25 and −50, lightening 0.55 to 0.7 and 0.9 to 0.96 of
+    /// the way to white at +25 and +50 (2.8 from the whole frame's error).
+    pub vignette_dark_power: f64,
+    pub vignette_light_power: f64,
+    /// Highlight Priority's encoding gamma for that blend.
+    pub vignette_blend_gamma: f64,
+    /// Highlight protection `h` for negative amounts at HighlightContrast 0:
+    /// Highlight Priority keeps `h·e²` of its blend back (from the same
+    /// renders: a bright corner moves about half as far as a dark one); for
+    /// Color Priority, `h` of its exposure curve (0 = plain exposure, 1 =
+    /// white pinned).
     pub vignette_highlight_priority_protect: f64,
     /// The same for Color Priority.
     pub vignette_color_priority_protect: f64,
@@ -175,13 +194,16 @@ pub struct EffectsStrengths {
 impl Default for EffectsStrengths {
     fn default() -> Self {
         EffectsStrengths {
-            vignette_midpoint_min: 0.3,
-            vignette_midpoint_max: 0.9,
-            vignette_feather_width: 1.0,
+            vignette_midpoint_min: 0.42,
+            vignette_midpoint_max: 1.02,
+            vignette_feather_width: 1.2,
             vignette_rect_exponent: 8.0,
             vignette_dark_stops: 2.5,
             vignette_light_stops: 2.0,
-            vignette_highlight_priority_protect: 0.3,
+            vignette_dark_power: 1.7,
+            vignette_light_power: 2.8,
+            vignette_blend_gamma: 2.2,
+            vignette_highlight_priority_protect: 0.45,
             vignette_color_priority_protect: 0.0,
             vignette_highlight_contrast_protect: 1.0,
             vignette_lighten_shoulder: 1.0,
@@ -320,10 +342,12 @@ pub struct VignetteOp {
     pub stops: f32,
     /// Highlight protection `h` in 0..1 (priority styles).
     pub protect: f32,
-    /// Paint Overlay: opacity at mask 1, target (0 black, 1 white) and gamma.
+    /// The blend styles: opacity at mask 1, target (0 black, 1 white) and gamma.
     pub opacity: f32,
     pub target: f32,
     pub gamma: f32,
+    /// Highlight Priority's exponent `k` (`1 − (1 − opacity·mask)^k`).
+    pub power: f32,
     pub lum: [f32; 3],
 }
 
@@ -375,6 +399,28 @@ impl VignetteOp {
         } else {
             (amount * k.vignette_light_stops, k.vignette_lighten_shoulder)
         };
+        let (opacity, gamma, power) = match style {
+            VignetteStyle::HighlightPriority => (
+                amount.abs(),
+                k.vignette_blend_gamma,
+                if amount < 0.0 {
+                    k.vignette_dark_power
+                } else {
+                    k.vignette_light_power
+                },
+            ),
+            _ => (
+                amount.abs() * k.vignette_paint_opacity,
+                k.vignette_paint_gamma,
+                1.0,
+            ),
+        };
+        // Lightening is not held back: Lightroom's +100 corner is white throughout.
+        let protect = if style == VignetteStyle::HighlightPriority && amount > 0.0 {
+            0.0
+        } else {
+            protect
+        };
         VignetteOp {
             style,
             stops: stops as f32,
@@ -383,9 +429,10 @@ impl VignetteOp {
             } else {
                 protect.clamp(0.0, 1.0) as f32
             },
-            opacity: (amount.abs() * k.vignette_paint_opacity).clamp(0.0, 1.0) as f32,
+            opacity: opacity.clamp(0.0, 1.0) as f32,
             target: if amount < 0.0 { 0.0 } else { 1.0 },
-            gamma: k.vignette_paint_gamma.max(0.1) as f32,
+            gamma: gamma.max(0.1) as f32,
+            power: power.max(0.1) as f32,
             lum: luminance_weights(),
         }
     }
@@ -409,8 +456,18 @@ impl VignetteOp {
                 }
             }
             VignetteStyle::HighlightPriority => {
-                let g = (self.stops * m).exp2();
-                c.map(|v| protected_exposure(v, g, self.protect))
+                let a = 1.0 - (1.0 - self.opacity * m).max(0.0).powf(self.power);
+                let inv = 1.0 / self.gamma;
+                c.map(|v| {
+                    // Above white, lightening leaves a value where it is.
+                    if self.target == 1.0 && v >= 1.0 {
+                        return v;
+                    }
+                    let e = signed_pow(v, inv);
+                    let ec = e.clamp(0.0, 1.0);
+                    let a = a * (1.0 - self.protect * ec * ec);
+                    signed_pow(e + (self.target - e) * a, self.gamma)
+                })
             }
             VignetteStyle::ColorPriority => {
                 let g = (self.stops * m).exp2();
@@ -1107,6 +1164,21 @@ mod tests {
     }
 
     #[test]
+    fn highlight_priority_corners_move_as_lightrooms() {
+        // A dark grey corner (linear 0.045) under the default style, against
+        // Lightroom Classic 16's corners of two trial raws (2026-12-12): -25
+        // left it at 0.014 to 0.016, -50 at 0.003 to 0.004, +25 lifted it to
+        // 0.39 to 0.55, and +100 made it white.
+        let (w, h) = (101, 67);
+        let corner = |amount: f64| vignetted(&flat(w, h, 0.045), &vig(amount)).get(0, 0)[1];
+        let (m25, m50, p25, p100) = (corner(-25.0), corner(-50.0), corner(25.0), corner(100.0));
+        assert!((0.012..0.019).contains(&m25), "-25: {m25}");
+        assert!((0.002..0.006).contains(&m50), "-50: {m50}");
+        assert!((0.39..0.55).contains(&p25), "+25: {p25}");
+        assert!(p100 > 0.99, "+100: {p100}");
+    }
+
+    #[test]
     fn vignette_centre_unchanged_corners_darker_or_brighter() {
         let (w, h) = (101, 67);
         let img = flat(w, h, 0.4);
@@ -1269,9 +1341,11 @@ mod tests {
                     ..vig(-100.0)
                 },
             );
-            // Largest jump between neighbours along the horizontal centre line.
+            // Largest jump between neighbours along the diagonal, which every
+            // Midpoint crosses (the default's edge passes the sides' middles).
+            let at = |x: usize| out.get(x, x * (h - 1) / (w - 1))[0];
             (1..w)
-                .map(|x| (out.get(x, h / 2)[0] - out.get(x - 1, h / 2)[0]).abs())
+                .map(|x| (at(x) - at(x - 1)).abs())
                 .fold(0.0, f32::max)
         };
         let hard = max_step(0.0);

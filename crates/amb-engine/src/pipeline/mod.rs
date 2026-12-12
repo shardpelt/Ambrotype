@@ -13,7 +13,7 @@
 //!    ([`crate::rolloff`])                                   [scene-linear]
 //! 3. base look → Basic tone controls (luminance, hue-preserving) [display-linear]
 //! 4. Texture / Clarity (local contrast)
-//! 5. colour (Vibrance, Saturation, HSL, Color Grading in OkLab) →
+//! 5. colour (Vibrance, Saturation, HSL in OkLab; Color Grading, per channel) →
 //!    parametric + point curves (per channel, encoded)
 //! 6. noise reduction → sharpening
 //! 7. post-crop vignette (relative to the crop) → grain → output

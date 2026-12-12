@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Stage 5's colour controls: Vibrance, Saturation, the HSL / Color Mixer
-// bands, black & white, and Color Grading, in OkLab (`ColorOp` in
-// amb-engine's color.rs is the reference).
+// bands and black & white in OkLab (`ColorOp` in amb-engine's color.rs is
+// the reference), then Color Grading's curves (grading.rs).
 
 struct Color {
     to_lms: array<f32, 9>,
     from_lms: array<f32, 9>,
     m2: array<f32, 9>,
     m2_inv: array<f32, 9>,
-    // Strengths: HSL hue (degrees), HSL luminance, vibrance, grade tint, grade lum.
-    k: array<f32, 5>,
+    // Strengths: HSL hue (degrees), HSL luminance, vibrance.
+    k: array<f32, 3>,
     vibrance: f32,
     saturation: f32,
     // Band centres (radians, ascending) and their hue, sat, lum, mix amounts.
@@ -17,10 +17,8 @@ struct Color {
     band_amount: array<f32, 32>,
     grayscale: u32,
     orange_index: u32,
-    grade_dirs: array<f32, 8>,
-    grade_amounts: array<f32, 8>,
-    pivot: f32,
-    width: f32,
+    // Steps of each of Color Grading's curves in `luts` (0: no grading).
+    grade_steps: u32,
 }
 
 @group(0) @binding(0) var<storage, read_write> img: array<f32>;
@@ -76,25 +74,26 @@ fn amount(band: u32, which: u32) -> f32 {
     return cp.band_amount[band * 4u + which];
 }
 
-fn grade(l0: f32, a0: f32, b0: f32) -> vec3<f32> {
-    var l = l0;
-    var a = a0;
-    var b = b0;
-    let t = smoothstep_(cp.pivot - cp.width, cp.pivot + cp.width, l);
-    let region = array<f32, 4>((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t, 1.0);
-    for (var r = 0u; r < 4u; r++) {
-        let sat = cp.grade_amounts[r * 2u];
-        let lum = cp.grade_amounts[r * 2u + 1u];
-        if (sat == 0.0 && lum == 0.0) {
-            continue;
-        }
-        let w = region[r];
-        a += w * sat * cp.k[3] * cp.grade_dirs[r * 2u];
-        b += w * sat * cp.k[3] * cp.grade_dirs[r * 2u + 1u];
-        l += w * lum * cp.k[4];
-    }
+fn to_working(l: f32, a: f32, b: f32) -> vec3<f32> {
     let lms = mat(3u, vec3<f32>(max(l, 0.0), a, b));
     return mat(1u, lms * lms * lms);
+}
+
+// Color Grading: a curve per channel, over the square root of linear light.
+fn grade(rgb: vec3<f32>) -> vec3<f32> {
+    if (cp.grade_steps == 0u) {
+        return rgb;
+    }
+    var v = rgb;
+    for (var c = 0u; c < 3u; c++) {
+        let inside = clamp(v[c], 0.0, 1.0);
+        let u = sqrt(inside) * f32(cp.grade_steps - 1u);
+        let i = min(u32(u), cp.grade_steps - 2u);
+        let lo = luts[c * cp.grade_steps + i];
+        let hi = luts[c * cp.grade_steps + i + 1u];
+        v[c] = v[c] - inside + lo + (hi - lo) * (u - f32(i));
+    }
+    return v;
 }
 
 @compute @workgroup_size(256)
@@ -120,7 +119,7 @@ fn color(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) 
         let mix = ws[0] * amount(bands[0], 3u) + ws[1] * amount(bands[1], 3u);
         let colourfulness = smoothstep_(0.0, 0.08, chroma);
         l *= max(1.0 + mix * cp.k[1] * 1.5 * colourfulness, 0.0);
-        out = grade(l, 0.0, 0.0);
+        out = grade(to_working(l, 0.0, 0.0));
     } else {
         var dh = 0.0;
         var sat_gain = 1.0;
@@ -146,7 +145,7 @@ fn color(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) 
             chroma *= max(1.0 + cp.vibrance * cp.k[2] * low_sat * (1.0 - 0.5 * skin), 0.0);
         }
         chroma *= max(1.0 + cp.saturation, 0.0);
-        out = grade(l, chroma * cos(hue), chroma * sin(hue));
+        out = grade(to_working(l, chroma * cos(hue), chroma * sin(hue)));
     }
     img[i * 3u] = out.x;
     img[i * 3u + 1u] = out.y;

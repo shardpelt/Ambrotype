@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Colour controls: Vibrance, Saturation, the 8-band HSL / Color Mixer, and
 //! Color Grading (three wheels + global, Blending, Balance; legacy Split Toning
-//! maps onto it).
+//! maps onto it), whose curves are in [`crate::grading`].
 //!
 //! **Model v1 (ours, not Adobe's).** Operations run in OkLab / OkLCh (Björn
 //! Ottosson's perceptual space, public domain), computed from the display-linear
@@ -14,6 +14,7 @@ use std::f32::consts::TAU;
 
 use amb_color::matrix::{Mat3, PROPHOTO_TO_XYZ_D50, invert3_or_identity, mul3, xyz_d50_to_srgb};
 
+use crate::grading::GradeCurves;
 use crate::math::smoothstep;
 
 /// Strength constants at slider = ±100. Starting guesses, to be fitted.
@@ -26,18 +27,6 @@ pub struct ColorStrengths {
     pub hsl_lum: f32,
     /// Vibrance boost at +100 for the least saturated colours.
     pub vibrance: f32,
-    /// Color-grading tint at saturation 100, in OkLab a/b units.
-    pub grade_tint: f32,
-    /// Color-grading luminance shift at ±100, in OkLab L units.
-    pub grade_lum: f32,
-    /// Each wheel's tint and luminance as a multiple of `grade_tint` and
-    /// `grade_lum`, in the order shadows, midtones, highlights, global.
-    /// Swept against Lightroom Classic 16's renders of two trial raws
-    /// (`2-real`, 2026-12-12): the midtone wheel, which reaches only half
-    /// weight, and the shadow one tinted a sixth and a third as much as
-    /// Lightroom's; the global wheel's luminance moved 1.8 times as far.
-    pub grade_tint_wheels: [f32; 4],
-    pub grade_lum_wheels: [f32; 4],
 }
 
 impl Default for ColorStrengths {
@@ -50,10 +39,6 @@ pub const DEFAULT_STRENGTHS: ColorStrengths = ColorStrengths {
     hsl_hue_deg: 25.0,
     hsl_lum: 0.3,
     vibrance: 0.8,
-    grade_tint: 0.06,
-    grade_lum: 0.1,
-    grade_tint_wheels: [2.5, 4.0, 1.15, 1.0],
-    grade_lum_wheels: [1.0, 1.0, 0.82, 0.6],
 };
 
 /// HSL band order used by Camera Raw tags.
@@ -264,15 +249,8 @@ pub struct ColorOp {
     bands: Vec<(f32, [f32; 4])>,
     grayscale: bool,
     orange_index: usize,
-    grade_dirs: [[f32; 2]; 4],
-    grade_amounts: [[f32; 2]; 4],
-    pivot: f32,
-    width: f32,
-}
-
-fn wheel_dir(hue_deg: f64) -> [f32; 2] {
-    let h = OkLab::hue_of_hsv(hue_deg as f32);
-    [h.cos(), h.sin()]
+    /// Color Grading, after all of these.
+    grading: Option<GradeCurves>,
 }
 
 /// A [`ColorOp`]'s prepared numbers, for running it elsewhere (the GPU).
@@ -291,10 +269,9 @@ pub struct ColorPlan {
     pub bands: [(f32, [f32; 4]); 8],
     pub grayscale: bool,
     pub orange_index: usize,
-    pub grade_dirs: [[f32; 2]; 4],
-    pub grade_amounts: [[f32; 2]; 4],
-    pub pivot: f32,
-    pub width: f32,
+    /// Color Grading's three curves, one after the other
+    /// ([`GradeCurves::flat`]); empty without grading.
+    pub grading: Vec<f32>,
 }
 
 impl ColorOp {
@@ -311,10 +288,7 @@ impl ColorOp {
             bands: std::array::from_fn(|i| self.bands[i]),
             grayscale: self.grayscale,
             orange_index: self.orange_index,
-            grade_dirs: self.grade_dirs,
-            grade_amounts: self.grade_amounts,
-            pivot: self.pivot,
-            width: self.width,
+            grading: self.grading.as_ref().map_or_else(Vec::new, |g| g.flat()),
         }
     }
 
@@ -330,8 +304,6 @@ impl ColorOp {
         let orange_hue = bands[1].0;
         bands.sort_by(|a, b| a.0.total_cmp(&b.0));
         let orange_index = bands.iter().position(|b| b.0 == orange_hue).unwrap_or(0);
-        let g = &c.grading;
-        let wheels = [g.shadows, g.midtones, g.highlights, g.global];
         ColorOp {
             lab: OkLab::new(),
             k,
@@ -340,15 +312,7 @@ impl ColorOp {
             bands,
             grayscale: c.grayscale,
             orange_index,
-            grade_dirs: wheels.map(|w| wheel_dir(w.hue)),
-            grade_amounts: std::array::from_fn(|i| {
-                [
-                    wheels[i].sat as f32 / 100.0 * k.grade_tint_wheels[i],
-                    wheels[i].lum as f32 / 100.0 * k.grade_lum_wheels[i],
-                ]
-            }),
-            pivot: 0.5 - 0.25 * g.balance as f32 / 100.0,
-            width: 0.08 + 0.4 * g.blending as f32 / 100.0,
+            grading: GradeCurves::new(&c.grading),
         }
     }
 
@@ -384,7 +348,7 @@ impl ColorOp {
             let mix: f32 = weights.iter().map(|(i, w)| w * self.bands[*i].1[3]).sum();
             let colourfulness = smoothstep(0.0, 0.08, chroma);
             l *= (1.0 + mix * self.k.hsl_lum * 1.5 * colourfulness).max(0.0);
-            return self.grade(l, 0.0, 0.0, 1.0);
+            return self.grade(self.lab.to_working([l.max(0.0), 0.0, 0.0]));
         }
         let mut dh = 0.0;
         let mut sat_gain = 1.0;
@@ -413,29 +377,14 @@ impl ColorOp {
         }
         chroma *= (1.0 + self.saturation).max(0.0);
 
-        self.grade(l, chroma * hue.cos(), chroma * hue.sin(), 1.0)
+        self.grade(
+            self.lab
+                .to_working([l.max(0.0), chroma * hue.cos(), chroma * hue.sin()]),
+        )
     }
 
-    /// Only the colour grading, at a mask's strength `m` (0..1).
-    pub(crate) fn grade_by(&self, rgb: [f32; 3], m: f32) -> [f32; 3] {
-        let [l, a, b] = self.lab.from_working(rgb);
-        self.grade(l, a, b, m)
-    }
-
-    /// Color grading at strength `m`, then back to the working space.
-    fn grade(&self, mut l: f32, mut a: f32, mut b: f32, m: f32) -> [f32; 3] {
-        // Color grading: tonal regions from OkLab lightness.
-        let t = smoothstep(self.pivot - self.width, self.pivot + self.width, l);
-        let region = [(1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t, 1.0].map(|w| w * m);
-        for ((w, [sat, lum]), dir) in region.iter().zip(self.grade_amounts).zip(self.grade_dirs) {
-            if sat == 0.0 && lum == 0.0 {
-                continue;
-            }
-            a += w * sat * self.k.grade_tint * dir[0];
-            b += w * sat * self.k.grade_tint * dir[1];
-            l += w * lum * self.k.grade_lum;
-        }
-        self.lab.to_working([l.max(0.0), a, b])
+    fn grade(&self, rgb: [f32; 3]) -> [f32; 3] {
+        self.grading.as_ref().map_or(rgb, |g| g.apply(rgb))
     }
 }
 
@@ -543,28 +492,6 @@ mod tests {
         // The tint points towards blue-ish (negative b in OkLab for hue 220).
         let [_, _, b] = op.lab.from_working(op.apply(dark));
         assert!(b < 0.0);
-    }
-
-    #[test]
-    fn grading_wheels_hold_lightrooms_strengths() {
-        // A mid grey (OkLab L 0.5, where the midtone wheel has half weight)
-        // under each wheel at full saturation: the midtone wheel tints it
-        // 2 × 0.06 in OkLab chroma, the global one 0.06.
-        let tint = |pick: fn(&mut Grading) -> &mut Wheel| {
-            let mut c = ColorControls::default();
-            *pick(&mut c.grading) = Wheel {
-                hue: 220.0,
-                sat: 100.0,
-                lum: 0.0,
-            };
-            let op = ColorOp::new(&c, DEFAULT_STRENGTHS);
-            let grey = op.lab.to_working([0.5, 0.0, 0.0]);
-            chroma(&op, op.apply(grey))
-        };
-        let mid = tint(|g| &mut g.midtones);
-        let global = tint(|g| &mut g.global);
-        assert!((mid - 0.12).abs() < 0.01, "midtones: {mid}");
-        assert!((global - 0.06).abs() < 0.01, "global: {global}");
     }
 
     #[test]

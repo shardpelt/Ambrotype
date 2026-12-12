@@ -135,17 +135,15 @@ struct ColorParams {
     from_lms: [f32; 9],
     m2: [f32; 9],
     m2_inv: [f32; 9],
-    k: [f32; 5],
+    k: [f32; 3],
     vibrance: f32,
     saturation: f32,
     band_hue: [f32; 8],
     band_amount: [f32; 32],
     grayscale: u32,
     orange_index: u32,
-    grade_dirs: [f32; 8],
-    grade_amounts: [f32; 8],
-    pivot: f32,
-    width: f32,
+    /// Steps of each of Color Grading's curves (0: no grading).
+    grade_steps: u32,
 }
 
 /// Every stage's compiled kernels.
@@ -444,7 +442,12 @@ impl Gpu {
                 }
                 Step::Color(cp) => {
                     let params = self.storage(&color_params(cp));
-                    let luts = self.upload(&[0.0]);
+                    let none = [0.0];
+                    let luts = self.upload(if cp.grading.is_empty() {
+                        &none
+                    } else {
+                        cp.grading.as_slice()
+                    });
                     k.color
                         .dispatch(self, &mut enc, &[&img, &size, &params, &luts], n);
                 }
@@ -631,23 +634,14 @@ fn color_params(cp: &ColorPlan) -> ColorParams {
         from_lms: flat(&cp.from_lms),
         m2: flat(&cp.m2),
         m2_inv: flat(&cp.m2_inv),
-        k: [
-            cp.k.hsl_hue_deg,
-            cp.k.hsl_lum,
-            cp.k.vibrance,
-            cp.k.grade_tint,
-            cp.k.grade_lum,
-        ],
+        k: [cp.k.hsl_hue_deg, cp.k.hsl_lum, cp.k.vibrance],
         vibrance: cp.vibrance,
         saturation: cp.saturation,
         band_hue: b.map(|(h, _)| h),
         band_amount: std::array::from_fn(|i| b[i / 4].1[i % 4]),
         grayscale: cp.grayscale as u32,
         orange_index: cp.orange_index as u32,
-        grade_dirs: std::array::from_fn(|i| cp.grade_dirs[i / 2][i % 2]),
-        grade_amounts: std::array::from_fn(|i| cp.grade_amounts[i / 2][i % 2]),
-        pivot: cp.pivot,
-        width: cp.width,
+        grade_steps: (cp.grading.len() / 3) as u32,
     }
 }
 

@@ -2,8 +2,8 @@
 //! Applying a mask: what a render draws, and the local adjustments through it.
 
 use super::*;
-use crate::color::{ColorControls, ColorOp};
 use crate::effects::{self, Grain};
+use crate::grading::GradeCurves;
 
 /// Masks drawn for one render, with the adjustments they carry.
 pub struct Drawn {
@@ -452,16 +452,19 @@ impl Drawn {
                 });
         }
         for (a, alpha) in self.each(|a| !a.grading.is_neutral()) {
-            let controls = ColorControls {
-                grading: a.grading,
-                ..Default::default()
+            let Some(op) = GradeCurves::new(&a.grading) else {
+                continue;
             };
-            let op = ColorOp::new(&controls, cal.color);
             img.rgb
                 .par_chunks_mut(3)
                 .zip(alpha.par_iter())
                 .filter(|(_, m)| **m > 0.0)
-                .for_each(|(p, &m)| p.copy_from_slice(&op.grade_by([p[0], p[1], p[2]], m)));
+                .for_each(|(p, &m)| {
+                    let graded = op.apply([p[0], p[1], p[2]]);
+                    for (v, g) in p.iter_mut().zip(graded) {
+                        *v += (g - *v) * m;
+                    }
+                });
         }
     }
 

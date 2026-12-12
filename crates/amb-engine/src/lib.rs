@@ -34,6 +34,7 @@ pub mod filters;
 pub mod flat_field;
 pub mod focus;
 pub mod glow;
+pub mod grading;
 pub mod highlights;
 pub mod lens;
 pub mod local;

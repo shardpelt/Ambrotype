@@ -96,7 +96,8 @@ function busyChanged() {
   clearTimeout(tips.timer);
   if ($("busy").hidden || !tipsOn("wait") || window.__ambUiTest) return;
   tips.timer = setTimeout(async () => {
-    if ($("busy").hidden || Date.now() - tips.last < 90000) return;
+    // Asked again: the first photo starts to open before a test's script is in.
+    if ($("busy").hidden || window.__ambUiTest || Date.now() - tips.last < 90000) return;
     await loadFeatures();
     showTip();
   }, 700);

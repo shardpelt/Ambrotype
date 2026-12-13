@@ -23,7 +23,7 @@ Each section is a table: **Id**, **What**, **Size**, **Tier**, **Ready**, **Note
 
 ## 1. First release (v0.1)
 
-The repo is public, CI is green on every platform, and the `Release` workflow has run by hand ([releasing.md](releasing.md)). Left:
+The repo is public (CI has been red since 2026-11-23 and must be green first, [GAPS.md](GAPS.md#14-testing-and-calibration)), and the `Release` workflow has run by hand ([releasing.md](releasing.md)). Left:
 
 - [ ] Try the editor on the Mac: menu bar (and Interface → Back to the Built-in Interface), library, a custom interface, Connect an AI App… → Open a terminal here, export
 - [ ] Try it once on Windows (same list; the terminal opens with `cmd`)

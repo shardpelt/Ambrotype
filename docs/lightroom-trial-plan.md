@@ -379,7 +379,7 @@ Done so far: 1 to 11 and 13 (Results below; what Lightroom does, by setting, is 
 11. **`point-color` and the B&W mixer** (M).
 12. **Detail** (M): sharpening, noise reduction (seen at 100 % only).
 13. **`base-look`, part 2, and `fit-preset-amount`** (L): each camera's colour, the Camera Matching profiles, our own looks, then profile Amount.
-14. **`red-eye`** (M): built to the format; nothing to fit.
+14. **`red-eye`** (M): built to the format; nothing to fit, so it needs nothing from this computer.
 
 ### Results
 
@@ -480,6 +480,10 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 **16. Leftovers: Dehaze** (2026-12-13, `dz1.py`–`dz12.py`, `2-real` at its stuck white balance, ten raws at ±10 to ±100). With the transmission free per pixel, one haze colour per photo explains 0.3–0.9 / 1.3–4 at ±50, so the model is right; the rule for both is in [lightroom-findings.md](lightroom-findings.md), Presence. Before → after, median / p95: +25 2.0 / 4.2 → 1.6 / 3.6, +50 3.3 / 7.1 → 2.2 / 5.5, +100 7.5 / 15.6 → 4.2 / 11.4, −25 2.4 / 4.5 → 2.3 / 4.3, −50 4.2 / 7.3 → 3.4 / 6.5, −100 7.2 / 13.3 → 5.2 / 10.2. Our own addition: a haze brighter than 0.7 puts the haze colour 10 % above it, so a bright sky still darkens; no trial raw has one. Test: `transmission_follows_lightrooms`.
 
 **17. Leftovers: Clarity and Texture** (2026-12-13, `cl1.py`–`cl12.py`, `2-real`, `3-real-detail`). Measured, not built: one local Laplacian filter explains both settings at both signs ([lightroom-findings.md](lightroom-findings.md), Presence). Our own filter's constants were swept (3,600 sets): the best takes +100 from 3.5 / 7.8 to 3.3 / 7.5, not worth a wider halo. `local-laplacian` in [ROADMAP.md](ROADMAP.md) is the way on.
+
+**12. Detail** (2026-12-13, `3-real-detail` and `11-detail-effects` at full size). Sharpening undoes a blur rather than adding an unsharp mask, and the Luminance slider blends one smoothed picture in; the rules are in [lightroom-findings.md](lightroom-findings.md), Presence. Before → after: sharpening's gain on edges 0.17 → 0.90–1.01, on raw 983 0.09 → 0.75–0.80 (25 to 150 add 0.05–0.80 / 0.22–3.4); Color 5 and 10, gain 0.24 and 0.45 → 0.88–0.96; Color 25 to 100 0.57–0.59 / 2.4 → 0.46–0.52 / 1.7–2.1; Luminance 10 to 100 unchanged in error (0.17–0.24 / 0.36–0.54), its noise now left as Lightroom leaves it. On raw 3581 the lens correction doesn't line up at full size, so its numbers say nothing. Both work in the photo's own pixels, so a preview shows what the export will. Tests: `an_edge_sharpens_as_lightrooms_does`. Left: each camera's own blur and noise ([GAPS §7](GAPS.md#7-detail-and-effects)).
+
+**18. Leftovers: the vignette's styles and shape** (2026-12-13, `vn1.py`–`vn13.py`, `11-detail-effects`, `1a-synthetic`, `2-real` at its stuck white balance). Our blend in display light was the wrong place: in scene light, before the base curve, darkening is one multiplier at every brightness and lightening a share of the way to the sensor's own white. The mask is read off the flat chart at each setting. The rules and tables are in [lightroom-findings.md](lightroom-findings.md), Presence. Ten raws, before → after, median / p95: −100 2.4 / 12.1 → 1.6 / 3.4, −50 2.2 / 5.6 → 1.4 / 3.2, −25 1.7 / 4.1 → 1.3 / 3.0, +25 2.6 / 8.3 → 1.1 / 2.9, +50 2.6 / 9.8 → 1.1 / 2.7, +100 3.2 / 8.4 → 0.9 / 2.6; gains 0.86–1.10 → 0.98–1.02. On the charts every style, shape and Highlight Contrast step adds 0.0–0.4 / 0.3–1.5, where the old one added up to 7.1 / 25.5. Test: `the_vignette_is_lightrooms`. It now runs before the base curve, so tone settings act on the vignetted photo.
 
 ## Storage and legal
 

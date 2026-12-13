@@ -227,14 +227,14 @@ amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
      → spot removal (heal, clone and AI Remove, retouch/) → masks drawn (alpha per mask, mask/; polygon parts mask/polygon.rs, Auto mask strokes guided by the OkLab image in brush.rs)
      → local Exposure, Temp, Tint
   2  Dehaze (then local Dehaze) → glow: Lightroom's (Glow, GlowStyle …, glow/styled.rs), then ours: halation, bloom, diffusion, motion, streak (amb:Halation … amb:GlowSoftness, glow/) → highlight roll-off (amb:HighlightRolloff, rolloff.rs)
-     → Point Color (point_color.rs) → HSL or the B&W mix, Saturation, Vibrance (mixer.rs)
+     → Point Color (point_color.rs) → HSL or the B&W mix, Saturation, Vibrance (mixer.rs) → post-crop vignette (effects/vignette.rs)
   3  base look (or the camera profile's tone curve) → Highlights/Shadows (local: guided-filter base) → Contrast, Whites, Blacks (global curve)
      → local tone sliders
   4  Texture / Clarity (then local Texture, Clarity, Saturation, Color)
   5  Color Grading (grading.rs) → parametric + point curves
      → a .cube LUT (amb:LUT, lut.rs)
   6  noise reduction → sharpening (then local Noise, Sharpness)
-  7  post-crop vignette → grain → mask overlay (editor) → paint blank lens areas
+  7  grain → mask overlay (editor) → paint blank lens areas
                                        ▼
 amb-export: orient upright → resize (Lanczos-3, linear) → output colour space
             → transfer curve → output sharpening → 8/16/32-bit → encoder + ICC + EXIF

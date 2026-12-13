@@ -1,96 +1,218 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Stage 5's colour controls: Vibrance, Saturation, the HSL / Color Mixer
-// bands and black & white in OkLab (`ColorOp` in amb-engine's color.rs is
-// the reference), then Color Grading's curves (grading.rs).
-
-struct Color {
-    to_lms: array<f32, 9>,
-    from_lms: array<f32, 9>,
-    m2: array<f32, 9>,
-    m2_inv: array<f32, 9>,
-    // Strengths: HSL hue (degrees), HSL luminance, vibrance.
-    k: array<f32, 3>,
-    vibrance: f32,
-    saturation: f32,
-    // Band centres (radians, ascending) and their hue, sat, lum, mix amounts.
-    band_hue: array<f32, 8>,
-    band_amount: array<f32, 32>,
-    grayscale: u32,
-    orange_index: u32,
-    // Steps of each of Color Grading's curves in `luts` (0: no grading).
-    grade_steps: u32,
-}
+// The colour mixer (HSL bands or the black & white mix, Saturation,
+// Vibrance; `Mixer` in amb-engine's mixer.rs is the reference), and Color
+// Grading's curves (grading.rs). The two run at different places, each with
+// the other's list empty.
 
 @group(0) @binding(0) var<storage, read_write> img: array<f32>;
 @group(0) @binding(1) var<storage, read> size: Size;
-@group(0) @binding(2) var<storage, read> cp: Color;
+// `Mixer::numbers`, by the places below; one number when there is no mixer.
+@group(0) @binding(2) var<storage, read> mix_: array<f32>;
+// Color Grading's three curves; one number when there is none.
 @group(0) @binding(3) var<storage, read> luts: array<f32>;
 
-const TAU: f32 = 6.28318530717958647692;
+const GRAYSCALE: u32 = 0u;
+const SATURATION: u32 = 1u;
+const VIBRANCE: u32 = 2u;
+const HUE: u32 = 3u;
+const SAT: u32 = 11u;
+const LUM: u32 = 19u;
+const GREY_AMOUNT: u32 = 27u;
+const CENTRES: u32 = 35u;
+const GREY: u32 = 43u;
+const GREY_MIX: u32 = 79u;
+const VALUES: u32 = 111u;
+const SATS: u32 = 116u;
+const RESPONSE: u32 = 122u;
 
-fn mat(which: u32, v: vec3<f32>) -> vec3<f32> {
-    var m: array<f32, 9>;
-    switch which {
-        case 0u: { m = cp.to_lms; }
-        case 1u: { m = cp.from_lms; }
-        case 2u: { m = cp.m2; }
-        default: { m = cp.m2_inv; }
+// The working space's luminance.
+const LUMA: vec3<f32> = vec3<f32>(0.2880402, 0.7118741, 0.0000857);
+
+// Hue in degrees (0..360), saturation and value; a saturation of -1 for
+// black and greys, which have no hue.
+fn to_hsv(c: vec3<f32>) -> vec3<f32> {
+    let hi = max(c.x, max(c.y, c.z));
+    let d = hi - min(c.x, min(c.y, c.z));
+    if (!(hi > 0.0 && d > 0.0)) {
+        return vec3<f32>(0.0, -1.0, hi);
     }
-    return vec3<f32>(
-        m[0] * v.x + m[1] * v.y + m[2] * v.z,
-        m[3] * v.x + m[4] * v.y + m[5] * v.z,
-        m[6] * v.x + m[7] * v.y + m[8] * v.z,
-    );
+    var h: f32;
+    if (hi == c.x) {
+        h = (c.y - c.z) / d;
+    } else if (hi == c.y) {
+        h = 2.0 + (c.z - c.x) / d;
+    } else {
+        h = 4.0 + (c.x - c.y) / d;
+    }
+    h *= 60.0;
+    return vec3<f32>(h - 360.0 * floor(h / 360.0), min(d / hi, 1.0), hi);
 }
 
-fn rem_tau(x: f32) -> f32 {
-    return x - TAU * floor(x / TAU);
+// The colour of a hue in degrees with these highest and lowest channels.
+fn rebuild(hue: f32, hi: f32, lo: f32) -> vec3<f32> {
+    if (hi <= 0.0) {
+        return vec3<f32>(0.0);
+    }
+    let k = vec3<f32>(5.0, 3.0, 1.0) + hue / 60.0;
+    let m = k - 6.0 * floor(k / 6.0);
+    let s = 1.0 - lo / hi;
+    return hi * (1.0 - s * clamp(min(m, 4.0 - m), vec3<f32>(0.0), vec3<f32>(1.0)));
 }
 
-// The two bands around `hue`: (index, weight) pairs as (i0, i1, w0, w1).
-fn band_weights(hue: f32) -> vec4<f32> {
-    let h = rem_tau(hue);
-    for (var i = 0u; i < 8u; i++) {
-        let lo = cp.band_hue[i];
-        var hi: f32;
-        if (i + 1u < 8u) {
-            hi = cp.band_hue[i + 1u];
-        } else {
-            hi = cp.band_hue[0] + TAU;
-        }
-        var hh = h;
-        if (h < lo) {
-            hh = h + TAU;
-        }
-        if (hh >= lo && hh < hi) {
-            let t = smoothstep_(0.0, 1.0, (hh - lo) / (hi - lo));
-            return vec4<f32>(f32(i), f32((i + 1u) % 8u), 1.0 - t, t);
+struct Near {
+    i: u32,
+    j: u32,
+    // The second band's share; the first has the rest.
+    t: f32,
+}
+
+fn bands_at(hue: f32) -> Near {
+    var i = 0u;
+    for (var b = 1u; b < 8u; b++) {
+        if (hue >= mix_[CENTRES + b]) {
+            i = b;
         }
     }
-    return vec4<f32>(0.0, 0.0, 1.0, 0.0);
+    let j = (i + 1u) % 8u;
+    let next = select(mix_[CENTRES + j], 360.0, i == 7u);
+    let from_ = mix_[CENTRES + i];
+    return Near(i, j, smoothstep_(0.0, 1.0, (hue - from_) / (next - from_)));
 }
 
-fn amount(band: u32, which: u32) -> f32 {
-    return cp.band_amount[band * 4u + which];
+fn amount(list: u32, n: Near) -> f32 {
+    return mix_[list + n.i] * (1.0 - n.t) + mix_[list + n.j] * n.t;
 }
 
-fn to_working(l: f32, a: f32, b: f32) -> vec3<f32> {
-    let lms = mat(3u, vec3<f32>(max(l, 0.0), a, b));
-    return mat(1u, lms * lms * lms);
+// The point below `v` in a rising list of `n`, and how far it is to the next.
+fn place(list: u32, n: u32, v: f32) -> vec2<f32> {
+    var i = 0u;
+    for (var p = 1u; p + 1u < n; p++) {
+        if (v >= mix_[list + p]) {
+            i = p;
+        }
+    }
+    let lo = mix_[list + i];
+    return vec2<f32>(f32(i), clamp((v - lo) / (mix_[list + i + 1u] - lo), 0.0, 1.0));
+}
+
+// The response table (from number `at` on) on the highest and lowest channels.
+fn respond(at: u32, amount: f32, sat: f32, value: f32, ends: vec2<f32>) -> vec2<f32> {
+    let row = place(VALUES, 5u, value);
+    let col = place(SATS, 6u, sat);
+    let first = RESPONSE + (u32(row.x) * 6u + u32(col.x)) * 16u + at;
+    let y = abs(amount);
+    let half = select(2u, 4u, amount > 0.0);
+    let full = select(0u, 6u, amount > 0.0);
+    var change = vec2<f32>(0.0);
+    for (var c = 0u; c < 2u; c++) {
+        for (var q = 0u; q < 2u; q++) {
+            let k = first + select(half, full, q == 1u) + c;
+            let a = mix_[k] * (1.0 - col.y) + mix_[k + 16u] * col.y;
+            let b = mix_[k + 96u] * (1.0 - col.y) + mix_[k + 112u] * col.y;
+            change[c] += (a * (1.0 - row.y) + b * row.y)
+                * select(y * (4.0 - 4.0 * y), y * (2.0 * y - 1.0), q == 1u);
+        }
+    }
+    let low = select(ends.y + value * change.y, ends.y * (1.0 + change.y), amount > 0.0);
+    let hi = max(ends.x * (1.0 + change.x), 0.0);
+    return vec2<f32>(hi, clamp(low, 0.0, hi));
+}
+
+fn skin(hue: f32) -> f32 {
+    if (hue >= 300.0) {
+        return (hue - 300.0) / 60.0;
+    }
+    return clamp((60.0 - hue) / 17.0, 0.0, 1.0);
+}
+
+// What a soft toe of width `t` adds to a line at `v`.
+fn toe(v: f32, t: f32) -> f32 {
+    return t * log(1.0 + exp(-v / t));
+}
+
+fn grey(n: Near, hue: f32, sat: f32, value: f32) -> f32 {
+    let i = min(u32(hue / 10.0), 35u);
+    let f = hue / 10.0 - f32(i);
+    let plain = 1.0 - sat * (mix_[GREY + i] * (1.0 - f) + mix_[GREY + (i + 1u) % 36u] * f);
+    let m = amount(GREY_AMOUNT, n);
+    if (m == 0.0) {
+        return value * plain;
+    }
+    let side = select(2u, 0u, m > 0.0);
+    let a = GREY_MIX + n.i * 4u + side;
+    let b = GREY_MIX + n.j * 4u + side;
+    let gain = mix_[a] * (1.0 - n.t) + mix_[b] * n.t;
+    let power = mix_[a + 1u] * (1.0 - n.t) + mix_[b + 1u] * n.t;
+    let add = gain * pow(abs(m), power);
+    if (m > 0.0) {
+        return value * (plain + sat * add);
+    }
+    let t = 0.069 * pow(clamp(value, 0.02, 1.0), 0.336);
+    let dark = value * (plain - sat * add);
+    var soft = 0.0;
+    if (dark >= -20.0 * t) {
+        soft = dark + toe(dark, t);
+    }
+    return max(soft - toe(value * plain, t), 0.0);
+}
+
+fn mixed(rgb: vec3<f32>) -> vec3<f32> {
+    let hsv = to_hsv(rgb);
+    if (hsv.y < 0.0) {
+        return rgb;
+    }
+    let n = bands_at(hsv.x);
+    if (mix_[GRAYSCALE] == 1.0) {
+        return vec3<f32>(grey(n, hsv.x, hsv.y, hsv.z));
+    }
+    let turn = amount(HUE, n);
+    let ds = amount(SAT, n);
+    let dl = amount(LUM, n);
+    var c = rgb;
+    if (turn != 0.0 || ds != 0.0 || dl != 0.0) {
+        var ends = vec2<f32>(hsv.z, hsv.z * (1.0 - hsv.y));
+        if (dl != 0.0) {
+            ends = respond(0u, dl, hsv.y, hsv.z, ends);
+        }
+        if (ds > 0.0 && ends.x > 0.0) {
+            let s = 1.0 - ends.y / ends.x;
+            let k = 0.375 * (1.0 + 0.197 * s * s) * pow(clamp(ends.x, mix_[VALUES], 1.0), -0.198) * ds;
+            ends.y = ends.x * pow(1.0 - s, 1.0 / (1.0 - min(k, 0.9)));
+        } else if (ds < 0.0) {
+            let mid = (ends.x + ends.y) / 2.0;
+            ends = mid + (ends - mid) * max(1.0 + ds, 0.0);
+        }
+        c = rebuild(hsv.x + turn, ends.x, ends.y);
+    }
+    if (mix_[SATURATION] != 0.0) {
+        let y = dot(LUMA, c);
+        c = max(y + (c - y) * (1.0 + mix_[SATURATION]), vec3<f32>(0.0));
+    }
+    let vibrance = mix_[VIBRANCE];
+    if (vibrance != 0.0) {
+        let now = to_hsv(c);
+        if (now.y >= 0.0) {
+            var v = vibrance;
+            if (v > 0.0) {
+                v *= 1.0 - skin(now.x) * (0.64 - 0.28 * vibrance);
+            }
+            let ends = respond(8u, v, now.y, now.z, vec2<f32>(now.z, now.z * (1.0 - now.y)));
+            c = rebuild(now.x, ends.x, ends.y);
+        }
+    }
+    return c;
 }
 
 // Color Grading: a curve per channel, over the square root of linear light.
 fn grade(rgb: vec3<f32>) -> vec3<f32> {
-    if (cp.grade_steps == 0u) {
-        return rgb;
-    }
+    let steps = arrayLength(&luts) / 3u;
     var v = rgb;
     for (var c = 0u; c < 3u; c++) {
         let inside = clamp(v[c], 0.0, 1.0);
-        let u = sqrt(inside) * f32(cp.grade_steps - 1u);
-        let i = min(u32(u), cp.grade_steps - 2u);
-        let lo = luts[c * cp.grade_steps + i];
-        let hi = luts[c * cp.grade_steps + i + 1u];
+        let u = sqrt(inside) * f32(steps - 1u);
+        let i = min(u32(u), steps - 2u);
+        let lo = luts[c * steps + i];
+        let hi = luts[c * steps + i + 1u];
         v[c] = v[c] - inside + lo + (hi - lo) * (u - f32(i));
     }
     return v;
@@ -102,50 +224,12 @@ fn color(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) 
     if (i >= size.pixels) {
         return;
     }
-    let rgb = vec3<f32>(img[i * 3u], img[i * 3u + 1u], img[i * 3u + 2u]);
-    let lms = mat(0u, rgb);
-    let lab = mat(2u, vec3<f32>(cbrt(lms.x), cbrt(lms.y), cbrt(lms.z)));
-    var l = lab.x;
-    var chroma = length(lab.yz);
-    // A grey has no hue: 0, as on the CPU (atan2(0, 0) is NaN on Direct3D).
-    var hue = select(atan2(lab.z, lab.y), 0.0, lab.y == 0.0 && lab.z == 0.0);
-
-    let bw = band_weights(hue);
-    let bands = array<u32, 2>(u32(bw.x), u32(bw.y));
-    let ws = array<f32, 2>(bw.z, bw.w);
-    var out: vec3<f32>;
-    if (cp.grayscale == 1u) {
-        // Each colour's grey tone from the mix; neutrals stay as they are.
-        let mix = ws[0] * amount(bands[0], 3u) + ws[1] * amount(bands[1], 3u);
-        let colourfulness = smoothstep_(0.0, 0.08, chroma);
-        l *= max(1.0 + mix * cp.k[1] * 1.5 * colourfulness, 0.0);
-        out = grade(to_working(l, 0.0, 0.0));
-    } else {
-        var dh = 0.0;
-        var sat_gain = 1.0;
-        var lum_gain = 0.0;
-        for (var j = 0u; j < 2u; j++) {
-            dh += ws[j] * amount(bands[j], 0u);
-            sat_gain += ws[j] * amount(bands[j], 1u);
-            lum_gain += ws[j] * amount(bands[j], 2u);
-        }
-        // Neutrals have no hue: the HSL hue and luminance sliders fade out near grey.
-        let colourfulness = smoothstep_(0.0, 0.08, chroma);
-        hue += dh * radians(cp.k[0]) * colourfulness;
-        chroma *= max(sat_gain, 0.0);
-        l *= 1.0 + lum_gain * cp.k[1] * colourfulness;
-        if (cp.vibrance != 0.0) {
-            var skin = 0.0;
-            for (var j = 0u; j < 2u; j++) {
-                if (bands[j] == cp.orange_index) {
-                    skin += ws[j];
-                }
-            }
-            let low_sat = 1.0 - smoothstep_(0.0, 0.25, chroma);
-            chroma *= max(1.0 + cp.vibrance * cp.k[2] * low_sat * (1.0 - 0.5 * skin), 0.0);
-        }
-        chroma *= max(1.0 + cp.saturation, 0.0);
-        out = grade(to_working(l, chroma * cos(hue), chroma * sin(hue)));
+    var out = vec3<f32>(img[i * 3u], img[i * 3u + 1u], img[i * 3u + 2u]);
+    if (arrayLength(&mix_) > 1u) {
+        out = mixed(out);
+    }
+    if (arrayLength(&luts) > 1u) {
+        out = grade(out);
     }
     img[i * 3u] = out.x;
     img[i * 3u + 1u] = out.y;

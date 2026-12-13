@@ -58,13 +58,21 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 |---|---|---|---|
 | White balance presets | Rendered As Shot | Fixed numbers on every camera: Daylight 5500 K +10, Cloudy 6500 +10, Shade 7500 +10, Tungsten 2850 0, Fluorescent 3800 +21, Flash 5500 0. A Temperature in the file wins over the name | The same. `amb_presets::white_balance` |
 | Temperature, Tint | Right strength | – | Gain 1.02–1.15; adds 1.5–2.3 near daylight, 3.6–5.6 at the ends (the camera's colour) |
-| Saturation | Right strength | – | Gain 1.16, adds 2.7 / 4.9 |
-| Vibrance | A third as strong | Not only stronger but another shape: 3 times ours moves as far and fits worse | Unchanged: gain 0.34, adds 3.7 / 8.2 |
-| HSL bands | Near, but Purple | Purple is the worst | Unchanged: Purple adds 6–8 / 15–34, the others under 2.2 / 8 |
+| Saturation | OkLab chroma: 2.7 / 4.9, gain 1.16 | Scales the distance from the luminance (0.288 R + 0.712 G, linear ProPhoto) by 1 + slider, before the raw's tone curve | The same: 0.02 / 0.5 on the chart; on raws −100 is 0.7–1.8 off Lightroom's render (was 6.7), gain 0.83–0.95 |
+| Vibrance | A third as strong: 10–12 / 14 added at ±100 on raws | Another shape: by value and saturation; + holds back on skin, hues 0° to 43°. After Saturation, before the tone curve | A table (below): 0.27–0.5 / 1.3 on the chart; on raws 2.9 / 5.8 at +100 (gain 1.08), 6.0 / 9.0 at −100 (gain 0.85), most of it the base colour's own difference |
+| HSL bands | OkLCh bands at guessed hues: Purple 6–8 / 15–34, the others under 2.2 / 8 | Bands at 0, 30, 55, 95, 160, 230, 275 and 330° of linear ProPhoto's hue, a smoothstep between two; before the tone curve | The same: worst step on the chart 2.7 p95, gain 0.88–1.3; on raws the worst p95 fell from 30–40 to 17–22, the usual one is 0.3 |
 | Color Grading, split toning | OkLab wheels: 4–8 / 10–15, gain 0.09–0.5 | One curve per channel in linear ProPhoto; formulas in §6 Results 6b | The same: 0.02–0.5 median, gain 0.98–1.02. `crates/amb-engine/src/grading.rs` |
 | Calibration | – | – | Unchanged: 2.3–4.8 / 4.5–6.5 |
-| B&W mixer | – | – | Unchanged: 5.8 / 25, gain 0.88 |
+| B&W mix | 5.8 / 25, gain 0.88 | A grey by hue: value × (1 − S × table); the mix adds S × gain × slider^power per band, with a soft toe at black | The same: 0.46 / 3.7, gain 0.98–1.02 |
 | Point Color | Not built | Works on the hue, saturation and brightness of linear ProPhoto; rule and fall-offs below | Adds 0.01 / 0.02–0.56, gain 0.99–1.07 (not rendered, it missed up to 9 p95) |
+
+**The colour sliders' rule** (fitted on 864 chart colours and 30,000 pixels of ten raws; hue, saturation S and value V of linear ProPhoto, before the raw's tone curve; the order is bands, Saturation, Vibrance):
+
+- **Hue ±100** turns a band 0.9 of the way to the next or previous band's centre, at least 30°.
+- **A band's Saturation −** scales the colour round (highest + lowest) / 2. **+** raises 1 − S to the power 1 / (1 − k), k = 0.375 × (1 + 0.197 S²) × V^−0.198 at 100.
+- **A band's Luminance and Vibrance** change the highest and the lowest channel by a table over V (0.03 to 1) and S (0 to 1), at −100, −50, 50 and 100: `RESPONSE` in `crates/amb-engine/src/mixer.rs`.
+- **Vibrance +** holds back 0.64 − 0.28 × slider of itself on hues 0° to 43°, fading out to 300° and 60°.
+- **B&W:** the grey of a full colour every 10° of hue is `GREY` (0.72 of its value lost at red, 0.04 at yellow, 0.23 at green, 0.43 at cyan, 0.92 at blue, 0.8 at magenta). The bands' gain and power are `GREY_MIX`.
 
 ## Presence, effects, detail
 

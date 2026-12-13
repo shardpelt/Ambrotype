@@ -396,6 +396,16 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     if s.rolloff > 0.0 {
         steps.push(Step::Rolloff { amount: s.rolloff });
     }
+    // Point Color and the colour mixer.
+    if let Some(p) = s.point_colors.clone() {
+        steps.push(Step::PointColor(p));
+    }
+    let (mixer, grading) = s.color.split();
+    if !mixer.is_neutral() {
+        steps.push(Step::Color(Box::new(
+            ColorOp::new(&mixer, cal.color).plan(),
+        )));
+    }
     // 3. Base look, local Highlights/Shadows, the global tone curve.
     // A rendered image already has its tone curve.
     match curve {
@@ -437,13 +447,10 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
             m.apply_color(img, &cal);
         }));
     }
-    // 5. Colour, then the curves.
-    if let Some(p) = s.point_colors.clone() {
-        steps.push(Step::PointColor(p));
-    }
-    if !s.color.is_neutral() {
+    // 5. Color Grading, then the curves.
+    if !grading.is_neutral() {
         steps.push(Step::Color(Box::new(
-            ColorOp::new(&s.color, cal.color).plan(),
+            ColorOp::new(&grading, cal.color).plan(),
         )));
     }
     let curves = Curves {

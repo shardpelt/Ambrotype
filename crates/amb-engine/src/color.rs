@@ -3,12 +3,9 @@
 //! Color Grading (three wheels + global, Blending, Balance; legacy Split Toning
 //! maps onto it), whose curves are in [`crate::grading`].
 //!
-//! **Model v1 (ours, not Adobe's).** Operations run in OkLab / OkLCh (Björn
-//! Ottosson's perceptual space, public domain), computed from the display-linear
-//! working values. HSL band centres and colour-wheel hue directions are derived
-//! from the HSV hues Lightroom's UI uses (red 0°, orange 30°, yellow 60°, ...),
-//! mapped into OkLab. Strengths live in [`ColorStrengths`] for later fitting
-//! against Lightroom sweeps (docs/lightroom-trial-plan.md).
+//! The maths of the first three is in [`crate::mixer`]. Here too: OkLab
+//! (Björn Ottosson's perceptual space, public domain), which the masks,
+//! Defringe and matching a look work in, and the bands' places in it.
 
 use std::f32::consts::TAU;
 
@@ -16,16 +13,16 @@ use amb_color::matrix::{Mat3, PROPHOTO_TO_XYZ_D50, invert3_or_identity, mul3, xy
 
 use crate::grading::GradeCurves;
 use crate::math::smoothstep;
+use crate::mixer::Mixer;
 
-/// Strength constants at slider = ±100. Starting guesses, to be fitted.
+/// How strong some controls are, as a multiple of Lightroom's (1, as fitted).
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct ColorStrengths {
-    /// HSL hue shift at ±100, in OkLCh degrees.
-    pub hsl_hue_deg: f32,
-    /// HSL luminance change at ±100 (relative L change on saturated colours).
+    /// The Color Mixer's Hue.
+    pub hsl_hue: f32,
+    /// The Color Mixer's Luminance.
     pub hsl_lum: f32,
-    /// Vibrance boost at +100 for the least saturated colours.
     pub vibrance: f32,
 }
 
@@ -36,9 +33,9 @@ impl Default for ColorStrengths {
 }
 
 pub const DEFAULT_STRENGTHS: ColorStrengths = ColorStrengths {
-    hsl_hue_deg: 25.0,
-    hsl_lum: 0.3,
-    vibrance: 0.8,
+    hsl_hue: 1.0,
+    hsl_lum: 1.0,
+    vibrance: 1.0,
 };
 
 /// HSL band order used by Camera Raw tags.
@@ -149,6 +146,20 @@ impl ColorControls {
             && self.hsl.iter().all(|b| b.iter().all(|v| *v == 0.0))
             && self.grading.is_neutral()
     }
+
+    /// The controls in the two places they run: the mixer's before the base
+    /// tone curve, Color Grading after the tone controls.
+    pub fn split(&self) -> (ColorControls, ColorControls) {
+        let mixer = ColorControls {
+            grading: Grading::default(),
+            ..*self
+        };
+        let grading = ColorControls {
+            grading: self.grading,
+            ..Default::default()
+        };
+        (mixer, grading)
+    }
 }
 
 // --- OkLab -----------------------------------------------------------------
@@ -240,151 +251,41 @@ impl Default for OkLab {
 
 /// Prepared per-image colour operation.
 pub struct ColorOp {
-    lab: OkLab,
-    k: ColorStrengths,
-    vibrance: f32,
-    saturation: f32,
-    /// Band centres (OkLCh hue, radians, ascending) with their (hue, sat,
-    /// lum, black & white mix) amounts.
-    bands: Vec<(f32, [f32; 4])>,
-    grayscale: bool,
-    orange_index: usize,
-    /// Color Grading, after all of these.
+    mixer: Option<Mixer>,
+    /// Color Grading, after the mixer.
     grading: Option<GradeCurves>,
 }
 
 /// A [`ColorOp`]'s prepared numbers, for running it elsewhere (the GPU).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ColorPlan {
-    /// Working space to LMS, LMS to working space, LMS' to OkLab and back.
-    pub to_lms: [[f32; 3]; 3],
-    pub from_lms: [[f32; 3]; 3],
-    pub m2: [[f32; 3]; 3],
-    pub m2_inv: [[f32; 3]; 3],
-    pub k: ColorStrengths,
-    pub vibrance: f32,
-    pub saturation: f32,
-    /// Band centres (OkLCh hue, radians, ascending) and their (hue, sat,
-    /// lum, black & white mix) amounts.
-    pub bands: [(f32, [f32; 4]); 8],
-    pub grayscale: bool,
-    pub orange_index: usize,
+    /// [`Mixer::numbers`]; empty without any.
+    pub mixer: Vec<f32>,
     /// Color Grading's three curves, one after the other
     /// ([`GradeCurves::flat`]); empty without grading.
     pub grading: Vec<f32>,
 }
 
 impl ColorOp {
-    /// The prepared numbers ([`ColorPlan`]).
-    pub fn plan(&self) -> ColorPlan {
-        ColorPlan {
-            to_lms: self.lab.to_lms,
-            from_lms: self.lab.from_lms,
-            m2: self.lab.m2,
-            m2_inv: self.lab.m2_inv,
-            k: self.k,
-            vibrance: self.vibrance,
-            saturation: self.saturation,
-            bands: std::array::from_fn(|i| self.bands[i]),
-            grayscale: self.grayscale,
-            orange_index: self.orange_index,
-            grading: self.grading.as_ref().map_or_else(Vec::new, |g| g.flat()),
-        }
-    }
-
     pub fn new(c: &ColorControls, k: ColorStrengths) -> Self {
-        let mut bands: Vec<(f32, [f32; 4])> = BAND_HSV_HUES
-            .iter()
-            .zip(c.hsl.iter().zip(c.gray_mix))
-            .map(|(deg, ([h, s, l], mix))| {
-                let hue = OkLab::hue_of_hsv(*deg).rem_euclid(TAU);
-                (hue, [*h, *s, *l, mix].map(|v| v as f32 / 100.0))
-            })
-            .collect();
-        let orange_hue = bands[1].0;
-        bands.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let orange_index = bands.iter().position(|b| b.0 == orange_hue).unwrap_or(0);
         ColorOp {
-            lab: OkLab::new(),
-            k,
-            vibrance: c.vibrance as f32 / 100.0,
-            saturation: c.saturation as f32 / 100.0,
-            bands,
-            grayscale: c.grayscale,
-            orange_index,
+            mixer: Mixer::new(c, k),
             grading: GradeCurves::new(&c.grading),
         }
     }
 
-    /// Interpolation weights of the two bands around `hue` (radians): (index, weight) pairs.
-    fn band_weights(&self, hue: f32) -> [(usize, f32); 2] {
-        let h = hue.rem_euclid(TAU);
-        let n = self.bands.len();
-        for i in 0..n {
-            let lo = self.bands[i].0;
-            let hi = if i + 1 < n {
-                self.bands[i + 1].0
-            } else {
-                self.bands[0].0 + TAU
-            };
-            let hh = if h < lo { h + TAU } else { h };
-            if hh >= lo && hh < hi {
-                let t = smoothstep(0.0, 1.0, (hh - lo) / (hi - lo));
-                return [(i, 1.0 - t), ((i + 1) % n, t)];
-            }
+    /// The prepared numbers ([`ColorPlan`]).
+    pub fn plan(&self) -> ColorPlan {
+        ColorPlan {
+            mixer: self.mixer.as_ref().map_or_else(Vec::new, Mixer::numbers),
+            grading: self.grading.as_ref().map_or_else(Vec::new, |g| g.flat()),
         }
-        [(0, 1.0), (0, 0.0)]
     }
 
-    /// Apply to one display-linear working-space pixel.
+    /// Apply to one linear working-space pixel.
     pub fn apply(&self, rgb: [f32; 3]) -> [f32; 3] {
-        let [mut l, a, b] = self.lab.from_working(rgb);
-        let mut chroma = a.hypot(b);
-        let mut hue = b.atan2(a);
-
-        let weights = self.band_weights(hue);
-        if self.grayscale {
-            // Each colour's grey tone from the mix; neutrals stay as they are.
-            let mix: f32 = weights.iter().map(|(i, w)| w * self.bands[*i].1[3]).sum();
-            let colourfulness = smoothstep(0.0, 0.08, chroma);
-            l *= (1.0 + mix * self.k.hsl_lum * 1.5 * colourfulness).max(0.0);
-            return self.grade(self.lab.to_working([l.max(0.0), 0.0, 0.0]));
-        }
-        let mut dh = 0.0;
-        let mut sat_gain = 1.0;
-        let mut lum_gain = 0.0;
-        for (i, w) in weights {
-            let [bh, bs, bl, _] = self.bands[i].1;
-            dh += w * bh;
-            sat_gain += w * bs;
-            lum_gain += w * bl;
-        }
-        // Neutrals have no hue, so the HSL luminance and hue sliders fade out near grey.
-        let colourfulness = smoothstep(0.0, 0.08, chroma);
-        hue += dh * self.k.hsl_hue_deg.to_radians() * colourfulness;
-        chroma *= sat_gain.max(0.0);
-        l *= 1.0 + lum_gain * self.k.hsl_lum * colourfulness;
-
-        if self.vibrance != 0.0 {
-            let skin = weights
-                .iter()
-                .filter(|(i, _)| *i == self.orange_index)
-                .map(|(_, w)| *w)
-                .sum::<f32>();
-            let low_sat = 1.0 - smoothstep(0.0, 0.25, chroma);
-            chroma *=
-                (1.0 + self.vibrance * self.k.vibrance * low_sat * (1.0 - 0.5 * skin)).max(0.0);
-        }
-        chroma *= (1.0 + self.saturation).max(0.0);
-
-        self.grade(
-            self.lab
-                .to_working([l.max(0.0), chroma * hue.cos(), chroma * hue.sin()]),
-        )
-    }
-
-    fn grade(&self, rgb: [f32; 3]) -> [f32; 3] {
-        self.grading.as_ref().map_or(rgb, |g| g.apply(rgb))
+        let c = self.mixer.as_ref().map_or(rgb, |m| m.apply(rgb));
+        self.grading.as_ref().map_or(c, |g| g.apply(c))
     }
 }
 
@@ -392,13 +293,13 @@ impl ColorOp {
 mod tests {
     use super::*;
 
-    fn chroma(op: &ColorOp, rgb: [f32; 3]) -> f32 {
-        let [_, a, b] = op.lab.from_working(rgb);
+    fn chroma(rgb: [f32; 3]) -> f32 {
+        let [_, a, b] = OkLab::new().from_working(rgb);
         a.hypot(b)
     }
 
-    fn hue_deg(op: &ColorOp, rgb: [f32; 3]) -> f32 {
-        let [_, a, b] = op.lab.from_working(rgb);
+    fn hue_deg(rgb: [f32; 3]) -> f32 {
+        let [_, a, b] = OkLab::new().from_working(rgb);
         b.atan2(a).to_degrees()
     }
 
@@ -440,7 +341,7 @@ mod tests {
             DEFAULT_STRENGTHS,
         );
         let out = op.apply(RED);
-        assert!(chroma(&op, out) < 1e-3);
+        assert!(chroma(out) < 1e-3);
     }
 
     #[test]
@@ -455,7 +356,7 @@ mod tests {
         );
         let muted = [0.22, 0.2, 0.25];
         let vivid = [0.05, 0.2, 0.8];
-        let gain = |c: [f32; 3]| chroma(&op, op.apply(c)) / chroma(&op, c);
+        let gain = |c: [f32; 3]| chroma(op.apply(c)) / chroma(c);
         assert!(
             gain(muted) > gain(vivid) + 0.2,
             "muted {} vivid {}",
@@ -469,12 +370,12 @@ mod tests {
         let mut c = ColorControls::default();
         c.hsl[0][0] = 100.0; // Red hue +100
         let op = ColorOp::new(&c, DEFAULT_STRENGTHS);
-        let before = hue_deg(&op, RED);
-        let after = hue_deg(&op, op.apply(RED));
+        let before = hue_deg(RED);
+        let after = hue_deg(op.apply(RED));
         assert!(after > before + 10.0, "{before} → {after}");
         // Blue is far from the red band and must not move.
         let blue = [0.05, 0.1, 0.7];
-        assert!((hue_deg(&op, op.apply(blue)) - hue_deg(&op, blue)).abs() < 0.5);
+        assert!((hue_deg(op.apply(blue)) - hue_deg(blue)).abs() < 0.5);
     }
 
     #[test]
@@ -488,9 +389,9 @@ mod tests {
         let op = ColorOp::new(&c, DEFAULT_STRENGTHS);
         let dark = [0.01, 0.01, 0.01];
         let bright = [0.8, 0.8, 0.8];
-        assert!(chroma(&op, op.apply(dark)) > 3.0 * chroma(&op, op.apply(bright)));
+        assert!(chroma(op.apply(dark)) > 3.0 * chroma(op.apply(bright)));
         // The tint points towards blue-ish (negative b in OkLab for hue 220).
-        let [_, _, b] = op.lab.from_working(op.apply(dark));
+        let [_, _, b] = OkLab::new().from_working(op.apply(dark));
         assert!(b < 0.0);
     }
 
@@ -505,7 +406,7 @@ mod tests {
             ColorOp::new(&c, DEFAULT_STRENGTHS)
         };
         let plain = mono(0.0);
-        assert!(chroma(&plain, plain.apply(RED)) < 1e-4, "grey");
+        assert!(chroma(plain.apply(RED)) < 1e-4, "grey");
         assert!(
             !ColorControls {
                 grayscale: true,
@@ -514,7 +415,7 @@ mod tests {
             .is_neutral()
         );
         // Red mix lightens or darkens reds' grey; a neutral stays as it was.
-        let l = |op: &ColorOp, rgb| op.lab.from_working(op.apply(rgb))[0];
+        let l = |op: &ColorOp, rgb| OkLab::new().from_working(op.apply(rgb))[0];
         assert!(l(&mono(80.0), RED) > l(&plain, RED) + 0.02);
         assert!(l(&mono(-80.0), RED) < l(&plain, RED) - 0.02);
         assert!((l(&mono(80.0), GREY) - l(&plain, GREY)).abs() < 1e-4);
@@ -529,6 +430,6 @@ mod tests {
             lum: 0.0,
         };
         let op = ColorOp::new(&c, DEFAULT_STRENGTHS);
-        assert!(chroma(&op, op.apply(GREY)) > 0.005);
+        assert!(chroma(op.apply(GREY)) > 0.005);
     }
 }

@@ -868,6 +868,9 @@ await t.step("Touch (T): a drag up on the photo changes what is under it, as one
   t.expect(touchTargets([0.95, 0.95, 0.95], "tone").targets[0][0] === "ParametricHighlights", "bright: highlights");
   const orange = touchTargets([0.9, 0.5, 0.1], "saturation").targets.map(([n]) => n);
   t.expect(orange.includes("SaturationAdjustmentOrange"), `orange: ${orange}`);
+  // Red's band starts before 0 degrees: a pure red is past it, round the wheel.
+  const red = touchTargets([0.9, 0.15, 0.15], "hue").targets;
+  t.expect(red[0][0] === "HueAdjustmentRed" && red[0][1] > 0.5, `red: ${red}`);
   const img = $("preview");
   await t.until("the photo", () => img.naturalWidth > 0 && !img.hidden);
   const r = img.getBoundingClientRect();

@@ -44,6 +44,7 @@ pub mod mask;
 pub mod matching;
 pub(crate) mod math;
 pub mod merge;
+pub mod mixer;
 pub mod negative;
 pub mod orientation;
 pub mod output;

@@ -44,6 +44,35 @@ pub(crate) fn srgb_decode(v: f32) -> f32 {
     }
 }
 
+/// Hue (degrees), saturation and value; `None` for black and for greys, which
+/// have no hue.
+pub(crate) fn to_hsv(c: [f32; 3]) -> Option<(f32, f32, f32)> {
+    let max = c[0].max(c[1]).max(c[2]);
+    let min = c[0].min(c[1]).min(c[2]);
+    let d = max - min;
+    if !(max > 0.0 && d > 0.0) {
+        return None;
+    }
+    let sextant = if max == c[0] {
+        (c[1] - c[2]) / d
+    } else if max == c[1] {
+        2.0 + (c[2] - c[0]) / d
+    } else {
+        4.0 + (c[0] - c[1]) / d
+    };
+    Some((sextant * 60.0, d / max, max))
+}
+
+/// [`to_hsv`] back to the three channels.
+pub(crate) fn from_hsv(hue: f32, sat: f32, value: f32) -> [f32; 3] {
+    let h = (hue / 60.0).rem_euclid(6.0);
+    // How far each channel's own hue is from this one, 0 (none) to 1 (full).
+    [5.0, 3.0, 1.0].map(|n: f32| {
+        let k = (n + h).rem_euclid(6.0);
+        value * (1.0 - sat * k.min(4.0 - k).clamp(0.0, 1.0))
+    })
+}
+
 /// Bilinear source position of full-resolution index `i` in a grid downscaled
 /// by `f` with `n` cells (cell centres aligned): (lower, upper, weight of upper).
 pub(crate) fn lerp_position(i: usize, f: usize, n: usize) -> (usize, usize, f32) {

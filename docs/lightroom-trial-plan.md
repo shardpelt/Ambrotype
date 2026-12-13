@@ -357,14 +357,14 @@ What each item needs, and how far off ours is today. ΔE00 is "median / p95"; "a
 | `fit-model-constants`, lens | `4-lens`, `18-last` | `geo18.py`, `fitcmp.py --srgb` | Manual distortion, vignetting, profile amounts, defringe | Manual distortion ±100 lands 51 px off (of 2048, facade); on five raws (`4-lens`) ±50 lands 23–43 px off (of 1024) and adds 8.6 / 38 (gain 0.39); ±100 is past what the patches measure. Profile distortion scale adds 1.9 / 6.6 (gain 0.11), profile vignetting scale 1.7 / 6.8 (0.53); manual vignetting 0.3 / 2.1 (0.97) and defringe (under 0.6 p95) match |
 | `fit-transform-crop` | `8-transform`, `14-upright`, `17b-upright`, `18-last`, `16-own`, `12-crop-wb` | `geo18.py` | The tilt's curve, X and Y by frame shape, Upright Auto and Level, mode 4 from its matrix, the crop rule | Vertical and Horizontal ±10: 3–5 px (of 2048), ±25: 8–13, ±75: 31–39; X and Y on 3:2 up to 63 px (of 1024); Upright Vertical from the matrix 12.5 px; Upright from lines on the owner's photos 4–5 px median, up to 74. Rotate, Scale, Aspect and turned crops match (under 1 px) |
 | `lr16-settings` | `19-refine`, `19b-grade`, `19d-local`, `19e-local`, `19c-order`, `11-detail-effects` | `fitcmp.py` | Name, keep, then render each | Not rendered, so the error is Lightroom's whole effect: `LocalHue` ±1 adds 33 / 72 (0.1: 5 / 18), mask colour grading up to 15 / 32, `LocalGrain` 1: 3.3 / 9, `LocalGlow` 1: 2.5 / 26, `CurveRefineSaturation` 0: 2.6 / 5; HDR edit mode 4.6 / 19 (base) |
-| `point-color` | `10c-redo`, `19d-local`, `10-tone-colour` (B&W) | `fitcmp.py` | Point Color's fall-offs; each B&W band | Point Color: done (Results, 11). B&W mixer adds 5.8 / 25 (gain 0.88) |
+| `point-color` | `10c-redo`, `19d-local`, `10-tone-colour` (B&W) | `fitcmp.py` | Point Color's fall-offs; each B&W band | Point Color: done (Results, 11). B&W mix: done (Results, 11b) |
 | `glow-styles` | `11-detail-effects` (glow), `19c-order` | `fitcmp.py --full` | Lightroom's Glow names onto ours, then the look | Ours renders none of Lightroom's `Glow` (gain 0): it adds 3.3 / 15 (`11`, 92 steps) |
 | `fit-preset-amount` | `7-profiles`, `19c-order`, `ui/amount` | `fitcmp.py` | Profile Amount (needs our looks first) | Looks aren't rendered: Adobe Color adds 1.1 / 2, Landscape 2.4 / 5, Monochrome 3.2 / 10; creative looks at 100: Artistic 9.5 / 16, Modern 6 / 8, B&W 5.5 / 13, Vintage 2.2 / 4.3, growing about linearly with Amount. Exposure under a look: gain 0.5–0.8 |
 | `red-eye` | `15-hand` | none | Build to the format | Not built; no Lightroom render to fit to |
 
 ### Order
 
-Done so far: 1 to 10 (Results below; what Lightroom does, by setting, is in [lightroom-findings.md](lightroom-findings.md)). The largest visible error for the effort first. The base look comes first because every other comparison stands on it: most tone and mask errors above are inflated by it, and they are measured again after it.
+Done so far: 1 to 11 (Results below; what Lightroom does, by setting, is in [lightroom-findings.md](lightroom-findings.md)). The largest visible error for the effort first. The base look comes first because every other comparison stands on it: most tone and mask errors above are inflated by it, and they are measured again after it.
 
 1. **`base-look`, part 1: a base tone curve and a baseline exposure per camera** (S–M). Every photo; base 7–12 now. A curve fitted to the synthetic ramp, an exposure per camera as a data table; and the GH5's own crop. Then everything below is measured again.
 2. **`fit-auto`** (S). Auto's targets are a few constants; ours goes the wrong way on Highlights and Shadows.
@@ -453,6 +453,17 @@ Tests whose numbers stood on the old curve: the auto white balance test's wall i
 2. **Claude with computer use** for part 4 (above).
 
 **11. `point-color`** (2026-12-12, `pc1.py`–`pc12.py`). **Point Color** was not rendered. Nine swatches on three charts (`10c-redo`) and one in a full mask (`19d-local`) gave the rule: the stored hue is in sixths of the wheel, not radians, and the shifts act on linear ProPhoto's HSV under three fall-offs ([lightroom-findings.md](lightroom-findings.md), Formats). A swatch now adds 0.01 median and 0.02–0.56 p95 (before: up to 9 p95), with 0.99–1.07 of Lightroom's strength; in a mask 0.01 / 0.08. Not in the trial: `ColorVariance`, and a Saturation shift above 0.
+
+**11b. The Color Mixer, the B&W mix, Saturation and Vibrance** (2026-12-13, `mx1.py`–`mx9.py`, `bw1.py`–`bw13.py`, `vb1.py`–`vb3.py`, `rp1.py`–`rp3.py`, `jt2.py`). A fit to the charts alone was wrong on raws: Lightroom does all four before the raw's tone curve, and a chart's curve is straight. Fitted to both together, on linear ProPhoto's hue, saturation and value (the rule: [lightroom-findings.md](lightroom-findings.md), Colour). The raws are compared at `2-real`'s own white balance (5500 K, Tint +150), where our base colour is itself 4 off.
+
+| Setting | Before (median / p95 added, gain) | After |
+|---|---|---|
+| HSL Hue, Saturation, Luminance (chart) | Purple 6–8 / 15–34, the others under 2.2 / 8 | 0.00 / 1.8, 0.5 and 1.0; worst p95 2.7; gain 0.88–1.3 |
+| HSL on raws, ±100 | Worst p95 30, 21 and 40; gain 0.1–0.34 | Worst p95 17, 17 and 22; gain 0.85–0.94 |
+| Saturation −100 / +100 on raws | 14.6 / 18.6 (0.71), 2.9 / 5.5 | 10.0 / 14.6 (0.95), 2.5 / 3.9 (0.83). At −100 the render itself is 0.7–1.8 from Lightroom's (6.7 before): the 10 is our base colour's own difference at that tint, which a grey no longer has |
+| Vibrance −100 / +100 on raws | 12.4 / 14.3 (0.34), 10.2 / 13.7 (0.23) | 6.0 / 9.0 (0.85), 2.9 / 5.8 (1.08) |
+| Vibrance (chart) | 3.7 / 8.2 (0.34) | 0.27–0.50 / 1.3 (0.90–1.01) |
+| B&W conversion and mix (chart) | 5.8 / 25 (0.88) | 0.46–0.54 / 3.7–5.0, worst p95 6.8 (0.98–1.02) |
 
 ## Storage and legal
 

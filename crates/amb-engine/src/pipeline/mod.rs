@@ -614,6 +614,18 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
         return (out, globals);
     }
 
+    // Point Color and the colour mixer, on the colours the base tone curve has
+    // yet to change, as Lightroom's.
+    if let Some(p) = &s.point_colors {
+        p.apply_image(&mut out, None);
+    }
+    let (mixer, grading) = s.color.split();
+    if !mixer.is_neutral() {
+        let op = ColorOp::new(&mixer, cal.color);
+        out.map_pixels(|c| op.apply(c));
+    }
+    stages.mark("colour mixer");
+
     // 3. Base look, local Highlights/Shadows, then the global tone controls → display-linear.
     let global = ToneControls {
         highlights: 0.0,
@@ -655,10 +667,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     }
     stages.mark("texture/clarity");
 
-    // 5. Colour, then parametric and point curves.
-    if let Some(p) = &s.point_colors {
-        p.apply_image(&mut out, None);
-    }
+    // 5. Color Grading, then parametric and point curves.
     let rgb_lut = s.curve_rgb.as_ref().map(|c| c.lut(LUT));
     let channel_luts: Vec<Option<Vec<f32>>> = s
         .curve_channels
@@ -669,7 +678,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
         (!s.parametric.is_neutral()).then(|| tone::parametric_lut(&s.parametric, &cal.tone, LUT));
     let has_curves =
         parametric_lut.is_some() || rgb_lut.is_some() || channel_luts.iter().any(Option::is_some);
-    let color_op = (!s.color.is_neutral()).then(|| ColorOp::new(&s.color, cal.color));
+    let color_op = (!grading.is_neutral()).then(|| ColorOp::new(&grading, cal.color));
     if color_op.is_some() || has_curves {
         out.map_pixels(|c| {
             let mut p = c;
@@ -702,7 +711,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     for e in &s.effects {
         crate::plugin_effects::apply(&mut out, e, &tile);
     }
-    stages.mark("colour+curves");
+    stages.mark("grading+curves");
 
     // 6. Detail: noise reduction, then sharpening.
     let (nr, sharpening) = effective_detail(img, s);

@@ -4,7 +4,6 @@
 //! with no kernel yet runs on the CPU in between.
 
 use amb_engine::buffer::Image;
-use amb_engine::color::ColorPlan;
 use amb_engine::plan::{Plan, Step};
 use bytemuck::{Pod, Zeroable};
 
@@ -126,24 +125,6 @@ struct GrainParams {
     lum: [f32; 3],
     x0: i32,
     y0: i32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable)]
-struct ColorParams {
-    to_lms: [f32; 9],
-    from_lms: [f32; 9],
-    m2: [f32; 9],
-    m2_inv: [f32; 9],
-    k: [f32; 3],
-    vibrance: f32,
-    saturation: f32,
-    band_hue: [f32; 8],
-    band_amount: [f32; 32],
-    grayscale: u32,
-    orange_index: u32,
-    /// Steps of each of Color Grading's curves (0: no grading).
-    grade_steps: u32,
 }
 
 /// Every stage's compiled kernels.
@@ -442,15 +423,11 @@ impl Gpu {
                 }
                 Step::PointColor(p) => self.point_color_step(&mut enc, &img, &size, n, p),
                 Step::Color(cp) => {
-                    let params = self.storage(&color_params(cp));
-                    let none = [0.0];
-                    let luts = self.upload(if cp.grading.is_empty() {
-                        &none
-                    } else {
-                        cp.grading.as_slice()
-                    });
+                    // A lone 0 stands for an empty list, as a buffer can't be.
+                    let list = |v: &[f32]| self.upload(if v.is_empty() { &[0.0] } else { v });
+                    let (mixer, luts) = (list(&cp.mixer), list(&cp.grading));
                     k.color
-                        .dispatch(self, &mut enc, &[&img, &size, &params, &luts], n);
+                        .dispatch(self, &mut enc, &[&img, &size, &mixer, &luts], n);
                 }
                 Step::Curves(c) => {
                     // All the tables in one buffer, with their offsets.
@@ -625,24 +602,6 @@ impl Gpu {
             &[img, &small, &coefs, &energy, &lc, &tiles, &tau, &params],
             w * h,
         );
-    }
-}
-
-fn color_params(cp: &ColorPlan) -> ColorParams {
-    let b = cp.bands;
-    ColorParams {
-        to_lms: flat(&cp.to_lms),
-        from_lms: flat(&cp.from_lms),
-        m2: flat(&cp.m2),
-        m2_inv: flat(&cp.m2_inv),
-        k: [cp.k.hsl_hue_deg, cp.k.hsl_lum, cp.k.vibrance],
-        vibrance: cp.vibrance,
-        saturation: cp.saturation,
-        band_hue: b.map(|(h, _)| h),
-        band_amount: std::array::from_fn(|i| b[i / 4].1[i % 4]),
-        grayscale: cp.grayscale as u32,
-        orange_index: cp.orange_index as u32,
-        grade_steps: (cp.grading.len() / 3) as u32,
     }
 }
 

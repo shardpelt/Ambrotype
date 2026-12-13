@@ -8,8 +8,10 @@
 
 const touchState = { on: false, mode: "tone", drag: null, pixels: null, pixelsOf: null };
 
-// Colour Mixer bands and their hues (degrees), in order round the wheel.
-const TOUCH_BANDS = [[tKey("Red"), 0], [tKey("Orange"), 30], [tKey("Yellow"), 60], [tKey("Green"), 120], [tKey("Aqua"), 180], [tKey("Blue"), 240], [tKey("Purple"), 270], [tKey("Magenta"), 300]];
+// Colour Mixer bands and their hues (degrees) in the photo's colours on
+// screen, in order round the wheel: where the engine's bands (mixer.rs) lie
+// in sRGB, for a half-saturated colour.
+const TOUCH_BANDS = [[tKey("Orange"), 24], [tKey("Yellow"), 47], [tKey("Green"), 100], [tKey("Aqua"), 168], [tKey("Blue"), 208], [tKey("Purple"), 291], [tKey("Magenta"), 330], [tKey("Red"), 352]];
 const TOUCH_MODES = { hue: tKey("hue"), saturation: tKey("saturation"), luminance: tKey("luminance") };
 const TOUCH_REGIONS = [["ParametricShadows", tKey("Shadows")], ["ParametricDarks", tKey("Darks")], ["ParametricLights", tKey("Lights")], ["ParametricHighlights", tKey("Highlights")]];
 // Slider units per pixel dragged: the full range of 200 in about 400 px.
@@ -76,8 +78,10 @@ function touchTargets(rgb, mode = touchState.mode) {
     h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
     h = (h * 60 + 360) % 360;
   }
+  // Below the first band is past the last one, round the wheel.
   let i = TOUCH_BANDS.length - 1;
-  while (i > 0 && TOUCH_BANDS[i][1] > h) i--;
+  while (i >= 0 && TOUCH_BANDS[i][1] > h) i--;
+  if (i < 0) i = TOUCH_BANDS.length - 1;
   const [a, from] = TOUCH_BANDS[i];
   const [bName, to] = TOUCH_BANDS[(i + 1) % TOUCH_BANDS.length];
   const span = ((to - from + 360) % 360) || 360;

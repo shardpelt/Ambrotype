@@ -33,7 +33,7 @@ pub struct ToneStrengths {
     pub whites: f64,
     pub blacks: f64,
     /// Parametric curve: how much of Lightroom's measured move
-    /// ([`PARAMETRIC_SHAPES`]; 1 = all of it).
+    /// ([`Region`]; 1 = all of it).
     pub parametric: f64,
     /// Highlights/Shadows: radius of the edge-aware base, as a fraction of the
     /// image diagonal (larger = moves bigger areas as a whole).
@@ -113,26 +113,74 @@ fn gaussian(x: f64, centre: f64, width: f64) -> f64 {
     (-d * d).exp()
 }
 
-/// The parametric curve's regions (Shadows, Darks, Lights, Highlights) at
-/// ±100: where each bump peaks, as a fraction of the way through its region
-/// (between its splits), its Gaussian width as a fraction of the region's,
-/// and its height in encoded luminance. Fitted to Lightroom Classic 16's
-/// renders of the trial's ten raws at the default splits (`2-real`,
-/// 2026-12-11; within 0.007 rms at every tone): the Darks and Lights reach
-/// well past their regions, and each moves in proportion to its slider.
-const PARAMETRIC_SHAPES: [(f64, f64, f64); 4] = [
-    (0.52, 0.82, 0.154),
-    (0.31, 1.61, 0.225),
-    (0.8, 1.45, 0.255),
-    (0.54, 0.97, 0.174),
-];
-
-/// One parametric region's move at ±100 between its splits `lo` and `hi`,
-/// with its shape from [`PARAMETRIC_SHAPES`].
-fn region_bump(x: f64, lo: f64, hi: f64, (at, width, peak): (f64, f64, f64)) -> f64 {
-    let span = (hi - lo).max(0.02);
-    peak * gaussian(x, lo + at * (hi - lo), width * span)
+/// One region of the parametric curve at ±100: a bump that is zero at both
+/// ends of its reach and rises from the left end as a power.
+///
+/// All of it was fitted to Lightroom Classic 16's renders of the ramp
+/// (sessions `1a-synthetic` and `10c-redo`, 2026-12-13): over the steps with
+/// a split moved it is 0.009 rms off in encoded luminance, at the default
+/// splits 0.002 to 0.007. Highlights is Shadows turned round (black for
+/// white), and Lights is Darks turned round with numbers of its own.
+struct Region {
+    /// Where it ends.
+    reach: f64,
+    /// Where it peaks, as a share of the reach.
+    peak: f64,
+    /// Its height there, in encoded luminance.
+    height: f64,
+    /// The power it rises with (about 1: nearly straight from the end).
+    rise: f64,
 }
+
+impl Region {
+    fn at(&self, x: f64) -> f64 {
+        let t = (x / self.reach).clamp(0.0, 1.0);
+        let fall = self.rise * (1.0 - self.peak) / self.peak;
+        self.height * (t / self.peak).powf(self.rise) * ((1.0 - t) / (1.0 - self.peak)).powf(fall)
+    }
+}
+
+/// Shadows, which stops at the midtone split `s2`. The further up its own
+/// split `s1` lies, the further in it peaks, up to about half way.
+fn shadows_region(s1: f64, s2: f64) -> Region {
+    let share = (s1 / s2).min(1.2);
+    let peak = 0.052 + 0.813 * share - 0.453 * share * share;
+    Region {
+        reach: s2,
+        peak,
+        height: (0.107 + 0.381 * peak) * s2,
+        rise: 0.973,
+    }
+}
+
+/// Darks, which reaches from black to white and follows the midtone split:
+/// highest near its default, lower the further it is moved.
+fn darks_region(s2: f64) -> Region {
+    let moved = s2 - 0.5;
+    Region {
+        reach: 1.0,
+        peak: 0.341 + 0.513 * moved,
+        height: 0.215 + 0.186 * moved - 1.182 * moved * moved,
+        rise: 1.09,
+    }
+}
+
+/// Lights, as [`darks_region`] counted down from white. Lightroom rendered it
+/// at the default splits only, so how it follows `s2` is taken from Darks.
+fn lights_region(s2: f64) -> Region {
+    let darks = darks_region(1.0 - s2);
+    Region {
+        reach: 1.0,
+        peak: darks.peak - 0.035,
+        height: darks.height + 0.031,
+        rise: 1.219,
+    }
+}
+
+/// How close the midtone split may come to the two others: Lightroom moves it
+/// out of their way (with the shadow split at 70 and the highlight split at
+/// 75, Shadows ends at 65; with the highlight split at 30, Highlights at 35).
+const SPLIT_GAP: f64 = 0.1;
 
 /// Make a table non-decreasing and clamp to 0..1 (sliders must never invert tones).
 fn monotone(lut: &mut [f32]) {
@@ -258,20 +306,24 @@ pub fn region_lut(c: &ToneControls, k: &ToneStrengths, size: usize) -> Vec<f32> 
 
 /// Encoded → encoded table for the parametric curve (applied per channel, before the point curve).
 pub fn parametric_lut(p: &ParametricCurve, k: &ToneStrengths, size: usize) -> Vec<f32> {
-    let s1 = (p.shadow_split / 100.0).clamp(0.0, 1.0);
-    let s2 = (p.midtone_split / 100.0).clamp(s1, 1.0);
-    let s3 = (p.highlight_split / 100.0).clamp(s2, 1.0);
+    let s1 = (p.shadow_split / 100.0).clamp(0.01, 0.99);
+    let s3 = (p.highlight_split / 100.0).clamp(0.01, 0.99);
+    let (a, b) = (s1 + SPLIT_GAP, s3 - SPLIT_GAP);
+    let s2 = (p.midtone_split / 100.0)
+        .clamp(a.min(b), a.max(b))
+        .clamp(0.01, 0.99);
+    let shadows = shadows_region(s1, s2);
+    let darks = darks_region(s2);
+    let lights = lights_region(s2);
+    let highlights = shadows_region(1.0 - s3, 1.0 - s2);
     let mut lut: Vec<f32> = (0..size)
         .map(|i| {
             let x = i as f64 / (size - 1) as f64;
-            // Endpoint taper keeps black and white fixed (x·(1−x) factor, normalised).
-            let taper = (4.0 * x * (1.0 - x)).min(1.0).sqrt();
-            let [sh, da, li, hi] = PARAMETRIC_SHAPES;
-            let delta = p.shadows * region_bump(x, 0.0, s1, sh)
-                + p.darks * region_bump(x, s1, s2, da)
-                + p.lights * region_bump(x, s2, s3, li)
-                + p.highlights * region_bump(x, s3, 1.0, hi);
-            (x + k.parametric * delta / 100.0 * taper) as f32
+            let delta = p.shadows * shadows.at(x)
+                + p.darks * darks.at(x)
+                + p.lights * lights.at(1.0 - x)
+                + p.highlights * highlights.at(1.0 - x);
+            (x + k.parametric * delta / 100.0) as f32
         })
         .collect();
     monotone(&mut lut);
@@ -487,6 +539,58 @@ mod tests {
             (highlights + 0.13).abs() < 0.015,
             "Highlights: {highlights}"
         );
+    }
+
+    /// With a split moved, Lightroom Classic 16's curve on the ramp (session
+    /// `10c-redo`: encoded value, then the move there). The outer regions stop
+    /// at the middle split.
+    #[test]
+    fn moved_splits_bend_the_curve_as_lightrooms() {
+        let base = ParametricCurve::default();
+        let shadows = |split: f64| ParametricCurve {
+            shadows: 80.0,
+            shadow_split: split,
+            ..base
+        };
+        let darks = |split: f64| ParametricCurve {
+            darks: 80.0,
+            midtone_split: split,
+            ..base
+        };
+        let highlights = |split: f64| ParametricCurve {
+            highlights: -80.0,
+            highlight_split: split,
+            ..base
+        };
+        let cases = [
+            (shadows(10.0), [(0.1, 0.056), (0.25, 0.022), (0.55, 0.0)]),
+            (shadows(40.0), [(0.1, 0.067), (0.25, 0.092), (0.55, 0.0)]),
+            (shadows(70.0), [(0.25, 0.113), (0.45, 0.09), (0.7, 0.0)]),
+            (darks(35.0), [(0.25, 0.131), (0.45, 0.109), (0.7, 0.034)]),
+            (darks(80.0), [(0.25, 0.132), (0.45, 0.175), (0.7, 0.123)]),
+            (
+                highlights(30.0),
+                [(0.25, 0.0), (0.45, -0.041), (0.7, -0.138)],
+            ),
+            (
+                highlights(60.0),
+                [(0.45, 0.0), (0.7, -0.095), (0.85, -0.109)],
+            ),
+            (
+                highlights(90.0),
+                [(0.45, 0.0), (0.7, -0.025), (0.85, -0.069)],
+            ),
+        ];
+        for (curve, points) in cases {
+            let lut = parametric_lut(&curve, &DEFAULT_STRENGTHS, N);
+            for (x, lightroom) in points {
+                let ours = at(&lut, x) - x;
+                assert!(
+                    (ours - lightroom).abs() < 0.025,
+                    "{curve:?} at {x}: {ours} against {lightroom}"
+                );
+            }
+        }
     }
 
     /// Two chart patches under the S curve (0,0 64,48 192,208 255,255) as

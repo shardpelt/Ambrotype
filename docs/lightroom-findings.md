@@ -29,7 +29,7 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 
 | Setting | Before | Lightroom (measured) | Now |
 |---|---|---|---|
-| Exposure | Fitted earlier | – | Within 0.02 encoded from −4 to +4 EV; adds 1.5 / 6.2, the p95 from clipped highlights |
+| Exposure | Fitted earlier; clipped highlights up to 32 off in the worst 5 % when darkened | – | Within 0.02 encoded from −4 to +4 EV. Darkened clipped highlights 0.7–5.0 in the worst 5 %, the same as with no edit: they were off because the pictures didn't line up and the base curve differed |
 | Contrast | Gain 0.62 on the old curve | – | Gain 0.95, adds 1.5 / 3.5; left as it was |
 | Highlights | 1.33 times too strong: 0.65 / 3.3 | – | Strength 0.19 at ±100: 0.61 / 2.9, gain 1.02 |
 | Shadows | 1.43 times too strong: 1.05 / 4.5 | – | Strength 0.175 at ±100: 0.79 / 3.0, gain 1.00 |
@@ -38,7 +38,7 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 | Point curve | Right already | Acts on encoded ProPhoto channels; R, G and B curves are read only as a set of four with the master | Within 0.004. Through many points Lightroom's curve isn't our spline |
 | Contrast presets of the curve | – | Medium 0,0 32,22 64,56 128,128 192,196 255,255; Strong 0,0 32,16 64,50 128,128 192,202 255,255 | Not offered |
 | Refine Saturation | Not read | 100: the curve per channel. 0: all three channels move by one step, the curve's moves weighted 0.30, 0.59, 0.11. Between: a straight blend | The same: 0.14–0.43 / 1.0–1.2 |
-| Parametric curve | Half as strong, stopped at its region: up to 0.11 off | Darks and Lights reach far past their regions (peak 0.22 and 0.25), in proportion to the slider | A bump per region: within 0.004–0.015. With moved splits 0.031 on average. `PARAMETRIC_SHAPES` |
+| Parametric curve | Half as strong, stopped at its region: up to 0.11 off; then a bell per region, 0.004–0.015 but 0.026 with a split moved | Shadows stops dead at the midtone split and Highlights starts there; Darks and Lights reach from black to white (peaks 0.22 and 0.25 at default). The midtone split keeps 10 away from the two others: shadow split 70 ends Shadows at 65, highlight split 30 starts Highlights at 35. Highlights is Shadows turned round | The same shapes (`Region` in `tone.rs`): 0.002–0.007 at default, 0.007 with a split moved |
 | Auto | Highlights and Shadows the wrong way | Below | Mean gap: Exposure 0.23, Contrast 0.8, Highlights 5.8, Shadows 6.1, Whites 7.5, Blacks 9.8, Vibrance 0.9 |
 | HDR editing on (16-bit export) | Not built | Darker: the ramp's mean goes from 0.34 to 0.25; `SDRBrightness` acts, `SDRBlend` doesn't | Not built |
 

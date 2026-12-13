@@ -427,7 +427,7 @@ fn main() -> ExitCode {
         ["do", target, edits @ ..] if !edits.is_empty() => {
             do_edits(
                 Path::new(target),
-                &edits.join(" "),
+                &amb_protocol::compact::line(edits),
                 dry_run,
                 options.contains_key("--ai-ok"),
                 json,

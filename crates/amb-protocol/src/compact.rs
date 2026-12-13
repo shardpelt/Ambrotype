@@ -219,6 +219,22 @@ fn one(item: &str) -> Result<Command, Error> {
     )))
 }
 
+/// The compact line for items given as separate arguments (a shell's). An
+/// argument whose words aren't all items is one item with spaces in its value
+/// (`amb:FlatField=/a b/c.json`), so it needs no quotes of its own: a shell
+/// takes those away.
+pub fn line(args: &[&str]) -> String {
+    let quoted = |arg: &&str| {
+        let spaced = arg.contains(char::is_whitespace) && !arg.contains('"');
+        if spaced && parse(arg).is_err() && one(arg).is_ok() {
+            format!("\"{arg}\"")
+        } else {
+            arg.to_string()
+        }
+    };
+    args.iter().map(quoted).collect::<Vec<_>>().join(" ")
+}
+
 /// The commands a compact line stands for, in order.
 pub fn parse(src: &str) -> Result<Vec<Command>, Error> {
     let items = items(src)?;
@@ -274,6 +290,28 @@ mod tests {
         assert_eq!(d["masks"][0]["parts"][0]["kind"], "ai");
         assert_eq!(d["masks"][0]["sliders"]["LocalExposure2012"], -0.5, "{d}");
         assert!(parse("sky:exp").is_err());
+    }
+
+    #[test]
+    fn an_argument_keeps_the_spaces_in_its_value() {
+        let path = "/Users/a/Library/Application Support/x.json";
+        let field = format!("amb:FlatField={path}");
+        let set = |name: &str, value: serde_json::Value| Command::SetParam {
+            name: name.into(),
+            value,
+        };
+        assert_eq!(
+            parse(&line(&["exp=+0.5 con=3", &field, "sat=1"])).unwrap(),
+            [
+                set("Exposure2012", 0.5.into()),
+                set("Contrast2012", 3.0.into()),
+                set("amb:FlatField", path.into()),
+                set("Saturation", 1.0.into()),
+            ]
+        );
+        // Quotes that reach us still work, and a typo is still an error.
+        assert_eq!(line(&["Name=\"a b\""]), "Name=\"a b\"");
+        assert!(parse(&line(&["exp 3"])).is_err());
     }
 
     #[test]

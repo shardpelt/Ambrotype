@@ -100,7 +100,8 @@ await t.step("Reset clears the crop and the angle, as one step", async () => {
   t.click("#crop-reset");
   await t.until("no crop", () => (t.setting("CropRight") ?? 1) === 1 && (t.setting("CropBottom") ?? 1) === 1 && !t.setting("CropAngle"), 30000);
   await t.until("a history step", () => t.historyLength() === steps + 1);
-  t.expect($("crop-aspect").value === "original", `aspect ${$("crop-aspect").value}`);
+  // The tool reads the crop back first.
+  await t.until("the aspect at Original", () => $("crop-aspect").value === "original");
   await cropApply();
 });
 

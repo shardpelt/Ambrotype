@@ -28,6 +28,11 @@ const maskDrag = async ([fx0, fy0], [fx1, fy1]) => {
 let steps0 = 0;
 let masks0 = 0;
 
+// The panel draws a change once it has read the mask's frame back, a moment
+// after the edit holds it: what it shows is waited for, not read at once.
+const maskSlider = (tag) => t.until(`the panel's ${tag} slider`, () =>
+  $("mask-sliders").querySelector(`label[title="${tag}"]`)?.closest(".row")?.querySelector('input[type="range"]'));
+
 // Draw a mask with the key `key`, and wait for it to be the newest one.
 const drawMask = async (key, from, to, kind) => {
   const steps = t.historyLength();
@@ -70,8 +75,8 @@ await t.step("turning a radial keeps its shape: its corners turn, as Lightroom k
   const before = maskList()[i].parts[0];
   const r0 = radialAxes(before);
   const steps = t.historyLength();
-  const angle = [...$("mask-part-settings").querySelectorAll('input[type="range"]')].find((x) => Number(x.min) === -180);
-  t.expect(angle, "an Angle slider on the radial");
+  const angle = await t.until("an Angle slider on the radial", () =>
+    [...$("mask-part-settings").querySelectorAll('input[type="range"]')].find((x) => Number(x.min) === -180));
   angle.value = "30";
   angle.dispatchEvent(new Event("input", { bubbles: true }));
   angle.dispatchEvent(new Event("change", { bubbles: true }));
@@ -102,8 +107,7 @@ await t.step("a mask's slider sets its correction, as one step", async () => {
   await drawMask("L", [0.3, 0.5], [0.7, 0.5], "linear");
   const steps = t.historyLength();
   const tag = "LocalExposure2012";
-  const input = $("mask-sliders").querySelector(`label[title="${tag}"]`)?.closest(".row")?.querySelector('input[type="range"]');
-  t.expect(input, "an Exposure slider on the mask");
+  const input = await maskSlider(tag);
   t.expect(!selectedMask().sliders[tag], "no exposure to begin with");
   const v = Number(input.max) / 2;
   input.value = String(v);
@@ -119,8 +123,7 @@ await t.step("a mask's slider sets its correction, as one step", async () => {
 await t.step("a mask has a Glow slider, and moving it sets amb:LocalGlow", async () => {
   const steps = t.historyLength();
   const tag = "amb:LocalGlow";
-  const input = $("mask-sliders").querySelector(`label[title="${tag}"]`)?.closest(".row")?.querySelector('input[type="range"]');
-  t.expect(input, "a Glow slider on the mask");
+  const input = await maskSlider(tag);
   t.expect(!selectedMask().sliders[tag], "no glow to begin with");
   input.value = "40";
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -134,15 +137,15 @@ await t.step("a mask has a Glow slider, and moving it sets amb:LocalGlow", async
 await t.step("a mask has its own colour grading, folded until it is used", async () => {
   const steps = t.historyLength();
   const tag = "LocalColorGradeShadowSat";
-  const input = $("mask-sliders").querySelector(`label[title="${tag}"]`)?.closest(".row")?.querySelector('input[type="range"]');
-  t.expect(input && !input.closest("details").open, "a grading slider in a folded section");
+  const input = await maskSlider(tag);
+  t.expect(!input.closest("details").open, "a grading slider in a folded section");
   input.value = "50";
   input.dispatchEvent(new Event("change", { bubbles: true }));
   await t.until("the mask's grading", () => selectedMask()?.sliders[tag] === 50, 30000);
   t.expect(Number(t.setting(MASK_TAG)[mk.selected][tag]) === 50, "held as Lightroom holds it, a whole number");
-  t.expect($("mask-sliders").querySelector("details")?.open, "the section is open now");
-  const blending = $("mask-sliders").querySelector('label[title="LocalColorGradeBlending"]')?.closest(".row")?.querySelector('input[type="range"]');
-  t.expect(blending?.value === "50", "Blending starts at its default");
+  await t.until("the section open", () => $("mask-sliders").querySelector("details")?.open);
+  const blending = await maskSlider("LocalColorGradeBlending");
+  t.expect(blending.value === "50", "Blending starts at its default");
   t.key("Ctrl+Z");
   await t.until("undone", () => !selectedMask()?.sliders[tag] && t.historyLength() === steps);
 });

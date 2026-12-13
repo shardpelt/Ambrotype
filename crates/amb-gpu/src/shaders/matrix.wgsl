@@ -12,10 +12,11 @@ struct Matrix {
     clip: array<f32, 3>,
     gains: array<f32, 3>,
     reach: u32,
-    // The Calibration panel's shadow tint: on (1) or off, stops, end.
+    // The Calibration panel's shadow tint: on (1) or off, the light to
+    // take off each channel, the toe (primaries.rs `tint_shadows`).
     tint: u32,
-    tint_stops: f32,
-    tint_end: f32,
+    tint_take: array<f32, 3>,
+    tint_toe: f32,
 }
 
 @group(0) @binding(0) var<storage, read> camera: array<f32>;
@@ -84,15 +85,9 @@ fn matrix(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups)
         o[r] = (mp.m[r * 3u] * c.x + mp.m[r * 3u + 1u] * c.y + mp.m[r * 3u + 2u] * c.z) * mp.gain;
     }
     if (mp.tint == 1u) {
-        let y = max(0.288 * o[0] + 0.712 * o[1], 0.0);
-        let t = min(y / mp.tint_end, 1.0);
-        let w = 1.0 - t * t * (3.0 - 2.0 * t);
-        if (w > 0.0) {
-            let gg = exp2(-mp.tint_stops * w);
-            let rb = 1.0 / sqrt(gg);
-            o[0] *= rb;
-            o[1] *= gg;
-            o[2] *= rb;
+        for (var c = 0u; c < 3u; c++) {
+            let x = max(o[c], 0.0);
+            o[c] -= min(mp.tint_take[c] * x / (x + mp.tint_toe), x);
         }
     }
     for (var k = 0u; k < 3u; k++) {

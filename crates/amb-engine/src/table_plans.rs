@@ -52,8 +52,8 @@ pub struct ProfileTablesPlan {
     pub look_table: Option<HsvTable>,
     pub gain_before_look: f32,
     pub gain_after_look: f32,
-    /// (stops, end) of the shadow tint.
-    pub shadow_tint: Option<(f32, f32)>,
+    /// The shadow tint: the light to take off each channel, and its toe.
+    pub shadow_tint: Option<([f32; 3], f32)>,
 }
 
 impl ProfileTablesPlan {
@@ -68,8 +68,8 @@ impl ProfileTablesPlan {
                 t.apply(o);
             }
             o.iter_mut().for_each(|v| *v *= self.gain_after_look);
-            if let Some((stops, end)) = self.shadow_tint {
-                crate::primaries::tint_shadows(o, stops, end);
+            if let Some((take, toe)) = self.shadow_tint {
+                crate::primaries::tint_shadows(o, take, toe);
             }
         })
     }

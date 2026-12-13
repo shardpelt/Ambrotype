@@ -54,8 +54,8 @@ struct TableParams {
     gain_before: f32,
     gain_after: f32,
     tint: u32,
-    tint_stops: f32,
-    tint_end: f32,
+    tint_take: [f32; 3],
+    tint_toe: f32,
 }
 
 impl TableParams {
@@ -178,10 +178,10 @@ impl Gpu {
         p.look = place(&mut floats, &plan.look_table);
         p.gain_before = plan.gain_before_look;
         p.gain_after = plan.gain_after_look;
-        if let Some((stops, end)) = plan.shadow_tint {
+        if let Some((take, toe)) = plan.shadow_tint {
             p.tint = 1;
-            p.tint_stops = stops;
-            p.tint_end = end;
+            p.tint_take = take;
+            p.tint_toe = toe;
         }
         let k = &self.kernels().tables.profile_tables;
         self.table_kernel(k, enc, (img, size, n), &p, floats);

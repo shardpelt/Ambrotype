@@ -33,8 +33,8 @@ struct MatrixParams {
     gains: [f32; 3],
     reach: u32,
     tint: u32,
-    tint_stops: f32,
-    tint_end: f32,
+    tint_take: [f32; 3],
+    tint_toe: f32,
 }
 
 #[repr(C)]
@@ -240,9 +240,9 @@ impl Gpu {
                         None => self.upload(&plan.camera_rgb),
                     };
                     let weights = self.buffer(if unclip.is_some() { pixels * 3 } else { 1 });
-                    let (tint, tint_stops, tint_end) = match shadow_tint {
-                        Some((s, e)) => (1, *s, *e),
-                        None => (0, 0.0, 1.0),
+                    let (tint, tint_take, tint_toe) = match shadow_tint {
+                        Some((take, toe)) => (1, *take, *toe),
+                        None => (0, [0.0; 3], 1.0),
                     };
                     let params = self.storage(&MatrixParams {
                         m: flat(m),
@@ -252,8 +252,8 @@ impl Gpu {
                         gains: unclip.map_or([1.0; 3], |u| u.gains),
                         reach: unclip.map_or(0, |u| u.reach as u32),
                         tint,
-                        tint_stops,
-                        tint_end,
+                        tint_take,
+                        tint_toe,
                     });
                     let luts = self.upload(&[0.0]);
                     let bindings = [&camera, &img, &weights, &size, &params, &luts];

@@ -61,8 +61,9 @@ pub enum Step {
         m: [[f32; 3]; 3],
         gain: f32,
         unclip: Option<UnclipPlan>,
-        /// The Calibration panel's shadow tint: (stops, end).
-        shadow_tint: Option<(f32, f32)>,
+        /// The Calibration panel's shadow tint: the light to take off
+        /// each channel, and its toe.
+        shadow_tint: Option<([f32; 3], f32)>,
     },
     /// Scene-linear to display-linear.
     BaseLook(BaseLook),

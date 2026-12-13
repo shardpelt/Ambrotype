@@ -17,8 +17,11 @@
 //! On our linear ProPhoto charts the primaries are ProPhoto's own; on a raw
 //! with a camera's base look they act as [`RAW_PRIMARIES`].
 //!
-//! **Shadow Tint** (ours, unfitted) shifts the shadows toward magenta
-//! (positive) or green, fading out by [`PrimariesStrengths::shadow_end`].
+//! **Shadow Tint** raises the photo's black in some channels: green for
+//! positive values (magenta shadows), red and blue for negative ones (green
+//! shadows). It takes nearly the same light off everywhere, less in the darks,
+//! so it shows in the shadows. Lightroom's amount differs two to three times
+//! between photos; ours is the middle of ten raws.
 //!
 //! The matrix folds into the camera matrix, so it costs nothing per pixel;
 //! the shadow tint is one gain per pixel.
@@ -26,7 +29,8 @@
 use amb_color::matrix::{Mat3, invert3_or_identity, mul3};
 
 /// Strength constants. Hue and saturation are Lightroom Classic 16's, to 1 %
-/// (synthetic charts and ten raws, ±25 to ±100); the shadow tint is ours.
+/// (synthetic charts and ten raws, ±25 to ±100); the shadow tint's are the best
+/// for the ten raws together.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct PrimariesStrengths {
@@ -37,11 +41,12 @@ pub struct PrimariesStrengths {
     /// (1 would put it twice as far, or on grey): 0.4 of red leaves green and
     /// blue.
     pub max_saturation: f64,
-    /// Shadow Tint ±100: the green channel's change in the deepest shadows,
-    /// in stops.
-    pub shadow_tint_stops: f64,
-    /// Scene-linear luminance where the shadow tint has faded out.
-    pub shadow_end: f64,
+    /// Shadow Tint +100: the light taken off red, green and blue (scene-linear).
+    pub shadow_up: [f64; 3],
+    /// The same at −100.
+    pub shadow_down: [f64; 3],
+    /// The level at which half of that is taken.
+    pub shadow_toe: f64,
 }
 
 impl Default for PrimariesStrengths {
@@ -53,8 +58,9 @@ impl Default for PrimariesStrengths {
 pub const DEFAULT_STRENGTHS: PrimariesStrengths = PrimariesStrengths {
     max_hue_deg: 32.75,
     max_saturation: 1.2,
-    shadow_tint_stops: 0.35,
-    shadow_end: 0.18,
+    shadow_up: [0.005, 0.022, 0.0],
+    shadow_down: [0.019, 0.0, 0.023],
+    shadow_toe: 0.045,
 };
 
 /// The primaries the sliders move on a raw with a camera's base look: red,
@@ -116,14 +122,12 @@ impl CameraCalibration {
         Some(m)
     }
 
-    /// The per-pixel shadow tint, if any: (strength in stops, fade end).
-    pub fn shadow_tint(&self, k: &PrimariesStrengths) -> Option<(f32, f32)> {
-        (self.shadow_tint != 0.0).then(|| {
-            (
-                (self.shadow_tint.clamp(-100.0, 100.0) / 100.0 * k.shadow_tint_stops) as f32,
-                k.shadow_end.max(1e-4) as f32,
-            )
-        })
+    /// The per-pixel shadow tint, if any: the light to take off each channel
+    /// and the toe, for [`tint_shadows`].
+    pub fn shadow_tint(&self, k: &PrimariesStrengths) -> Option<([f32; 3], f32)> {
+        let v = self.shadow_tint.clamp(-100.0, 100.0) / 100.0;
+        let take = if v > 0.0 { k.shadow_up } else { k.shadow_down };
+        (v != 0.0).then(|| (take.map(|t| (t * v.abs()) as f32), k.shadow_toe as f32))
     }
 }
 
@@ -137,22 +141,14 @@ fn rotate_about_grey(v: [f64; 3], theta: f64) -> [f64; 3] {
     [0, 1, 2].map(|i| v[i] * c + cross[i] * s + n * dot * (1.0 - c))
 }
 
-/// Apply the shadow tint to linear ProPhoto `rgb` (one pixel): the green
-/// channel goes down (magenta) or up (green), red and blue the other way
-/// by half as much, so brightness stays about the same.
+/// Apply the shadow tint to linear ProPhoto `rgb` (one pixel): `take` off each
+/// channel, half of it at the level `toe` and none at black.
 #[inline]
-pub fn tint_shadows(rgb: &mut [f32], stops: f32, end: f32) {
-    let y = (0.288 * rgb[0] + 0.712 * rgb[1]).max(0.0);
-    let t = (y / end).min(1.0);
-    let w = 1.0 - t * t * (3.0 - 2.0 * t);
-    if w <= 0.0 {
-        return;
+pub fn tint_shadows(rgb: &mut [f32], take: [f32; 3], toe: f32) {
+    for (v, t) in rgb.iter_mut().zip(take) {
+        let x = v.max(0.0);
+        *v -= (t * x / (x + toe)).min(x);
     }
-    let g = (-stops * w).exp2();
-    let rb = 1.0 / g.sqrt();
-    rgb[0] *= rb;
-    rgb[1] *= g;
-    rgb[2] *= rb;
 }
 
 #[cfg(test)]
@@ -288,6 +284,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What ±100 leaves of a grey of raw 983 in Lightroom (2-real, 2026-12-13).
+    #[test]
+    fn shadow_tint_raises_the_black_per_channel() {
+        let at = |v: f64, grey: f32| {
+            let c = CameraCalibration {
+                shadow_tint: v,
+                ..Default::default()
+            };
+            let (take, toe) = c.shadow_tint(&K).unwrap();
+            let mut o = [grey; 3];
+            tint_shadows(&mut o, take, toe);
+            o.map(|v| grey - v)
+        };
+        for (grey, want) in [(0.0212, 0.0054), (0.0849, 0.0097), (0.1732, 0.0124)] {
+            // Its own black is the smallest but one of the ten raws.
+            let g = at(100.0, grey)[1] / want;
+            assert!((1.0..1.6).contains(&g), "{grey}: {g}");
+        }
+        assert_eq!((at(100.0, 0.1)[2], at(-100.0, 0.1)[1]), (0.0, 0.0));
+        assert!(at(-100.0, 0.1)[0] > 0.01 && at(-100.0, 0.1)[2] > 0.01);
+        assert_eq!(at(100.0, 0.0), [0.0; 3]);
     }
 
     #[test]

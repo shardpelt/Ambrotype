@@ -33,14 +33,14 @@ struct Params {
     ro_fade: f32,
     lum: array<f32, 3>,
     // A camera profile: the two tables, the Exposure gains around the look
-    // table, the shadow tint (on, stops, end).
+    // table, the shadow tint (on, take, toe).
     hue_sat: Table,
     look: Table,
     gain_before: f32,
     gain_after: f32,
     tint: u32,
-    tint_stops: f32,
-    tint_end: f32,
+    tint_take: array<f32, 3>,
+    tint_toe: f32,
 }
 
 @group(0) @binding(0) var<storage, read_write> img: array<f32>;
@@ -287,13 +287,9 @@ fn profile_tables(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_wor
     o *= tp.gain_after;
     if (tp.tint == 1u) {
         // The Calibration panel's shadow tint (primaries.rs `tint_shadows`).
-        let y = max(0.288 * o.x + 0.712 * o.y, 0.0);
-        let t = min(y / tp.tint_end, 1.0);
-        let w = 1.0 - t * t * (3.0 - 2.0 * t);
-        if (w > 0.0) {
-            let gg = exp2(-tp.tint_stops * w);
-            let rb = 1.0 / sqrt(gg);
-            o = vec3<f32>(o.x * rb, o.y * gg, o.z * rb);
+        for (var c = 0u; c < 3u; c++) {
+            let x = max(o[c], 0.0);
+            o[c] -= min(tp.tint_take[c] * x / (x + tp.tint_toe), x);
         }
     }
     store_px(i, o);

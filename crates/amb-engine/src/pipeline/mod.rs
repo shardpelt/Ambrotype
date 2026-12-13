@@ -540,8 +540,8 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
                         *slot = (row[0] * c[0] + row[1] * c[1] + row[2] * c[2]) * gain;
                     }
                 }
-                if let Some((stops, end)) = shadow_tint {
-                    primaries::tint_shadows(o, stops, end);
+                if let Some((take, toe)) = shadow_tint {
+                    primaries::tint_shadows(o, take, toe);
                 }
             }
         });

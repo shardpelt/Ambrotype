@@ -399,7 +399,7 @@ pub(crate) struct CameraToWorking<'a> {
     pub look_table: Option<std::borrow::Cow<'a, crate::profile::HsvTable>>,
     pub gain_before_look: f32,
     pub gain_after_look: f32,
-    pub shadow_tint: Option<(f32, f32)>,
+    pub shadow_tint: Option<([f32; 3], f32)>,
     pub clipped: Option<Unclip>,
     /// The window of most-clipped neighbours: wider on large photos.
     pub unclip_reach: usize,

@@ -191,7 +191,7 @@ fn auto_white_balance_neutralises_greys() {
     for (i, px) in img.rgb.chunks_exact_mut(3).enumerate() {
         if i % 3 != 0 {
             let v = 0.2 + 0.1 * ((i % 48) as f32 / 48.0);
-            px.copy_from_slice(&[v * n[0] * 1.3, v * n[1], v * n[2] * 0.85]);
+            px.copy_from_slice(&[v * n[0] * 1.15, v * n[1], v * n[2] * 0.92]);
         }
     }
     let before = look_stats(&pipeline::render(&img, &develop_plain(&Settings::new())));

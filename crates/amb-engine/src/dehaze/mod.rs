@@ -68,8 +68,8 @@ pub struct DehazeStrengths {
     /// The airlight's luminance (scene-linear), whatever the haze's...
     pub airlight_level: f64,
     /// ...unless the haze itself is brighter than that: then this much above it
-    /// (0.1 = 10 %), so a bright sky darkens and deepens too. No trial raw has
-    /// such haze.
+    /// (0.1 = 10 %), so a bright sky darkens and deepens too. Only when haze is
+    /// removed: adding it leaves such a sky alone. No trial raw has such haze.
     pub airlight_headroom: f64,
     /// He's ω at +100: fraction of the estimated haze removed.
     pub omega: f64,
@@ -431,6 +431,16 @@ impl Recovery {
     fn new(amount: f32, est: &Estimate, k: &DehazeStrengths) -> Recovery {
         let removing = amount > 0.0;
         let keep = (k.shadow_keep as f32).clamp(0.01, 0.99);
+        // Adding haze leaves a bright sky where it is: without the headroom
+        // that lets removing it darken one. The haze map was made with it.
+        let level = 1.0 / est.inv_airlight_y;
+        let room = if removing {
+            1.0
+        } else {
+            let plain = level / (1.0 + k.airlight_headroom as f32);
+            (plain.max(k.airlight_level as f32) / level).min(1.0)
+        };
+        let airlight = est.airlight.map(|v| v * room);
         Recovery {
             omega: if removing {
                 let bend = k.omega_bend as f32 * (1.0 - amount);
@@ -440,12 +450,12 @@ impl Recovery {
             },
             min_transmission: (k.min_transmission as f32).clamp(0.01, 1.0),
             shadow_keep: 1.0 / (1.0 + (1.0 / keep - 1.0) * amount.max(0.0).powf(SHADOW_KEEP_POWER)),
-            airlight: est.airlight,
-            inv_airlight: est.airlight.map(|v| 1.0 / v),
+            airlight,
+            inv_airlight: airlight.map(|v| 1.0 / v),
             fog: if removing {
                 0.0
             } else {
-                (k.fog_gain.clamp(0.0, MAX_FOG_GAIN) as f32 * -amount).exp_m1()
+                (k.fog_gain.clamp(0.0, MAX_FOG_GAIN) as f32 * -amount).exp_m1() / room
             },
         }
     }

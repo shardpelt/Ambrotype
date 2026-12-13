@@ -227,7 +227,8 @@ pub fn apply_sharpening(img: &mut Image, p: &Sharpening, k: &DetailStrengths) {
     let lw = luminance_weights();
 
     // 1. Encoded luminance, and its change before any limit.
-    let l = encoded_luminance(img, 0.0);
+    let mut l = encoded_luminance(img, 0.0);
+    stand_in(&mut l, img);
     let mut change = high_pass(&l, w, h, &plan.kernel);
     let first = plan.coefficients[0];
     change.par_iter_mut().for_each(|v| *v *= first);
@@ -264,6 +265,30 @@ pub fn apply_sharpening(img: &mut Image, p: &Sharpening, k: &DetailStrengths) {
                 set_luminance(px, y_old, y_new, plan.max_ratio);
             }
         });
+}
+
+/// Gives each non-finite pixel of `img` the mean level of its finite
+/// neighbours, so no halo is drawn round it.
+fn stand_in(l: &mut [f32], img: &Image) {
+    let (w, h) = (img.width, img.height);
+    let lw = luminance_weights();
+    let finite = |i: usize| dot(lw, &img.rgb[i * 3..i * 3 + 3]).is_finite();
+    let broken: Vec<usize> = (0..w * h).into_par_iter().filter(|i| !finite(*i)).collect();
+    for i in broken {
+        let (x, y) = (i % w, i / w);
+        let (mut sum, mut n) = (0.0f32, 0.0f32);
+        for v in y.saturating_sub(1)..(y + 2).min(h) {
+            for u in x.saturating_sub(1)..(x + 2).min(w) {
+                if finite(v * w + u) {
+                    sum += l[v * w + u];
+                    n += 1.0;
+                }
+            }
+        }
+        if n > 0.0 {
+            l[i] = sum / n;
+        }
+    }
 }
 
 /// `v` less its blur by `kernel`.

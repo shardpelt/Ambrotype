@@ -51,9 +51,6 @@ pub struct VignetteMask {
     pub col: Vec<f32>,
     pub row: Vec<f32>,
     pub table: Vec<f32>,
-    /// What an older test still asks: the mask starts at the centre.
-    #[cfg(test)]
-    pub mirrored: bool,
 }
 
 impl VignetteMask {
@@ -95,8 +92,6 @@ impl VignetteMask {
             col,
             row,
             table: interpolate(&nodes, size),
-            #[cfg(test)]
-            mirrored: nodes[1].0 < 0.2,
         }
     }
 
@@ -314,29 +309,6 @@ impl VignetteOp {
                 c.map(|v| (to + (v - y) * s).max(v))
             }
         }
-    }
-}
-
-/// An older exposure curve with highlight protection, which only its tests
-/// still use.
-#[cfg(test)]
-pub(super) fn protected_exposure(v: f32, g: f32, h: f32) -> f32 {
-    let c = v.clamp(0.0, 1.0);
-    // g > 0 and h <= 1 keep the denominator >= min(g, 1) > 0.
-    let den = 1.0 + (g - 1.0) * h * c;
-    let out = c * g / den;
-    if v < 0.0 {
-        out + v * g
-    } else if v > 1.0 {
-        let slope = g / (den * den);
-        let slope = if g < 1.0 {
-            slope.min(1.0)
-        } else {
-            slope.max(1.0)
-        };
-        out + (v - 1.0) * slope
-    } else {
-        out
     }
 }
 

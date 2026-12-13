@@ -78,8 +78,8 @@
 //! they shrink with it.
 //! None is rounded to whole pixels (box windows take fractional edge taps), so
 //! every output changes continuously with its sliders. Non-finite pixels are left as they
-//! are and cannot spread: they enter the filters as a bounded stand-in
-//! (sharpening, luminance NR) or not at all (colour NR).
+//! are and cannot spread: they enter the filters as their neighbours' mean
+//! (sharpening), a bounded stand-in (luminance NR) or not at all (colour NR).
 //! Camera Raw's defaults (Sharpness 40, Color 25) run on every render, so the
 //! default path is kept to a few streaming full-resolution passes with no
 //! full-size blur: ≈1.0 s per 24 MP frame on 4 cores from cold (0.25 s

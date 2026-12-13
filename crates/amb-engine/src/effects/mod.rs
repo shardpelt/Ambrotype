@@ -670,7 +670,6 @@ pub fn apply_grain_in(img: &mut Image, p: &Grain, k: &EffectsStrengths, tile: &T
 
 #[cfg(test)]
 mod tests {
-    use super::vignette::protected_exposure;
     use super::*;
     use crate::filters::gaussian_blur;
 
@@ -781,16 +780,16 @@ mod tests {
 
     #[test]
     fn highlight_priority_corners_move_as_lightrooms() {
-        // A dark grey corner (linear 0.045) under the default style, against
-        // Lightroom Classic 16's corners of two trial raws (2026-12-12): -25
-        // left it at 0.014 to 0.016, -50 at 0.003 to 0.004, +25 lifted it to
-        // 0.39 to 0.55, and +100 made it white.
+        // The grey corner (linear 0.116) of Lightroom Classic 16's hue chart
+        // (session 1a-synthetic, 2026-12-13) in the default style, in the
+        // scene's light: 0.057 at -25, 0.023 at -50, 0.161 at +25, and white
+        // at +100. Ours leaves out the 0.0045 it also takes off.
         let (w, h) = (101, 67);
-        let corner = |amount: f64| vignetted(&flat(w, h, 0.045), &vig(amount)).get(0, 0)[1];
+        let corner = |amount: f64| vignetted(&flat(w, h, 0.116), &vig(amount)).get(0, 0)[1];
         let (m25, m50, p25, p100) = (corner(-25.0), corner(-50.0), corner(25.0), corner(100.0));
-        assert!((0.012..0.019).contains(&m25), "-25: {m25}");
-        assert!((0.002..0.006).contains(&m50), "-50: {m50}");
-        assert!((0.39..0.55).contains(&p25), "+25: {p25}");
+        assert!((0.054..0.063).contains(&m25), "-25: {m25}");
+        assert!((0.020..0.027).contains(&m50), "-50: {m50}");
+        assert!((0.155..0.167).contains(&p25), "+25: {p25}");
         assert!(p100 > 0.99, "+100: {p100}");
     }
 
@@ -994,9 +993,9 @@ mod tests {
 
     #[test]
     fn vignette_is_flat_at_the_centre_even_when_the_transition_starts_before_it() {
-        // Midpoint 0 with Feather 100 starts the smoothstep before the centre.
-        // The mirrored profile makes the darkening grow quadratically there
-        // (doubling the distance quadruples it), not linearly like a cone.
+        // Midpoint 0 with Feather 100 starts at the centre. The darkening grows
+        // quadratically there (doubling the distance quadruples it), not
+        // linearly like a cone.
         let mask = VignetteMask::new(
             2001,
             1335,
@@ -1007,7 +1006,6 @@ mod tests {
             },
             &k(),
         );
-        assert!(mask.mirrored);
         let (cx, cy) = (1000, 667);
         assert_eq!(mask.at(cx, cy), 0.0);
         let (m1, m2) = (mask.at(cx + 20, cy), mask.at(cx + 40, cy));
@@ -1141,10 +1139,23 @@ mod tests {
         // Circle: the long sides are further from the centre, so darker.
         let c = out(100.0);
         assert!(darkening(&c, 0, h / 2) > darkening(&c, w / 2, 0) + 0.03);
-        // Rounded rectangle: edges are nearly as dark as the corners.
+        // Rounded rectangle: the middle of a side is as dark as the ellipse's
+        // there, well short of the corner, but only in a band along the edge.
         let r = out(-100.0);
         let ratio = |o: &Image| darkening(o, w / 2, 0) / darkening(o, 0, 0);
-        assert!(ratio(&r) > ratio(&e) + 0.1, "{} {}", ratio(&r), ratio(&e));
+        assert!(
+            (ratio(&r) - ratio(&e)).abs() < 0.1,
+            "{} {}",
+            ratio(&r),
+            ratio(&e)
+        );
+        let inside = |o: &Image| darkening(o, w / 2, h / 6);
+        assert!(
+            inside(&r) < 0.1 * inside(&e),
+            "{} {}",
+            inside(&r),
+            inside(&e)
+        );
     }
 
     #[test]
@@ -1234,48 +1245,9 @@ mod tests {
     }
 
     #[test]
-    fn protected_exposure_is_monotonic_and_continuous() {
-        for &(g, h) in &[
-            (0.2f32, 0.0f32),
-            (0.2, 1.0),
-            (0.5, 0.3),
-            (4.0, 1.0),
-            (1.0, 0.7),
-        ] {
-            let mut last = f32::MIN;
-            for i in -50..=150 {
-                let v = i as f32 / 100.0;
-                let y = protected_exposure(v, g, h);
-                assert!(y.is_finite() && y >= last, "g {g} h {h} v {v}");
-                last = y;
-            }
-            assert!((protected_exposure(0.0, g, h)).abs() < 1e-7);
-        }
-        assert_eq!(protected_exposure(0.37, 1.0, 0.5), 0.37);
-        assert!((protected_exposure(1.0, 0.25, 1.0) - 1.0).abs() < 1e-6);
-        assert!((protected_exposure(0.5, 0.25, 0.0) - 0.125).abs() < 1e-7);
-    }
-
-    #[test]
     fn priority_styles_move_values_above_one_the_right_way() {
         // Channels above 1 reach this stage (no clipping before effects): a darkening
         // vignette must never raise them and a lightening one never lower them.
-        for &h in &[0.0f32, 0.3, 0.7, 1.0] {
-            for &(g, darken) in &[(0.177f32, true), (0.5, true), (2.0, false), (4.0, false)] {
-                for i in -50..=300 {
-                    let v = i as f32 / 100.0;
-                    let y = protected_exposure(v, g, h);
-                    if v >= 0.0 && darken {
-                        assert!(y <= v + 1e-6, "g {g} h {h}: {v} -> {y}");
-                    } else if v >= 0.0 {
-                        assert!(y >= v - 1e-6, "g {g} h {h}: {v} -> {y}");
-                    } else {
-                        // Negative (out-of-gamut) values scale like a gain.
-                        assert!((y - v * g).abs() < 1e-6, "g {g} h {h}: {v} -> {y}");
-                    }
-                }
-            }
-        }
         let img = Image::from_fn(40, 30, |_, _| [1.2, 0.3, 0.1]);
         for style in [1, 2] {
             for (amount, darker) in [(-100.0, true), (100.0, false)] {

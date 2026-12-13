@@ -310,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn shadow_tint_touches_only_the_shadows() {
+    fn shadow_tint_touches_the_shadows_and_hardly_the_midtones() {
         let c = CameraCalibration {
             shadow_tint: 100.0,
             ..Default::default()
@@ -321,6 +321,7 @@ mod tests {
         assert!(dark[1] < dark[0] && dark[1] < dark[2], "magenta: {dark:?}");
         let mut bright = [0.5f32; 3];
         tint_shadows(&mut bright, stops, end);
-        assert_eq!(bright, [0.5; 3]);
+        // Lightroom's reaches the midtones a little.
+        assert!(bright.iter().all(|v| (v - 0.5).abs() < 0.021), "{bright:?}");
     }
 }

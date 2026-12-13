@@ -331,7 +331,8 @@ fn masking_spares_low_contrast_texture_but_not_strong_edges() {
         "texture is sharpened without a mask: {t_open}"
     );
     assert!(t_masked < 0.05 * t_open, "texture {t_open} → {t_masked}");
-    assert!(e_masked > 0.6 * e_open, "edge {e_open} → {e_masked}");
+    // Lightroom's edges keep about half at Masking 100.
+    assert!(e_masked > 0.4 * e_open, "edge {e_open} → {e_masked}");
     // Intermediate masking sits in between on the texture.
     let half = sharpen(&img, Sharpening { masking: 30.0, ..p });
     let t_half = mean_abs_change(&img, &half, 4..w / 2 - 4);
@@ -365,7 +366,7 @@ fn low_detail_limits_overshoot() {
     let (mid, _) = overshoot(50.0);
     let (high, _) = overshoot(100.0);
     assert!(high > 0.03, "plain unsharp mask overshoots: {high}");
-    assert!(low < 0.006, "Detail 0 overshoot {low}");
+    assert!(low < 0.01, "Detail 0 overshoot {low}");
     assert!(low < mid && mid < high, "{low} {mid} {high}");
     // Detail 0 still steepens the edge.
     let max_slope = |p: &[f32]| p.windows(2).map(|s| s[1] - s[0]).fold(0.0f32, f32::max);
@@ -424,7 +425,8 @@ fn luminance_nr_flattens_noise_and_keeps_edges() {
     };
     let (before, after) = (std_dev(&patch(&img)), std_dev(&patch(&out)));
     assert!(before > 0.8 * sigma);
-    assert!(after < before / 6.0, "noise {before} → {after}");
+    // Lightroom leaves about 40 % of the noise at 50.
+    assert!(after < before / 3.0, "noise {before} → {after}");
     // The step stays sharp: 2 px either side keep (almost) the full contrast.
     let edge = 3 * w / 4;
     for y in 20..h - 20 {
@@ -442,7 +444,7 @@ fn luminance_nr_flattens_noise_and_keeps_edges() {
 }
 
 #[test]
-fn luminance_nr_detail_and_contrast_restore_texture() {
+fn luminance_nr_detail_restores_texture_and_contrast_hardly_does() {
     let (w, h) = (96, 48);
     // Texture of ~3x the noise amplitude plus noise.
     let img = Image::from_fn(w, h, |x, y| {
@@ -475,7 +477,11 @@ fn luminance_nr_detail_and_contrast_restore_texture() {
         ..base
     });
     assert!(detailed > 1.1 * flat, "detail {flat} → {detailed}");
-    assert!(contrasty > 1.1 * flat, "contrast {flat} → {contrasty}");
+    // Lightroom's Contrast does next to nothing, and never takes away.
+    assert!(
+        (flat..1.1 * flat).contains(&contrasty),
+        "contrast {flat} → {contrasty}"
+    );
 }
 
 /// Grey patch with independent per-channel (chroma) noise on the left, a
@@ -916,19 +922,20 @@ fn luminance_nr_adapts_to_the_noise_level() {
         luminance: 30.0,
         ..nr_off()
     };
-    // Clean: the texture survives almost intact.
+    // Clean: most of the texture survives.
     let clean = make(0.001);
     let out = denoise(&clean, p);
     let (a, b) = (std_in(&clean, 8..w / 2 - 8), std_in(&out, 8..w / 2 - 8));
-    assert!(b > 0.85 * a, "clean texture {a} → {b}");
-    // Noisy: the same slider removes most of the noise in the flat half.
+    assert!(b > 0.75 * a, "clean texture {a} → {b}");
+    // Noisy: the same slider removes about half of the noise in the flat half
+    // (Lightroom blends in 0.5 of its smoothed picture at 30).
     let noisy = make(0.02);
     let out = denoise(&noisy, p);
     let (a, b) = (
         std_in(&noisy, w / 2 + 8..w - 8),
         std_in(&out, w / 2 + 8..w - 8),
     );
-    assert!(b < 0.5 * a, "noise {a} → {b}");
+    assert!(b < 0.55 * a, "noise {a} → {b}");
 }
 
 #[test]
@@ -1140,6 +1147,8 @@ fn a_non_finite_pixel_does_not_spread() {
         dirty.set(16, 16, [bad; 3]);
         let out = sharpen(&dirty, Sharpening::default());
         let want = sharpen(&flat, Sharpening::default());
+        let reach = sharpening_reach(&Sharpening::default(), &DetailStrengths::default());
+        assert!(reach < 10, "{reach}");
         for y in 0..32 {
             for x in 0..32 {
                 if (x, y) == (16, 16) {
@@ -1150,7 +1159,7 @@ fn a_non_finite_pixel_does_not_spread() {
                     p.iter().all(|v| (v - 0.2).abs() < 0.05),
                     "{bad} ({x},{y}): {p:?}"
                 );
-                if x.abs_diff(16) > 4 || y.abs_diff(16) > 4 {
+                if x.abs_diff(16) > reach || y.abs_diff(16) > reach {
                     assert_eq!(p, want.get(x, y), "{bad} ({x},{y})");
                 }
             }

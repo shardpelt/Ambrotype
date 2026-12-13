@@ -46,15 +46,42 @@ fn dot_lum(p: vec3<f32>) -> f32 {
     return sp.lum[0] * p.x + sp.lum[1] * p.y + sp.lum[2] * p.z;
 }
 
+fn pixel_lum(i: u32) -> f32 {
+    return dot_lum(vec3<f32>(img[i * 3u], img[i * 3u + 1u], img[i * 3u + 2u]));
+}
+
+fn finite(v: f32) -> bool {
+    return v == v && abs(v) <= 3.4028235e38;
+}
+
+// detail/sharpen.rs `stand_in`: the mean level of the finite neighbours.
+fn stand_in(i: u32, own: f32) -> f32 {
+    let x = i % sp.w;
+    let y = i / sp.w;
+    var sum = 0.0;
+    var n = 0.0;
+    for (var v = max(y, 1u) - 1u; v < min(y + 2u, sp.h); v++) {
+        for (var u = max(x, 1u) - 1u; u < min(x + 2u, sp.w); u++) {
+            let p = pixel_lum(v * sp.w + u);
+            if (finite(p)) {
+                sum += encode(clamp(p, -MAX_LINEAR, MAX_LINEAR));
+                n += 1.0;
+            }
+        }
+    }
+    return select(own, sum / max(n, 1.0), n > 0.0);
+}
+
 @compute @workgroup_size(256)
 fn sharpen_level(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
     let i = pixel_index(id, g);
     if (i >= sp.w * sp.h) { return; }
-    var y = dot_lum(vec3<f32>(img[i * 3u], img[i * 3u + 1u], img[i * 3u + 2u]));
-    if (y != y) {
-        y = 0.0;
+    let y = pixel_lum(i);
+    if (finite(y)) {
+        lvl[i] = encode(clamp(y, -MAX_LINEAR, MAX_LINEAR));
+    } else {
+        lvl[i] = stand_in(i, 0.0);
     }
-    lvl[i] = encode(clamp(y, -MAX_LINEAR, MAX_LINEAR));
 }
 
 // detail/util.rs `smoothstep`: a step when the edges meet.

@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Sharpening (amb-engine's detail/ is the reference): an unsharp mask on
-// encoded luminance, overshoot limited to the local min/max plus a margin,
-// optionally weighted by an edge mask, applied to RGB by luminance ratio.
+// Sharpening (amb-engine's detail/ is the reference): a deconvolution of the
+// encoded luminance in a few passes, its change softly limited, optionally
+// weighted by an edge mask, applied to RGB by luminance ratio.
 
 struct Sharpen {
     w: u32,
     h: u32,
-    gain: f32,
-    // Halo window radius, and the blend towards radius + 1.
-    win: u32,
-    win_frac: f32,
-    margin: f32,
+    // One pass: how much of the blur to take off, and of the level to add.
+    blur_share: f32,
+    level_share: f32,
     max_ratio: f32,
-    // Edge mask: on (1) or off, and its smoothstep edges.
+    // Edge mask: on (1) or off, and the gradient where it reaches 1.
     masked: u32,
-    e0: f32,
-    e1: f32,
+    edge: f32,
+    limits: array<f32, 8>,
     lum: array<f32, 3>,
 }
 
@@ -28,6 +26,8 @@ struct Sharpen {
 
 const MAX_LINEAR: f32 = 1e3;
 const MIN_SCALE_Y: f32 = 1e-6;
+// detail/sharpen.rs `MIN_CHANGE`.
+const MIN_CHANGE: f32 = 1e-6;
 
 // The sRGB transfer, odd below 0 and 0 for NaN (detail/util.rs `Transfer`).
 fn encode(v: f32) -> f32 {
@@ -78,18 +78,32 @@ fn edge_mask(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgrou
     let up = select(y - 1u, 0u, y == 0u) * sp.w;
     let down = min(y + 1u, sp.h - 1u) * sp.w;
     let gy = 0.5 * (blur[down + x] - blur[up + x]);
-    raw[i] = step_edges(sp.e0, sp.e1, sqrt(gx * gx + gy * gy));
+    raw[i] = step_edges(0.0, sp.edge, sqrt(gx * gx + gy * gy));
 }
 
-fn soft_limit(v: f32, lo: f32, hi: f32, margin: f32) -> f32 {
-    if (v > hi) {
-        let e = v - hi;
-        return hi + e * margin / (e + margin);
-    } else if (v < lo) {
-        let e = lo - v;
-        return lo - e * margin / (e + margin);
+// One pass of the deconvolution, on `raw`.
+@compute @workgroup_size(256)
+fn sharpen_pass(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
+    let i = pixel_index(id, g);
+    if (i >= sp.w * sp.h) { return; }
+    raw[i] = raw[i] - sp.blur_share * blur[i] + sp.level_share * lvl[i];
+}
+
+// detail/sharpen.rs `limited`.
+fn limited(change: f32, l: f32) -> f32 {
+    var x = change;
+    if (l < sp.limits[6]) {
+        x *= pow(max(l, 0.0) / sp.limits[6], sp.limits[7]);
     }
-    return v;
+    var limit = min(sp.limits[2], sp.limits[3] * (l - sp.limits[4]));
+    if (x > 0.0) {
+        limit = min(sp.limits[0], sp.limits[1] * (1.0 - l));
+    }
+    if (limit <= 0.0) {
+        return 0.0;
+    }
+    let knee = sp.limits[5];
+    return x / pow(1.0 + pow(abs(x) / limit, knee), 1.0 / knee);
 }
 
 @compute @workgroup_size(256)
@@ -97,44 +111,15 @@ fn sharpen_apply(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_work
     let i = pixel_index(id, g);
     if (i >= sp.w * sp.h) { return; }
     let lv = lvl[i];
-    var gain = sp.gain;
+    var d = limited(raw[i], lv);
     if (sp.masked == 1u) {
-        gain *= mask[i];
+        d *= mask[i];
     }
-    var v = lv + gain * (lv - blur[i]);
-    if (v == lv) { return; }
+    if (abs(d) < MIN_CHANGE) { return; }
     var px = vec3<f32>(img[i * 3u], img[i * 3u + 1u], img[i * 3u + 2u]);
     let y_old = dot_lum(px);
     if (y_old != y_old || abs(y_old) > 3.4028235e38) { return; }
-    // The window's min and max (and the next ring's, for the fraction).
-    let x = i32(i % sp.w);
-    let y = i32(i / sp.w);
-    let r = i32(sp.win);
-    var lo = 3.4028235e38;
-    var hi = -3.4028235e38;
-    for (var yy = max(y - r, 0); yy <= min(y + r, i32(sp.h) - 1); yy++) {
-        for (var xx = max(x - r, 0); xx <= min(x + r, i32(sp.w) - 1); xx++) {
-            let s = lvl[u32(yy) * sp.w + u32(xx)];
-            lo = min(lo, s);
-            hi = max(hi, s);
-        }
-    }
-    if (sp.win_frac > 0.0) {
-        var olo = lo;
-        var ohi = hi;
-        let ro = r + 1;
-        for (var yy = max(y - ro, 0); yy <= min(y + ro, i32(sp.h) - 1); yy++) {
-            for (var xx = max(x - ro, 0); xx <= min(x + ro, i32(sp.w) - 1); xx++) {
-                let s = lvl[u32(yy) * sp.w + u32(xx)];
-                olo = min(olo, s);
-                ohi = max(ohi, s);
-            }
-        }
-        lo += (olo - lo) * sp.win_frac;
-        hi += (ohi - hi) * sp.win_frac;
-    }
-    v = soft_limit(v, lo, hi, sp.margin);
-    let y_new = max(y_old + decode(v) - decode(lv), min(y_old, 0.0));
+    let y_new = max(y_old + decode(lv + d) - decode(lv), min(y_old, 0.0));
     if (y_old > MIN_SCALE_Y) {
         let ratio = y_new / y_old;
         if (ratio <= sp.max_ratio) {

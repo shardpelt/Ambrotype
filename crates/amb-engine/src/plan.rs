@@ -483,9 +483,9 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         steps.push(Step::Sharpen(Box::new(p)));
     }
     if any(|a| a.noise > 0.0 || a.sharpness != 0.0) {
-        let cal = cal.clone();
+        let (cal, shrunk) = (cal.clone(), img.shrunk);
         steps.push(masked(&drawn, "mask detail", move |m, img| {
-            m.apply_detail(img, &cal)
+            m.apply_detail(img, &cal, shrunk)
         }));
     }
     // 7. Effects: post-crop vignette, then grain.

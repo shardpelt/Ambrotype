@@ -368,6 +368,7 @@ mod tests {
             matrices: Vec::new(),
             highlights_rebuilt: false,
             embedded_curve: None,
+            shrunk: 1.0,
             as_shot_neutral: [0.5, 1.0, 0.7],
             clip: [f32::INFINITY; 3],
             rendered: false,

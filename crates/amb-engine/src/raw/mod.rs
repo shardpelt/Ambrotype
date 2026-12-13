@@ -61,6 +61,9 @@ pub struct CameraImage {
     /// A DNG's embedded profile curve, which stands in for our base curve
     /// when the edit picks that profile ([`crate::base_curve::embedded`]).
     pub embedded_curve: Option<EmbeddedCurve>,
+    /// How many of the photo's own pixels one of these is across: 1 at full
+    /// size, more in a smaller copy ([`downscale`]), which sharpens less.
+    pub shrunk: f32,
 }
 
 /// Photo metadata for exports. Values keep their EXIF form.
@@ -230,6 +233,7 @@ fn load_raw(
         matrices,
         highlights_rebuilt: rebuilt > 0,
         embedded_curve: embedded::embedded_curve(path),
+        shrunk: 1.0,
         as_shot_neutral,
         make: raw.clean_make.clone(),
         model: raw.clean_model.clone(),
@@ -493,7 +497,10 @@ pub fn downscale(img: &CameraImage, max_edge: usize) -> CameraImage {
             row[x * 3..x * 3 + 3].copy_from_slice(&acc.map(|v| v / n));
         }
     });
-    img.with_pixels(rgb, w, h)
+    CameraImage {
+        shrunk: img.shrunk * factor as f32,
+        ..img.with_pixels(rgb, w, h)
+    }
 }
 
 impl CameraImage {
@@ -507,6 +514,7 @@ impl CameraImage {
             matrices: self.matrices.clone(),
             highlights_rebuilt: self.highlights_rebuilt,
             embedded_curve: self.embedded_curve.clone(),
+            shrunk: self.shrunk,
             as_shot_neutral: self.as_shot_neutral,
             clip: self.clip,
             rendered: self.rendered,
@@ -783,6 +791,7 @@ mod matrix_tests {
             matrices: vec![(2856.0, a), (6504.0, d65)],
             highlights_rebuilt: false,
             embedded_curve: None,
+            shrunk: 1.0,
             as_shot_neutral: [1.0; 3],
             clip: [f32::INFINITY; 3],
             rendered: false,

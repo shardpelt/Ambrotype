@@ -166,6 +166,7 @@ mod tests {
             highlights_rebuilt: false,
             embedded_curve: None,
             as_shot_neutral: neutral,
+            shrunk: 1.0,
             clip: [f32::INFINITY; 3],
             rendered: false,
             make: make.into(),

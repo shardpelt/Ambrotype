@@ -9,8 +9,7 @@
 //!
 //! **Model v1 (ours, not Adobe's).** Camera Raw's sharpening and noise
 //! reduction are closed source; what is known (docs/research/05 §12–13) is that
-//! sharpening is a luminance-only unsharp mask whose Detail slider trades halo
-//! suppression against texture, with an edge mask (Masking), and that noise
+//! sharpening works on luminance only, with an edge mask (Masking), and that noise
 //! reduction is edge-preserving smoothing in an opponent space that adapts to
 //! how noisy the image is (the same Color 25 default is used at every ISO).
 //! Every operator here works on *encoded* values (the sRGB transfer, as for the
@@ -19,18 +18,16 @@
 //! (sharpening, luminance NR) or with the luminance held fixed (colour NR), so
 //! none of them shifts hue or puts colour fringes on edges.
 //!
-//! **Sharpening** (`Sharpness`, `SharpenRadius`, `SharpenDetail`, `SharpenEdgeMasking`):
-//! 1. `L` = encoded luminance; high-pass `hf = L − gauss(L, σ)` with σ
-//!    proportional to the radius, in pixels (Lightroom's radius is in pixels).
-//! 2. Sharpened `L' = L + gain·mask·hf`.
-//! 3. *Detail* limits overshoot: `L'` may leave the min/max of `L` over a small
-//!    window (about one radius) only by a soft-limited margin that grows
-//!    exponentially with Detail. Low Detail sharpens edges with almost no halo
-//!    and leaves fine texture mostly alone (texture peaks are local extremes);
-//!    high Detail is a plain unsharp mask that brings texture out fully.
-//! 4. *Masking* builds `mask` from the gradient magnitude of a lightly blurred
-//!    `L` through a smoothstep whose threshold rises with the slider, then
-//!    softens it so it covers the overshoot shoulders of an edge. 0 sharpens
+//! **Sharpening** (`Sharpness`, `SharpenRadius`, `SharpenDetail`, `SharpenEdgeMasking`),
+//! fitted to Lightroom's renders (2026-12-13, sharpen.rs):
+//! 1. `L` = encoded luminance. Undoing a Gaussian blur of `SharpenRadius` pixels
+//!    multiplies each frequency by exp(c·(1 − G)), G the blur's response; c is in
+//!    proportion to Amount, grows with Detail and falls with Radius. A polynomial
+//!    of 2 to 5 blurs stands for the exponential.
+//! 2. The change fades in the shadows and bends into a limit, at most about 0.17
+//!    and less near white and black: halos stay small at any setting.
+//! 3. *Masking* builds a mask from the gradient magnitude of a lightly blurred
+//!    `L`, softened so it covers the overshoot shoulders of an edge. 0 sharpens
 //!    everywhere (no mask is computed), 100 only the strongest edges.
 //!
 //! **Noise estimate** (both NR operators). There is no camera noise profile at
@@ -49,20 +46,18 @@
 //! area left anywhere cannot be told from colour noise and is treated as noise.
 //!
 //! **Luminance noise reduction** (`LuminanceSmoothing`, `...Detail`, `...Contrast`):
-//! 1. Self-guided filters on `L` at two scales (fine radius growing with the
-//!    slider, then a coarser one). The guided filter's regularisation `eps` is
-//!    `(slider · gain · σ_noise(L))²`, so regions whose local variance is below
-//!    a multiple of the measured noise are flattened and stronger edges kept.
-//! 2. *Detail* returns removed detail where its local RMS clearly exceeds the
-//!    noise level (a soft threshold on a 3×3 energy), scaled by the slider.
-//! 3. *Contrast* adds back a low-pass of what is still removed: pixel noise
-//!    averages out of it, lost local contrast does not.
+//! 1. Self-guided filters on `L` at two scales, 1 and 3 pixels. The guided
+//!    filter's regularisation `eps` is `(gain · σ_noise(L))²`, so regions whose
+//!    local variance is below a multiple of the measured noise are flattened and
+//!    stronger edges kept; a higher *Detail* lowers the gain.
+//! 2. The slider blends the smoothed picture in, as Lightroom's does.
+//! 3. *Contrast* adds back a little of a low-pass of what was removed.
 //!
 //! **Colour noise reduction** (`ColorNoiseReduction`, `...Detail`, `...Smoothness`):
 //! 1. Chroma = encoded R, G, B minus encoded luminance (three opponent channels).
 //! 2. A box-downscaled copy (fixed factor 4) is smoothed with a guided filter
-//!    steered by encoded luminance; the radius grows with strength and
-//!    Smoothness (Smoothness removes the larger, low-frequency blotches). Its
+//!    steered by encoded luminance; the radius grows with the slider and
+//!    Smoothness (both reach larger blotches). Its
 //!    linear coefficients are upsampled and applied to the full-resolution
 //!    luminance (He & Sun's fast guided filter), so smoothed chroma follows
 //!    full-resolution luminance edges.
@@ -78,11 +73,11 @@
 //! 4. Each pixel is rebuilt from the new chroma and rescaled to its original
 //!    linear luminance, so colour NR never changes brightness.
 //!
-//! All radii are in pixels, not scaled with the image size: noise and
-//! sharpening act at the sensor's pixel scale, as Lightroom's do at 100%.
-//! None is rounded to whole pixels (box windows take fractional edge taps, the
-//! sharpening min/max window interpolates between two sizes), so every output
-//! changes continuously with its sliders. Non-finite pixels are left as they
+//! All radii are in the photo's own pixels: noise and sharpening act at the
+//! sensor's pixel scale, as Lightroom's do at 100%. On a shrunk copy (a preview)
+//! they shrink with it.
+//! None is rounded to whole pixels (box windows take fractional edge taps), so
+//! every output changes continuously with its sliders. Non-finite pixels are left as they
 //! are and cannot spread: they enter the filters as a bounded stand-in
 //! (sharpening, luminance NR) or not at all (colour NR).
 //! Camera Raw's defaults (Sharpness 40, Color 25) run on every render, so the
@@ -99,7 +94,8 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::buffer::{Image, luminance_weights};
-use crate::filters::{box_blur, gaussian_by, gaussian_reach};
+use crate::filters::{gaussian_by, gaussian_reach};
+use crate::math::points;
 
 mod color_nr;
 mod luminance_nr;
@@ -144,6 +140,10 @@ pub struct NoiseReduction {
     pub color: f64,
     pub color_detail: f64,
     pub color_smoothness: f64,
+    /// How many of the photo's own pixels one pixel of this picture stands for
+    /// ([`crate::raw::CameraImage::shrunk`]): a preview is smoothed over the same
+    /// part of the scene as the photo.
+    pub shrunk: f64,
 }
 
 impl Default for NoiseReduction {
@@ -156,6 +156,7 @@ impl Default for NoiseReduction {
             color: 25.0,
             color_detail: 50.0,
             color_smoothness: 50.0,
+            shrunk: 1.0,
         }
     }
 }
@@ -165,26 +166,12 @@ impl Default for NoiseReduction {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DetailStrengths {
-    /// Unsharp-mask gain at Sharpness 100 (150 gives 1.5× this).
+    /// Sharpening's strength as a multiple of Lightroom's.
     pub sharpen_gain: f64,
-    /// Unsharp-mask Gaussian sigma, in pixels per pixel of `SharpenRadius`.
+    /// Its Gaussian sigma, in pixels per pixel of `SharpenRadius`.
     pub sharpen_sigma_per_radius: f64,
-    /// Overshoot (encoded) allowed beyond the local min/max at Detail 0 ...
-    pub halo_margin_detail_0: f64,
-    /// ... and at Detail 100 (interpolated exponentially; large = no limit).
-    pub halo_margin_detail_100: f64,
-    /// Radius of the min/max window, in units of `SharpenRadius` (at least 1 px).
-    pub halo_window_per_radius: f64,
     /// Masking: Gaussian pre-blur (pixels) before the gradient is taken.
     pub mask_blur_sigma: f64,
-    /// Masking: gradient magnitude (encoded per pixel) at the centre of the
-    /// mask's threshold at Masking 100.
-    pub mask_threshold_at_100: f64,
-    /// Masking: threshold = `mask_threshold_at_100 · (masking / 100)^gamma`.
-    pub mask_threshold_gamma: f64,
-    /// Masking: relative half-width of the smoothstep around the threshold
-    /// (0 = hard step, 1 = from 0 to twice the threshold).
-    pub mask_softness: f64,
     /// Masking: Gaussian sigma (pixels) softening the mask so it covers an
     /// edge's overshoot shoulders.
     pub mask_smooth_sigma: f64,
@@ -201,27 +188,23 @@ pub struct DetailStrengths {
     /// Luminance NR: noise sigma (encoded) added to the measured one, so the
     /// slider still smooths a very clean image.
     pub luminance_noise_floor: f64,
-    /// Luminance NR: smoothing threshold at Luminance 100 in multiples of the
-    /// noise sigma (proportional to the slider). The guided filter's eps is
-    /// the square of threshold · sigma.
+    /// Luminance NR: smoothing threshold at Detail 50 in multiples of the
+    /// noise sigma. The guided filter's eps is the square of threshold · sigma.
     pub luminance_noise_gain: f64,
-    /// Luminance NR: fine-scale guided-filter radius (pixels) at slider 0 ...
+    /// Luminance NR Detail: what the threshold is multiplied by at Detail 0, and
+    /// divided by at 100.
+    pub luminance_detail_range: f64,
+    /// Luminance NR: fine-scale guided-filter radius (the photo's own pixels).
     pub luminance_radius: f64,
-    /// ... plus this many pixels at slider 100.
-    pub luminance_radius_per_strength: f64,
     /// Luminance NR: coarse-scale radius as a multiple of the fine radius.
     pub luminance_coarse_radius: f64,
     /// Luminance NR: coarse-scale eps as a multiple of the fine eps.
     pub luminance_coarse_eps: f64,
-    /// Luminance NR Detail: local RMS of the removed signal, in multiples of the
-    /// noise sigma, above which it counts as detail rather than noise.
-    pub luminance_detail_threshold: f64,
-    /// Luminance NR Detail: share of above-threshold detail returned at Detail 100.
-    pub luminance_detail_restore: f64,
     /// Luminance NR Contrast: Gaussian sigma (pixels) of the low-pass of the
     /// removed signal that is added back.
     pub luminance_contrast_sigma: f64,
-    /// Luminance NR Contrast: share of that low-pass added back at Contrast 100.
+    /// Luminance NR Contrast: share of that low-pass added back at Contrast 100
+    /// (Lightroom's slider does next to nothing: 3 % of the change on edges).
     pub luminance_contrast_restore: f64,
 
     /// Colour NR: residual noise sigma (encoded chroma) added to the measured
@@ -237,15 +220,8 @@ pub struct DetailStrengths {
     /// the second estimate reads ≈ 0.9–1.5× the residual one, so 2 leaves
     /// their noise estimate alone.
     pub color_noise_ceiling: f64,
-    /// Colour NR: smoothing radius (full-resolution pixels) at slider 0 ...
+    /// Colour NR: smoothing radius as a multiple of Lightroom's.
     pub color_radius: f64,
-    /// ... plus this many pixels at Color 100 ...
-    pub color_radius_per_strength: f64,
-    /// ... plus this many at Smoothness 100.
-    pub color_radius_per_smoothness: f64,
-    /// Colour NR: slider value (0..1) from which the denoised chroma fully
-    /// replaces the original; below it the two are blended linearly.
-    pub color_full_strength: f64,
     /// Colour NR: guided-filter eps (encoded luminance squared). Luminance
     /// structure with a variance well above it steers the chroma.
     pub color_guide_eps: f64,
@@ -284,35 +260,24 @@ impl Default for DetailStrengths {
 pub const DEFAULT_STRENGTHS: DetailStrengths = DetailStrengths {
     sharpen_gain: 1.0,
     sharpen_sigma_per_radius: 1.0,
-    halo_margin_detail_0: 0.004,
-    halo_margin_detail_100: 1.0,
-    halo_window_per_radius: 1.0,
-    mask_blur_sigma: 1.0,
-    mask_threshold_at_100: 0.05,
-    mask_threshold_gamma: 2.0,
-    mask_softness: 0.6,
-    mask_smooth_sigma: 1.0,
+    mask_blur_sigma: 1.33,
+    mask_smooth_sigma: 1.5,
     max_luminance_ratio: 4.0,
 
     noise_percentile: 0.15,
 
     luminance_noise_floor: 0.001,
-    luminance_noise_gain: 4.0,
+    luminance_noise_gain: 2.2,
+    luminance_detail_range: 2.0,
     luminance_radius: 1.0,
-    luminance_radius_per_strength: 3.0,
-    luminance_coarse_radius: 2.0,
-    luminance_coarse_eps: 0.5,
-    luminance_detail_threshold: 2.0,
-    luminance_detail_restore: 1.0,
+    luminance_coarse_radius: 3.0,
+    luminance_coarse_eps: 0.1,
     luminance_contrast_sigma: 2.0,
-    luminance_contrast_restore: 1.0,
+    luminance_contrast_restore: 0.03,
 
     color_noise_floor: 0.002,
     color_noise_ceiling: 2.0,
     color_radius: 1.0,
-    color_radius_per_strength: 16.0,
-    color_radius_per_smoothness: 8.0,
-    color_full_strength: 0.25,
     color_guide_eps: 1e-3,
     color_guide_max_slope: 2.0,
     color_detail_threshold: 1.25,
@@ -340,7 +305,6 @@ const MAX_LINEAR: f32 = 1e3;
 /// Upper bounds on pixel quantities derived from [`DetailStrengths`], so a
 /// runaway calibration value can neither exhaust memory nor stall a render.
 const MAX_SHARPEN_SIGMA: f64 = 10.0;
-const MAX_HALO_WINDOW: f64 = 16.0;
 const MAX_BLUR_SIGMA: f64 = 32.0;
 const MAX_LUMINANCE_RADIUS: f64 = 64.0;
 const MAX_COLOR_RADIUS: f64 = 256.0;
@@ -352,50 +316,18 @@ const MAX_DOWNSCALE: f64 = 64.0;
 pub fn noise_reduction_reach(p: &NoiseReduction, k: &DetailStrengths) -> usize {
     let mut reach = 0;
     if p.luminance > 0.0 && p.luminance.is_finite() {
-        let s = p.luminance.min(100.0) / 100.0;
-        let r_fine = (k.luminance_radius + k.luminance_radius_per_strength.max(0.0) * s)
-            .clamp(1.0, MAX_LUMINANCE_RADIUS);
-        let r_coarse = (r_fine * k.luminance_coarse_radius.max(0.0)).min(MAX_LUMINANCE_RADIUS);
+        let (r_fine, r_coarse) = luminance_radii(p, k);
         let guided = |r: f64| 2 * (r.ceil() as usize + 1);
         reach += guided(r_fine)
             + guided(r_coarse)
-            + 1
             + gaussian_reach(k.luminance_contrast_sigma.clamp(0.0, MAX_BLUR_SIGMA) as f32);
     }
     if p.color > 0.0 && p.color.is_finite() {
-        let s = p.color.min(100.0) / 100.0;
-        let smoothness = slider(p.color_smoothness, 50.0, 0.0, 100.0) / 100.0;
-        let radius = (k.color_radius
-            + k.color_radius_per_strength.max(0.0) * s
-            + k.color_radius_per_smoothness.max(0.0) * smoothness)
-            .clamp(1.0, MAX_COLOR_RADIUS);
-        let factor = k.color_max_downscale.round().clamp(1.0, MAX_DOWNSCALE) as usize;
+        let (radius, factor) = color_radius(p, k);
         let r_low = radius / factor as f64;
         reach += (2 * (r_low.ceil() as usize + 1) + 2) * factor + 2;
     }
     reach
-}
-
-/// How far (pixels) sharpening reaches.
-pub fn sharpening_reach(p: &Sharpening, k: &DetailStrengths) -> usize {
-    if !p.amount.is_finite() || p.amount <= 0.0 {
-        return 0;
-    }
-    let radius = slider(p.radius, 1.0, 0.5, 3.0);
-    let sigma = (radius * k.sharpen_sigma_per_radius.max(0.0)).min(MAX_SHARPEN_SIGMA);
-    let window = (radius * k.halo_window_per_radius.max(0.0)).clamp(1.0, MAX_HALO_WINDOW);
-    let masking = slider(p.masking, 0.0, 0.0, 100.0) > 0.0;
-    let mask = if masking {
-        gaussian_reach(k.mask_blur_sigma.clamp(0.0, MAX_BLUR_SIGMA) as f32)
-            + 1
-            + gaussian_reach(k.mask_smooth_sigma.clamp(0.0, MAX_BLUR_SIGMA) as f32)
-    } else {
-        0
-    };
-    ((3.0 * sigma).ceil() as usize)
-        .max(window.ceil() as usize + 1)
-        .max(mask)
-        + 1
 }
 
 /// Noise reduction: luminance first (it cleans the guide), then colour.

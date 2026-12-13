@@ -60,8 +60,12 @@ pub struct MaskStrengths {
     /// The same at local Tint +100 (Lightroom at +50: R ×1.00, G ×0.92,
     /// B ×1.09).
     pub tint: [f64; 3],
-    /// Global Sharpening amount added at local Sharpness +100.
+    /// Global Sharpening amount added at local Sharpness +100 (Lightroom: +50
+    /// is Amount 40, pixel for pixel).
     pub sharpness: f64,
+    /// Global Luminance noise reduction at local Noise +100 (Lightroom: +50 is
+    /// its slider at 36).
+    pub noise: f64,
     /// Blur sigma (pixels at the 24 MP reference) at local Sharpness −100.
     pub soften_sigma: f64,
     /// OkLab chroma of the Color tint at amount 100. 0.05 puts Lightroom's
@@ -104,7 +108,8 @@ impl Default for MaskStrengths {
         MaskStrengths {
             temperature: [0.331, 0.216, -0.551],
             tint: [0.006, -0.173, 0.167],
-            sharpness: 60.0,
+            sharpness: 80.0,
+            noise: 73.0,
             soften_sigma: 4.0,
             toning: 0.05,
             tone_whites: 1.2,

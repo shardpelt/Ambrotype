@@ -1,74 +1,218 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Sharpening: a luminance unsharp mask with Detail's halo limit and an edge
-//! mask (see the module docs above).
+//! Sharpening: a deconvolution of the encoded luminance with a soft limit and
+//! an edge mask.
+//!
+//! Ours, not Adobe's: fitted on 2026-12-13 to Lightroom Classic 16's renders of
+//! an edge chart, a noise chart and two raws at full size
+//! (docs/lightroom-trial-plan.md, section 6, 12).
 
 use super::*;
 use crate::math::smoothstep;
 
-/// Sharpening as numbers (for other backends): the unsharp mask's `gain`
-/// and blur `kernel` on encoded luminance, the halo window (radius `win`,
-/// blended towards `win + 1` by `win_frac`) and `margin`, the luminance
-/// ratio cap, and the edge mask when Masking is on.
+/// Undoing a blur of `SharpenRadius` pixels multiplies each frequency by
+/// exp(c · (1 − G)), G the blur's own response. c is Amount / 100 × (the first
+/// number + the second × (Detail / 25) ^ the third) × Radius ^ [`RADIUS_POWER`].
+const STRENGTH: [f64; 3] = [0.508, 1.368, 0.336];
+const RADIUS_POWER: f64 = -0.835;
+/// c stays at or below this: 55 times the finest detail.
+const MAX_STRENGTH: f64 = 4.0;
+/// Passes of the blur for c up to 1, up to 2, and above (at most
+/// [`MAX_PASSES`]): the exponential as a polynomial.
+const PASSES: [usize; 2] = [2, 3];
+const MAX_PASSES: usize = 5;
+
+/// How far (encoded) a pixel may brighten: the first number, or the second ×
+/// its distance from white when that is less.
+const BRIGHTEN: [f32; 2] = [0.159, 0.706];
+/// How far it may darken: the first number, or the second × its distance from
+/// the third.
+const DARKEN: [f32; 3] = [0.173, 0.505, 0.107];
+/// How sharply a change bends into those limits.
+const KNEE: f32 = 1.591;
+/// Below the first (encoded) tone, sharpening fades towards black with the
+/// second as the power.
+const SHADOWS: [f32; 2] = [0.266, 1.275];
+
+/// A smaller change (encoded) is the arithmetic's own error on a flat area; it
+/// is far below a 16-bit step.
+const MIN_CHANGE: f32 = 1e-6;
+
+/// Where the edge mask reaches 1 (encoded gradient per pixel): the first ×
+/// Masking / 100, plus the second × its third power.
+const MASK_EDGE: [f64; 3] = [0.0256, 0.094, 3.8];
+
+/// Sharpening as numbers (for other backends): the blur `kernel`, what each
+/// pass adds of the encoded luminance (`coefficients`, the last pass first;
+/// see [`sharpen_plan`]), the luminance ratio cap, and the edge mask when
+/// Masking is on. `limits` are [`BRIGHTEN`], [`DARKEN`], [`KNEE`], [`SHADOWS`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct SharpenPlan {
-    pub gain: f32,
     pub kernel: Vec<f32>,
-    pub win: usize,
-    pub win_frac: f32,
-    pub margin: f32,
+    pub coefficients: Vec<f32>,
+    pub limits: [f32; 8],
     pub max_ratio: f32,
     pub mask: Option<EdgeMaskPlan>,
 }
 
-/// The sharpening mask: smoothstep from `e0` to `e1` of the gradient
-/// magnitude of the luminance blurred by `blur`, then blurred by `smooth`.
+/// The sharpening mask: smoothstep from 0 to `edge` of the gradient magnitude
+/// of the luminance blurred by `blur`, then blurred by `smooth`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EdgeMaskPlan {
     pub blur: crate::filters::GaussianPlan,
     pub smooth: crate::filters::GaussianPlan,
-    pub e0: f32,
-    pub e1: f32,
+    pub edge: f32,
+}
+
+impl Sharpening {
+    /// The same sharpening on a copy of the photo whose pixels are `shrunk` of
+    /// the photo's own across: its radius shrinks with the photo, at the same
+    /// strength, so the copy looks as the full-size render does when shrunk.
+    pub fn at_scale(self, shrunk: f32) -> Sharpening {
+        let shrunk = f64::from(shrunk);
+        if shrunk <= 1.0 {
+            return self;
+        }
+        Sharpening {
+            amount: self.amount.min(150.0) * shrunk.powf(RADIUS_POWER),
+            radius: slider(self.radius, 1.0, 0.5, 3.0) / shrunk,
+            ..self
+        }
+    }
+}
+
+/// A blur below this many pixels is none at all ([`gaussian_kernel`]).
+const MIN_SIGMA: f64 = 0.3;
+
+/// The strength c of [`STRENGTH`], 0 when sharpening does nothing.
+fn strength(p: &Sharpening, k: &DetailStrengths) -> f64 {
+    if !p.amount.is_finite() || p.amount <= 0.0 {
+        return 0.0;
+    }
+    let radius = slider(p.radius, 1.0, 0.0, 3.0);
+    if sigma(p, k) < MIN_SIGMA {
+        return 0.0;
+    }
+    let detail = slider(p.detail, 25.0, 0.0, 100.0) / 25.0;
+    let [base, gain, power] = STRENGTH;
+    let c = p.amount.min(150.0) / 100.0
+        * k.sharpen_gain.max(0.0)
+        * (base + gain * detail.powf(power))
+        * radius.powf(RADIUS_POWER);
+    if c.is_finite() {
+        c.min(MAX_STRENGTH)
+    } else {
+        0.0
+    }
+}
+
+/// How many blurs a strength takes.
+fn passes(c: f64) -> usize {
+    match c {
+        c if c <= 1.0 => PASSES[0],
+        c if c <= 2.0 => PASSES[1],
+        _ => MAX_PASSES,
+    }
+}
+
+/// The polynomial a₁h + a₂h² + … of `n` terms nearest exp(c·h) − 1 over
+/// 0..1, through Chebyshev's points: a₁ first.
+fn exponential(c: f64, n: usize) -> Vec<f64> {
+    let points: Vec<f64> = (0..n)
+        .map(|i| 0.5 - 0.5 * ((2 * i + 1) as f64 * std::f64::consts::PI / (2 * n) as f64).cos())
+        .collect();
+    // Newton's divided differences of (exp(c·h) − 1) / h ...
+    let mut d: Vec<f64> = points.iter().map(|&h| (c * h).exp_m1() / h).collect();
+    for j in 1..n {
+        for i in (j..n).rev() {
+            d[i] = (d[i] - d[i - 1]) / (points[i] - points[i - j]);
+        }
+    }
+    // ... expanded into powers of h.
+    let mut a = vec![0.0; n];
+    for i in (0..n).rev() {
+        for j in (1..n).rev() {
+            a[j] = a[j - 1] - points[i] * a[j];
+        }
+        a[0] = d[i] - points[i] * a[0];
+    }
+    a
+}
+
+/// The blur's sigma in pixels.
+fn sigma(p: &Sharpening, k: &DetailStrengths) -> f64 {
+    let radius = slider(p.radius, 1.0, 0.0, 3.0);
+    (radius * k.sharpen_sigma_per_radius.max(0.0)).min(MAX_SHARPEN_SIGMA)
 }
 
 /// [`apply_sharpening`]'s numbers, or `None` when it does nothing.
+///
+/// With H(v) = v − blur(v) and L the encoded luminance, the change is
+/// H(a₁L + H(a₂L + … H(aₙL))): `coefficients` is aₙ … a₁.
 pub fn sharpen_plan(p: &Sharpening, k: &DetailStrengths) -> Option<SharpenPlan> {
-    if !p.amount.is_finite() || p.amount <= 0.0 {
+    let c = strength(p, k);
+    if c <= 0.0 {
         return None;
     }
-    let gain = (p.amount.min(150.0) / 100.0 * k.sharpen_gain.max(0.0)) as f32;
-    if !gain.is_finite() || gain <= 0.0 {
-        return None;
-    }
-    let radius = slider(p.radius, 1.0, 0.5, 3.0);
-    let detail = slider(p.detail, 25.0, 0.0, 100.0) / 100.0;
     let masking = slider(p.masking, 0.0, 0.0, 100.0) / 100.0;
-    let sigma = (radius * k.sharpen_sigma_per_radius.max(0.0)).min(MAX_SHARPEN_SIGMA);
-    let win_r = (radius * k.halo_window_per_radius.max(0.0)).clamp(1.0, MAX_HALO_WINDOW);
-    let win = win_r.floor() as usize;
+    let mut coefficients: Vec<f32> = exponential(c, passes(c))
+        .into_iter()
+        .map(|a| a as f32)
+        .collect();
+    coefficients.reverse();
+    let ([b0, b1], [d0, d1, d2], [s0, s1]) = (BRIGHTEN, DARKEN, SHADOWS);
     Some(SharpenPlan {
-        gain,
-        kernel: gaussian_kernel(sigma as f32),
-        win,
-        win_frac: (win_r - win as f64) as f32,
-        margin: halo_margin(detail, k),
+        kernel: gaussian_kernel(sigma(p, k) as f32),
+        coefficients,
+        limits: [b0, b1, d0, d1, d2, KNEE, s0, s1],
         max_ratio: k.max_luminance_ratio.max(1.0) as f32,
-        mask: (masking > 0.0).then(|| {
-            let threshold = (k.mask_threshold_at_100.max(0.0)
-                * masking.powf(k.mask_threshold_gamma.max(0.01)))
-                as f32;
-            let soft = k.mask_softness.clamp(0.0, 1.0) as f32;
-            EdgeMaskPlan {
+        mask:
+            (masking > 0.0).then(|| EdgeMaskPlan {
                 blur: crate::filters::gaussian_plan(
                     k.mask_blur_sigma.clamp(0.0, MAX_BLUR_SIGMA) as f32
                 ),
                 smooth: crate::filters::gaussian_plan(
                     k.mask_smooth_sigma.clamp(0.0, MAX_BLUR_SIGMA) as f32,
                 ),
-                e0: threshold * (1.0 - soft),
-                e1: threshold * (1.0 + soft),
-            }
-        }),
+                edge: (MASK_EDGE[0] * masking + MASK_EDGE[1] * masking.powf(MASK_EDGE[2])) as f32,
+            }),
     })
+}
+
+/// How far (pixels) sharpening reaches.
+pub fn sharpening_reach(p: &Sharpening, k: &DetailStrengths) -> usize {
+    let c = strength(p, k);
+    if c <= 0.0 {
+        return 0;
+    }
+    let mask = if slider(p.masking, 0.0, 0.0, 100.0) > 0.0 {
+        gaussian_reach(k.mask_blur_sigma.clamp(0.0, MAX_BLUR_SIGMA) as f32)
+            + 1
+            + gaussian_reach(k.mask_smooth_sigma.clamp(0.0, MAX_BLUR_SIGMA) as f32)
+    } else {
+        0
+    };
+    let blur = (3.0 * sigma(p, k)).ceil() as usize * passes(c);
+    blur.max(mask) + 1
+}
+
+/// `x`, a change to the encoded luminance `l`, faded in the shadows and bent
+/// into its limits.
+pub(super) fn limited(x: f32, l: f32, limits: &[f32; 8]) -> f32 {
+    let [up, up_slope, down, down_slope, floor, knee, shadow, power] = *limits;
+    let x = if l < shadow {
+        x * (l.max(0.0) / shadow).powf(power)
+    } else {
+        x
+    };
+    let limit = if x > 0.0 {
+        up.min(up_slope * (1.0 - l))
+    } else {
+        down.min(down_slope * (l - floor))
+    };
+    if limit <= 0.0 {
+        return 0.0;
+    }
+    x / (1.0 + (x.abs() / limit).powf(knee)).powf(1.0 / knee)
 }
 
 pub fn apply_sharpening(img: &mut Image, p: &Sharpening, k: &DetailStrengths) {
@@ -79,143 +223,68 @@ pub fn apply_sharpening(img: &mut Image, p: &Sharpening, k: &DetailStrengths) {
     let Some(plan) = sharpen_plan(p, k) else {
         return;
     };
-    let SharpenPlan {
-        gain,
-        kernel,
-        win,
-        win_frac,
-        margin,
-        max_ratio,
-        mask,
-    } = plan;
     let t = transfer();
     let lw = luminance_weights();
 
-    // 1. Encoded luminance; the unsharp-mask blur is computed row by row below.
+    // 1. Encoded luminance, and its change before any limit.
     let l = encoded_luminance(img, 0.0);
+    let mut change = high_pass(&l, w, h, &plan.kernel);
+    let first = plan.coefficients[0];
+    change.par_iter_mut().for_each(|v| *v *= first);
+    for &a in &plan.coefficients[1..] {
+        change
+            .par_iter_mut()
+            .zip(&l)
+            .for_each(|(v, &l)| *v += a * l);
+        change = high_pass(&change, w, h, &plan.kernel);
+    }
 
     // 2. Edge mask (Masking > 0 only).
-    let mask = mask.map(|m| edge_mask(&l, w, h, &m));
+    let mask = plan.mask.as_ref().map(|m| edge_mask(&l, w, h, m));
 
-    // 3. Sharpen with overshoot limited to the local min/max plus a margin. The
-    //    window radius is fractional: the bounds are interpolated between the
-    //    windows of radius `win` and `win + 1`, so they change continuously
-    //    with the Radius slider.
-    img.rgb.par_chunks_mut(w * 3).enumerate().for_each_init(
-        || SharpenRows::new(w, kernel.len() / 2),
-        |s, (y, row)| {
-            convolve_row(&l, w, h, y, &kernel, &mut s.tmp, &mut s.pad, &mut s.blur);
-            // Vertical min/max over the window's rows (and over one more row
-            // either side for the outer window); horizontal per pixel below.
-            let (y0, y1) = (y.saturating_sub(win), (y + win).min(h - 1));
-            s.vmin.copy_from_slice(&l[y0 * w..(y0 + 1) * w]);
-            s.vmax.copy_from_slice(&s.vmin);
-            for yy in y0 + 1..=y1 {
-                min_max_row(&mut s.vmin, &mut s.vmax, &l[yy * w..(yy + 1) * w]);
-            }
-            if win_frac > 0.0 {
-                s.omin.copy_from_slice(&s.vmin);
-                s.omax.copy_from_slice(&s.vmax);
-                for yy in [y.saturating_sub(win + 1), (y + win + 1).min(h - 1)] {
-                    min_max_row(&mut s.omin, &mut s.omax, &l[yy * w..(yy + 1) * w]);
-                }
-            }
-            let lrow = &l[y * w..(y + 1) * w];
-            let mrow = mask.as_ref().map(|m| &m[y * w..(y + 1) * w]);
+    // 3. The limited change as a luminance ratio.
+    img.rgb
+        .par_chunks_mut(w * 3)
+        .enumerate()
+        .for_each(|(y, row)| {
             for (x, px) in row.chunks_exact_mut(3).enumerate() {
-                let lv = lrow[x];
-                let g = mrow.map_or(gain, |m| gain * m[x]);
-                let v = lv + g * (lv - s.blur[x]);
-                if v == lv {
-                    continue;
+                let i = y * w + x;
+                let lv = l[i];
+                let mut d = limited(change[i], lv, &plan.limits);
+                if let Some(m) = &mask {
+                    d *= m[i];
                 }
                 let y_old = dot(lw, px);
-                if !y_old.is_finite() {
+                if d.abs() < MIN_CHANGE || !y_old.is_finite() {
                     continue;
                 }
-                let span = |r: usize| x.saturating_sub(r)..=(x + r).min(w - 1);
-                let fold_min = |v: &[f32]| v.iter().fold(f32::INFINITY, |a, &b| a.min(b));
-                let fold_max = |v: &[f32]| v.iter().fold(f32::NEG_INFINITY, |a, &b| a.max(b));
-                let (mut lo, mut hi) = (fold_min(&s.vmin[span(win)]), fold_max(&s.vmax[span(win)]));
-                if win_frac > 0.0 {
-                    let (olo, ohi) = (
-                        fold_min(&s.omin[span(win + 1)]),
-                        fold_max(&s.omax[span(win + 1)]),
-                    );
-                    lo += (olo - lo) * win_frac;
-                    hi += (ohi - hi) * win_frac;
-                }
-                let v = soft_limit(v, lo, hi, margin);
                 // Change in linear luminance through the same transfer both ways,
                 // so tiny changes stay tiny (no round-trip error).
-                let y_new = (y_old + t.decode(v) - t.decode(lv)).max(y_old.min(0.0));
-                set_luminance(px, y_old, y_new, max_ratio);
+                let y_new = (y_old + t.decode(lv + d) - t.decode(lv)).max(y_old.min(0.0));
+                set_luminance(px, y_old, y_new, plan.max_ratio);
             }
-        },
-    );
+        });
 }
 
-/// Per-thread row buffers for the streaming sharpening pass.
-pub(super) struct SharpenRows {
-    pub(super) tmp: Vec<f32>,
-    pub(super) pad: Vec<f32>,
-    pub(super) blur: Vec<f32>,
-    pub(super) vmin: Vec<f32>,
-    pub(super) vmax: Vec<f32>,
-    pub(super) omin: Vec<f32>,
-    pub(super) omax: Vec<f32>,
-}
-
-impl SharpenRows {
-    pub(super) fn new(w: usize, kernel_radius: usize) -> SharpenRows {
-        SharpenRows {
-            tmp: vec![0.0; w],
-            pad: vec![0.0; w + 2 * kernel_radius],
-            blur: vec![0.0; w],
-            vmin: vec![0.0; w],
-            vmax: vec![0.0; w],
-            omin: vec![0.0; w],
-            omax: vec![0.0; w],
-        }
-    }
-}
-
-/// Fold one row into running per-column minima and maxima.
-#[inline]
-pub(super) fn min_max_row(lo: &mut [f32], hi: &mut [f32], src: &[f32]) {
-    for ((lo, hi), &v) in lo.iter_mut().zip(hi.iter_mut()).zip(src) {
-        *lo = lo.min(v);
-        *hi = hi.max(v);
-    }
-}
-
-/// Overshoot margin (encoded) for a Detail value in 0..1.
-pub(super) fn halo_margin(detail: f64, k: &DetailStrengths) -> f32 {
-    let m0 = k.halo_margin_detail_0.max(1e-6);
-    let m1 = k.halo_margin_detail_100.max(1e-6);
-    (m0 * (m1 / m0).powf(detail)) as f32
-}
-
-/// Keep `v` within `[lo, hi]` except for an excess that approaches `margin`
-/// asymptotically (slope 1 at the bounds, so there is no visible kink).
-#[inline]
-pub(super) fn soft_limit(v: f32, lo: f32, hi: f32, margin: f32) -> f32 {
-    if v > hi {
-        let e = v - hi;
-        hi + e * margin / (e + margin)
-    } else if v < lo {
-        let e = lo - v;
-        lo - e * margin / (e + margin)
-    } else {
-        v
-    }
+/// `v` less its blur by `kernel`.
+fn high_pass(v: &[f32], w: usize, h: usize, kernel: &[f32]) -> Vec<f32> {
+    let mut out = vec![0.0f32; w * h];
+    let buffers = || (vec![0.0f32; w], vec![0.0f32; w + 2 * (kernel.len() / 2)]);
+    out.par_chunks_mut(w)
+        .enumerate()
+        .for_each_init(buffers, |(tmp, pad), (y, row)| {
+            convolve_row(v, w, h, y, kernel, tmp, pad, row);
+            for (o, &v) in row.iter_mut().zip(&v[y * w..]) {
+                *o = v - *o;
+            }
+        });
+    out
 }
 
 /// Sharpening mask from encoded luminance: smoothstep of the gradient magnitude
-/// of a lightly blurred copy around a threshold set by Masking (0..1), softened.
+/// of a lightly blurred copy up to an edge set by Masking, softened.
 pub(super) fn edge_mask(l: &[f32], w: usize, h: usize, m: &EdgeMaskPlan) -> Vec<f32> {
     let blurred = gaussian_by(l, w, h, &m.blur);
-    let (e0, e1) = (m.e0, m.e1);
     let mut raw = vec![0.0f32; w * h];
     raw.par_chunks_mut(w).enumerate().for_each(|(y, out)| {
         let row = &blurred[y * w..(y + 1) * w];
@@ -224,7 +293,7 @@ pub(super) fn edge_mask(l: &[f32], w: usize, h: usize, m: &EdgeMaskPlan) -> Vec<
         for (x, o) in out.iter_mut().enumerate() {
             let gx = 0.5 * (row[(x + 1).min(w - 1)] - row[x.saturating_sub(1)]);
             let gy = 0.5 * (down[x] - up[x]);
-            *o = smoothstep(e0, e1, (gx * gx + gy * gy).sqrt());
+            *o = smoothstep(0.0, m.edge, (gx * gx + gy * gy).sqrt());
         }
     });
     gaussian_by(&raw, w, h, &m.smooth)

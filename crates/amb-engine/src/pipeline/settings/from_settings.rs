@@ -122,6 +122,7 @@ impl DevelopSettings {
             color_detail: num(settings, "ColorNoiseReductionDetail").unwrap_or(nd.color_detail),
             color_smoothness: num(settings, "ColorNoiseReductionSmoothness")
                 .unwrap_or(nd.color_smoothness),
+            ..nd
         };
         s.unset_detail = UnsetDetail {
             sharpness: !settings.contains_key("Sharpness"),

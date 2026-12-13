@@ -167,12 +167,13 @@ pub fn reach(masks: &Masks, cal: &Calibration, glow: &Glow, scale: f32) -> usize
                 clarity: a.clarity,
             };
             let noise = (a.noise > 0.0).then_some(NoiseReduction {
-                luminance: a.noise,
+                luminance: k.noise * a.noise / 100.0,
                 luminance_detail: 50.0,
                 luminance_contrast: 0.0,
                 color: 0.0,
                 color_detail: 50.0,
                 color_smoothness: 50.0,
+                shrunk: 1.0,
             });
             let sharpness = if a.sharpness > 0.0 {
                 let s = Sharpening {
@@ -500,17 +501,19 @@ impl Drawn {
     }
 
     /// Local Sharpness (added sharpening, or a soft blur below 0) and Noise.
-    pub fn apply_detail(&self, img: &mut Image, cal: &Calibration) {
+    /// `shrunk` is the photo's ([`crate::raw::CameraImage::shrunk`]).
+    pub fn apply_detail(&self, img: &mut Image, cal: &Calibration, shrunk: f32) {
         let k = &cal.masks;
         for (a, alpha) in self.each(|a| a.noise > 0.0) {
             let mut alt = img.clone();
             let nr = NoiseReduction {
-                luminance: a.noise,
+                luminance: k.noise * a.noise / 100.0,
                 luminance_detail: 50.0,
                 luminance_contrast: 0.0,
                 color: 0.0,
                 color_detail: 50.0,
                 color_smoothness: 50.0,
+                shrunk: shrunk as f64,
             };
             detail::apply_noise_reduction(&mut alt, &nr, &cal.detail);
             blend(img, &alt, alpha);
@@ -524,7 +527,7 @@ impl Drawn {
                     detail: 25.0,
                     masking: 0.0,
                 };
-                detail::apply_sharpening(&mut alt, &s, &cal.detail);
+                detail::apply_sharpening(&mut alt, &s.at_scale(shrunk), &cal.detail);
             } else {
                 let sigma = (k.soften_sigma * -a.sharpness / 100.0) as f32 * self.tile.scale();
                 let (w, h) = (img.width, img.height);

@@ -33,6 +33,7 @@ fn photo(w: usize, h: usize) -> CameraImage {
         matrices: Vec::new(),
         highlights_rebuilt: false,
         embedded_curve: None,
+        shrunk: 1.0,
         as_shot_neutral: [0.45, 1.0, 0.62],
         clip: [1.0, 1.0, 1.0],
         rendered: false,

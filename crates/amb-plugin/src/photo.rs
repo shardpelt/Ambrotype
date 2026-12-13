@@ -59,6 +59,7 @@ pub fn stats(img: &CameraImage, settings: &BTreeMap<String, amb_presets::Value>)
         matrices: Vec::new(),
         highlights_rebuilt: false,
         embedded_curve: None,
+        shrunk: img.shrunk * step as f32,
         as_shot_neutral: img.as_shot_neutral,
         clip: img.clip,
         rendered: img.rendered,

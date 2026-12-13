@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Luminance noise reduction (amb-engine's detail/ is the reference):
 // self-guided filters on the centred encoded luminance with eps from the
-// measured noise, Detail returning removed signal where its energy clears
-// the noise, Contrast adding a low-pass of what is still removed, applied to
-// RGB by luminance ratio. The box and Gaussian blurs are planes.wgsl's.
+// measured noise, blended in by the slider, Contrast adding a low-pass of what
+// was removed, applied to RGB by luminance ratio. The box and Gaussian blurs are planes.wgsl's.
 
 struct Lnr {
     w: u32,
@@ -12,8 +11,7 @@ struct Lnr {
     tw: u32,
     th: u32,
     eps_scale: f32,
-    restore: f32,
-    threshold: f32,
+    mix: f32,
     contrast_gain: f32,
     max_ratio: f32,
     lum: array<f32, 3>,
@@ -25,7 +23,7 @@ struct Lnr {
 @group(0) @binding(3) var<storage, read> p2: array<f32>;
 @group(0) @binding(4) var<storage, read_write> out0: array<f32>;
 @group(0) @binding(5) var<storage, read_write> out1: array<f32>;
-// Noise sigma, then eps, by encoded luminance: 257 values each.
+// Eps by encoded luminance: 257 values.
 @group(0) @binding(6) var<storage, read> luts: array<f32>;
 @group(0) @binding(7) var<storage, read> lp: Lnr;
 
@@ -34,20 +32,12 @@ const MAX_LINEAR: f32 = 1e3;
 const MIN_SCALE_Y: f32 = 1e-6;
 const LUT_STEPS: u32 = 256u;
 
-fn lut(offset: u32, x: f32) -> f32 {
+fn eps_at(x: f32) -> f32 {
     let u = select(clamp(x, 0.0, 1.0), 0.0, x != x);
     let pos = u * f32(LUT_STEPS);
     let i = min(u32(pos), LUT_STEPS - 1u);
-    let a = luts[offset + i];
-    return a + (luts[offset + i + 1u] - a) * (pos - f32(i));
-}
-
-fn sigma_at(x: f32) -> f32 {
-    return lut(0u, x);
-}
-
-fn eps_at(x: f32) -> f32 {
-    return lut(LUT_STEPS + 1u, x);
+    let a = luts[i];
+    return a + (luts[i + 1u] - a) * (pos - f32(i));
 }
 
 // The sRGB transfer, odd below 0 and 0 for NaN (detail/util.rs `Transfer`).
@@ -131,7 +121,7 @@ fn lnr_coef(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroup
     let e = lp.eps_scale * eps_at(m + CENTRE);
     var a = 1.0;
     if (v + e > 0.0) {
-        a = v / (v + e);
+        a = 1.0 - sqrt(e / (v + e));
     }
     out0[i] = a;
     out1[i] = m * (1.0 - a);
@@ -145,46 +135,25 @@ fn lnr_guided(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgro
     out0[i] = p1[i] * p0[i] + p2[i];
 }
 
-// What smoothing (p1) removed from the level (p0), and its square.
+// What smoothing (p1) removed from the level (p0).
 @compute @workgroup_size(256)
 fn lnr_removed(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
     let i = pixel_index(id, g);
     if (i >= lp.w * lp.h) { return; }
-    let r = p0[i] - p1[i];
-    out0[i] = r;
-    out1[i] = r * r;
+    out0[i] = p0[i] - p1[i];
 }
 
-// Detail: from the 3 × 3 energy (p0), the smooth level (p1) and what was
-// removed (p2), the level with the kept share returned (out0) and what is
-// still removed (out1).
-@compute @workgroup_size(256)
-fn lnr_kept(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
-    let i = pixel_index(id, g);
-    if (i >= lp.w * lp.h) { return; }
-    let m = p1[i];
-    let r = p2[i];
-    let tau = lp.threshold * sigma_at(m + CENTRE);
-    var kept = lp.restore;
-    if (tau > 0.0) {
-        let q = p0[i] / (tau * tau);
-        kept = lp.restore * q * q / (1.0 + q * q);
-    }
-    out0[i] = m + r * kept;
-    out1[i] = r * (1.0 - kept);
-}
-
-// The new level (p1, plus Contrast's low-pass in p2) against the old (p0),
-// applied to RGB by luminance ratio.
+// The smooth level (p1) blended into the old (p0), plus Contrast's low-pass
+// (p2), applied to RGB by luminance ratio.
 @compute @workgroup_size(256)
 fn lnr_apply(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
     let i = pixel_index(id, g);
     if (i >= lp.w * lp.h) { return; }
-    var v = p1[i];
+    let lv = p0[i];
+    var v = lv + lp.mix * (p1[i] - lv);
     if (lp.contrast_gain > 0.0) {
         v += lp.contrast_gain * p2[i];
     }
-    let lv = p0[i];
     if (v == lv) { return; }
     var px = vec3<f32>(img[i * 3u], img[i * 3u + 1u], img[i * 3u + 2u]);
     let y_old = dot_lum(px);

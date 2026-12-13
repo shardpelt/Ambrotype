@@ -453,7 +453,8 @@ pub(crate) fn effective_detail(
             sharpening.amount = 0.0;
         }
     }
-    (nr, sharpening)
+    nr.shrunk = img.shrunk as f64;
+    (nr, sharpening.at_scale(img.shrunk))
 }
 
 fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Globals) {
@@ -713,7 +714,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     stages.mark("noise reduction");
     detail::apply_sharpening(&mut out, &sharpening, &cal.detail);
     if let Some(m) = &masks {
-        m.apply_detail(&mut out, cal);
+        m.apply_detail(&mut out, cal, img.shrunk);
     }
     stages.mark("sharpening");
 

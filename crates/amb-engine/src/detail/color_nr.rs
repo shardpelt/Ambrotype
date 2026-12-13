@@ -1,7 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Colour noise reduction: chroma smoothing with the luminance held fixed.
+//!
+//! Fitted to Lightroom's renders of two raws (2026-12-13): its slider widens the
+//! smoothing. From 5 up, fine colour noise goes almost whole, and what a higher
+//! value adds is larger blotches.
 
 use super::*;
+
+/// Share of the smoothed chroma blended in, by the slider: Lightroom leaves a
+/// little of the finest colour noise at any value, and more at 5 and 10, where
+/// it smooths less widely than a picture a quarter of the size can.
+const SHARE: [(f64, f64); 5] = [
+    (0.0, 0.0),
+    (5.0, 0.75),
+    (10.0, 0.85),
+    (25.0, 0.93),
+    (100.0, 0.94),
+];
+
+/// Smoothing radius (the photo's own pixels) by the slider, at Smoothness 50:
+/// half the colour noise is left at a wavelength of 9 pixels at Color 5, of 27
+/// at 25 and of 37 at 100.
+const RADIUS: [(f64, f64); 6] = [
+    (5.0, 1.6),
+    (10.0, 3.7),
+    (25.0, 6.0),
+    (50.0, 6.9),
+    (75.0, 7.5),
+    (100.0, 8.0),
+];
+
+/// What Smoothness multiplies that radius by.
+const SMOOTHNESS: [(f64, f64); 3] = [(0.0, 0.3), (50.0, 1.0), (100.0, 2.0)];
 
 /// Colour noise reduction as numbers (for other backends too): blended in
 /// by `mix`; the chroma is smoothed by a guided filter on a copy downscaled
@@ -34,22 +64,14 @@ pub fn color_nr_plan(
     }
     let s = p.color.min(100.0) / 100.0;
     let detail = slider(p.color_detail, 50.0, 0.0, 100.0) / 100.0;
-    let smoothness = slider(p.color_smoothness, 50.0, 0.0, 100.0) / 100.0;
-    let mix = (s / k.color_full_strength.max(1e-6)).min(1.0) as f32;
+    let mix = points(&SHARE, p.color) as f32;
     if !mix.is_finite() || mix <= 0.0 {
         return None;
     }
     // Scale: a fixed downscale factor and the full-resolution radius divided by
     // it (fractional), so the output changes continuously with the sliders.
-    let radius = (k.color_radius
-        + k.color_radius_per_strength.max(0.0) * s
-        + k.color_radius_per_smoothness.max(0.0) * smoothness)
-        .clamp(1.0, MAX_COLOR_RADIUS);
-    let factor = k
-        .color_max_downscale
-        .round()
-        .clamp(1.0, MAX_DOWNSCALE)
-        .min(w.min(h) as f64) as usize;
+    let (radius, factor) = color_radius(p, k);
+    let factor = factor.min(w.min(h));
     Some(ColorNrPlan {
         mix,
         factor,
@@ -62,6 +84,19 @@ pub fn color_nr_plan(
         ceiling: k.color_noise_ceiling.max(0.0) as f32,
         floor: k.color_noise_floor.max(0.0) as f32,
     })
+}
+
+/// The smoothing radius in this picture's pixels, and the downscale factor it
+/// is done at.
+pub(super) fn color_radius(p: &NoiseReduction, k: &DetailStrengths) -> (f64, usize) {
+    let shrunk = p.shrunk.max(1.0);
+    let smoothness = slider(p.color_smoothness, 50.0, 0.0, 100.0);
+    let radius =
+        k.color_radius.max(0.0) * points(&RADIUS, p.color) * points(&SMOOTHNESS, smoothness);
+    let factor = (k.color_max_downscale / shrunk)
+        .round()
+        .clamp(1.0, MAX_DOWNSCALE);
+    ((radius / shrunk).min(MAX_COLOR_RADIUS), factor as usize)
 }
 
 /// The low-resolution half of colour noise reduction: the chroma's

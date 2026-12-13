@@ -620,6 +620,7 @@ pub(crate) fn camera(w: usize, h: usize, f: impl Fn(usize, usize) -> [f32; 3]) -
         matrices: Vec::new(),
         highlights_rebuilt: false,
         embedded_curve: None,
+        shrunk: 1.0,
         as_shot_neutral: [1.0; 3],
         clip: [f32::INFINITY; 3],
         rendered: false,

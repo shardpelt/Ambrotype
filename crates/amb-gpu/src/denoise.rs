@@ -17,8 +17,7 @@ struct LnrParams {
     tw: u32,
     th: u32,
     eps_scale: f32,
-    restore: f32,
-    threshold: f32,
+    mix: f32,
     contrast_gain: f32,
     max_ratio: f32,
     lum: [f32; 3],
@@ -30,7 +29,6 @@ pub(crate) struct NoiseKernels {
     coef: Kernel,
     guided: Kernel,
     removed: Kernel,
-    kept: Kernel,
     apply: Kernel,
 }
 
@@ -46,7 +44,6 @@ impl NoiseKernels {
             coef: k("lnr_coef"),
             guided: k("lnr_guided"),
             removed: k("lnr_removed"),
-            kept: k("lnr_kept"),
             apply: k("lnr_apply"),
         }
     }
@@ -137,14 +134,13 @@ impl Gpu {
         let k = &self.kernels().noise;
         let n = w * h;
         let (tw, th) = ((w / 2).div_ceil(8), (h / 2).div_ceil(8));
-        let mut p = LnrParams {
+        let p = LnrParams {
             w: w as u32,
             h: h as u32,
             tw: tw as u32,
             th: th as u32,
             eps_scale: 1.0,
-            restore: plan.restore,
-            threshold: plan.threshold,
+            mix: plan.mix,
             contrast_gain: plan.contrast_gain,
             max_ratio: plan.max_ratio,
             lum: amb_engine::buffer::luminance_weights(),
@@ -184,45 +180,28 @@ impl Gpu {
         let Some(tables) = luminance_nr_tables(&tiles, plan) else {
             return;
         };
-        let luts = self.upload(&[tables.sigma, tables.eps].concat());
+        let luts = self.upload(&tables.eps);
         // Two-scale smoothing.
         let mut smooth = self.self_guided(enc, &l, plan.r_fine, &luts, &p);
         if let Some((r, eps_scale)) = plan.coarse {
             let coarse = LnrParams { eps_scale, ..p };
             smooth = self.self_guided(enc, &smooth, r, &luts, &coarse);
         }
-        // 2. Detail, and 3. what Contrast blurs.
-        let (removed, sq) = (self.buffer(n), self.buffer(n));
-        let bind = Bind {
-            img: None,
-            p: [Some(&l), Some(&smooth), None],
-            out: [Some(&removed), Some(&sq)],
-        };
-        self.lnr(enc, &k.removed, bind, &luts, &p, n);
-        let (level, rest) = if plan.restore > 0.0 {
-            let energy = self.buffer(n);
-            Planes::new(self, enc).frac_box(&sq, w, h, 1.0, &energy, 0);
-            let (level, rest) = (self.buffer(n), self.buffer(n));
+        // 2. What Contrast adds back.
+        let lowpass = (plan.contrast_gain > 0.0).then(|| {
+            let removed = self.buffer(n);
             let bind = Bind {
                 img: None,
-                p: [Some(&energy), Some(&smooth), Some(&removed)],
-                out: [Some(&level), Some(&rest)],
+                p: [Some(&l), Some(&smooth), None],
+                out: [Some(&removed), None],
             };
-            self.lnr(enc, &k.kept, bind, &luts, &p, n);
-            (level, rest)
-        } else {
-            (smooth, removed)
-        };
-        let lowpass = if plan.contrast_gain > 0.0 {
-            let blurred = Planes::new(self, enc).gaussian(&rest, w, h, &plan.contrast_blur);
-            Some(blurred.unwrap_or(rest))
-        } else {
-            p.contrast_gain = 0.0;
-            None
-        };
+            self.lnr(enc, &k.removed, bind, &luts, &p, n);
+            let blurred = Planes::new(self, enc).gaussian(&removed, w, h, &plan.contrast_blur);
+            blurred.unwrap_or(removed)
+        });
         let bind = Bind {
             img: Some(img),
-            p: [Some(&l), Some(&level), lowpass.as_ref()],
+            p: [Some(&l), Some(&smooth), lowpass.as_ref()],
             out: [None, None],
         };
         self.lnr(enc, &k.apply, bind, &luts, &p, n);

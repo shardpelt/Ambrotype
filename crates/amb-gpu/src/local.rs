@@ -47,19 +47,18 @@ struct LocalParams {
 struct SharpenParams {
     w: u32,
     h: u32,
-    gain: f32,
-    win: u32,
-    win_frac: f32,
-    margin: f32,
+    blur_share: f32,
+    level_share: f32,
     max_ratio: f32,
     masked: u32,
-    e0: f32,
-    e1: f32,
+    edge: f32,
+    limits: [f32; 8],
     lum: [f32; 3],
 }
 
 pub(crate) struct LocalKernels {
     sharpen_level: Kernel,
+    sharpen_pass: Kernel,
     edge_mask: Kernel,
     sharpen_apply: Kernel,
     conv_h: Kernel,
@@ -91,6 +90,7 @@ impl LocalKernels {
         let l = |entry: &str| Kernel::new(gpu, entry, &local, entry, LOCAL);
         LocalKernels {
             sharpen_level: sh("sharpen_level"),
+            sharpen_pass: sh("sharpen_pass"),
             edge_mask: sh("edge_mask"),
             sharpen_apply: sh("sharpen_apply"),
             conv_h: p("conv_h"),
@@ -425,10 +425,7 @@ impl<'a> Planes<'a> {
         let mut p = SharpenParams {
             w: w as u32,
             h: h as u32,
-            gain: plan.gain,
-            win: plan.win as u32,
-            win_frac: plan.win_frac,
-            margin: plan.margin,
+            limits: plan.limits,
             max_ratio: plan.max_ratio,
             lum: amb_engine::buffer::luminance_weights(),
             ..Default::default()
@@ -436,27 +433,35 @@ impl<'a> Planes<'a> {
         let lvl = self.gpu.buffer(w * h);
         let [a, b, c] = self.unused();
         self.sharpen_kernel(&k.sharpen_level, p, [img, &lvl, &a, &b, &c]);
-        // The unsharp mask's blur, and the edge mask.
-        let blur = self
-            .gaussian(&lvl, w, h, &GaussianPlan::Kernel(plan.kernel.clone()))
-            .expect("a kernel blurs");
+        // The change before its limits: H(a₁L + H(a₂L + … H(aₙL))), each H a
+        // blur taken off what it blurs (`change` starts at 0, so the first
+        // pass takes both from the level).
+        let blur_by = GaussianPlan::Kernel(plan.kernel.clone());
+        let change = self.gpu.buffer(w * h);
+        for (i, &a) in plan.coefficients.iter().enumerate() {
+            let next = plan.coefficients.get(i + 1).copied().unwrap_or(0.0);
+            let src = if i == 0 { &lvl } else { &change };
+            let blur = self.gaussian(src, w, h, &blur_by).expect("a kernel blurs");
+            (p.blur_share, p.level_share) = if i == 0 { (a, a + next) } else { (1.0, next) };
+            let [a, b] = self.unused();
+            self.sharpen_kernel(&k.sharpen_pass, p, [&a, &lvl, &blur, &b, &change]);
+        }
         let mask = match &plan.mask {
             Some(m) => {
                 p.masked = 1;
-                p.e0 = m.e0;
-                p.e1 = m.e1;
+                p.edge = m.edge;
                 let blurred = self.gaussian(&lvl, w, h, &m.blur);
                 let blurred = blurred.as_ref().unwrap_or(&lvl).clone();
                 let raw = self.gpu.buffer(w * h);
-                let [a, b] = self.unused();
                 // `lvl` is unused by this kernel; a scratch buffer stands in
                 // so the blurred level isn't bound twice.
-                self.sharpen_kernel(&k.edge_mask, p, [&a, &b, &blurred, &blur, &raw]);
+                let [a, b, c] = self.unused();
+                self.sharpen_kernel(&k.edge_mask, p, [&a, &b, &blurred, &c, &raw]);
                 self.gaussian(&raw, w, h, &m.smooth).unwrap_or(raw)
             }
             None => self.gpu.buffer(1),
         };
         let [a] = self.unused();
-        self.sharpen_kernel(&k.sharpen_apply, p, [img, &lvl, &blur, &mask, &a]);
+        self.sharpen_kernel(&k.sharpen_apply, p, [img, &lvl, &a, &mask, &change]);
     }
 }

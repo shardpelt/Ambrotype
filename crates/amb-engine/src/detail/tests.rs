@@ -135,6 +135,7 @@ fn neutral_settings_are_exact_no_ops() {
         color: 0.0,
         color_detail: 10.0,
         color_smoothness: 100.0,
+        shrunk: 1.0,
     };
     assert_eq!(denoise(&img, p).rgb, img.rgb);
     assert_eq!(denoise(&img, nr_off()).rgb, img.rgb);
@@ -172,6 +173,65 @@ fn sharpening_increases_acutance_and_leaves_flats_alone() {
     let gentle = row_profile(&sharpen(&img, Sharpening::default()), 4);
     assert!(max_slope(&gentle) > max_slope(&before));
     assert!(max_slope(&gentle) < max_slope(&after));
+}
+
+/// A step from 0.553 to 0.375 (encoded) in Lightroom Classic 16's renders: the
+/// change of the two pixels on each side, as shares of the step.
+#[test]
+fn an_edge_sharpens_as_lightrooms_does() {
+    let (hi, lo) = (0.553f32, 0.375f32);
+    let img = Image::from_fn(48, 5, |x, _| {
+        grey(srgb_decode(if x < 24 { hi } else { lo }))
+    });
+    for (amount, radius, detail, expected) in [
+        (25.0, 1.0, 25.0, [0.028, 0.187, -0.215, -0.031]),
+        (40.0, 1.0, 25.0, [0.040, 0.305, -0.356, -0.045]),
+        (100.0, 1.0, 25.0, [-0.093, 0.683, -0.667, 0.103]),
+        (150.0, 1.0, 25.0, [-0.297, 0.773, -0.687, 0.277]),
+        (100.0, 0.5, 25.0, [-0.178, 0.629, -0.607, 0.195]),
+        (100.0, 2.0, 25.0, [0.257, 0.654, -0.649, -0.298]),
+        (100.0, 3.0, 25.0, [0.316, 0.494, -0.559, -0.369]),
+        (100.0, 1.0, 0.0, [0.046, 0.197, -0.226, -0.052]),
+        (100.0, 1.0, 50.0, [-0.273, 0.843, -0.686, 0.296]),
+    ] {
+        let p = Sharpening {
+            amount,
+            radius,
+            detail,
+            masking: 0.0,
+        };
+        let row = row_profile(&sharpen(&img, p), 2);
+        for (x, e) in (22..26).zip(expected) {
+            let from = if x < 24 { hi } else { lo };
+            let got = (row[x] - from) / (hi - lo);
+            assert!((got - e).abs() < 0.15, "{p:?} at {x}: {got} for {e}");
+        }
+    }
+}
+
+/// A half-size copy sharpened for its size looks as the sharpened photo does
+/// when it is shrunk; a much smaller one isn't sharpened at all.
+#[test]
+fn a_smaller_copy_sharpens_as_the_photo_shrunk() {
+    let (w, h) = (96, 16);
+    let img = blurred_step(w, h, 0.15, 0.3, 2.0);
+    let shrink = |img: &Image| {
+        Image::from_fn(w / 2, h / 2, |x, y| {
+            let at = |dx, dy| img.get(2 * x + dx, 2 * y + dy)[0];
+            grey((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1)) / 4.0)
+        })
+    };
+    let p = Sharpening {
+        amount: 100.0,
+        radius: 2.0,
+        ..Sharpening::default()
+    };
+    let (small, full) = (shrink(&img), shrink(&sharpen(&img, p)));
+    let scaled = sharpen(&small, p.at_scale(2.0));
+    let (changed, off) = (max_change(&small, &full), max_change(&scaled, &full));
+    assert!(changed > 0.01 && off < 0.25 * changed, "{off} of {changed}");
+    assert!(max_change(&sharpen(&small, p), &full) > 2.0 * off);
+    assert_eq!(sharpen(&small, p.at_scale(8.0)).rgb, small.rgb);
 }
 
 #[test]
@@ -571,6 +631,7 @@ fn extreme_settings_keep_tiny_odd_black_and_white_images_finite() {
         color: 100.0,
         color_detail: 0.0,
         color_smoothness: 100.0,
+        shrunk: 1.0,
     };
     let strong_sharp = Sharpening {
         amount: 150.0,
@@ -633,6 +694,7 @@ fn non_finite_sliders_fall_back_to_defaults() {
         color: 30.0,
         color_detail: f64::NAN,
         color_smoothness: f64::NAN,
+        shrunk: 1.0,
     };
     assert_finite(&denoise(&img, q), "denoise");
 }
@@ -872,7 +934,7 @@ fn fractional_box_blur_matches_integer_box_and_brute_force() {
     let plane: Vec<f32> = (0..w * h).map(|i| 0.5 + 0.2 * gauss(i, 81)).collect();
     for r in [1usize, 2, 5, 30] {
         let (want, got) = (
-            box_blur(&plane, w, h, r),
+            crate::filters::box_blur(&plane, w, h, r),
             box_blur_frac(&plane, w, h, r as f32),
         );
         assert!(
@@ -1115,6 +1177,7 @@ fn huge_calibration_constants_neither_panic_nor_hang() {
         luminance_contrast: 100.0,
         color: 100.0,
         color_smoothness: 100.0,
+        shrunk: 1.0,
         ..NoiseReduction::default()
     };
     let strong_sharp = Sharpening {
@@ -1202,6 +1265,7 @@ fn timing_24mp_defaults() {
         let p = NoiseReduction {
             color: 100.0,
             color_smoothness: 100.0,
+            shrunk: 1.0,
             ..NoiseReduction::default()
         };
         apply_noise_reduction(im, &p, &k)

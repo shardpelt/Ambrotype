@@ -10,10 +10,10 @@
 //! 1. camera RGB → white balance + camera matrix → XYZ → Bradford to D50 →
 //!    linear ProPhoto → Exposure (2^EV) → Defringe           [scene-linear]
 //! 2. Dehaze → glow ([`crate::glow`]) → highlight roll-off
-//!    ([`crate::rolloff`]) → Point Color and the colour mixer → post-crop
-//!    vignette (relative to the crop)                        [scene-linear]
-//! 3. base look → Basic tone controls (luminance, hue-preserving) [display-linear]
-//! 4. Texture / Clarity (local contrast)
+//!    ([`crate::rolloff`])                                   [scene-linear]
+//! 3. Texture / Clarity (local contrast) → Point Color and the colour mixer →
+//!    post-crop vignette (relative to the crop)              [scene-linear]
+//! 4. base look → Basic tone controls (luminance, hue-preserving) [display-linear]
 //! 5. colour (Vibrance, Saturation, HSL in OkLab; Color Grading, per channel) →
 //!    parametric + point curves (per channel, encoded)
 //! 6. noise reduction → sharpening
@@ -126,7 +126,8 @@ impl Drop for Stages {
 }
 
 /// What a render measures over the whole photo: a film negative's levels,
-/// a faded print's levels, the haze, and the colours colour range masks select. A region render
+/// a faded print's levels, the haze, Clarity's coarse half ([`local::Coarse`])
+/// and the colours colour range masks select. A region render
 /// can't measure these on its part of the photo, so it takes them from a
 /// small render of all of it ([`measure_globals`]).
 #[derive(Debug, Clone, Default)]
@@ -135,6 +136,8 @@ pub struct Globals {
     fade: Option<fade::Analysis>,
     pub(crate) dehaze: Option<dehaze::Estimate>,
     pub(crate) mask_dehaze: Vec<dehaze::Estimate>,
+    pub(crate) local: Option<local::Coarse>,
+    pub(crate) mask_local: Vec<Option<local::Coarse>>,
     pub(crate) colour_targets: Vec<Vec<[f32; 3]>>,
     pub(crate) sky_maps: Vec<mask::SkyMap>,
 }
@@ -177,13 +180,17 @@ pub fn render_master(img: &CameraImage, s: &DevelopSettings) -> ProPhotoImage {
 pub const GLOBALS_LONG_SIDE: usize = 1600;
 
 /// Whether a region render of `s` needs [`Globals`]: a film negative, Fade
-/// Restoration, Dehaze
-/// (global or in a mask) or a colour range mask.
+/// Restoration, Dehaze or Clarity (global or in a mask) or a colour range
+/// mask.
 pub fn needs_globals(s: &DevelopSettings) -> bool {
     s.negative.enabled
         || s.fade_restore > 0.0
         || s.dehaze != 0.0
-        || s.masks.corrections.iter().any(|c| c.adjust.dehaze != 0.0)
+        || local::needs_whole(&s.local)
+        || s.masks
+            .corrections
+            .iter()
+            .any(|c| c.adjust.dehaze != 0.0 || local::needs_whole(&c.adjust.local_contrast()))
         || s.masks.has_colour_range()
         || s.masks.has_photo_maps()
 }
@@ -347,7 +354,7 @@ pub(crate) fn region_plan(img: &CameraImage, s: &DevelopSettings, window: Rect) 
         + 2
         + crate::glow::reach(&s.glow, scale)
         + local_tone::reach(&s.tone, &cal.tone, scale)
-        + local::reach(&s.local, &cal.local, scale)
+        + local::reach(&s.local, &cal.local.at_scale(img.shrunk), scale)
         + detail::noise_reduction_reach(&s.noise_reduction, &cal.detail)
         + detail::sharpening_reach(&s.sharpening, &cal.detail)
         + mask::reach(&s.masks, cal, &s.glow, scale);
@@ -607,9 +614,25 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     }
     crate::rolloff::apply(&mut out, s.rolloff);
     stages.mark("glow+roll-off");
+
+    // 3. Texture / Clarity, as on the photo at its full output size.
+    let zoom = full.0 as f32 / tile.full_width.max(1) as f32;
+    let contrast = cal.local.at_scale(img.shrunk / zoom);
     if pass.measure_only {
+        (globals.local, globals.mask_local) = match pass.given {
+            Some(g) => (g.local.clone(), g.mask_local.clone()),
+            None => measure_local(&out, s, &contrast, masks.as_ref(), full, img.rendered),
+        };
         return (out, globals);
     }
+
+    let given = pass.given.and_then(|g| g.local.as_ref());
+    local::apply_in(&mut out, &s.local, &contrast, &tile, given, img.rendered);
+    if let Some(m) = &masks {
+        let given = pass.given.map(|g| g.mask_local.as_slice());
+        m.apply_local_contrast(&mut out, &contrast, given, img.rendered);
+    }
+    stages.mark("texture/clarity");
 
     // Point Color and the colour mixer, on the colours the base tone curve has
     // yet to change, as Lightroom's.
@@ -627,7 +650,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     }
     stages.mark("colour mixer+vignette");
 
-    // 3. Base look, local Highlights/Shadows, then the global tone controls → display-linear.
+    // 4. Base look, local Highlights/Shadows, then the global tone controls → display-linear.
     let global = ToneControls {
         highlights: 0.0,
         shadows: 0.0,
@@ -655,18 +678,9 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     });
     if let Some(m) = &masks {
         m.apply_tone(&mut out, cal, LUT);
-    }
-    stages.mark("tone");
-
-    // 4. Texture / Clarity.
-    if !s.local.is_neutral() {
-        local::apply_scaled(&mut out, &s.local, &cal.local, tile.scale());
-    }
-    if let Some(m) = &masks {
-        m.apply_local_contrast(&mut out, cal);
         m.apply_color(&mut out, cal);
     }
-    stages.mark("texture/clarity");
+    stages.mark("tone");
 
     // 5. Color Grading, then parametric and point curves.
     let rgb_lut = s.curve_rgb.as_ref().map(|c| c.lut(LUT));
@@ -737,6 +751,28 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     }
     stages.mark("effects");
     (out, globals)
+}
+
+/// Clarity's coarse half, the photo's and each mask's, measured on `img`:
+/// the photo, or a small copy of one `full` pixels large, as it is before
+/// Texture and Clarity.
+fn measure_local(
+    img: &Image,
+    s: &DevelopSettings,
+    k: &local::LocalStrengths,
+    masks: Option<&mask::Drawn>,
+    full: (usize, usize),
+    rendered: bool,
+) -> (Option<local::Coarse>, Vec<Option<local::Coarse>>) {
+    let whole = local::measure(img, &s.local, k, full);
+    let masked = masks.map_or(Vec::new(), |m| {
+        // A mask's filter sees what the photo's own left.
+        let mut copy = img.clone();
+        let tile = Tile::of(img);
+        local::apply_in(&mut copy, &s.local, k, &tile, whole.as_ref(), rendered);
+        m.measure_local_contrast(&mut copy, k, full, rendered)
+    });
+    (whole, masked)
 }
 
 #[cfg(test)]

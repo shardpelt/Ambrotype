@@ -392,6 +392,20 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     if s.rolloff > 0.0 {
         steps.push(Step::Rolloff { amount: s.rolloff });
     }
+    // 3. Texture / Clarity.
+    let (w, h) = (stage0.width, stage0.height);
+    let contrast = cal.local.at_scale(img.shrunk);
+    let coarse = given.and_then(|g| g.local.as_ref());
+    if let Some(p) = local::plan(&s.local, &contrast, &tile, (w, h), coarse, img.rendered) {
+        steps.push(Step::Local(Box::new(p)));
+    }
+    if any(|a| !a.local_contrast().is_neutral()) {
+        let rendered = img.rendered;
+        let coarse = given.map(|g| g.mask_local.clone());
+        steps.push(masked(&drawn, "mask texture", move |m, img| {
+            m.apply_local_contrast(img, &contrast, coarse.as_deref(), rendered);
+        }));
+    }
     // Point Color and the colour mixer.
     if let Some(p) = s.point_colors.clone() {
         steps.push(Step::PointColor(p));
@@ -411,13 +425,12 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     ) {
         steps.push(Step::Vignette(Box::new(p)));
     }
-    // 3. Base look, local Highlights/Shadows, the global tone curve.
+    // 4. Base look, local Highlights/Shadows, the global tone curve.
     // A rendered image already has its tone curve.
     match curve {
         Some(c) => steps.push(Step::ProfileCurve(c)),
         None => steps.push(Step::BaseLook(look)),
     }
-    let (w, h) = (stage0.width, stage0.height);
     if let Some(p) = local_tone::plan(&s.tone, &cal.tone, tile.scale(), w, h) {
         steps.push(Step::HighlightsShadows(Box::new(p)));
     }
@@ -438,17 +451,9 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
             m.apply_tone(img, &cal, LUT)
         }));
     }
-    // 4. Texture / Clarity.
-    if let Some(p) = local::plan(&s.local, &cal.local, tile.scale(), w, h) {
-        steps.push(Step::Local(Box::new(p)));
-    }
-    if any(|a| a.texture != 0.0 || a.clarity != 0.0)
-        || any(|a| a.changes_colour())
-        || s.masks.corrections.iter().any(|c| c.point_colors.is_some())
-    {
+    if any(|a| a.changes_colour()) || s.masks.corrections.iter().any(|c| c.point_colors.is_some()) {
         let cal = cal.clone();
-        steps.push(masked(&drawn, "mask texture/colour", move |m, img| {
-            m.apply_local_contrast(img, &cal);
+        steps.push(masked(&drawn, "mask colour", move |m, img| {
             m.apply_color(img, &cal);
         }));
     }

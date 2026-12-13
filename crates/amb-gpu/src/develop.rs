@@ -122,6 +122,7 @@ struct GrainParams {
 /// Every stage's compiled kernels.
 pub(crate) struct Kernels {
     pub(crate) local: crate::local::LocalKernels,
+    pub(crate) laplacian: crate::laplacian::LaplacianKernels,
     pub(crate) noise: crate::denoise::NoiseKernels,
     pub(crate) tables: crate::tables::TableKernels,
     pub(crate) warp: crate::warp::WarpKernel,
@@ -168,6 +169,7 @@ impl Kernels {
         const IMAGE: &[bool] = &[false, true, true, true];
         Kernels {
             local: crate::local::LocalKernels::new(gpu, COMMON),
+            laplacian: crate::laplacian::LaplacianKernels::new(gpu, COMMON),
             noise: crate::denoise::NoiseKernels::new(gpu, COMMON),
             tables: crate::tables::TableKernels::new(gpu, COMMON),
             warp: crate::warp::WarpKernel::new(gpu, COMMON),
@@ -266,12 +268,8 @@ impl Gpu {
                     );
                 }
                 Step::Local(p) => {
-                    crate::local::Planes::new(self, &mut enc).local_contrast(
-                        &img,
-                        plan.width,
-                        plan.height,
-                        p,
-                    );
+                    let size = (plan.width, plan.height);
+                    crate::laplacian::local_contrast(self, &mut enc, &img, size, p);
                 }
                 Step::Sharpen(p) => {
                     crate::local::Planes::new(self, &mut enc).sharpen(
@@ -833,6 +831,15 @@ pub(crate) mod tests {
             "smoothing texture",
             &[("Texture", n(-50.0)), ("Clarity2012", n(25.0))],
         );
+    }
+
+    /// Large enough that Clarity's coarsest levels come from the grid.
+    #[test]
+    fn clarity_takes_its_coarse_half_from_the_grid() {
+        for (name, clarity) in [("clarity, large", 100.0), ("softer, large", -100.0)] {
+            let tags = [("Clarity2012", n(clarity)), ("Texture", n(-clarity))];
+            check_at(name, &tags, (1300, 900));
+        }
     }
 
     #[test]

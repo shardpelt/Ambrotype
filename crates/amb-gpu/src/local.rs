@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Highlights/Shadows and Texture/Clarity on the GPU, with the plane filters
+//! Highlights/Shadows and sharpening on the GPU, with the plane filters
 //! they are built from (Gaussian and box blurs, the fast guided filter).
 
 use amb_engine::detail::SharpenPlan;
 use amb_engine::filters::GaussianPlan;
-use amb_engine::local::{GuidedPlan, LEVEL_BOUND, LocalPlan, RATIO_KNEE_Y};
+use amb_engine::local::{GuidedPlan, LEVEL_BOUND, RATIO_KNEE_Y};
 use amb_engine::local_tone::TonePlan;
 use bytemuck::{Pod, Zeroable};
 
@@ -33,13 +33,9 @@ struct LocalParams {
     s: u32,
     wl: u32,
     hl: u32,
-    amount: f32,
-    limit: f32,
-    combined_limit: f32,
     lum: [f32; 3],
     knee: f32,
     level_bound: f32,
-    remove: u32,
 }
 
 #[repr(C)]
@@ -69,8 +65,6 @@ pub(crate) struct LocalKernels {
     square: Kernel,
     guided_coef: Kernel,
     luma_level: Kernel,
-    band: Kernel,
-    local_apply: Kernel,
     tone_apply: Kernel,
 }
 
@@ -80,8 +74,8 @@ impl LocalKernels {
         let local = format!("{common}\n{}", include_str!("shaders/local.wgsl"));
         // Bindings: in0, in1, out0, out1, parameters.
         const PLANE: &[bool] = &[true, true, false, false, true];
-        // Bindings: image, level, p0, p1, p2, acc0, acc1, parameters.
-        const LOCAL: &[bool] = &[false, false, true, true, true, false, false, true];
+        // Bindings: image, level, p0, p1, parameters.
+        const LOCAL: &[bool] = &[false, false, true, true, true];
         let sharpen = format!("{common}\n{}", include_str!("shaders/sharpen.wgsl"));
         // Bindings: image, level, blur, mask, raw mask, parameters.
         const SHARPEN: &[bool] = &[false, false, true, true, false, true];
@@ -101,8 +95,6 @@ impl LocalKernels {
             square: p("square"),
             guided_coef: p("guided_coef"),
             luma_level: l("luma_level"),
-            band: l("band"),
-            local_apply: l("local_apply"),
             tone_apply: l("tone_apply"),
         }
     }
@@ -190,6 +182,27 @@ impl<'a> Planes<'a> {
         );
     }
 
+    /// The mean of each `s × s` block of `src` (partial ones at the right
+    /// and bottom).
+    pub(crate) fn block_means(
+        &mut self,
+        src: &wgpu::Buffer,
+        w: usize,
+        h: usize,
+        s: usize,
+    ) -> wgpu::Buffer {
+        let n = w.div_ceil(s) * h.div_ceil(s);
+        let low = self.gpu.buffer(n);
+        let p = PlaneParams {
+            w: w as u32,
+            h: h as u32,
+            s: s as u32,
+            ..Default::default()
+        };
+        self.plane(&self.k().downsample, p, src, None, &low, None, n);
+        low
+    }
+
     /// `src` squared into `out`.
     pub(crate) fn square(&mut self, src: &wgpu::Buffer, w: usize, h: usize, out: &wgpu::Buffer) {
         let p = PlaneParams {
@@ -254,22 +267,7 @@ impl<'a> Planes<'a> {
         let low = if g.s == 1 {
             src.clone()
         } else {
-            let low = self.gpu.buffer(n);
-            self.plane(
-                &self.k().downsample,
-                PlaneParams {
-                    w: w as u32,
-                    h: h as u32,
-                    s: g.s as u32,
-                    ..Default::default()
-                },
-                src,
-                None,
-                &low,
-                None,
-                n,
-            );
-            low
+            self.block_means(src, w, h, g.s)
         };
         let (mean, corr, sq) = (self.gpu.buffer(n), self.gpu.buffer(n), self.gpu.buffer(n));
         let lowp = PlaneParams {
@@ -301,14 +299,14 @@ impl<'a> Planes<'a> {
         &mut self,
         kernel: fn(&LocalKernels) -> &Kernel,
         p: LocalParams,
-        b: [&wgpu::Buffer; 7],
+        b: [&wgpu::Buffer; 4],
         items: usize,
     ) {
         let params = self.gpu.storage(&p);
         kernel(self.k()).dispatch(
             self.gpu,
             self.enc,
-            &[b[0], b[1], b[2], b[3], b[4], b[5], b[6], &params],
+            &[b[0], b[1], b[2], b[3], &params],
             items,
         );
     }
@@ -323,8 +321,8 @@ impl<'a> Planes<'a> {
             level_bound: LEVEL_BOUND,
             ..Default::default()
         };
-        let [a, b, c, d, e] = self.unused();
-        self.local(|k| &k.luma_level, p, [img, &lvl, &a, &b, &c, &d, &e], w * h);
+        let [a, b] = self.unused();
+        self.local(|k| &k.luma_level, p, [img, &lvl, &a, &b], w * h);
         (lvl, p)
     }
 
@@ -346,67 +344,7 @@ impl<'a> Planes<'a> {
             hl: g.hl as u32,
             ..p
         };
-        let [a, b, c] = self.unused();
-        self.local(
-            |k| &k.tone_apply,
-            p,
-            [img, &lvl, &ab, &a, &change, &b, &c],
-            w * h,
-        );
-    }
-
-    /// Texture and Clarity on `img` (`w × h` RGB).
-    pub(crate) fn local_contrast(
-        &mut self,
-        img: &wgpu::Buffer,
-        w: usize,
-        h: usize,
-        plan: &LocalPlan,
-    ) {
-        let (lvl, p) = self.level(img, w, h);
-        let (boost, remove) = (self.gpu.buffer(w * h), self.gpu.buffer(w * h));
-        for band in &plan.bands {
-            // Without a pre-blur the source is the level itself, copied: the
-            // level is bound read-write in the same dispatch.
-            let src = match self.gaussian(&lvl, w, h, &band.prefilter) {
-                Some(b) => b,
-                None => {
-                    let copy = self.gpu.buffer(w * h);
-                    self.enc
-                        .copy_buffer_to_buffer(&lvl, 0, &copy, 0, (w * h * 4) as u64);
-                    copy
-                }
-            };
-            let ab = self.guided(&src, w, h, &band.guided);
-            let weight = self.gpu.upload(&band.weight);
-            let g = band.guided;
-            let bp = LocalParams {
-                s: g.s as u32,
-                wl: g.wl as u32,
-                hl: g.hl as u32,
-                amount: band.amount,
-                limit: band.limit,
-                remove: (band.amount <= 0.0) as u32,
-                ..p
-            };
-            self.local(
-                |k| &k.band,
-                bp,
-                [img, &lvl, &src, &ab, &weight, &boost, &remove],
-                w * h,
-            );
-        }
-        let ap = LocalParams {
-            combined_limit: plan.combined_limit,
-            ..p
-        };
-        let [a, b, c] = self.unused();
-        self.local(
-            |k| &k.local_apply,
-            ap,
-            [img, &lvl, &a, &b, &c, &boost, &remove],
-            w * h,
-        );
+        self.local(|k| &k.tone_apply, p, [img, &lvl, &ab, &change], w * h);
     }
 
     fn sharpen_kernel(&mut self, kernel: &Kernel, p: SharpenParams, b: [&wgpu::Buffer; 5]) {

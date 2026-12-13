@@ -6,9 +6,9 @@
 //! brush strokes, and luminance and colour ranges, added, subtracted or
 //! intersected. The local sliders then act through that plane at the matching
 //! pipeline stage, as if the global slider were moved by that much under the
-//! mask: Exposure, Temp and Tint on scene-linear light; Dehaze after the
-//! global one; the tone sliders after the global tone curve; Texture and
-//! Clarity, colour, then sharpening and noise reduction after theirs.
+//! mask: Exposure, Temp and Tint on scene-linear light; Dehaze, then Texture
+//! and Clarity after the global ones; the tone sliders after the global tone
+//! curve; colour, then sharpening and noise reduction after theirs.
 //!
 //! The geometry follows Lightroom's files exactly; fall-off shapes and slider
 //! strengths are ours, to be fitted ([`MaskStrengths`]).
@@ -167,6 +167,14 @@ impl LocalAdjustments {
     /// Whether either glow is on.
     pub fn glows(&self) -> bool {
         self.glow > 0.0 || self.styled_glow > 0.0
+    }
+
+    /// Texture and Clarity.
+    pub fn local_contrast(&self) -> LocalContrast {
+        LocalContrast {
+            texture: self.texture,
+            clarity: self.clarity,
+        }
     }
 
     fn from_correction(c: &BTreeMap<String, Value>) -> LocalAdjustments {

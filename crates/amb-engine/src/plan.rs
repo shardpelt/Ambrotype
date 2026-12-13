@@ -260,8 +260,8 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         full_only: u.full_only,
     });
     let mut steps = Vec::new();
-    if profile.is_some() {
-        // A camera profile: its matrix on the GPU, then its tables with the
+    if profile.is_some() || look_table.is_some() {
+        // A camera profile or our own look: the matrix on the GPU, then the tables with the
         // Exposure gain around the look table, as the CPU does it.
         steps.push(Step::Matrix {
             m,

@@ -13,7 +13,7 @@ Code: `crates/amb-engine/src/profile.rs` (reading, finding, applying), used by `
 ## Which profile is used
 
 - `CameraProfile` names it, as in Lightroom: a preset's or sidecar's "Camera Standard" uses the `.dcp` called that for this camera.
-- No `CameraProfile`: our own colour and base look, as before.
+- No `CameraProfile`: our own colour and base look, fitted to Lightroom's Adobe Standard (`camera_colour.rs`, `base_curve.rs`).
 - A name we can't find (Lightroom's default "Adobe Color" is an `.xmp` profile, not a `.dcp`): our own look, and `amb render` and the editor say so.
 - Rendered images (JPEG, PNG, …) and converted negatives don't use camera profiles.
 

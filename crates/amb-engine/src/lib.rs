@@ -19,7 +19,7 @@ pub(crate) mod base_curve;
 pub mod brush;
 pub mod buffer;
 pub mod calibration;
-pub(crate) mod camera_exposure;
+pub(crate) mod camera_colour;
 pub mod color;
 pub mod crop;
 pub mod curve;

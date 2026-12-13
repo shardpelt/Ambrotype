@@ -516,7 +516,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
                     Some(u) => u.apply([c[0], c[1], c[2]], weights[x]),
                     None => [c[0], c[1], c[2]],
                 };
-                if profile.is_some() {
+                if profile.is_some() || look_table.is_some() {
                     // The profile's map, its exposure offset, then the look
                     // table with Exposure on the side given above.
                     for (row, slot) in m.iter().zip(o.iter_mut()) {

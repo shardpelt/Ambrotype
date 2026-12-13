@@ -14,7 +14,7 @@ use std::sync::{Arc, LazyLock};
 
 /// The curve's knots: (scene-linear in, display-linear out), ProPhoto, 0..1,
 /// joined by straight lines. Each camera's own exposure comes first
-/// ([`crate::camera_exposure`]); the curve sits where the ten cameras'
+/// ([`crate::camera_colour`]); the curve sits where the ten cameras'
 /// median shift is 0, and their medians lie within 0.05 stop of it from
 /// scene 0.02 up. Below scene 0.0056 (L* under 3) the renders are noise, so
 /// the toe keeps 0.6 of the scene value; above 0.76, where few pixels are

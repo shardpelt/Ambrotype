@@ -8,11 +8,11 @@
 
 use std::path::Path;
 
-use amb_color::matrix::{Mat3, apply3, invert3_or_identity, xy_to_xyz};
+use amb_color::matrix::{Mat3, PROPHOTO_TO_XYZ_D50, apply3, invert3_or_identity, mul3, xy_to_xyz};
 use rawler::imgop::develop::{Intermediate, ProcessingStep, RawDevelop};
 use rayon::prelude::*;
 
-use crate::{Error, dng_opcodes};
+use crate::{Error, camera_colour, dng_opcodes};
 
 mod embedded;
 mod metadata;
@@ -113,8 +113,7 @@ fn load_raw(
             "four-colour CFA sensors are not supported yet".into(),
         ));
     }
-    let xyz_to_cam = color_matrix(&raw)?;
-    let matrices = calibration_matrices(&raw);
+    let (xyz_to_cam, matrices) = colour_matrices(path, &raw)?;
 
     let develop = RawDevelop::new_with(&[
         ProcessingStep::Rescale,
@@ -237,6 +236,20 @@ fn load_raw(
         shot,
         metadata,
     })
+}
+
+/// XYZ → camera: the main matrix, and those of the calibration illuminants.
+/// Our own fit for the cameras it lists ([`camera_colour`]); a DNG names its
+/// own, and any other raw has rawler's.
+fn colour_matrices(path: &Path, raw: &rawler::RawImage) -> Result<(Mat3, Vec<(f64, Mat3)>), Error> {
+    let dng = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("dng"));
+    if let (false, Some(c)) = (dng, camera_colour::of(&raw.clean_make, &raw.clean_model)) {
+        let pair = camera_colour::ILLUMINANTS.into_iter().zip(c.color);
+        return Ok((c.color[1], pair.collect()));
+    }
+    Ok((color_matrix(raw)?, calibration_matrices(raw)))
 }
 
 /// The opcodes in a DNG's `OpcodeList2` and `OpcodeList3`, in that order
@@ -571,9 +584,27 @@ impl CameraImage {
         if self.matrices.len() < 2 || lo.0 >= hi.0 {
             return self.xyz_to_cam;
         }
-        let inv = |t: f64| 1.0 / t.max(1.0);
-        let w = ((inv(temp) - inv(hi.0)) / (inv(lo.0) - inv(hi.0))).clamp(0.0, 1.0);
-        std::array::from_fn(|r| std::array::from_fn(|c| w * lo.1[r][c] + (1.0 - w) * hi.1[r][c]))
+        mix(&lo.1, &hi.1, cooler_share(temp, lo.0, hi.0))
+    }
+
+    /// White-balanced camera RGB → XYZ D50 for a white of `temp` kelvin:
+    /// Lightroom's for the cameras fitted to it, else what the calibration
+    /// matrices give. `None` when their illuminants aren't known.
+    fn forward_at(&self, temp: f64) -> Option<Mat3> {
+        let (lo, hi) = (self.matrices.first()?, self.matrices.last()?);
+        let (a, b, [cool, warm]) = match camera_colour::of(&self.make, &self.model) {
+            Some(c) => (c.forward[0], c.forward[1], camera_colour::ILLUMINANTS),
+            None => (
+                camera_colour::forward(&lo.1, lo.0),
+                camera_colour::forward(&hi.1, hi.0),
+                [lo.0, hi.0],
+            ),
+        };
+        Some(if cool < warm {
+            mix(&a, &b, cooler_share(temp, cool, warm))
+        } else {
+            b
+        })
     }
 
     /// Camera RGB of a white with chromaticity (x, y), green = 1.
@@ -605,12 +636,40 @@ impl CameraImage {
     }
 
     /// Camera RGB → linear ProPhoto for white balance `neutral`, with the
-    /// matrix for that white.
+    /// matrix for that white. A raw's white balance scales the camera's own
+    /// channels, the smallest gain 1, before the forward matrix, as
+    /// Lightroom does (trial, 2026-12-13).
     pub fn to_prophoto(&self, neutral: [f64; 3]) -> Mat3 {
+        let (x, y) = self.white_xy(neutral);
+        let temp = amb_color::temperature::xy_to_temp_tint(x, y).temperature;
+        match self.forward_at(temp) {
+            Some(fm) if !self.rendered && neutral.iter().all(|n| *n > 0.0) => {
+                let top = neutral[0].max(neutral[1]).max(neutral[2]);
+                let m = mul3(&invert3_or_identity(&PROPHOTO_TO_XYZ_D50), &fm);
+                m.map(|row| std::array::from_fn(|c| row[c] * top / neutral[c]))
+            }
+            _ => self.to_prophoto_adapted(neutral),
+        }
+    }
+
+    /// The same by adapting the white instead, for a rendered image, whose
+    /// channels aren't a camera's, and a converted negative.
+    pub fn to_prophoto_adapted(&self, neutral: [f64; 3]) -> Mat3 {
         let (x, y) = self.white_xy(neutral);
         let temp = amb_color::temperature::xy_to_temp_tint(x, y).temperature;
         crate::pipeline::camera_to_prophoto(&self.xyz_to_cam_at(temp), neutral)
     }
+}
+
+/// The cooler of two calibration illuminants' share at `temp` kelvin: linear
+/// in inverse temperature, as the DNG specification mixes them.
+fn cooler_share(temp: f64, cool: f64, warm: f64) -> f64 {
+    let inv = |t: f64| 1.0 / t.max(1.0);
+    ((inv(temp) - inv(warm)) / (inv(cool) - inv(warm))).clamp(0.0, 1.0)
+}
+
+fn mix(a: &Mat3, b: &Mat3, w: f64) -> Mat3 {
+    std::array::from_fn(|r| std::array::from_fn(|c| w * a[r][c] + (1.0 - w) * b[r][c]))
 }
 
 pub fn neutral_for_xy(xyz_to_cam: &Mat3, x: f64, y: f64) -> [f64; 3] {

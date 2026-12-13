@@ -14,11 +14,14 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 | What | Before | Lightroom (measured) | Now |
 |---|---|---|---|
 | Base tone curve of a raw | A placeholder, 0.7 to 2 stops darker: 7–12 / 11–29 | One curve for all ten cameras (Adobe Standard), given an exposure per camera | Fitted: 0.8–1.5 / 2–4 on seven raws. `crates/amb-engine/src/base_curve.rs` |
-| Exposure per camera (stops) | None | E-M1 II +0.65, GH5 +0.15, Z 6 +0.09, A7 III +0.08, a6400 +0.03, 90D 0, R6 −0.03, 5D IV −0.04, X-T3 −0.08, K-1 −0.69 | The same. `crates/amb-engine/data/camera-exposure.json` |
+| Exposure per camera (stops) | None | E-M1 II +0.65, GH5 +0.13, Z 6 +0.13, A7 III +0.07, a6400 +0.06, 90D −0.03, R6 −0.04, 5D IV −0.06, X-T3 −0.13, K-1 −0.69 | The same. `crates/amb-engine/data/camera-colour.json` |
 | A DNG's embedded curve | Ignored | Used when its profile is | Used: charts 0.25–0.54 / 0.6–1.4 (were 2.2–7.4 / 9–10) |
 | A Panasonic raw's frame | The whole 4:3 sensor | The crop the raw carries (3:2) | The same, within 1 px |
-| Each camera's colour | Our matrix | Adobe Standard; Camera Matching profiles differ from it by 1.9–3.4 / 4–8 | Not fitted (`base-look` part 2). The X-T3 and Z 6 had a high p95 because their lens wasn't corrected (Geometry) |
-| White balance in kelvin | – | Our 17 known white points (1800 to 20000 K) read the same, within its 50 K rounding; tint ±30 per 0.01 off the locus | The same. Four cameras' As Shot is 220–460 K apart, from their matrices |
+| Each camera's colour | The matrix our raw reader has: baselines 0.9–2.0 / 2.3–6.6 | Adobe Standard: two colour matrices, two forward matrices and one look for all cameras, below. Camera Matching profiles differ from it by 1.9–3.4 / 4–8 | Fitted: 0.45–1.4 / 1.1–5.5. `camera_colour.rs` |
+| White balance away from As Shot | The white adapted (Bradford), green's gain 1: 1.7–6.0 / 3.8–7.3 over the steps | The camera's own channels scaled, the smallest gain exactly 1, then the forward matrix. On a ProPhoto DNG (R, G, B on grey): 2500 K 1.00, 1.43, 3.86; 4500 K 1.00, 1.06, 1.13; 10000 K 1.87, 1.82, 1.00; 15000 K 2.19, 2.14, 1.00; Tint −100 1.32, 1.87, 1.00; Tint +100 1.37, 1.00, 1.48 (at 5500 K) | The same: 0.9–1.7 / 2.8–4.0; grey ramps 3–10 → 0.4–0.8 |
+| White balance in kelvin | – | Our 17 known white points (1800 to 20000 K) read the same, within its 50 K rounding; tint ±30 per 0.01 off the locus | The same. As Shot within 2 % on the ten cameras (four were 220–460 K apart) |
+
+**Colour before any setting.** Camera values → divided by the white (scaled so the smallest gain is 1) → forward matrix, mixed between illuminant A and D65 by 1/T → exposure → the look → the base curve. The look is a table in HSV of linear ProPhoto, the same for all ten cameras. Its shape: every colour loses 6 to 23 % of its saturation, most the yellow-greens (hues 45° to 90°: × 0.77 to 0.9) and least the greens, cyans and blues (× 0.9 to 0.95); pale yellows and greens turn up to 6° one way and pale reds and magentas up to 7° the other, strong cyans and blues 2 to 4° back; strong yellow-greens get up to 10 % brighter. The numbers, with each camera's matrices, are in `crates/amb-engine/data/camera-colour.json`.
 
 ## Tone
 

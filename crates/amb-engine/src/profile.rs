@@ -431,7 +431,8 @@ impl Dcp {
     }
 
     /// Camera RGB → linear ProPhoto for white balance `neutral`, scaled so
-    /// the neutral maps to (1, 1, 1).
+    /// the neutral maps to white and the smallest channel gain is 1, as in
+    /// Lightroom (`CameraImage::to_prophoto`).
     pub fn camera_to_prophoto(&self, neutral: [f64; 3]) -> Mat3 {
         let (cm, fm) = self.matrices(self.white_temperature(neutral));
         let cam_to_xyz = match fm {
@@ -453,7 +454,7 @@ impl Dcp {
         };
         let m = mul3(&invert3_or_identity(&PROPHOTO_TO_XYZ_D50), &cam_to_xyz);
         let n = apply3(&m, neutral);
-        let k = 1.0 / n[1];
+        let k = neutral[0].max(neutral[1]).max(neutral[2]) / n[1];
         m.map(|row| row.map(|v| v * k))
     }
 }

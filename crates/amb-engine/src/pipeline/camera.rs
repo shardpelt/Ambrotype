@@ -392,6 +392,7 @@ fn camera_stage_on(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Camer
 /// Exposure, and the recovery of clipped highlights.
 pub(crate) struct CameraToWorking<'a> {
     pub profile: Option<&'a crate::profile::Dcp>,
+    /// The camera's colour in ProPhoto, white balanced.
     pub m: [[f32; 3]; 3],
     pub gain: f32,
     pub hue_sat_map: Option<std::borrow::Cow<'a, crate::profile::HsvTable>>,
@@ -468,6 +469,7 @@ pub(crate) fn camera_to_working<'a>(
     // The Calibration panel's primaries fold into the camera matrix.
     let mut m = match profile {
         Some(p) => p.camera_to_prophoto(neutral),
+        None if s.negative.enabled => img.to_prophoto_adapted(neutral),
         None => img.to_prophoto(neutral),
     };
     if let Some(p) = s.camera_calibration.matrix(&cal.primaries) {
@@ -476,16 +478,25 @@ pub(crate) fn camera_to_working<'a>(
     let m = m.map(|row| row.map(|v| v as f32));
     let shadow_tint = s.camera_calibration.shadow_tint(&cal.primaries);
     // Lightroom's own exposure for this camera's raws, before anything else
-    // (camera_exposure.rs); none for a rendered image or a negative.
+    // (camera_colour.rs); none for a rendered image or a negative.
     let baseline = if img.rendered || s.negative.enabled {
         1.0
     } else {
-        2f32.powf(crate::camera_exposure::stops(&img.make, &img.model))
+        2f32.powf(crate::camera_colour::stops(&img.make, &img.model))
     };
     let exposure = 2f32.powf(s.exposure_ev as f32);
     let gain = baseline * exposure;
     let hue_sat_map = profile.and_then(|p| p.hue_sat_map(p.white_temperature(neutral)));
-    let look_table = profile.and_then(|p| p.look_table.as_ref());
+    // Our own look goes with our own base curve.
+    let ours = profile.is_none()
+        && !img.rendered
+        && !s.negative.enabled
+        && s.base_look_for(false) == BaseLook::Default
+        && crate::base_curve::embedded(img, s).is_none();
+    let look_table = match profile {
+        Some(p) => p.look_table.as_ref(),
+        None => ours.then(crate::camera_colour::look),
+    };
     let profile_gain = baseline * profile.map_or(1.0, |p| 2f32.powf(p.exposure_offset as f32));
     // As in the DNG reference render, a brightening Exposure goes in before
     // the look table and a darkening one after it (DNG spec, look table).

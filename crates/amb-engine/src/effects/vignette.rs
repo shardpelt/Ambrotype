@@ -4,26 +4,56 @@
 
 use super::*;
 
-// ---------------------------------------------------------------- vignette
+/// Where Lightroom Classic 16's mask reaches each level of [`LEVELS`], as a
+/// distance from the centre (0) to the corner (1). Read off the trial's flat
+/// chart (session `11-detail-effects`, Amount −60, 2026-12-13); the default's
+/// is the same on its +60 and on its Paint Overlay, to 0.01.
+const LEVELS: [f64; 21] = [
+    0.001, 0.002, 0.005, 0.01, 0.02, 0.04, 0.07, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8,
+    0.87, 0.92, 0.96, 0.985, 0.995,
+];
+/// Midpoint 50, Feather 50.
+const DEFAULT: [f64; 21] = [
+    0.1902, 0.2203, 0.2674, 0.3094, 0.3582, 0.4147, 0.4668, 0.5033, 0.5483, 0.5827, 0.6348, 0.6745,
+    0.7072, 0.7383, 0.7727, 0.8127, 0.8468, 0.8773, 0.9101, 0.9414, 0.9642,
+];
+/// Midpoint 0, Feather 50.
+const MIDPOINT_0: [f64; 21] = [
+    0.0330, 0.0469, 0.0747, 0.1061, 0.1486, 0.2023, 0.2527, 0.2881, 0.3318, 0.3655, 0.4180, 0.4596,
+    0.4949, 0.5275, 0.5648, 0.6121, 0.6574, 0.7043, 0.7657, 0.8384, 0.8975,
+];
+/// Midpoint 100, Feather 50.
+const MIDPOINT_100: [f64; 21] = [
+    0.4894, 0.5290, 0.5854, 0.6321, 0.6841, 0.7451, 0.8050, 0.8475, 0.8912, 0.9148, 0.9392, 0.9522,
+    0.9603, 0.9662, 0.9712, 0.9760, 0.9796, 0.9823, 0.9858, 0.9890, 0.9920,
+];
+/// Midpoint 50, Feather 100. (Feather 0 is a hard edge where the default's
+/// mask is 0.5.)
+const FEATHER_100: [f64; 21] = [
+    0.2480, 0.2787, 0.3256, 0.3666, 0.4133, 0.4670, 0.5170, 0.5530, 0.5988, 0.6357, 0.6961, 0.7473,
+    0.7932, 0.8358, 0.8759, 0.9129, 0.9366, 0.9527, 0.9660, 0.9764, 0.9827,
+];
+/// The least radius of the rounded rectangle's corners, in pixels.
+const MIN_CORNER_PX: f64 = 16.0;
+/// The level 0.5 in [`LEVELS`].
+const HALF: usize = 12;
 
-/// Separable vignette mask: `d^p = col[x] + row[y]`, then a renormalised smoothstep on `d`.
+/// How much more saturated Color Priority may make a pixel it lightens (ours:
+/// without a limit, the noise of a black corner becomes colour).
+pub const LIGHTEN_CHROMA_LIMIT: f32 = 4.0;
+
+// -------------------------------------------------------------------- mask
+
+/// The vignette's mask: `table` over the distance `d = √(col[x] + row[y])`,
+/// 0 at the centre and 1 at the corner.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VignetteMask {
     pub col: Vec<f32>,
     pub row: Vec<f32>,
-    /// Superellipse exponent (2 takes a `sqrt` fast path).
-    pub p: f32,
-    pub inner: f32,
-    pub outer: f32,
-    /// The transition starts before the centre (`inner < 0`): add the mirrored
-    /// profile `S(−d)` so the mask is even in `d`, hence flat at the centre.
+    pub table: Vec<f32>,
+    /// What an older test still asks: the mask starts at the centre.
+    #[cfg(test)]
     pub mirrored: bool,
-    /// Profile value at the centre (`2·S(0)` when mirrored, else 0) and
-    /// `1 / (1 − base)`: the mask is `(profile − base)·norm`.
-    pub base: f32,
-    pub norm: f32,
-    /// `d^p` at or below which the mask is exactly 0 (negative when nothing can be skipped).
-    pub q_skip: f32,
 }
 
 impl VignetteMask {
@@ -31,83 +61,135 @@ impl VignetteMask {
         let roundness = (v.roundness / 100.0).clamp(-1.0, 1.0);
         let circle = roundness.max(0.0);
         let rect = (-roundness).max(0.0);
-        let p = 2.0 * (k.vignette_rect_exponent.max(2.0) / 2.0).powf(rect);
         let (wf, hf) = (w as f64, h as f64);
         // Axis scales: 1 for the frame-aspect ellipse; for the circle, equal pixel
         // scales (sqrt(w/h), sqrt(h/w) in the normalised units).
         let ax = 1.0 + ((wf / hf).sqrt() - 1.0) * circle;
         let ay = 1.0 + ((hf / wf).sqrt() - 1.0) * circle;
-        let corner = ax.powf(p) + ay.powf(p);
+        let corner = ax * ax + ay * ay;
+        // The rounded rectangle: the ellipse's two half axes shrink to corners
+        // of one radius, and the middle between them has no vignette.
+        // On a small picture the corners' own pixels must still reach the mask.
+        let side = 0.5 * wf.min(hf);
+        let radius = (k.vignette_corner_radius * side)
+            .max(MIN_CORNER_PX)
+            .min(side);
         // Pixel-centre distance from the centre line, normalised so the frame edge is 1.
         // Computed from integers so mirrored pixels get bit-identical values.
         let term = |i: usize, n: usize, a: f64| -> f32 {
+            let half = 0.5 * n as f64;
             let u = (2.0 * i as f64 - (n as f64 - 1.0)).abs() / n as f64;
-            ((u * a).powf(p) / corner) as f32
+            let r = half + (radius - half) * rect;
+            let t = (1.0 - (1.0 - u) * half / r).max(0.0);
+            (t * t * a * a / corner) as f32
         };
         let col = (0..w).map(|x| term(x, w, ax)).collect();
         let row = (0..h).map(|y| term(y, h, ay)).collect();
 
         // One pixel along the diagonal, in units of `d`.
         let px = 1.0 / (0.5 * (wf * wf + hf * hf).sqrt());
-        // The transition centre stays strictly outside the centre of the frame
-        // (also for fitted constants), so the mirrored profile below stays monotonic,
-        // and 1.5 px inside the corner, so the hard edge of Feather 0 (half a pixel
-        // either side) never falls outside the frame and Feather only softens it.
-        let mid = (k.vignette_midpoint_min
-            + (k.vignette_midpoint_max - k.vignette_midpoint_min)
-                * (v.midpoint / 100.0).clamp(0.0, 1.0))
-        .min(1.0 - 1.5 * px)
-        .max(0.01);
-        // Half-width of the transition; at least half a pixel (along the diagonal).
-        let half = (0.5 * k.vignette_feather_width.max(0.0) * (v.feather / 100.0).clamp(0.0, 1.0))
-            .max(0.5 * px);
-        let inner = (mid - half) as f32;
-        let outer = (mid + half) as f32;
-        // S(d) + S(−d) is even and, because the transition centre is > 0, rises
-        // monotonically from 2·S(0) < 1 to 1 (at d = outer).
-        let mirrored = inner < 0.0;
-        let base = if mirrored {
-            2.0 * smoothstep(inner, outer, 0.0)
-        } else {
-            0.0
-        };
-        let q_skip = if mirrored {
-            -1.0
-        } else {
-            (inner as f64).powf(p) as f32
-        };
+        let nodes = mask_nodes(v.midpoint, v.feather, px);
+        // Two steps per pixel keep Feather 0's edge one pixel wide.
+        let size = ((2.0 / px) as usize).clamp(1024, 16384);
         VignetteMask {
             col,
             row,
-            p: p as f32,
-            inner,
-            outer,
-            mirrored,
-            base,
-            norm: 1.0 / (1.0 - base),
-            q_skip,
+            table: interpolate(&nodes, size),
+            #[cfg(test)]
+            mirrored: nodes[1].0 < 0.2,
         }
     }
 
     /// Mask in 0..1 at pixel (x, y); exactly 0 at the centre.
-    #[inline]
+    #[cfg(test)]
     pub(super) fn at(&self, x: usize, y: usize) -> f32 {
-        let q = self.col[x] + self.row[y];
-        if q <= self.q_skip {
-            return 0.0;
-        }
-        let d = if self.p == 2.0 {
-            q.sqrt()
-        } else {
-            q.powf(1.0 / self.p)
-        };
-        let mut s = smoothstep(self.inner, self.outer, d);
-        if self.mirrored {
-            s += smoothstep(self.inner, self.outer, -d);
-        }
-        ((s - self.base) * self.norm).clamp(0.0, 1.0)
+        crate::local::lookup(&self.table, self.distance(x, y))
+    }
+
+    /// 0 at the centre, 1 at the corner.
+    #[inline]
+    fn distance(&self, x: usize, y: usize) -> f32 {
+        (self.col[x] + self.row[y]).sqrt()
     }
 }
+
+/// The mask's rise as points (distance, mask), for pixels `px` apart.
+/// Between the measured settings each level's distance moves in a line.
+fn mask_nodes(midpoint: f64, feather: f64, px: f64) -> Vec<(f64, f64)> {
+    let slider = |v: f64| {
+        if v.is_nan() {
+            50.0
+        } else {
+            v.clamp(0.0, 100.0)
+        }
+    };
+    let (midpoint, feather) = (slider(midpoint), slider(feather));
+    let at_midpoint = |i: usize| {
+        let (to, t) = if midpoint < 50.0 {
+            (MIDPOINT_0[i], 1.0 - midpoint / 50.0)
+        } else {
+            (MIDPOINT_100[i], midpoint / 50.0 - 1.0)
+        };
+        DEFAULT[i] + (to - DEFAULT[i]) * t
+    };
+    let edge = at_midpoint(HALF);
+    // Narrower than Feather 50: towards the edge, but never under a pixel
+    // (0.3 of the distance is about how wide the mask's rise is).
+    let narrow = (feather / 50.0).min(1.0).max(px / 0.3).min(1.0);
+    let wide = (feather / 50.0 - 1.0).max(0.0);
+    // 1.5 px inside the corner, so a hard edge never falls outside the frame.
+    let inside = ((1.0 - 1.5 * px) / edge).clamp(0.01, 1.0);
+    let mut nodes = vec![(0.0, 0.0)];
+    for (i, level) in LEVELS.iter().enumerate() {
+        let d = at_midpoint(i);
+        // What Feather 100 adds, less where Midpoint leaves less room.
+        let room = ((1.0 - d) / (1.0 - DEFAULT[i])).min(1.0);
+        let d = edge + (d - edge) * narrow + (FEATHER_100[i] - DEFAULT[i]) * wide * room;
+        let last = nodes[nodes.len() - 1].0;
+        nodes.push(((d * inside).max(last + 1e-9), *level));
+    }
+    let last = nodes[nodes.len() - 1].0;
+    nodes.push((1.0f64.max(last + 1e-9), 1.0));
+    nodes
+}
+
+/// A smooth rising curve through `nodes` (Fritsch and Carlson's monotone
+/// cubic, flat at both ends) as `size` values over 0..1.
+fn interpolate(nodes: &[(f64, f64)], size: usize) -> Vec<f32> {
+    let slope = |i: usize| (nodes[i + 1].1 - nodes[i].1) / (nodes[i + 1].0 - nodes[i].0);
+    let last = nodes.len() - 1;
+    let tangent: Vec<f64> = (0..=last)
+        .map(|i| {
+            if i == 0 || i == last {
+                return 0.0;
+            }
+            let (a, b) = (slope(i - 1), slope(i));
+            // The weighted harmonic mean never overshoots.
+            let (ha, hb) = (nodes[i].0 - nodes[i - 1].0, nodes[i + 1].0 - nodes[i].0);
+            let (wa, wb) = (2.0 * hb + ha, hb + 2.0 * ha);
+            (wa + wb) / (wa / a + wb / b)
+        })
+        .collect();
+    let mut i = 0;
+    (0..size)
+        .map(|j| {
+            let d = j as f64 / (size - 1) as f64;
+            while i + 1 < last && d > nodes[i + 1].0 {
+                i += 1;
+            }
+            let ((x0, y0), (x1, y1)) = (nodes[i], nodes[i + 1]);
+            let h = x1 - x0;
+            let t = ((d - x0) / h).clamp(0.0, 1.0);
+            let (t2, t3) = (t * t, t * t * t);
+            let y = y0 * (2.0 * t3 - 3.0 * t2 + 1.0)
+                + y1 * (3.0 * t2 - 2.0 * t3)
+                + h * (tangent[i] * (t3 - 2.0 * t2 + t) + tangent[i + 1] * (t3 - t2));
+            y.clamp(0.0, 1.0) as f32
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------------ styles
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum VignetteStyle {
@@ -116,28 +198,28 @@ pub enum VignetteStyle {
     PaintOverlay,
 }
 
-/// Per-pixel tone operation of the vignette, given the mask value.
+/// What the vignette does to a pixel, given its place in [`VignettePlan::light`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct VignetteOp {
     pub style: VignetteStyle,
-    /// Signed exposure change at mask 1, in stops (priority styles).
-    pub stops: f32,
-    /// Highlight protection `h` in 0..1 (priority styles).
-    pub protect: f32,
-    /// The blend styles: opacity at mask 1, target (0 black, 1 white) and gamma.
-    pub opacity: f32,
-    pub target: f32,
-    pub gamma: f32,
-    /// Highlight Priority's exponent `k` (`1 − (1 − opacity·mask)^k`).
-    pub power: f32,
+    pub darken: bool,
+    /// HighlightContrast 0..1 (the priority styles, darkening), and the level
+    /// from which it keeps light.
+    pub keep: f32,
+    pub keep_from: f32,
+    /// What lightening goes to: the sensor's white.
+    pub white: f32,
     pub lum: [f32; 3],
 }
 
 /// The vignette as numbers (for other backends): its mask over the full
-/// frame and its tone operation.
+/// frame, what that does to the light, and to a pixel.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VignettePlan {
     pub mask: VignetteMask,
+    /// Over the same distances as the mask's table. Darkening: the share of
+    /// the light taken off. Lightening: how far a pixel goes to white.
+    pub light: Vec<f32>,
     pub op: VignetteOp,
 }
 
@@ -147,148 +229,97 @@ pub fn vignette_plan(
     p: &Vignette,
     k: &EffectsStrengths,
     full: (usize, usize),
+    white: f32,
 ) -> Option<VignettePlan> {
     let amount = (p.amount / 100.0).clamp(-1.0, 1.0);
     if amount == 0.0 || amount.is_nan() || full.0 == 0 || full.1 == 0 {
         return None;
     }
+    let style = match p.style {
+        2 => VignetteStyle::ColorPriority,
+        3 => VignetteStyle::PaintOverlay,
+        _ => VignetteStyle::HighlightPriority,
+    };
+    let mask = VignetteMask::new(full.0, full.1, p, k);
+    let strength = |m: f32| light(style, amount, m as f64, k) as f32;
+    // `clamp` passes NaN through; a malformed slider value means 0.
+    let keep = if p.highlights.is_nan() || style == VignetteStyle::PaintOverlay {
+        0.0
+    } else {
+        (p.highlights / 100.0).clamp(0.0, 1.0)
+    };
     Some(VignettePlan {
-        mask: VignetteMask::new(full.0, full.1, p, k),
-        op: VignetteOp::new(p, k, amount),
+        light: mask.table.iter().map(|m| strength(*m)).collect(),
+        mask,
+        op: VignetteOp {
+            style,
+            darken: amount < 0.0,
+            keep: keep as f32,
+            keep_from: k.vignette_keep_from as f32,
+            white,
+            lum: luminance_weights(),
+        },
     })
 }
 
-impl VignetteOp {
-    fn new(v: &Vignette, k: &EffectsStrengths, amount: f64) -> VignetteOp {
-        let style = match v.style {
-            2 => VignetteStyle::ColorPriority,
-            3 => VignetteStyle::PaintOverlay,
-            _ => VignetteStyle::HighlightPriority,
-        };
-        let (stops, protect) = if amount < 0.0 {
-            let base = match style {
-                VignetteStyle::ColorPriority => k.vignette_color_priority_protect,
-                _ => k.vignette_highlight_priority_protect,
-            };
-            // `clamp` passes NaN through; a malformed slider value means 0.
-            let hc = if v.highlights.is_nan() {
-                0.0
-            } else {
-                (v.highlights / 100.0).clamp(0.0, 1.0)
-            };
-            let h = base + (k.vignette_highlight_contrast_protect - base) * hc;
-            (amount * k.vignette_dark_stops, h)
-        } else {
-            (amount * k.vignette_light_stops, k.vignette_lighten_shoulder)
-        };
-        let (opacity, gamma, power) = match style {
-            VignetteStyle::HighlightPriority => (
-                amount.abs(),
-                k.vignette_blend_gamma,
-                if amount < 0.0 {
-                    k.vignette_dark_power
-                } else {
-                    k.vignette_light_power
-                },
-            ),
-            _ => (
-                amount.abs() * k.vignette_paint_opacity,
-                k.vignette_paint_gamma,
-                1.0,
-            ),
-        };
-        // Lightening is not held back: Lightroom's +100 corner is white throughout.
-        let protect = if style == VignetteStyle::HighlightPriority && amount > 0.0 {
-            0.0
-        } else {
-            protect
-        };
-        VignetteOp {
-            style,
-            stops: stops as f32,
-            protect: if protect.is_nan() {
-                0.0
-            } else {
-                protect.clamp(0.0, 1.0) as f32
-            },
-            opacity: opacity.clamp(0.0, 1.0) as f32,
-            target: if amount < 0.0 { 0.0 } else { 1.0 },
-            gamma: gamma.max(0.1) as f32,
-            power: power.max(0.1) as f32,
-            lum: luminance_weights(),
+/// The light taken off (darkening) or the share of the way to white
+/// (lightening) at `amount` −1..1 where the mask is `m`. Lightroom mixes the
+/// sRGB-encoded strengths: each is decoded first.
+fn light(style: VignetteStyle, amount: f64, m: f64, k: &EffectsStrengths) -> f64 {
+    let decode = |v: f64| srgb_decode(v.clamp(0.0, 1.0) as f32) as f64;
+    let taken = match (amount < 0.0, style) {
+        (false, _) => decode(amount) * decode(m),
+        (true, VignetteStyle::PaintOverlay) => {
+            (1.0 - decode(1.0 + amount)) * (1.0 - decode(1.0 - m))
         }
+        (true, _) => {
+            let q = k.vignette_dark_root.max(0.05);
+            let x = 1.0 - (1.0 - m.powf(k.vignette_dark_mask_power)).powf(k.vignette_dark_power);
+            1.0 - (1.0 - (1.0 - decode(1.0 + amount).powf(q)) * x).powf(1.0 / q)
+        }
+    };
+    taken.clamp(0.0, 1.0)
+}
+
+impl VignetteOp {
+    /// The share of the darkening that HighlightContrast gives back at `v`.
+    #[inline]
+    fn kept(&self, v: f32) -> f32 {
+        self.keep * ((v - self.keep_from) / (1.0 - self.keep_from)).clamp(0.0, 1.0)
     }
 
     #[inline]
-    fn apply(&self, c: [f32; 3], m: f32) -> [f32; 3] {
-        match self.style {
-            VignetteStyle::PaintOverlay => {
-                let a = self.opacity * m;
-                if self.target == 0.0 {
-                    // `(e·(1 − a))^γ = v·(1 − a)^γ`: one pow per pixel, and
-                    // out-of-range values scale like everything else.
-                    let g = (1.0 - a).powf(self.gamma);
-                    c.map(|v| v * g)
-                } else {
-                    let inv = 1.0 / self.gamma;
-                    c.map(|v| {
-                        let e = signed_pow(v, inv);
-                        signed_pow(e + (1.0 - e) * a, self.gamma)
-                    })
-                }
-            }
-            VignetteStyle::HighlightPriority => {
-                let a = 1.0 - (1.0 - self.opacity * m).max(0.0).powf(self.power);
-                let inv = 1.0 / self.gamma;
-                c.map(|v| {
-                    // Above white, lightening leaves a value where it is.
-                    if self.target == 1.0 && v >= 1.0 {
-                        return v;
-                    }
-                    let e = signed_pow(v, inv);
-                    let ec = e.clamp(0.0, 1.0);
-                    let a = a * (1.0 - self.protect * ec * ec);
-                    signed_pow(e + (self.target - e) * a, self.gamma)
-                })
-            }
-            VignetteStyle::ColorPriority => {
-                let g = (self.stops * m).exp2();
-                let y = self.lum[0] * c[0] + self.lum[1] * c[1] + self.lum[2] * c[2];
-                let mut scale = if y > 1e-9 {
-                    protected_exposure(y, g, self.protect) / y
-                } else {
-                    g
-                };
-                if scale > 1.0 {
-                    // Never push a channel past 1 (or further past it): clipping one
-                    // channel would shift the hue this style exists to keep.
-                    let max = c[0].max(c[1]).max(c[2]);
-                    if max > 0.0 {
-                        scale = scale.min((1.0 / max).max(1.0));
-                    }
-                }
+    pub(super) fn apply(&self, c: [f32; 3], light: f32) -> [f32; 3] {
+        let colour = self.style == VignetteStyle::ColorPriority;
+        let y = self.lum[0] * c[0] + self.lum[1] * c[1] + self.lum[2] * c[2];
+        match (self.darken, colour) {
+            (true, false) => c.map(|v| v * (1.0 - light * (1.0 - self.kept(v)))),
+            (true, true) => {
+                let scale = 1.0 - light * (1.0 - self.kept(y));
                 c.map(|v| v * scale)
+            }
+            (false, false) => c.map(|v| v + (self.white - v).max(0.0) * light),
+            (false, true) => {
+                let to = y + (self.white - y).max(0.0) * light;
+                // As much colour as light, while no channel passes white.
+                let over = c[0].max(c[1]).max(c[2]) - y;
+                let mut s = if y * LIGHTEN_CHROMA_LIMIT > to {
+                    to / y
+                } else {
+                    LIGHTEN_CHROMA_LIMIT
+                };
+                if over > 1e-6 {
+                    s = s.min((self.white - to).max(0.0) / over);
+                }
+                c.map(|v| (to + (v - y) * s).max(v))
             }
         }
     }
 }
 
-/// `|v|^e` with the sign of `v` (an odd extension, so negative values stay continuous).
-#[inline]
-fn signed_pow(v: f32, e: f32) -> f32 {
-    v.abs().powf(e).copysign(v)
-}
-
-/// Exposure gain `g` with highlight protection `h` in 0..1:
-/// `v·g / (1 + (g − 1)·h·v)` on 0..1 (slope `g` at black; white pinned for `h = 1`),
-/// continued linearly outside 0..1. Identity for `g = 1`; monotonic and continuous.
-///
-/// Above 1 the continuation uses the curve's slope at 1 (`g / den²`), limited
-/// to at most 1 when darkening and at least 1 when lightening: with strong
-/// protection that slope is `1/g`, which would push a channel above 1 the
-/// wrong way (a darkening vignette brightening it). Below 0 it is the plain
-/// gain `g`, so out-of-gamut negatives scale like everything else.
-#[inline]
+/// An older exposure curve with highlight protection, which only its tests
+/// still use.
+#[cfg(test)]
 pub(super) fn protected_exposure(v: f32, g: f32, h: f32) -> f32 {
     let c = v.clamp(0.0, 1.0);
     // g > 0 and h <= 1 keep the denominator >= min(g, 1) > 0.
@@ -309,20 +340,28 @@ pub(super) fn protected_exposure(v: f32, g: f32, h: f32) -> f32 {
     }
 }
 
-/// Post-crop vignette (see the module docs for the model). No-op at amount 0.
+/// Post-crop vignette (see the module docs for the model) on an image whose
+/// white is 1. No-op at amount 0.
 pub fn apply_vignette(img: &mut Image, p: &Vignette, k: &EffectsStrengths) {
     let tile = Tile::of(img);
-    apply_vignette_in(img, p, k, &tile);
+    apply_vignette_in(img, p, k, &tile, 1.0);
 }
 
-/// [`apply_vignette`] on a part (`tile`) of the output, placed in the full frame.
-pub fn apply_vignette_in(img: &mut Image, p: &Vignette, k: &EffectsStrengths, tile: &Tile) {
+/// [`apply_vignette`] on a part (`tile`) of the output, placed in the full
+/// frame, lightening towards `white`.
+pub fn apply_vignette_in(
+    img: &mut Image,
+    p: &Vignette,
+    k: &EffectsStrengths,
+    tile: &Tile,
+    white: f32,
+) {
     let (w, h) = (img.width, img.height);
     if w == 0 || h == 0 {
         return;
     }
-    let Some(VignettePlan { mask, op }) = vignette_plan(p, k, (tile.full_width, tile.full_height))
-    else {
+    let full = (tile.full_width, tile.full_height);
+    let Some(VignettePlan { mask, light, op }) = vignette_plan(p, k, full, white) else {
         return;
     };
     img.rgb
@@ -330,9 +369,10 @@ pub fn apply_vignette_in(img: &mut Image, p: &Vignette, k: &EffectsStrengths, ti
         .enumerate()
         .for_each(|(y, row)| {
             for (x, px) in row.chunks_exact_mut(3).enumerate() {
-                let m = mask.at(tile.x + x, tile.y + y);
-                if m > 0.0 {
-                    let out = op.apply([px[0], px[1], px[2]], m);
+                let d = mask.distance(tile.x + x, tile.y + y);
+                let l = crate::local::lookup(&light, d);
+                if l > 0.0 {
+                    let out = op.apply([px[0], px[1], px[2]], l);
                     px.copy_from_slice(&out);
                 }
             }

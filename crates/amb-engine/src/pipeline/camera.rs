@@ -400,6 +400,9 @@ pub(crate) struct CameraToWorking<'a> {
     pub gain_before_look: f32,
     pub gain_after_look: f32,
     pub shadow_tint: Option<([f32; 3], f32)>,
+    /// The light at which the most raised channel clips, at Exposure 0: what
+    /// Lightroom's lightening vignette goes to.
+    pub white: f32,
     pub clipped: Option<Unclip>,
     /// The window of most-clipped neighbours: wider on large photos.
     pub unclip_reach: usize,
@@ -489,6 +492,14 @@ pub(crate) fn camera_to_working<'a>(
     } else {
         2f32.powf(crate::camera_colour::stops(&img.make, &img.model))
     };
+    // The matrix takes the neutral's largest channel as 1 (a negative's
+    // channels are no sensor's any more).
+    let least = neutral[0].min(neutral[1]).min(neutral[2]);
+    let white = if s.negative.enabled || least <= 0.0 {
+        1.0
+    } else {
+        baseline * (neutral[0].max(neutral[1]).max(neutral[2]) / least) as f32
+    };
     let exposure = 2f32.powf(s.exposure_ev as f32);
     let gain = baseline * exposure;
     let hue_sat_map = profile.and_then(|p| p.hue_sat_map(p.white_temperature(neutral)));
@@ -513,6 +524,7 @@ pub(crate) fn camera_to_working<'a>(
         gain_before_look,
         gain_after_look,
         shadow_tint,
+        white,
         clipped,
         unclip_reach,
     }

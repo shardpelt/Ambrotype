@@ -10,13 +10,14 @@
 //! 1. camera RGB → white balance + camera matrix → XYZ → Bradford to D50 →
 //!    linear ProPhoto → Exposure (2^EV) → Defringe           [scene-linear]
 //! 2. Dehaze → glow ([`crate::glow`]) → highlight roll-off
-//!    ([`crate::rolloff`])                                   [scene-linear]
+//!    ([`crate::rolloff`]) → Point Color and the colour mixer → post-crop
+//!    vignette (relative to the crop)                        [scene-linear]
 //! 3. base look → Basic tone controls (luminance, hue-preserving) [display-linear]
 //! 4. Texture / Clarity (local contrast)
 //! 5. colour (Vibrance, Saturation, HSL in OkLab; Color Grading, per channel) →
 //!    parametric + point curves (per channel, encoded)
 //! 6. noise reduction → sharpening
-//! 7. post-crop vignette (relative to the crop) → grain → output
+//! 7. grain → output
 //!
 //! Spot removal ([`crate::retouch`]) runs at the end of step 1. Masks
 //! ([`crate::mask`]) are drawn then, and each local slider acts through them
@@ -496,6 +497,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
         gain_before_look,
         gain_after_look,
         shadow_tint,
+        white,
         clipped,
         unclip_reach,
     } = camera_to_working(img, s, (out_w, out_h));
@@ -619,7 +621,11 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
         let op = ColorOp::new(&mixer, cal.color);
         out.map_pixels(|c| op.apply(c));
     }
-    stages.mark("colour mixer");
+    // The post-crop vignette changes the scene's light, before the base curve.
+    if s.vignette.amount != 0.0 {
+        effects::apply_vignette_in(&mut out, &s.vignette, &cal.effects, &tile, white);
+    }
+    stages.mark("colour mixer+vignette");
 
     // 3. Base look, local Highlights/Shadows, then the global tone controls → display-linear.
     let global = ToneControls {
@@ -718,10 +724,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     }
     stages.mark("sharpening");
 
-    // 7. Effects: post-crop vignette, then grain.
-    if s.vignette.amount != 0.0 {
-        effects::apply_vignette_in(&mut out, &s.vignette, &cal.effects, &tile);
-    }
+    // 7. Effects: grain.
     if s.grain.amount != 0.0 {
         effects::apply_grain_in(&mut out, &s.grain, &cal.effects, &tile);
     }

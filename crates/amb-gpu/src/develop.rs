@@ -89,20 +89,13 @@ struct VignetteParams {
     h: u32,
     x0: u32,
     y0: u32,
-    p: f32,
-    inner: f32,
-    outer: f32,
-    mirrored: u32,
-    base: f32,
-    norm: f32,
-    q_skip: f32,
-    style: u32,
-    stops: f32,
-    protect: f32,
-    opacity: f32,
-    target_white: f32,
-    gamma: f32,
-    power: f32,
+    size: u32,
+    color: u32,
+    darken: u32,
+    keep: f32,
+    keep_from: f32,
+    white: f32,
+    chroma_limit: f32,
     lum: [f32; 3],
 }
 
@@ -184,13 +177,13 @@ impl Kernels {
             tone_curve: Kernel::new(gpu, "tone_curve", &tone, "tone_curve", IMAGE),
             curves: Kernel::new(gpu, "curves", &tone, "curves", IMAGE),
             color: Kernel::new(gpu, "color", &color, "color", IMAGE),
-            // Bindings: image, columns, rows, parameters.
+            // Bindings: image, columns, rows, parameters, light.
             vignette: Kernel::new(
                 gpu,
                 "vignette",
                 &effects,
                 "vignette",
-                &[false, true, true, true],
+                &[false, true, true, true, true],
             ),
             grain_white: g("grain_white"),
             grain_horizontal: g("grain_horizontal"),
@@ -343,36 +336,26 @@ impl Gpu {
                     self.color_nr(&mut enc, &img, plan.width, plan.height, cp);
                 }
                 Step::Vignette(v) => {
-                    use amb_engine::effects::VignetteStyle;
-                    let (m, op) = (&v.mask, &v.op);
+                    use amb_engine::effects::{LIGHTEN_CHROMA_LIMIT, VignetteStyle};
+                    let op = &v.op;
                     let params = self.storage(&VignetteParams {
                         w: plan.width as u32,
                         h: plan.height as u32,
                         x0: plan.origin.0 as u32,
                         y0: plan.origin.1 as u32,
-                        p: m.p,
-                        inner: m.inner,
-                        outer: m.outer,
-                        mirrored: m.mirrored as u32,
-                        base: m.base,
-                        norm: m.norm,
-                        q_skip: m.q_skip,
-                        style: match op.style {
-                            VignetteStyle::HighlightPriority => 0,
-                            VignetteStyle::ColorPriority => 1,
-                            VignetteStyle::PaintOverlay => 2,
-                        },
-                        stops: op.stops,
-                        protect: op.protect,
-                        opacity: op.opacity,
-                        target_white: op.target,
-                        gamma: op.gamma,
-                        power: op.power,
+                        size: v.light.len() as u32,
+                        color: (op.style == VignetteStyle::ColorPriority) as u32,
+                        darken: op.darken as u32,
+                        keep: op.keep,
+                        keep_from: op.keep_from,
+                        white: op.white,
+                        chroma_limit: LIGHTEN_CHROMA_LIMIT,
                         lum: op.lum,
                     });
-                    let (col, row) = (self.upload(&m.col), self.upload(&m.row));
-                    k.vignette
-                        .dispatch(self, &mut enc, &[&img, &col, &row, &params], n);
+                    let (col, row) = (self.upload(&v.mask.col), self.upload(&v.mask.row));
+                    let light = self.upload(&v.light);
+                    let buffers = [&img, &col, &row, &params, &light];
+                    k.vignette.dispatch(self, &mut enc, &buffers, n);
                 }
                 Step::Grain(gp) => {
                     let (f, op) = (&gp.field, &gp.op);

@@ -1,49 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Effects panel: post-crop vignette and grain.
 //!
-//! Both run last, on the display-linear ProPhoto image (nominally 0..1):
-//! vignette first, then grain. Parameters are Camera Raw slider values; each
-//! effect is an exact no-op when its amount is 0, and grain is deterministic
-//! for a given seed and image size.
+//! The vignette changes the light of the scene, just before the base tone
+//! curve; grain runs last, on the display-linear ProPhoto image (nominally
+//! 0..1). Parameters are Camera Raw slider values; each effect is an exact
+//! no-op when its amount is 0, and grain is deterministic for a given seed and
+//! image size.
 //!
-//! **Model v1 (ours, not Adobe's).** Every tunable constant lives in
-//! [`EffectsStrengths`] so the calibration harness can fit it against
-//! Lightroom sweeps (docs/lightroom-trial-plan.md).
+//! **Ours, not Adobe's**: measured on Lightroom Classic 16's renders
+//! (docs/lightroom-trial-plan.md). The numbers are in [`EffectsStrengths`].
 //!
-//! *Vignette.* Each pixel gets a radius `d` in normalised, aspect-aware frame
-//! coordinates: `u, v` run −1..1 edge to edge and `d` is scaled so it is 0 at
-//! the centre and 1 at the frame corners for every shape. The shape is a
-//! superellipse `(|u·ax|^p + |v·ay|^p)^(1/p)`: Roundness 0 is the ellipse with
-//! the frame's aspect (`p = 2`, `ax = ay = 1`), Roundness +100 blends the axis
-//! scales to a circle, and Roundness −100 raises `p` towards a rounded
-//! rectangle that follows the frame. Midpoint places the centre of the
-//! transition (lower reaches further into the image), Feather sets its width
-//! (smoothstep; Feather 0 is a hard edge, antialiased over about a pixel, and
-//! kept just inside the frame corner at every Midpoint so it always shows). When
-//! a low Midpoint and a wide Feather start the transition before the centre,
-//! the profile is mirrored about the centre (`S(d) + S(−d)`) and renormalised,
-//! so the mask is exactly 0 and flat there rather than a cone. Everything is in
-//! normalised coordinates, so the vignette is resolution independent.
+//! *Vignette.* Each pixel has a distance `d`, 0 at the centre and 1 at the
+//! frame's corners: `√((u² + v²)/2)` with `u, v` −1..1 edge to edge, an ellipse
+//! with the frame's aspect. Roundness +100 makes it a circle, and Roundness
+//! −100 a rectangle with round corners along the frame's edges. The mask is a
+//! table over `d`, from what Lightroom's mask is at Midpoint 0, 50 and 100 and
+//! at Feather 0, 50 and 100. All of it is in shares of the frame, so the
+//! vignette is the same at every size.
 //!
-//! The mask then drives one of three styles:
-//! - **Highlight Priority** (1): per channel, a blend towards black (negative)
-//!   or white (positive) in a gamma-encoded space, by `1 − (1 − |amount|·mask)^k`,
-//!   as measured on Lightroom Classic 16's renders (`2-real`, 2026-12-12): its
-//!   corners reach black at −100 and white at +100, and lightening comes on
-//!   much faster than darkening. When darkening, bright values move less
-//!   (`h·e²` of the blend is kept back, `e` the encoded value), and
-//!   HighlightContrast raises `h`. Being per channel, it shifts saturation
-//!   slightly, as Adobe's help warns.
-//! - **Color Priority** (2): an exposure-like gain `G = 2^(stops · amount · mask)`
-//!   through `v·G / (1 + (G − 1)·h·v)` (a plain exposure change for `h = 0`,
-//!   white pinned for `h = 1`) on luminance only, applied as an
-//!   RGB ratio so hue and saturation are preserved; brightening is capped so
-//!   no channel is pushed past 1.
-//! - **Paint Overlay** (3): blend towards black (negative) or white (positive)
-//!   in a gamma-encoded space; HighlightContrast does not apply. Mixing with
-//!   black in a power-law encoding is a plain gain in linear (the corners can
-//!   reach black); mixing with white lifts the blacks, the flat look Adobe
-//!   describes.
+//! The mask then changes the linear light, by one of three styles:
+//! - **Highlight Priority** (1): darkening multiplies the light, by the same
+//!   at every brightness. HighlightContrast gives part of it back: nothing
+//!   below a level of 0.175, all of it at white, channel by channel.
+//! - **Color Priority** (2): the same on grey, but by the pixel's luminance, so
+//!   its colour stays.
+//! - **Paint Overlay** (3): a slightly different multiplier, and no
+//!   HighlightContrast.
+//!
+//! Lightening is the same in all three: a share of the way to white, which for
+//! a raw is the light at which the sensor's most raised channel clips
+//! (`CameraToWorking::white`), well above the picture's white. Color Priority
+//! goes there on luminance (ours: no render of a colour under it was made).
 //!
 //! *Grain.* As measured on Lightroom Classic 16's renders (the trial's flats,
 //! ramp and raws, 2026-12-12): the sum of two independent noises, the same on
@@ -74,14 +61,13 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::buffer::{Image, Tile, luminance_weights};
-use crate::math::smoothstep;
 use crate::math::{srgb_decode, srgb_encode};
 
 mod vignette;
 
 pub use vignette::{
-    VignetteMask, VignetteOp, VignettePlan, VignetteStyle, apply_vignette, apply_vignette_in,
-    vignette_plan,
+    LIGHTEN_CHROMA_LIMIT, VignetteMask, VignetteOp, VignettePlan, VignetteStyle, apply_vignette,
+    apply_vignette_in, vignette_plan,
 };
 
 /// `PostCropVignetteAmount` -100..100, `...Midpoint` 0..100 (50), `...Roundness` -100..100 (0),
@@ -134,57 +120,24 @@ impl Default for Grain {
     }
 }
 
-/// Tunable constants. Starting guesses, to be fitted against Lightroom sweeps.
-///
-/// Vignette radii are fractions of the centre-to-corner distance (0 = centre,
-/// 1 = corner) in the normalised frame coordinates described in the module docs.
+/// The models' numbers, each with what it was fitted to.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EffectsStrengths {
-    /// Centre of the vignette transition at Midpoint 0. This, Midpoint 100's
-    /// and the feather width were swept against Lightroom Classic 16's
-    /// post-crop vignette steps on four trial raws (2026-12-12): its
-    /// transition starts and ends further out than our old one (0.3, 0.9, 1.0).
-    pub vignette_midpoint_min: f64,
-    /// Centre of the vignette transition at Midpoint 100. Kept inside the frame
-    /// (at most 1.5 px short of the corner), so a hard edge always shows.
-    pub vignette_midpoint_max: f64,
-    /// Full width of the transition at Feather 100 (Feather scales it linearly;
-    /// Feather 0 is a hard edge about one pixel wide).
-    pub vignette_feather_width: f64,
-    /// Superellipse exponent at Roundness −100 (rounded rectangle). Roundness 0
-    /// is 2 (ellipse); in between it is interpolated geometrically.
-    pub vignette_rect_exponent: f64,
-    /// Exposure change, in stops, where the mask is 1 at Amount −100
-    /// (Color Priority).
-    pub vignette_dark_stops: f64,
-    /// Exposure change, in stops, where the mask is 1 at Amount +100.
-    pub vignette_light_stops: f64,
-    /// Highlight Priority's blend exponents `k` in `1 − (1 − |amount|·mask)^k`,
-    /// darkening and lightening. Fitted to Lightroom Classic 16 at the corners
-    /// of two trial raws (2026-12-12): darkening blends 0.37 and 0.72 of the
-    /// way to black at −25 and −50, lightening 0.55 to 0.7 and 0.9 to 0.96 of
-    /// the way to white at +25 and +50 (2.8 from the whole frame's error).
+    /// Radius of the rounded rectangle's corners at Roundness −100, as a share
+    /// of half the frame's short side (Lightroom Classic 16's flat chart,
+    /// 2026-12-13: 102 px of 768).
+    pub vignette_corner_radius: f64,
+    /// The priority styles' darkening. With `g` the light left at the corner,
+    /// the light left at mask `m` is `(1 − (1 − g^root)·x)^(1/root)`, where
+    /// `x = 1 − (1 − m^mask_power)^power`. Fitted to four charts at −15 to
+    /// −100 (2026-12-13), to 0.013 in square-root light.
+    pub vignette_dark_root: f64,
     pub vignette_dark_power: f64,
-    pub vignette_light_power: f64,
-    /// Highlight Priority's encoding gamma for that blend.
-    pub vignette_blend_gamma: f64,
-    /// Highlight protection `h` for negative amounts at HighlightContrast 0:
-    /// Highlight Priority keeps `h·e²` of its blend back (from the same
-    /// renders: a bright corner moves about half as far as a dark one); for
-    /// Color Priority, `h` of its exposure curve (0 = plain exposure, 1 =
-    /// white pinned).
-    pub vignette_highlight_priority_protect: f64,
-    /// The same for Color Priority.
-    pub vignette_color_priority_protect: f64,
-    /// Highlight protection at HighlightContrast 100 (both priority styles).
-    pub vignette_highlight_contrast_protect: f64,
-    /// Highlight protection (shoulder) for positive amounts; 1 never clips.
-    pub vignette_lighten_shoulder: f64,
-    /// Paint Overlay blend opacity where the mask is 1 at |Amount| 100.
-    pub vignette_paint_opacity: f64,
-    /// Encoding gamma of the Paint Overlay blend.
-    pub vignette_paint_gamma: f64,
+    pub vignette_dark_mask_power: f64,
+    /// The level from which HighlightContrast keeps light (a line from 0 here
+    /// to all of it at 1; three charts at 50 and 100, 2026-12-13).
+    pub vignette_keep_from: f64,
     /// Grain blur sigma, the part that GrainSize sets, in pixels at Size 0 for
     /// a 24 MP photo. It scales with the photo's linear size.
     pub grain_sigma_min_px: f64,
@@ -213,21 +166,11 @@ pub struct EffectsStrengths {
 impl Default for EffectsStrengths {
     fn default() -> Self {
         EffectsStrengths {
-            vignette_midpoint_min: 0.42,
-            vignette_midpoint_max: 1.02,
-            vignette_feather_width: 1.2,
-            vignette_rect_exponent: 8.0,
-            vignette_dark_stops: 2.5,
-            vignette_light_stops: 2.0,
-            vignette_dark_power: 1.7,
-            vignette_light_power: 2.8,
-            vignette_blend_gamma: 2.2,
-            vignette_highlight_priority_protect: 0.45,
-            vignette_color_priority_protect: 0.0,
-            vignette_highlight_contrast_protect: 1.0,
-            vignette_lighten_shoulder: 1.0,
-            vignette_paint_opacity: 1.0,
-            vignette_paint_gamma: 2.2,
+            vignette_corner_radius: 0.133,
+            vignette_dark_root: 0.736,
+            vignette_dark_power: 1.313,
+            vignette_dark_mask_power: 0.838,
+            vignette_keep_from: 0.175,
             grain_sigma_min_px: 0.164,
             grain_sigma_max_px: 1.531,
             grain_size_exponent: 1.076,
@@ -849,6 +792,83 @@ mod tests {
         assert!((0.002..0.006).contains(&m50), "-50: {m50}");
         assert!((0.39..0.55).contains(&p25), "+25: {p25}");
         assert!(p100 > 0.99, "+100: {p100}");
+    }
+
+    #[test]
+    fn the_vignette_is_lightrooms() {
+        // Lightroom Classic 16's flat and level charts (session
+        // 11-detail-effects and 1a-synthetic, 2026-12-13), in linear light.
+        let mask = |midpoint: f64, feather: f64, roundness: f64, x: usize, y: usize| {
+            let v = Vignette {
+                midpoint,
+                feather,
+                roundness,
+                ..vig(-60.0)
+            };
+            VignetteMask::new(2049, 1537, &v, &k()).at(x, y)
+        };
+        let close = |got: f32, want: f32, by: f32| {
+            assert!((got - want).abs() < by, "{got} for {want}");
+        };
+        // Along the diagonal, at a share `d` of the way to the corner.
+        let along = |midpoint, feather, d: f64| {
+            let at = |half: f64| (half * (1.0 + d)).round() as usize;
+            mask(midpoint, feather, 0.0, at(1024.0), at(768.0))
+        };
+        for (d, want) in [
+            (0.398, 0.033),
+            (0.598, 0.225),
+            (0.797, 0.764),
+            (0.948, 0.988),
+        ] {
+            close(along(50.0, 50.0, d), want, 0.01);
+        }
+        for (d, want) in [(0.297, 0.109), (0.497, 0.508), (0.797, 0.973)] {
+            close(along(0.0, 50.0, d), want, 0.012);
+        }
+        for (d, want) in [(0.698, 0.024), (0.897, 0.161), (0.948, 0.357)] {
+            close(along(100.0, 50.0, d), want, 0.012);
+        }
+        for (d, want) in [(0.497, 0.057), (0.698, 0.302), (0.897, 0.757)] {
+            close(along(50.0, 100.0, d), want, 0.012);
+        }
+        assert!(along(50.0, 0.0, 0.70) < 0.01 && along(50.0, 0.0, 0.715) > 0.99);
+        // Roundness -100: 20 and 50 px in from the middle of a side, and from
+        // a corner both ways.
+        close(mask(50.0, 50.0, -100.0, 20, 768), 0.174, 0.015);
+        close(mask(50.0, 50.0, -100.0, 50, 768), 0.020, 0.01);
+        close(mask(50.0, 50.0, -100.0, 20, 20), 0.770, 0.015);
+        close(mask(50.0, 50.0, -100.0, 130, 130), 0.0, 0.001);
+
+        // What is left of grey at -60 where the mask is 0.469 and 0.95, and
+        // HighlightContrast's share, by style.
+        let left = |style: u8, highlights: f64, level: f32, m: f32| {
+            let v = Vignette {
+                style,
+                highlights,
+                ..vig(-60.0)
+            };
+            let p = vignette_plan(&v, &k(), (2049, 1537), 1.0).unwrap();
+            let i = p.mask.table.iter().position(|t| *t >= m).unwrap();
+            p.op.apply([level; 3], p.light[i])[1] / level
+        };
+        for level in [0.02, 0.2, 0.9] {
+            close(left(2, 0.0, level, 0.469), 0.385, 0.02);
+            close(left(2, 0.0, level, 0.95), 0.147, 0.02);
+            close(left(3, 0.0, level, 0.469), 0.340, 0.02);
+        }
+        // At 0.35 it gives back 0.21 of the darkening, at 0.7 0.64.
+        for (level, share) in [(0.1, 0.0), (0.348, 0.21), (0.7, 0.637)] {
+            let plain = left(1, 0.0, level, 0.469);
+            let kept = |hc: f64| (left(1, hc, level, 0.469) - plain) / (1.0 - plain);
+            close(kept(100.0), share, 0.01);
+            close(kept(50.0), share / 2.0, 0.01);
+        }
+        // Lightening adds light towards the sensor's white: at +50 on a raw
+        // whose white is 3.93, where the mask is 0.63, black rises to 0.29.
+        let p = vignette_plan(&vig(50.0), &k(), (2049, 1537), 3.93).unwrap();
+        let i = p.mask.table.iter().position(|t| *t >= 0.635).unwrap();
+        close(p.op.apply([0.0; 3], p.light[i])[1], 0.0774 * 3.93, 0.01);
     }
 
     #[test]
@@ -1715,7 +1735,7 @@ mod tests {
         assert_eq!(serde_json::from_str::<EffectsStrengths>(&json).unwrap(), k);
         let partial: EffectsStrengths = serde_json::from_str(r#"{"grain_strength": 0.5}"#).unwrap();
         assert_eq!(partial.grain_strength, 0.5);
-        assert_eq!(partial.vignette_dark_stops, k.vignette_dark_stops);
+        assert_eq!(partial.vignette_dark_root, k.vignette_dark_root);
     }
 
     /// Timing on a 24 MP frame: `cargo test --release -p amb-engine -- --ignored --nocapture effects`.

@@ -250,6 +250,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         gain_before_look,
         gain_after_look,
         shadow_tint,
+        white,
         clipped,
         unclip_reach,
     } = camera_to_working(img, s, stage0.out);
@@ -401,6 +402,15 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
             ColorOp::new(&mixer, cal.color).plan(),
         )));
     }
+    // The post-crop vignette changes the scene's light.
+    if let Some(p) = effects::vignette_plan(
+        &s.vignette,
+        &cal.effects,
+        (tile.full_width, tile.full_height),
+        white,
+    ) {
+        steps.push(Step::Vignette(Box::new(p)));
+    }
     // 3. Base look, local Highlights/Shadows, the global tone curve.
     // A rendered image already has its tone curve.
     match curve {
@@ -489,14 +499,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
             m.apply_detail(img, &cal, shrunk)
         }));
     }
-    // 7. Effects: post-crop vignette, then grain.
-    if let Some(p) = effects::vignette_plan(
-        &s.vignette,
-        &cal.effects,
-        (tile.full_width, tile.full_height),
-    ) {
-        steps.push(Step::Vignette(Box::new(p)));
-    }
+    // 7. Effects: grain.
     if let Some(p) =
         effects::grain_plan(&s.grain, &cal.effects, (tile.full_width, tile.full_height))
     {

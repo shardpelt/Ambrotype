@@ -53,6 +53,7 @@ impl DevelopState {
             }
             Query::ListMasks => masks::describe(&self.settings),
             Query::ListSpots => spots::describe(&self.settings),
+            Query::ListRedEyes => red_eyes::describe(&self.settings),
             Query::ListSnapshots => {
                 let list: Vec<serde_json::Value> = self
                     .snapshots

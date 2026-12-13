@@ -61,6 +61,7 @@ pub mod raster;
 pub mod raw;
 pub mod raw_denoise;
 pub mod rcd;
+pub mod red_eye;
 pub mod retouch;
 pub mod rolloff;
 pub mod scopes;

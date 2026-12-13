@@ -74,6 +74,7 @@ function setState(state) {
   if (ui.crop.on && cropKey(ui.settings) !== crop) reloadCrop();
   masksStateChanged();
   spotsStateChanged();
+  redEyeStateChanged();
   learnStateChanged();
   teachStateChanged(prev, shown);
   explainStateChanged();
@@ -412,6 +413,7 @@ async function init() {
   wireMaskPolygon();
   wireSpots();
   wireDustGuided();
+  wireRedEye();
   wireSelect();
   wireSplit();
   wireTouch();

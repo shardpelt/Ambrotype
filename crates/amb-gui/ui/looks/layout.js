@@ -85,6 +85,7 @@ function applyLayout(layout) {
   store.append($("crop-panel"));
   store.append($("mask-panel"));
   store.append($("spot-panel"));
+  store.append($("red-eye-panel"));
   store.append($("guided-panel"));
   store.append($("select-panel"));
   store.append($("ai-free-note"));
@@ -148,7 +149,8 @@ function applyLayout(layout) {
     else host.prepend($("crop-panel"));
     $("crop-panel").after($("mask-panel"));
     $("mask-panel").after($("spot-panel"));
-    $("spot-panel").after($("guided-panel"));
+    $("spot-panel").after($("red-eye-panel"));
+    $("red-eye-panel").after($("guided-panel"));
     $("guided-panel").after($("select-panel"));
     // AI-free mode's note of what it leaves out sits above the tool panels.
     $("crop-panel").before($("ai-free-note"));

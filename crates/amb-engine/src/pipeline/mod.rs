@@ -19,7 +19,7 @@
 //! 6. noise reduction → sharpening
 //! 7. grain → output
 //!
-//! Spot removal ([`crate::retouch`]) runs at the end of step 1. Masks
+//! Spot removal ([`crate::retouch`]), then red eyes ([`crate::red_eye`]), run at the end of step 1. Masks
 //! ([`crate::mask`]) are drawn then, and each local slider acts through them
 //! right after its global counterpart.
 //!
@@ -53,12 +53,13 @@ use crate::mask::Masks;
 use crate::negative::{Negative, NegativeType};
 use crate::primaries::CameraCalibration;
 use crate::raw::{CameraImage, neutral_for_xy, xy_for_neutral};
+use crate::red_eye::RedEyes;
 use crate::retouch::Spots;
 use crate::tone::{self, ParametricCurve, ToneControls};
 use crate::transform::{Transform, UprightMode};
 use crate::{
-    dehaze, detail, effects, fade, lens, local, local_tone, mask, negative, primaries, retouch,
-    upright,
+    dehaze, detail, effects, fade, lens, local, local_tone, mask, negative, primaries, red_eye,
+    retouch, upright,
 };
 
 mod camera;
@@ -161,7 +162,7 @@ pub fn render(img: &CameraImage, s: &DevelopSettings) -> ProPhotoImage {
 }
 
 /// The photo with its edit up to the end of stage 2 (crop, lens, film
-/// negative, Fade Restoration, white balance, Exposure, Defringe, spots, the
+/// negative, Fade Restoration, white balance, Exposure, Defringe, spots, red eyes, the
 /// masks' light, Dehaze, glow, highlight roll-off) and nothing after: flat,
 /// scene-linear ProPhoto, for a master other editors continue from. It is the
 /// pass `measure_globals` stops at, so the two cannot differ.
@@ -278,6 +279,27 @@ pub fn render_region(
     window: Rect,
     globals: &Globals,
 ) -> ProPhotoImage {
+    region(img, s, window, globals, false)
+}
+
+/// [`render_region`] up to the end of stage 2, as [`render_master`]: the
+/// scene's light, before black and white, curves and the base look.
+pub(crate) fn scene_region(
+    img: &CameraImage,
+    s: &DevelopSettings,
+    window: Rect,
+    globals: &Globals,
+) -> ProPhotoImage {
+    region(img, s, window, globals, true)
+}
+
+fn region(
+    img: &CameraImage,
+    s: &DevelopSettings,
+    window: Rect,
+    globals: &Globals,
+    measure_only: bool,
+) -> ProPhotoImage {
     let s = solve_upright(img, s);
     let (w, h) = output_size(img, &s);
     let x = window.x.min(w.saturating_sub(1));
@@ -292,6 +314,7 @@ pub fn render_region(
     let pass = Pass {
         window: Some(work),
         given: Some(globals),
+        measure_only,
         ..Pass::default()
     };
     let (out, _) = develop(img, &s, pass);
@@ -390,11 +413,10 @@ fn plan(img: &CameraImage, s: &DevelopSettings, window: Rect, reach: usize) -> R
         ],
         reach as f64,
     );
-    let spots = retouch::footprints(
-        &s.spots,
-        (img.width, img.height),
-        s.crop.rendered(img.width, img.height).as_ref(),
-    );
+    let frame = (img.width, img.height);
+    let crop = s.crop.rendered(img.width, img.height);
+    let mut spots = retouch::footprints(&s.spots, frame, crop.as_ref());
+    spots.extend(red_eye::footprints(&s.red_eyes, frame, crop.as_ref()));
     // A spot writing into the area reads its surroundings and its donor;
     // those may hold other spots in turn.
     for _ in 0..=spots.len() {
@@ -550,7 +572,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
 
     stages.mark("negative+matrix");
 
-    // Spot removal, then masks drawn on the photo as it is now, Defringe
+    // Spot removal and red eyes, then masks drawn on the photo as it is now, Defringe
     // (global and local), then the local light sliders.
     retouch::apply_in(
         &mut out,
@@ -559,6 +581,8 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
         crop.as_ref(),
         &tile,
     );
+    let frame = (img.width, img.height);
+    red_eye::apply_in(&mut out, &s.red_eyes, frame, crop.as_ref(), &tile);
     let base_curve = crate::base_curve::of(img, s, profile);
     let base = match s.base_look_for(img.rendered) {
         BaseLook::Default => Base::Curve(&base_curve),

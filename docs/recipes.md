@@ -5,7 +5,7 @@ Each recipe lists the places a change touches, in order. A test (`crates/amb-cli
 ## Done means it works as asked
 
 - **Run the exact commands the request names**, as written, and read their output. "Tests pass" is not enough when the request says `amb do photo.nef "amb:LUTAmount=50"` should work.
-- **For a test photo:** `amb testimage colorchecker photo.dng` (also `ramp`, `hue`, `edges`, `negative`, `dust`). Then:
+- **For a test photo:** `amb testimage colorchecker photo.dng` (also `ramp`, `hue`, `edges`, `negative`, `dust`, `eyes`). Then:
   - `amb do photo.dng "Name=value"` to edit it;
   - `amb stats photo.dng --json` to see the result as numbers;
   - `amb render photo.dng out.jpg` to export it.
@@ -21,14 +21,16 @@ Each recipe lists the places a change touches, in order. A test (`crates/amb-cli
   ```sh
   amb testimage colorchecker /tmp/ui/test.dng
   amb testimage ramp /tmp/ui/more/other.dng      # browse.js shows a second folder too
+  amb testimage eyes /tmp/ui/.eyes/eyes.dng      # for red-eye.js
   DISPLAY=:99 ambrotype --ui-test crates/amb-gui/tests/ui/smoke.js /tmp/ui/test.dng
   ```
   It prints each step and exits 0 when all pass. A script is the body of an async function of `t` (`ui/core/uitest.js`): `t.step(name, fn)`, `t.setSlider("Exposure2012", 1)`, `t.key("Ctrl+Z")`, `t.click(selector)`, `t.until(what, () => cond)`, `t.expect(ok, what)`, `t.row(name)`, `t.setting(name)`, `t.visible(el)`. Save dialogs don't open: exports go to a temporary folder. A `console.error` or an uncaught error fails the run. Use a fresh config folder (`XDG_CONFIG_HOME`) so your own settings don't change the result. CI runs every script in that folder on Linux, in order, with one settings folder; run them the same way before pushing a UI change (the UI is built into the binary, so build first):
   ```sh
   cargo build -p amb-gui -p amb-cli
-  T=/tmp/ui-check && rm -rf $T && mkdir -p $T/more
+  T=/tmp/ui-check && rm -rf $T && mkdir -p $T/more $T/.eyes
   target/debug/amb testimage colorchecker $T/test.dng
   target/debug/amb testimage ramp $T/more/other.dng
+  target/debug/amb testimage eyes $T/.eyes/eyes.dng
   target/debug/amb lrcat sample $T/more/Sample.lrcat $T/more/other.dng
   export XDG_CONFIG_HOME=$T/.cfg XDG_CACHE_HOME=$T/.cache XDG_DATA_HOME=$T/.data
   for t in crates/amb-gui/tests/ui/*.js; do

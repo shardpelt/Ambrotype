@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Select Object, Remove object, dust and spot finding, healing lines.
+//! Select Object, Remove object, dust and spot finding, healing lines, red eyes.
 
 use crate::*;
 use commands::photo::Executed;
@@ -391,6 +391,39 @@ pub(crate) async fn heal_line(
         Ok(Executed {
             state: s.state_info(),
             notes: Vec::new(),
+        })
+    })
+    .await?
+}
+
+/// Correct the eye pointed at, as one step; the note says why nothing was
+/// done.
+#[tauri::command]
+pub(crate) async fn red_eye_at(
+    eye: amb_ops::red_eye::Options,
+    state: tauri::State<'_, AppState>,
+) -> Res<Executed> {
+    use amb_ops::red_eye::Found;
+    let slot = state.session.clone();
+    let lens = state.lens.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = locked(&slot);
+        let s = guard.as_mut().ok_or("no photo open")?;
+        let lens = lens.get().unwrap_or_else(|| empty_lens());
+        let found = s.find_red_eye(&eye, lens);
+        let note = match &found {
+            Found::Pupil(c) | Found::AsGiven(c) => {
+                s.execute(std::slice::from_ref(c), None)?;
+                None
+            }
+            Found::Already(_) => Some("That eye is corrected already."),
+            Found::Nothing => {
+                Some("No pupil found there. Drag from its middle to its edge instead.")
+            }
+        };
+        Ok(Executed {
+            state: s.state_info(),
+            notes: note.map(String::from).into_iter().collect(),
         })
     })
     .await?

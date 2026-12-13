@@ -215,6 +215,12 @@
  "A memory card or a network drive can take a minute.": [
   "index.html"
  ],
+ "A person's pupil, red from the flash": [
+  "index.html"
+ ],
+ "A pet's pupil, glowing green, yellow, blue or white": [
+  "index.html"
+ ],
  "A polygon needs at least three corners": [
   "tools/mask-polygon.js"
  ],
@@ -1187,6 +1193,9 @@
  "Catalogue": [
   "index.html"
  ],
+ "Catchlight": [
+  "index.html"
+ ],
  "Cell": [
   "index.html"
  ],
@@ -1375,9 +1384,15 @@
  "Click a person, a car, the sky: then adjust it with a mask, remove it, move it, or soften the background.": [
   "core/keys.js"
  ],
+ "Click a pet's glowing pupil. Where it isn't found, drag from its middle to its edge.": [
+  "tools/red-eye.js"
+ ],
  "Click a print to use it. Esc closes.": [
   "develop/print-aids.js",
   "index.html"
+ ],
+ "Click a red pupil. Where it isn't found, drag from its middle to its edge.": [
+  "tools/red-eye.js"
  ],
  "Click adds · double-click removes": [
   "develop/curve.js"
@@ -1916,6 +1931,9 @@
  "Delete copy": [
   "index.html"
  ],
+ "Delete eye": [
+  "index.html"
+ ],
  "Delete mask {n}": [
   "develop/history.js"
  ],
@@ -1936,6 +1954,9 @@
  ],
  "Delete the recipe “{name}”?": [
   "dialogs/plugins.js"
+ ],
+ "Delete the selected eye's correction": [
+  "core/keys.js"
  ],
  "Delete the selected part (or mask)": [
   "core/keys.js"
@@ -2148,6 +2169,9 @@
  "Drag the edges or corners, inside to move, outside the frame to turn: the photo's straight lines show, and it snaps when one comes level (hold Alt to turn freely). Draw ⌖ (D) starts a new one. Enter applies, Esc cancels.": [
   "tools/croptool.js"
  ],
+ "Drag the eye to move its correction. Delete removes it; click another eye to correct that one.": [
+  "tools/red-eye.js"
+ ],
  "Drag the outline to where it should go.": [
   "tools/select.js"
  ],
@@ -2194,6 +2218,9 @@
   "core/keys.js"
  ],
  "Draw a new crop: press at one corner and drag to the other (D)": [
+  "index.html"
+ ],
+ "Draw a small light in the pupil, so the eye looks alive": [
   "index.html"
  ],
  "Draw lines that should be vertical or horizontal; the Transform sliders straighten them": [
@@ -3255,6 +3282,9 @@
  "How much colour detail JPEG keeps: Auto keeps it all at quality 90 and above": [
   "index.html"
  ],
+ "How much of the eye goes dark; 50 is the pupil as it was found": [
+  "index.html"
+ ],
  "How often each aperture, focal length, shutter speed, ISO, camera and lens comes up in the photos shown, and how many were kept. Click a bar to show those photos.": [
   "core/keys.js"
  ],
@@ -3737,6 +3767,9 @@
   "index.html"
  ],
  "Learn: short guided lessons": [
+  "core/keys.js"
+ ],
+ "Leave Red eye": [
   "core/keys.js"
  ],
  "Leave Select object": [
@@ -4923,6 +4956,9 @@
  "Only the ticked groups' settings come from the preset; the rest of the edit stays as it is.": [
   "develop/presets.js"
  ],
+ "Only while Red eye is open": [
+  "core/keys.js"
+ ],
  "Only while spot removal is open": [
   "core/keys.js"
  ],
@@ -5289,6 +5325,9 @@
  "Perspective": [
   "index.html"
  ],
+ "Pet eye": [
+  "index.html"
+ ],
  "Photo": [
   "core/keys.js",
   "core/menu.js"
@@ -5548,6 +5587,9 @@
  "Punchy": [
   "index.html"
  ],
+ "Pupil size": [
+  "index.html"
+ ],
  "Purple": [
   "core/keys.js",
   "develop/touch.js",
@@ -5723,6 +5765,7 @@
   "tools/croptool.js",
   "tools/guided.js",
   "tools/masks.js",
+  "tools/red-eye.js",
   "tools/select.js",
   "tools/spots.js"
  ],
@@ -5751,6 +5794,29 @@
   "develop/touch.js",
   "index.html",
   "looks/layout.js"
+ ],
+ "Red eye": [
+  "core/keys.js",
+  "index.html",
+  "tools/toolblocks.js"
+ ],
+ "Red eye is switched off in this photo's edit (Red eye on), so these corrections don't show.": [
+  "tools/red-eye.js"
+ ],
+ "Red eye: click a pupil": [
+  "tools/red-eye.js"
+ ],
+ "Red eye…": [
+  "index.html"
+ ],
+ "Red pupils from a flash, or a pet's glowing eyes": [
+  "tools/toolblocks.js"
+ ],
+ "Red pupils from a flash, or a pet's glowing eyes: click each one (Shift+E)": [
+  "index.html"
+ ],
+ "Red pupils from a flash, or a pet's glowing eyes: click each one and it goes dark.": [
+  "core/keys.js"
  ],
  "Red: clipped highlights, blue: crushed shadows.": [
   "core/keys.js"
@@ -6628,6 +6694,9 @@
   "develop/presets.js"
  ],
  "Share…": [
+  "index.html"
+ ],
+ "Shift+E or Esc": [
   "index.html"
  ],
  "Shift-click adds more of it, Alt-click takes a part away. Then pick what to do with it.": [
@@ -9116,6 +9185,9 @@
  ],
  "{n} couldn't be moved: {error}": [
   "library/organise.js"
+ ],
+ "{n} eye|{n} eyes": [
+  "tools/red-eye.js"
  ],
  "{n} failed": [
   "library/batch-export.js"

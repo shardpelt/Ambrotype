@@ -174,6 +174,21 @@ pub fn command_schema() -> Value {
             variant("cmd", "remove_spot", "Remove a spot.", json!({
                 "spot": { "type": "integer", "minimum": 0 }
             }), &["spot"]),
+            variant("cmd", "add_red_eye", "Correct a red eye (or with pet a pet's glowing eye): the flash's colour is taken out of the pupil and it goes dark. `amb red-eye` finds the pupil at a point and gives this command. Stored in Lightroom's RedEyeInfo.", json!({
+                "at": { "type": "array", "items": { "type": "number" }, "description": "[x, y] pupil centre, fractions of the uncropped photo in stored orientation." },
+                "size": { "type": "array", "items": { "type": "number" }, "description": "[x, y] the pupil's radius, as a fraction of the photo's width and of its height (0.0002 to 0.25)." },
+                "pet": { "type": "boolean", "default": false, "description": "A pet's eye: any colour of glow." },
+                "pupil_size": { "type": "number", "minimum": 0, "maximum": 100, "default": 50, "description": "How much of the eye goes dark, against size (50 is size itself)." },
+                "darken": { "type": "number", "minimum": 0, "maximum": 100, "default": 50 },
+                "catchlight": { "type": "boolean", "default": true, "description": "Draw a catchlight in a pet's eye." }
+            }), &["at", "size"]),
+            variant("cmd", "set_red_eye", "Change a corrected eye: at, size, pet, pupil_size, darken, catchlight, catchlight_at ([x, y] in the pupil's box, 0.5 the middle).", json!({
+                "eye": { "type": "integer", "minimum": 0, "description": "Eye position from 0, as list_red_eyes shows it." },
+                "values": { "type": "object" }
+            }), &["eye", "values"]),
+            variant("cmd", "remove_red_eye", "Remove a red eye correction.", json!({
+                "eye": { "type": "integer", "minimum": 0 }
+            }), &["eye"]),
             variant("cmd", "save_snapshot", "Keep the current settings as a named snapshot, kept with the photo (replaces a snapshot of that name). Not an edit: no history step.", json!({
                 "name": snapshot_name()
             }), &["name"]),
@@ -217,6 +232,7 @@ pub fn query_schema() -> Value {
             }), &["name"]),
             variant("query", "list_groups", "All setting groups with labels, descriptions and counts.", json!({}), &[]),
             variant("query", "list_spots", "Every spot: kind, position, radius, source, feather, opacity.", json!({}), &[]),
+            variant("query", "list_red_eyes", "Every corrected red or pet eye: position, pupil size, sliders, and whether red eye correction is on.", json!({}), &[]),
             variant("query", "list_snapshots", "The snapshots: name, number of settings, and whether each matches the current settings.", json!({}), &[]),
             variant("query", "list_masks", "Every mask with its name, amount, local sliders (UI units) and parts (kind, mode, invert, geometry).", json!({}), &[]),
         ]
@@ -483,6 +499,19 @@ mod tests {
                 values: json!({"radius": 0.03}).as_object().cloned().unwrap(),
             },
             Command::RemoveSpot { spot: 0 },
+            Command::AddRedEye {
+                at: [0.3, 0.4],
+                size: [0.01, 0.015],
+                pet: true,
+                pupil_size: 50.0,
+                darken: 50.0,
+                catchlight: true,
+            },
+            Command::SetRedEye {
+                eye: 0,
+                values: json!({"darken": 70}).as_object().cloned().unwrap(),
+            },
+            Command::RemoveRedEye { eye: 0 },
             Command::SaveSnapshot {
                 name: "Warm".into(),
             },
@@ -527,6 +556,7 @@ mod tests {
             Query::ListGroups,
             Query::ListMasks,
             Query::ListSpots,
+            Query::ListRedEyes,
             Query::ListSnapshots,
         ];
         for q in queries {

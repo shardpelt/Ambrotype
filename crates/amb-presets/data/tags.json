@@ -2243,7 +2243,7 @@
    "min": null,
    "max": null,
    "default": true,
-   "status": "planned"
+   "status": "approx"
   },
   {
    "name": "EnhanceDenoiseAlreadyApplied",

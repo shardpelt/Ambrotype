@@ -199,6 +199,9 @@ Every command returns a diff: a list of `{name, before, after}` where `null` mea
 | `add_spot` | `at`, `radius`?, `kind`?, `source`?, `feather`?, `opacity`?, `points`? | A round heal (default) or clone spot; with `points` ([x, y] list) a brushed spot along them (`radius` is the brush's, `source` is where the stroke's bounding-box centre copies from); see [Spot removal](#spot-removal). |
 | `set_spot` | `spot`, `values` | `at`, `radius`, `source` (null to search again), `kind`, `feather`, `opacity`, `active`. |
 | `remove_spot` | `spot` | |
+| `add_red_eye` | `at`, `size`, `pet`?, `pupil_size`?, `darken`?, `catchlight`? | Corrects a red eye, or with `pet` a pet's glowing one; `size` is the pupil's half-width and half-height. See [Red eye](#red-eye). |
+| `set_red_eye` | `eye`, `values` | `at`, `size`, `pet`, `pupil_size`, `darken`, `catchlight`, `catchlight_at`. |
+| `remove_red_eye` | `eye` | |
 | `save_snapshot` | `name` | Keeps the current settings as a named snapshot, stored with the photo (replaces one of that name). Not an edit: no undo step. Save one before trying a different direction. |
 | `apply_snapshot` | `name` | Sets every setting to the snapshot's, as one undoable step. |
 | `rename_snapshot` | `name`, `to` | |
@@ -223,6 +226,7 @@ Validation:
 | `list_groups` | | all groups with labels, descriptions, tag counts and how many are set |
 | `list_masks` | | every mask: name, amount, active, local sliders (UI units), parts with kind, mode, invert and geometry |
 | `list_spots` | | every spot: kind, position, radius, source, feather, opacity |
+| `list_red_eyes` | | every corrected eye: red or pet, position, size, pupil size, darken |
 | `list_snapshots` | | every snapshot: name, number of settings, and whether it matches the current settings |
 
 ```json
@@ -281,6 +285,12 @@ Spots are Lightroom's own `RetouchAreas`. Positions are fractions of the uncropp
 ```
 
 A heal copies from the source and matches the surroundings; a clone copies as is. Without `source` the engine picks a donor nearby each time it renders; render and look, and give an explicit `source` if it picked badly. `kind: "remove"` makes a Remove spot with no source: AI Remove fills it with what belongs there when its model is installed (Settings → AI models), and heals it from a nearby area otherwise. Lightroom's content-aware and generative spots are filled the same way.
+
+## Red eye
+
+Corrected eyes are Lightroom's own `RedEyeInfo`. Don't guess a pupil's size: point at the eye and let `amb red-eye` find it.
+
+`amb red-eye PHOTO --at 0.31,0.30;0.69,0.30` shows the pupil found at each point (fractions of the uncropped photo in stored orientation); `--apply` corrects them as one step. `--pet` is for a pet's eyes, which glow green, yellow, blue or white. Where no pupil is found, `--radius 0.013` (a fraction of the photo's width) takes a circle as given. An eye already corrected is left alone, so running it again is safe. `--pupil` and `--darken` (0 to 100, 50 is normal) are Lightroom's two sliders. Over MCP, `list_red_eyes` shows them and `add_red_eye` needs the `size`.
 
 ## Importing photos
 

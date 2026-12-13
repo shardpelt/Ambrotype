@@ -11,10 +11,10 @@
 //! - [`Command`]: undoable edits (`set_param`, `adjust_param`, `reset_param`,
 //!   `reset_group`, `apply_preset`, the [`masks`] commands `add_mask`,
 //!   `set_mask`, `paint_mask`, `remove_mask`, `duplicate_mask`, `move_mask`, the [`spots`] commands
-//!   `add_spot`, `set_spot`, `remove_spot`, and `undo`, `redo`), validated
+//!   `add_spot`, `set_spot`, `remove_spot`, the [`red_eyes`] commands `add_red_eye`, `set_red_eye`, `remove_red_eye`, and `undo`, `redo`), validated
 //!   against the tag registry. Each returns an [`Outcome`] with a diff.
 //! - [`Query`]: read-only requests (`get_param`, `list_params`, `describe`,
-//!   `list_groups`, `list_masks`, `list_spots`).
+//!   `list_groups`, `list_masks`, `list_spots`, `list_red_eyes`).
 //! - [`schema`]: JSON Schemas for both; [`reference`]: the generated settings
 //!   reference; [`catalog`]: tag descriptions and name suggestions.
 //! - [`compact`]: the one-line edit syntax (`exp=+0.5 con+=10`); [`card`]:
@@ -28,6 +28,7 @@ pub mod convert;
 pub mod edit;
 pub mod guides;
 pub mod masks;
+pub mod red_eyes;
 pub mod reference;
 pub mod schema;
 pub mod sidecar;

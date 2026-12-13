@@ -47,6 +47,7 @@ async function openPath(path) {
     }
     masksPhotoChanged();
     spotsPhotoChanged();
+    exitRedEye();
     const wasRendered = !!ui.info?.rendered;
     ui.info = r.info;
     framePhotoChanged();

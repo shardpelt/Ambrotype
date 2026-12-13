@@ -304,6 +304,18 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         });
     }
 
+    if !s.red_eyes.is_empty() {
+        let eyes = s.red_eyes.clone();
+        let frame = (img.width, img.height);
+        let crop = s.crop.rendered(img.width, img.height);
+        steps.push(Step::Cpu {
+            name: "red eye",
+            run: Box::new(move |out| {
+                crate::red_eye::apply_in(out, &eyes, frame, crop.as_ref(), &tile);
+            }),
+        });
+    }
+
     // Masks are drawn once, here, on the photo as it is after spot removal,
     // and applied with the engine's own code wherever the CPU applies them.
     // Defringe comes next (masks can hold it back or add to it).

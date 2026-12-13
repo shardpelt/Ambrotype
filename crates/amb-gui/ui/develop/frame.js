@@ -141,7 +141,7 @@ async function refreshFrameSpecs() {
 }
 
 // Tools that line their canvases up with the photo, and the 100% view.
-const frameBlocked = () => ui.crop.on || mk.on || sp.on || ui.zoom.on || Boolean(sbs.layout) || (typeof gu !== "undefined" && gu.on);
+const frameBlocked = () => ui.crop.on || mk.on || sp.on || redEye.on || ui.zoom.on || Boolean(sbs.layout) || (typeof gu !== "undefined" && gu.on);
 
 function drawFrame() {
   const img = $("preview");

@@ -52,7 +52,8 @@ USAGE:
     amb edit <SIDECAR.xmp> --commands <CMDS.json|-> [--out <NEW.xmp|.json>] [--dry-run] [--ai-ok] [--brief] [--json]
                                             Apply protocol commands (set_param, adjust_param, reset_param,
                                             reset_group, apply_preset, add_mask, set_mask, paint_mask,
-                                            remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot, undo, redo)
+                                            remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot,
+                                            add_red_eye, set_red_eye, remove_red_eye, undo, redo)
                                             as one transaction,
                                             print the diff and write the sidecar (other XMP metadata kept)
     amb match <PHOTO> <REF>... [--apply] [--parts wb,tone,curve,detail,color,grading,hsl] [--explain] [--out PRESET.xmp] [--json]
@@ -133,13 +134,23 @@ USAGE:
                                             --area looks harder for faint dust in a box (photo fractions);
                                             --along does so along a stroke, within R of it (a fraction of
                                             the long side, e.g. 0.01)
+    amb red-eye <PHOTO> --at X,Y;X,Y;… [--pet] [--radius R] [--pupil 0-100] [--darken 0-100]
+                        [--no-catchlight] [--apply] [--json]
+                                            Red eyes from a flash, or with --pet a pet's glowing ones:
+                                            finds the pupil at each point (fractions of the photo as
+                                            stored, before its crop and turn) and makes it dark. Shows
+                                            them; --apply corrects them as one undoable step. An eye
+                                            already corrected is left alone. --radius: about the pupil's
+                                            size (a fraction of the width), taken as given where no pupil
+                                            is found; --pupil and --darken are Lightroom's two sliders
+                                            (50); --no-catchlight draws none in a pet's eye
     amb stats <PHOTO> [--preset P] [--amount A] [--json]
                                             The photo developed small (with its edit, or a preset) as a
                                             few numbers instead of a picture: L* percentiles, clipped
                                             shadows and highlights, midtone colour cast, chroma
     amb query <SIDECAR.xmp> --queries <QUERIES.json|->
                                             Answer protocol queries (get_param, list_params, describe,
-                                            list_groups, list_masks, list_spots) as JSON
+                                            list_groups, list_masks, list_spots, list_red_eyes) as JSON
     amb protocol schema [command|query]     Print the JSON Schema of commands and queries
     amb negative analyze <RAW>... [--slides] [--out ROLL.xmp] [--json]
                                             Estimate film base, levels and midtone of scanned negatives

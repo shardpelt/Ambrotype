@@ -14,10 +14,13 @@ impl DevelopState {
         match cmd {
             Command::SetParam { name, value } => {
                 // These lists skip the caps and ranges of their own commands.
-                if matches!(name.as_str(), "MaskGroupBasedCorrections" | "RetouchAreas") {
+                if matches!(
+                    name.as_str(),
+                    "MaskGroupBasedCorrections" | "RetouchAreas" | "RedEyeInfo"
+                ) {
                     return Err(Error::InvalidValue {
                         name: name.clone(),
-                        reason: "Masks and spots change through their own commands (add_mask, add_spot, …)."
+                        reason: "Masks, spots and red eyes change through their own commands (add_mask, add_spot, add_red_eye, …)."
                             .into(),
                     });
                 }
@@ -112,6 +115,26 @@ impl DevelopState {
             Command::AddSpot { .. } => plan_add_spot(cmd, next, clamped)?,
             Command::SetSpot { spot, values } => spots::set(next, *spot, values, clamped)?,
             Command::RemoveSpot { spot } => spots::remove(next, *spot)?,
+            Command::AddRedEye {
+                at,
+                size,
+                pet,
+                pupil_size,
+                darken,
+                catchlight,
+            } => {
+                let eye = red_eyes::NewEye {
+                    at: *at,
+                    size: *size,
+                    pet: *pet,
+                    pupil_size: *pupil_size,
+                    darken: *darken,
+                    catchlight: *catchlight,
+                };
+                red_eyes::add(next, &eye, clamped)?;
+            }
+            Command::SetRedEye { eye, values } => red_eyes::set(next, *eye, values, clamped)?,
+            Command::RemoveRedEye { eye } => red_eyes::remove(next, *eye)?,
             Command::Undo
             | Command::Redo
             | Command::SaveSnapshot { .. }

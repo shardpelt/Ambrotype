@@ -189,6 +189,7 @@ impl DevelopSettings {
         s.masks = masks;
         let (spots, spot_notes) = Spots::from_settings(settings);
         s.spots = spots;
+        s.red_eyes = RedEyes::from_settings(settings);
         let registry = amb_presets::registry::Registry::builtin();
         let mut not_rendered: Vec<String> = settings
             .keys()

@@ -174,12 +174,12 @@ fn tools() -> Value {
     let mut list = json!([
         {
             "name": "describe_photo",
-            "description": "Camera, lens, exposure and capture time of a photo, its rating, flag, label and keywords, and its current edit: the settings that differ from the defaults, masks, spots, and settings that don't render yet.",
+            "description": "Camera, lens, exposure and capture time of a photo, its rating, flag, label and keywords, and its current edit: the settings that differ from the defaults, masks, spots, corrected red eyes, and settings that don't render yet.",
             "inputSchema": { "type": "object", "properties": { "photo": photo }, "required": ["photo"] },
         },
         {
             "name": "edit_photo",
-            "description": "Apply edit commands to a photo's XMP sidecar as one undoable step: set_param, adjust_param, reset_param, reset_group, apply_preset, add_mask, set_mask, paint_mask, remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot, save_snapshot, apply_snapshot, rename_snapshot, delete_snapshot, undo, redo. Values outside a setting's range are clamped and reported. Give either commands (JSON) or do, a compact line such as \"exp=+0.5 con+=10 hl=-40 reset:hsl\" (Name=v, Name+=d, Name-=d, reset:X, preset:PATH[@amount], sky:Name=v,… for a sky mask with those sliders (subject:, background:, people: likewise), snap:N, load:N, undo, redo; short names temp tint exp con hl sh wh bl tex cla deh vib sat sharp nr cnr vig grain). With do (or brief) the reply lists only the net changes. Use dry_run first and show the user the diff. An edit that adds the photo's first AI part is refused until you ask the user and send it again with ai_ok.",
+            "description": "Apply edit commands to a photo's XMP sidecar as one undoable step: set_param, adjust_param, reset_param, reset_group, apply_preset, add_mask, set_mask, paint_mask, remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot, add_red_eye, set_red_eye, remove_red_eye, save_snapshot, apply_snapshot, rename_snapshot, delete_snapshot, undo, redo. Values outside a setting's range are clamped and reported. Give either commands (JSON) or do, a compact line such as \"exp=+0.5 con+=10 hl=-40 reset:hsl\" (Name=v, Name+=d, Name-=d, reset:X, preset:PATH[@amount], sky:Name=v,… for a sky mask with those sliders (subject:, background:, people: likewise), snap:N, load:N, undo, redo; short names temp tint exp con hl sh wh bl tex cla deh vib sat sharp nr cnr vig grain). With do (or brief) the reply lists only the net changes. Use dry_run first and show the user the diff. An edit that adds the photo's first AI part is refused until you ask the user and send it again with ai_ok.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -195,7 +195,7 @@ fn tools() -> Value {
         },
         {
             "name": "query_photo",
-            "description": "Read-only questions about a photo's edit: get_param, list_params (optionally by group), describe (a setting's documentation and value), list_groups, list_masks, list_spots, list_snapshots.",
+            "description": "Read-only questions about a photo's edit: get_param, list_params (optionally by group), describe (a setting's documentation and value), list_groups, list_masks, list_spots, list_red_eyes, list_snapshots.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -482,6 +482,7 @@ fn describe(p: &Path) -> Result<Value, String> {
         "edit": q(json!({ "query": "list_params" })),
         "masks": q(json!({ "query": "list_masks" })),
         "spots": q(json!({ "query": "list_spots" })),
+        "red_eyes": q(json!({ "query": "list_red_eyes" })),
         "snapshots": q(json!({ "query": "list_snapshots" })),
         "not_rendered": not_rendered,
     }))

@@ -58,6 +58,7 @@ const TOOL_BLOCKS = {
     { id: "remove", label: "AI Remove", hint: "Click or brush over something", run: () => spotFlow("remove") },
     { id: "heal", label: "Heal", hint: "Blemishes and specks", run: () => spotFlow("heal") },
     { id: "dust", label: "Find dust", hint: "Specks and hairs on a scan", run: async () => { await enterSpots(); if (sp.on) findDust(); } },
+    { id: "red-eye", label: "Red eye", hint: "Red pupils from a flash, or a pet's glowing eyes", run: () => enterRedEye() },
     { id: "subject", label: "Select subject", hint: "AI mask of the main subject", run: () => maskFlow("subject") },
     { id: "people", label: "Select people", hint: "AI mask of everyone", run: () => maskFlow("people") },
     { id: "background", label: "Select background", hint: "Everything but the subject", run: () => maskFlow("background") },

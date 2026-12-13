@@ -41,7 +41,7 @@ function agentList() {
 
 // What is on screen: the open photo, the task, the tool and the library's selection.
 function agentState() {
-  const tools = { crop: "crop", masks: "masks", spots: "spots", select: "select" };
+  const tools = { crop: "crop", masks: "masks", spots: "spots", redeye: "red eye", select: "select" };
   return { ok: true, photo: ui.info?.path ?? null, view: currentTask(), tool: tools[keyContext()] ?? null, library_selection_count: lib.selected.size };
 }
 

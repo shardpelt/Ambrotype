@@ -40,7 +40,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 - Preset Amount scaling.
 - AI-free mode (`ai_free.rs`): the process-wide switch, `check()` and `check_use()` (a model that only looks, `Use::Looks`, passes), `GATED_HOOKS` and `LOOKING_HOOKS`, and `left_out()` naming the AI parts an edit holds. The registry marks AI settings (`"ai": true`) and AI mask and spot kinds (`ai_mask_kinds`, `ai_mask_subtypes`, `ai_spot_kinds`) in `data/tags.json`. Design and rules: [design/ai-free.md](design/ai-free.md).
 - The mask model (`masks.rs`): Lightroom's correction tags, slider units, parts.
-- Spots (`retouch.rs`).
+- Spots (`retouch.rs`) and red eyes (`red_eye.rs`: `RedEyeInfo`'s strings, with the fields we don't read kept).
 - `linked.rs`: where a sidecar's text comes from when a Lightroom catalogue is opened in place (the newer of the file and the catalogue's copy).
 
 ### `amb-protocol`
@@ -49,6 +49,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
   - `set/adjust/reset_param`, `apply_preset`, `set_film_stock` (a stock's id, grain and glow in one step; reads `amb_presets::stocks`).
   - Mask commands: `add/set/paint/remove/duplicate/move_mask`, `list_masks`.
   - Spot commands: `add/set/remove_spot`, `list_spots`.
+  - Red eye commands (`red_eyes.rs`): `add/set/remove_red_eye`, `list_red_eyes`.
   - Snapshots: `save/apply/rename/delete_snapshot`, `list_snapshots`.
   - Undo and redo. Grouped commands (a plugin's, a preset's) are one undo step.
 - While AI-free mode is on, `refuse_ai` refuses every command that would add an AI setting, mask part or spot (presets, snapshots, undo and redo too).
@@ -161,6 +162,7 @@ Operations on photos:
   - For a box without it, the Subject model on just the box.
   - Its outline is covered by dabs.
   - The Spot panel's Remove object….
+- Red and pet eyes (`red_eye.rs`, over `amb_engine::red_eye`): the pupil at a point to an `add_red_eye` command; `amb red-eye`, the Red eye tool. [design/red-eye.md](design/red-eye.md).
 - Dust and hairs to heal spots (`dust.rs`, over `amb_engine::dust`):
   - `amb dust`, the Spot panel's Find dust.
   - `area_image` and `along_image` look harder in a box or along a stroke (`find_in`, `find_along`, `GUIDED_DUST`); `amb dust --area`, `--along`; the Spot panel's Alt-drag and Find in stroke.
@@ -224,7 +226,7 @@ amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
      → a look's table and curve, when the edit names one of Adobe's raw looks or a Camera Matching profile (looks.rs, data/looks.json)
      (a camera profile, profile.rs: its matrices, hue/sat map, exposure offset, look table)
      → Exposure → Calibration shadow tint → Defringe
-     → spot removal (heal, clone and AI Remove, retouch/) → masks drawn (alpha per mask, mask/; polygon parts mask/polygon.rs, Auto mask strokes guided by the OkLab image in brush.rs)
+     → spot removal (heal, clone and AI Remove, retouch/) → red eye and pet eye (red_eye/) → masks drawn (alpha per mask, mask/; polygon parts mask/polygon.rs, Auto mask strokes guided by the OkLab image in brush.rs)
      → local Exposure, Temp, Tint
   2  Dehaze (then local Dehaze) → glow: Lightroom's (Glow, GlowStyle …, glow/styled.rs), then ours: halation, bloom, diffusion, motion, streak (amb:Halation … amb:GlowSoftness, glow/) → highlight roll-off (amb:HighlightRolloff, rolloff.rs)
      → Point Color (point_color.rs) → HSL or the B&W mix, Saturation, Vibrance (mixer.rs) → post-crop vignette (effects/vignette.rs)
@@ -298,6 +300,7 @@ Speed today: a 24 MP raw with a typical edit renders in about 3.5 s on a 4-core 
     - White-balance picker, clipping overlay, point-curve editor (RGB and per channel), colour-grading wheels.
     - Crop and straighten tool: draw a crop corner to corner like a screenshot, then adjust; aspect lock, size presets ([design/crop.md](design/crop.md)).
     - Mask tool (`ui/tools/masks.js`, `ui/tools/mask-draw.js`, `ui/tools/mask-panel.js`): linear, radial, brush, luminance and colour range masks with add/subtract/intersect and local sliders, drawn on the photo through `mask_frame`'s map ([design/masks.md](design/masks.md)).
+    - Red eye (`ui/tools/red-eye.js`): red eyes and pet eyes; a click finds the pupil (`red_eye_at`), a drag gives it. [design/red-eye.md](design/red-eye.md).
     - Spot removal (`ui/tools/spots.js`): heal and clone spots with a suggested donor, and Remove spots filled by AI Remove (`spot_source`). Find dust adds a heal spot per speck and hair (`find_dust`); Alt-drag a box and Find in stroke look harder where pointed (`find_dust_in`, `find_dust_along`, `ui/tools/spots-dust.js`). [design/spot-removal.md](design/spot-removal.md), [design/dust.md](design/dust.md).
   - Guided Upright: guides drawn on the photo, which the Transform sliders straighten ([design/transform.md](design/transform.md)).
   - film negatives ([design/film-negatives.md](design/film-negatives.md)): Pick base, the base measured on the whole scan, the levels inside the crop, Auto off (every frame printed alike on a fixed density range), Expired film and Cast removal along the greys, and the paper curve (grades, split grade, preflash).
@@ -446,6 +449,6 @@ Speed today: a 24 MP raw with a typical edit renders in about 3.5 s on a 4-core 
 
 - **A native GPU viewport.** The editor is complete (above), but previews are developed on the GPU and still sent to the page as JPEGs. All remaining gaps are listed in [GAPS.md](GAPS.md).
 - GPU versions of spot removal and masks (they run as CPU steps inside the GPU preview), and caching per stage (region renders exist for the 100% view).
-- Red eye, and reading Lightroom's own Guided Upright guides ([design/transform.md](design/transform.md)).
+- Reading Lightroom's own Guided Upright guides ([design/transform.md](design/transform.md)).
 - Adobe-like colour per camera: without a camera profile (DCP) on the computer, the tone is our fit to Lightroom's (`amb-engine`'s `base_curve.rs`), and so is the colour (`camera_colour.rs`, numbers in `data/camera-colour.json`): one hue, saturation and value table for every camera, and for ten cameras an exposure, two colour and two forward matrices.
 - Masks, crop and spots from the assistant panel ([ai/assistant.md](ai/assistant.md)).

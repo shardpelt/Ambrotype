@@ -28,6 +28,10 @@ pub const MAX_EFFECTS: usize = 64;
 /// region, and a photo has no use for more than a few dozen.
 pub const MAX_SPOTS: usize = 1_000;
 
+/// Most corrected eyes (red eye and pet eye) one edit may hold: a big group
+/// photo has a few dozen.
+pub const MAX_RED_EYES: usize = 500;
+
 /// Largest `.cube` colour table read from a path a sidecar names. The
 /// largest table we read (a 129-point cube) is about 40 MB of text.
 pub const MAX_LUT_BYTES: u64 = 64 << 20;

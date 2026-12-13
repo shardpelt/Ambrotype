@@ -488,7 +488,7 @@ Spot/remove and red-eye data with image coordinates. Specific to one image and n
 | `RetouchInfo` | Spot info (legacy) | seq |  |  | ignored in presets | Legacy spot removal data; specific to one image. |
 | `RedEyeInfo` | Red eye | seq |  |  | ignored in presets | Red eye corrections (pupil size, darken) with image coordinates; specific to one image. |
 | `EnableRetouch` | Spot removal on | bool | true / false | true | rendered (approx.) | Spot removal switch. False leaves the heal and clone spots out of the render. |
-| `EnableRedEye` | Red eye on | bool | true / false | true | planned | Red eye switch. Red eye isn't rendered yet. |
+| `EnableRedEye` | Red eye on | bool | true / false | true | rendered (approx.) | Switch off to show the photo without its red eye and pet eye corrections; they stay in the edit. |
 
 <a id="enhance"></a>
 

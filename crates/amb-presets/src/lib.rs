@@ -17,6 +17,7 @@ pub mod looks;
 pub mod lrtemplate;
 pub mod masks;
 pub mod process;
+pub mod red_eye;
 pub mod registry;
 pub mod report;
 pub mod retouch;

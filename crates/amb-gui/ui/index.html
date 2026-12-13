@@ -151,6 +151,7 @@
       <canvas id="crop-canvas" class="crop-canvas" hidden></canvas>
       <canvas id="mask-canvas" class="crop-canvas mask-canvas" hidden></canvas>
       <canvas id="spot-canvas" class="crop-canvas spot-canvas" hidden></canvas>
+      <canvas id="red-eye-canvas" class="crop-canvas spot-canvas" hidden></canvas>
       <canvas id="select-canvas" class="crop-canvas spot-canvas" hidden></canvas>
       <!-- Select object's actions, right by what's selected (select.js). -->
       <div id="select-bar" class="select-bar" hidden>
@@ -298,11 +299,33 @@
         <div class="row"><label class="inline-check" title="A brushed stroke looks harder for faint dust along it, and heals what it finds, instead of becoming one brushed spot (D). Alt-drag a box does the same in an area."><input id="spot-dust-brush" type="checkbox"><span>Find in stroke</span></label></div>
         <p class="hint" id="spot-hint"></p>
         <div class="crop-actions">
+          <button type="button" id="spot-red-eye" title="Red pupils from a flash, or a pet's glowing eyes: click each one (Shift+E)">Red eye…</button>
           <button type="button" id="spot-dust" title="Find dust and hairs on the scan and heal each with a spot">Find dust</button>
           <button type="button" id="spot-delete" title="Delete">Delete spot</button>
           <button type="button" id="spot-clear">Remove all</button>
           <span class="grow"></span>
           <button type="button" id="spot-done" class="primary" title="Q or Esc">Done</button>
+        </div>
+      </section>
+      <section id="red-eye-panel" class="crop-panel" hidden>
+        <div class="side-head"><h2>Red eye</h2><span id="red-eye-count" class="hint"></span></div>
+        <div class="crop-line segmented" id="red-eye-kind">
+          <button type="button" class="small" data-kind="red" title="A person's pupil, red from the flash">Red eye</button>
+          <button type="button" class="small" data-kind="pet" title="A pet's pupil, glowing green, yellow, blue or white">Pet eye</button>
+        </div>
+        <div class="row"><label for="red-eye-pupil" title="How much of the eye goes dark; 50 is the pupil as it was found">Pupil size</label>
+          <input id="red-eye-pupil" type="range" min="0" max="100" step="1" value="50">
+          <input id="red-eye-pupil-num" class="value" type="text" inputmode="decimal" spellcheck="false"></div>
+        <div class="row"><label for="red-eye-darken">Darken</label>
+          <input id="red-eye-darken" type="range" min="0" max="100" step="1" value="50">
+          <input id="red-eye-darken-num" class="value" type="text" inputmode="decimal" spellcheck="false"></div>
+        <div class="row" id="red-eye-catchlight-row" hidden><label class="inline-check" title="Draw a small light in the pupil, so the eye looks alive"><input id="red-eye-catchlight" type="checkbox"><span>Catchlight</span></label></div>
+        <p class="hint" id="red-eye-hint"></p>
+        <div class="crop-actions">
+          <button type="button" id="red-eye-delete" title="Delete">Delete eye</button>
+          <button type="button" id="red-eye-clear">Remove all</button>
+          <span class="grow"></span>
+          <button type="button" id="red-eye-done" class="primary" title="Shift+E or Esc">Done</button>
         </div>
       </section>
       <section id="select-panel" class="crop-panel select-panel" hidden>
@@ -2150,6 +2173,7 @@
   <script src="tools/mask-panel.js"></script>
   <script src="tools/spots.js"></script>
   <script src="tools/spots-dust.js"></script>
+  <script src="tools/red-eye.js"></script>
   <script src="tools/select.js"></script>
   <script src="develop/wheels.js"></script>
   <script src="develop/controls.js"></script>

@@ -147,6 +147,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         select::select_words,
         select::selection_apply,
         select::heal_line,
+        select::red_eye_at,
         presets::size_presets,
         presets::save_size_preset,
         presets::delete_size_preset,

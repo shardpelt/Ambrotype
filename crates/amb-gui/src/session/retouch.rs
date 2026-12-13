@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Retouching on the open photo: dust, object selection, scratches and heal sources.
+//! Retouching on the open photo: dust, object selection, scratches, red eyes and heal sources.
 
 use super::*;
 
@@ -58,6 +58,18 @@ impl Session {
     /// (fractions): the line moved onto the scratch, in pieces.
     pub fn scratch_spots(&self, from: [f64; 2], to: [f64; 2]) -> Vec<amb_protocol::Command> {
         amb_ops::dust::line_image(&self.full, from, to)
+    }
+
+    /// The correction for the eye someone points at (`amb_ops::red_eye`).
+    pub fn find_red_eye(
+        &mut self,
+        o: &amb_ops::red_eye::Options,
+        lens: &LensSources,
+    ) -> amb_ops::red_eye::Found {
+        let settings = self.state.settings().clone();
+        let develop = self.develop(&settings, lens);
+        let eyes = amb_ops::red_eye::known(&settings);
+        amb_ops::red_eye::find_image(&self.full, &develop, &eyes, o)
     }
 
     /// A donor for a new spot at `(x, y)` with `radius` (fractions; the radius

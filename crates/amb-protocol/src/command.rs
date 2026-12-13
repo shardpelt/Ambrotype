@@ -22,6 +22,15 @@ fn default_feather() -> f64 {
     50.0
 }
 
+/// The red eye sliders' middle, as Lightroom starts them.
+fn default_middle() -> f64 {
+    50.0
+}
+
+fn default_true() -> bool {
+    true
+}
+
 fn is_false(b: &bool) -> bool {
     !*b
 }
@@ -151,6 +160,30 @@ pub enum Command {
     },
     /// Remove a spot.
     RemoveSpot { spot: usize },
+    /// Correct a red eye, or with `pet` a pet's glowing one: the pupil's
+    /// centre `at` and its half-extents `size` (both `[x, y]`, fractions of
+    /// the photo's width and height), the two sliders 0-100, and for a pet
+    /// eye whether to draw a catchlight.
+    AddRedEye {
+        at: [f64; 2],
+        size: [f64; 2],
+        #[serde(default, skip_serializing_if = "is_false")]
+        pet: bool,
+        #[serde(default = "default_middle")]
+        pupil_size: f64,
+        #[serde(default = "default_middle")]
+        darken: f64,
+        #[serde(default = "default_true")]
+        catchlight: bool,
+    },
+    /// Change a corrected eye: `at`, `size`, `pet`, `pupil_size`, `darken`,
+    /// `catchlight`, `catchlight_at`.
+    SetRedEye {
+        eye: usize,
+        values: serde_json::Map<String, serde_json::Value>,
+    },
+    /// Remove a red eye correction.
+    RemoveRedEye { eye: usize },
     /// Remove a mask, or one of its parts.
     RemoveMask {
         mask: usize,
@@ -227,6 +260,11 @@ impl Command {
             ),
             Command::SetSpot { spot, .. } => format!("set_spot {spot}"),
             Command::RemoveSpot { spot } => format!("remove_spot {spot}"),
+            Command::AddRedEye { pet, .. } => {
+                format!("add_red_eye{}", if *pet { " (pet)" } else { "" })
+            }
+            Command::SetRedEye { eye, .. } => format!("set_red_eye {eye}"),
+            Command::RemoveRedEye { eye } => format!("remove_red_eye {eye}"),
             Command::SaveSnapshot { name } => format!("save_snapshot {name}"),
             Command::ApplySnapshot { name } => format!("apply_snapshot {name}"),
             Command::RenameSnapshot { name, .. } => format!("rename_snapshot {name}"),
@@ -260,6 +298,8 @@ pub enum Query {
     ListMasks,
     /// Every spot (heal and clone) with its position, size and source.
     ListSpots,
+    /// Every corrected red or pet eye, with its place, size and sliders.
+    ListRedEyes,
     /// The snapshots: name, how many settings each has, and whether it
     /// matches the current settings.
     ListSnapshots,

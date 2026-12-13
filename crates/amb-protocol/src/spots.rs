@@ -18,14 +18,14 @@ use crate::convert::{Clamp, json_number};
 
 type Fields = BTreeMap<String, Value>;
 
-fn invalid(name: impl Into<String>, reason: impl Into<String>) -> Error {
+pub(crate) fn invalid(name: impl Into<String>, reason: impl Into<String>) -> Error {
     Error::InvalidValue {
         name: name.into(),
         reason: reason.into(),
     }
 }
 
-fn clamp(name: &str, v: f64, lo: f64, hi: f64, clamped: &mut Vec<Clamp>) -> f64 {
+pub(crate) fn clamp(name: &str, v: f64, lo: f64, hi: f64, clamped: &mut Vec<Clamp>) -> f64 {
     let c = v.clamp(lo, hi);
     if c != v {
         clamped.push(Clamp {
@@ -52,7 +52,7 @@ fn parse_kind(s: &str) -> Result<SpotKind, Error> {
     }
 }
 
-fn point(name: &str, v: &serde_json::Value) -> Result<(f64, f64), Error> {
+pub(crate) fn point(name: &str, v: &serde_json::Value) -> Result<(f64, f64), Error> {
     match v.as_array().map(|a| a.as_slice()) {
         Some([x, y]) => match (json_number(x), json_number(y)) {
             (Some(x), Some(y)) if x.is_finite() && y.is_finite() => Ok((x, y)),

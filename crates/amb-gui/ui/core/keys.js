@@ -10,7 +10,7 @@
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
 // `when`: "any", "main" (crop tool closed), "crop" (crop tool open),
-// "masks", "spots", "library" (the library grid shown), or a list of them.
+// "masks", "spots", "redeye", "library" (the library grid shown), or a list of them.
 // Actions with overlapping contexts can't share a key. `photo`: needs an open photo.
 // `button`: the toolbar button whose tooltip shows the keys.
 // `isOn`: for an action that switches something on and off, whether it is on;
@@ -21,7 +21,7 @@ const LABELS = [tKey("Red"), tKey("Yellow"), tKey("Green"), tKey("Blue"), tKey("
 const LABEL_COLOURS = { Red: "#cf6a5e", Yellow: "#d2b260", Green: "#73a17c", Blue: "#6189c2", Purple: "#9580c0" };
 
 // Flag keys work everywhere but the crop tool, where X swaps the aspect.
-const FLAG_CONTEXTS = ["main", "masks", "spots", "library"];
+const FLAG_CONTEXTS = ["main", "masks", "spots", "redeye", "library"];
 
 const KEY_ACTIONS = [
   { id: "open", group: tKey("File"), label: "Open a photo", keys: ["Ctrl+O"], when: "any", button: "btn-open", run: () => openDialog() },
@@ -68,7 +68,7 @@ const KEY_ACTIONS = [
   { id: "side-by-side", isOn: () => sbs.layout === "side", group: tKey("View"), label: "Side by side", hint: "Before on the left, after on the right, each whole; zooming and panning move both. Or right-click Before / after.", keys: [], when: "any", photo: true, run: () => sbsSet(sbs.layout === "side" ? null : "side") },
   { id: "side-by-side-fill", isOn: () => sbs.layout === "fill", group: tKey("View"), label: "Side by side, filling the view", hint: "Each half filled by the photo, the same part in both; drag to move both.", keys: [], when: "any", photo: true, run: () => sbsSet(sbs.layout === "fill" ? null : "fill") },
   { id: "above-below", isOn: () => sbs.layout === "stacked", group: tKey("View"), label: "Above and below", hint: "Before above, after below, each whole; zooming and panning move both.", keys: [], when: "any", photo: true, run: () => sbsSet(sbs.layout === "stacked" ? null : "stacked") },
-  { id: "zoom", isOn: () => Boolean(ui.zoom.on), group: tKey("View"), label: "Fit / 100% view", hint: "Or click the photo; drag to pan at 100%. Right-drag a box to zoom to it.", keys: ["Z", "Space"], when: ["main", "masks", "spots", "select"], photo: true, button: "btn-zoom", run: (e) => (e.key === " " && e.target.matches("button, input, select, textarea, summary") ? false : setZoom(!ui.zoom.on, ui.zoom.cx, ui.zoom.cy)) },
+  { id: "zoom", isOn: () => Boolean(ui.zoom.on), group: tKey("View"), label: "Fit / 100% view", hint: "Or click the photo; drag to pan at 100%. Right-drag a box to zoom to it.", keys: ["Z", "Space"], when: ["main", "masks", "spots", "redeye", "select"], photo: true, button: "btn-zoom", run: (e) => (e.key === " " && e.target.matches("button, input, select, textarea, summary") ? false : setZoom(!ui.zoom.on, ui.zoom.cx, ui.zoom.cy)) },
   { id: "loupe", isOn: () => Boolean(qz.loupe), group: tKey("View"), label: "Loupe: see the part under the pointer at 100%", hint: "Scroll to magnify (100–400%). I or Esc closes it.", keys: ["I"], when: "main", photo: true, run: () => toggleLoupe() },
   { id: "proof", isOn: () => Boolean(ui.proofOn), group: tKey("View"), label: "Soft proofing", hint: "See the photo as it will export to sRGB, Adobe RGB, Display P3 or ProPhoto, and mark the colours that won't fit.", keys: ["S"], when: "main", photo: true, run: () => toggleProof() },
   { id: "frame", isOn: () => Boolean(fr.on), group: tKey("View"), label: "Frame: border and text around the photo", keys: ["Shift+B"], when: "main", photo: true, button: "btn-frame", run: () => toggleFrame() },
@@ -88,6 +88,7 @@ const KEY_ACTIONS = [
   { id: "select", group: tKey("Tools"), label: "Select object", hint: "Click a person, a car, the sky: then adjust it with a mask, remove it, move it, or soften the background.", keys: ["O"], when: ["main", "spots", "select"], photo: true, button: "btn-select", run: () => toggleSelect() },
   { id: "select-leave", group: tKey("Select object"), label: "Leave Select object", keys: ["Escape"], when: "select", run: () => (sl.moving ? (sl.moving = false, sl.offset = [0, 0], renderSelectPanel()) : exitSelect()) },
   { id: "spots", isOn: () => Boolean(sp.on), group: tKey("Tools"), label: "Spot removal", hint: "Heal or clone blemishes and distractions.", keys: ["Q"], when: "any", photo: true, button: "btn-spots", run: () => toggleSpots() },
+  { id: "red-eye", isOn: () => Boolean(redEye.on), group: tKey("Tools"), label: "Red eye", hint: "Red pupils from a flash, or a pet's glowing eyes: click each one and it goes dark.", keys: ["Shift+E"], when: "any", photo: true, run: () => toggleRedEye() },
   { id: "wb", isOn: () => Boolean(ui.picking === "white"), group: tKey("Tools"), label: "White-balance picker", hint: "Then click something neutral grey or white.", keys: ["W"], when: "main", button: "btn-wb", run: () => setPicking(ui.picking === "white" ? false : "white") },
   { id: "pick-base", group: tKey("Tools"), label: "Film negative: pick the film base", hint: "Then click the clear film between frames. In the Film Negative panel, Alt-click Pick base to measure it from the scan again.", keys: [], when: "main", photo: true, run: () => pickBaseFlow() },
   { id: "flat-field", group: tKey("Tools"), label: "Film scan: flat-field, even out the light from a shot of the bare light", hint: "Pick a photo of the light source with no film in the way (bright, not clipped). The profile is kept by name and put on this photo; pick it on others in the Film Negative panel.", keys: [], when: "main", photo: true, run: () => flatMakeFlow() },
@@ -115,6 +116,8 @@ const KEY_ACTIONS = [
   { id: "spot-visualise", group: tKey("Spot removal"), label: "Visualise spots", keys: ["A"], when: "spots", run: () => setVisualise(!sp.visualise) },
   { id: "dust-brush", group: tKey("Spot removal"), label: "Find dust in a brushed stroke", hint: "Brush over where dust is: it looks harder for faint dust along the stroke and heals what it finds. Alt-drag a box does the same in an area.", keys: ["D"], when: "spots", run: () => dustSetBrush(!dustGuided.brush) },
   { id: "spot-leave", group: tKey("Spot removal"), label: "Leave spot removal", keys: ["Escape"], when: "spots", run: () => (sp.object ? setObjectMode(false) : exitSpots()) },
+  { id: "red-eye-delete", group: tKey("Red eye"), label: "Delete the selected eye's correction", keys: ["Delete", "Backspace"], when: "redeye", run: (e) => (onControl(e) ? false : redEyeDelete()) },
+  { id: "red-eye-leave", group: tKey("Red eye"), label: "Leave Red eye", keys: ["Escape"], when: "redeye", run: () => exitRedEye() },
   { id: "mask-leave", group: tKey("Masks"), label: "Stop drawing, then leave the masks", keys: ["Escape"], when: "masks", run: () => maskEscape() },
   // Rating, labels and keywords: the open photo, or in the library the selected photos.
   ...[1, 2, 3, 4, 5].map((n) => ({ id: `rate-${n}`, group: tKey("Rating"), label: tKey("Rate {stars}"), vars: { stars: "★".repeat(n) }, keys: [String(n)], when: "any", run: () => rateKey(n) })),
@@ -166,18 +169,18 @@ const KEY_ACTIONS = [
   { id: "slider-down-more", group: tKey("Sliders"), label: "Lower the selected slider ten steps", keys: ["Shift+_"], when: "main", photo: true, run: () => nudgeSlider(-10) },
   // Zoomed in, the arrows move the photo, also with a tool open; on the
   // whole photo, ← → go to the previous or next photo (not inside a tool).
-  { id: "prev-photo", group: tKey("Photos"), label: "Previous photo in the folder", keys: ["ArrowLeft"], when: ["main", "crop", "masks", "spots", "select"], photo: true, run: (e) => (onControl(e) ? false : ui.zoom.on ? panZoom(-0.25, 0) : keyContext() === "main" ? stepPhoto(-1) : false) },
-  { id: "next-photo", group: tKey("Photos"), label: "Next photo in the folder", keys: ["ArrowRight"], when: ["main", "crop", "masks", "spots", "select"], photo: true, run: (e) => (onControl(e) ? false : ui.zoom.on ? panZoom(0.25, 0) : keyContext() === "main" ? stepPhoto(1) : false) },
-  { id: "pan-up", group: tKey("View"), label: "Move up the zoomed-in photo", keys: ["ArrowUp"], when: ["main", "crop", "masks", "spots", "select"], photo: true, run: (e) => (onControl(e) || !ui.zoom.on ? false : panZoom(0, -0.25)) },
-  { id: "pan-down", group: tKey("View"), label: "Move down the zoomed-in photo", keys: ["ArrowDown"], when: ["main", "crop", "masks", "spots", "select"], photo: true, run: (e) => (onControl(e) || !ui.zoom.on ? false : panZoom(0, 0.25)) },
+  { id: "prev-photo", group: tKey("Photos"), label: "Previous photo in the folder", keys: ["ArrowLeft"], when: ["main", "crop", "masks", "spots", "redeye", "select"], photo: true, run: (e) => (onControl(e) ? false : ui.zoom.on ? panZoom(-0.25, 0) : keyContext() === "main" ? stepPhoto(-1) : false) },
+  { id: "next-photo", group: tKey("Photos"), label: "Next photo in the folder", keys: ["ArrowRight"], when: ["main", "crop", "masks", "spots", "redeye", "select"], photo: true, run: (e) => (onControl(e) ? false : ui.zoom.on ? panZoom(0.25, 0) : keyContext() === "main" ? stepPhoto(1) : false) },
+  { id: "pan-up", group: tKey("View"), label: "Move up the zoomed-in photo", keys: ["ArrowUp"], when: ["main", "crop", "masks", "spots", "redeye", "select"], photo: true, run: (e) => (onControl(e) || !ui.zoom.on ? false : panZoom(0, -0.25)) },
+  { id: "pan-down", group: tKey("View"), label: "Move down the zoomed-in photo", keys: ["ArrowDown"], when: ["main", "crop", "masks", "spots", "redeye", "select"], photo: true, run: (e) => (onControl(e) || !ui.zoom.on ? false : panZoom(0, 0.25)) },
   { id: "fold-left", group: tKey("Window"), label: "Hide or show the left column", keys: ["F7"], when: "any", run: () => toggleColumn("left") },
   { id: "fold-right", group: tKey("Window"), label: "Hide or show the right column", keys: ["F8"], when: "any", run: () => toggleColumn("right") },
   { id: "topbar", group: tKey("Window"), label: "Hide or show the top bar", hint: "Hidden, it comes back while the pointer is at the window's top edge.", keys: ["Ctrl+Shift+T"], when: "any", run: () => setTopbar(document.body.classList.contains("topbar-off")) },
-  { id: "zoom-in", group: tKey("View"), label: "Zoom in", hint: "Also the mouse wheel or a pinch, at the pointer. In the library it sizes the thumbnails (or zooms the Map, Timeline, Insights and Compare).", keys: ["Ctrl+=", "Ctrl+Shift++", "Ctrl++"], when: ["main", "masks", "spots", "select", "library"], photo: () => !libraryOn(), run: () => (libraryOn() ? mapKeyZoom(1) || browseZoomKey(1) || cullZoomKey(1) || libZoomKey(1) : zoomKey(1)) },
-  { id: "zoom-out", group: tKey("View"), label: "Zoom out", keys: ["Ctrl+-"], when: ["main", "masks", "spots", "select", "library"], photo: () => !libraryOn(), run: () => (libraryOn() ? mapKeyZoom(-1) || browseZoomKey(-1) || cullZoomKey(-1) || libZoomKey(-1) : zoomKey(-1)) },
-  { id: "zoom-fit", group: tKey("View"), label: "Fit the whole photo", hint: "In the library: thumbnails (or Timeline and Insights) back to their usual size.", keys: ["Ctrl+0"], when: ["main", "masks", "spots", "select", "library"], photo: () => !libraryOn(), run: () => (libraryOn() ? browseZoomKey(0) || cullZoomKey(0) || libZoomKey(0) : setZoom(false)) },
-  { id: "peek", group: tKey("View"), label: "Just the photo, filling the screen", hint: "F again (or Esc) comes back. Zoom and move round it as usual.", keys: ["F"], when: ["main", "masks", "spots", "select"], photo: true, run: () => togglePeek() },
-  { id: "filmstrip", isOn: () => Boolean(!strip.hidden), group: tKey("Photos"), label: "Show or hide the filmstrip", keys: ["F6"], when: ["main", "masks", "spots", "select", "crop"], run: () => toggleFilmstrip() },
+  { id: "zoom-in", group: tKey("View"), label: "Zoom in", hint: "Also the mouse wheel or a pinch, at the pointer. In the library it sizes the thumbnails (or zooms the Map, Timeline, Insights and Compare).", keys: ["Ctrl+=", "Ctrl+Shift++", "Ctrl++"], when: ["main", "masks", "spots", "redeye", "select", "library"], photo: () => !libraryOn(), run: () => (libraryOn() ? mapKeyZoom(1) || browseZoomKey(1) || cullZoomKey(1) || libZoomKey(1) : zoomKey(1)) },
+  { id: "zoom-out", group: tKey("View"), label: "Zoom out", keys: ["Ctrl+-"], when: ["main", "masks", "spots", "redeye", "select", "library"], photo: () => !libraryOn(), run: () => (libraryOn() ? mapKeyZoom(-1) || browseZoomKey(-1) || cullZoomKey(-1) || libZoomKey(-1) : zoomKey(-1)) },
+  { id: "zoom-fit", group: tKey("View"), label: "Fit the whole photo", hint: "In the library: thumbnails (or Timeline and Insights) back to their usual size.", keys: ["Ctrl+0"], when: ["main", "masks", "spots", "redeye", "select", "library"], photo: () => !libraryOn(), run: () => (libraryOn() ? browseZoomKey(0) || cullZoomKey(0) || libZoomKey(0) : setZoom(false)) },
+  { id: "peek", group: tKey("View"), label: "Just the photo, filling the screen", hint: "F again (or Esc) comes back. Zoom and move round it as usual.", keys: ["F"], when: ["main", "masks", "spots", "redeye", "select"], photo: true, run: () => togglePeek() },
+  { id: "filmstrip", isOn: () => Boolean(!strip.hidden), group: tKey("Photos"), label: "Show or hide the filmstrip", keys: ["F6"], when: ["main", "masks", "spots", "redeye", "select", "crop"], run: () => toggleFilmstrip() },
   { id: "assistant", group: tKey("Tools"), label: "Assistant: your AI edits the photo", keys: ["Ctrl+Shift+A"], when: "any", photo: true, run: () => assistantFlow() },
   { id: "hub", group: tKey("Tools"), label: "Browse what others shared", hint: "Layouts, themes, presets, collages, plugins and interfaces from the hub.", keys: ["Ctrl+Shift+H"], when: "any", button: "btn-hub", run: () => browseFlow() },
   { id: "plugins", group: tKey("Tools"), label: "Plugins", hint: "Extra tools that make edits; run, install and share them.", keys: ["Ctrl+Shift+P"], when: "any", button: "btn-plugins", run: () => pluginsFlow() },
@@ -233,7 +236,7 @@ function keyLabel(combo) {
 }
 
 // Which actions' keys work now (an action's `when`).
-const keyContext = () => (libraryOn() ? "library" : ui.crop.on ? "crop" : mk.on ? "masks" : sp.on ? "spots" : sl.on ? "select" : "main");
+const keyContext = () => (libraryOn() ? "library" : ui.crop.on ? "crop" : mk.on ? "masks" : sp.on ? "spots" : redEye.on ? "redeye" : sl.on ? "select" : "main");
 
 // When each action last ran from its key, so a menu bar that saw the key too
 // doesn't run it again (menu.js).
@@ -391,6 +394,7 @@ function keysRenderList(ks) {
     if (a.when === "crop") name.title = t("Only while the crop tool is open");
     if (a.when === "masks") name.title = t("Only while the masks are open");
     if (a.when === "spots") name.title = t("Only while spot removal is open");
+    if (a.when === "redeye") name.title = t("Only while Red eye is open");
     if (a.when === "library") name.title = t("Only in the library");
     const caps = el("span", { class: "key-caps" });
     for (const k of keys) {

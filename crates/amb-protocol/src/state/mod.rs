@@ -19,7 +19,7 @@ use serde::Serialize;
 use crate::catalog::Catalog;
 use crate::command::{Command, Query};
 use crate::convert::{self, Clamp};
-use crate::{Error, masks, sidecar, spots};
+use crate::{Error, masks, red_eyes, sidecar, spots};
 
 /// One setting's change. `None` means "not set" (the default applies).
 #[derive(Debug, Clone, PartialEq, Serialize)]

@@ -938,6 +938,25 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn red_eyes_run_between_the_gpu_stages() {
+        use amb_presets::red_eye::{DEFAULT_CATCHLIGHT, Eye, RED_EYE_TAG, new_eye};
+        let eye = |centre, pet| {
+            Value::Text(new_eye(&Eye {
+                centre,
+                size: (0.05, 0.067),
+                pet,
+                pupil_size: 0.5,
+                darken: 0.5,
+                catchlight: pet,
+                catchlight_at: DEFAULT_CATCHLIGHT,
+            }))
+        };
+        let eyes = Value::Seq(vec![eye((0.3, 0.4), false), eye((0.7, 0.3), true)]);
+        let tags = pixel_stages(&[("Contrast2012", n(15.0)), (RED_EYE_TAG, eyes)]);
+        check("red eyes", &tags);
+    }
+
+    #[test]
     fn a_camera_profile_matches_the_cpu() {
         use amb_engine::pipeline::BaseLook;
         use amb_engine::profile::{Dcp, HsvTable, ToneCurve};

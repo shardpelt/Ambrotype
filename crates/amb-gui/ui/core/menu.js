@@ -14,7 +14,7 @@ const MENU_BAR = [
   [tKey("File"), ["open", "open-folder", "import", "|", "save", "export", "export-master", "convert-raws", "batch-export", "print", "share-compare", "replay", "edit-in", "|", "collage", "watermark-maker", "|", "~settings", "|", "#close_window", "~#quit"]],
   [tKey("Edit"), ["undo", "undo-all", "redo", "explain-last", "|", "#cut", "#copy", "#paste", "lib-all", "lib-none", "|", "lib-copy", "lib-paste"]],
   [tKey("Photo"), [
-    "crop", "masks", "spots", "wb", "|",
+    "crop", "masks", "spots", "red-eye", "wb", "|",
     [tKey("Rating"), ["rate-1", "rate-2", "rate-3", "rate-4", "rate-5", "|", "rate-0"]],
     [tKey("Colour Label"), ["label-red", "label-yellow", "label-green", "label-blue"]],
     [tKey("Flag"), ["flag-pick", "flag-reject", "flag-none"]],

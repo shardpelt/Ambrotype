@@ -33,6 +33,7 @@ mod plugin;
 mod presets;
 mod print;
 mod progress;
+mod red_eye;
 mod render;
 mod safety;
 mod search;
@@ -138,7 +139,7 @@ fn main() -> ExitCode {
             | "--own-midtone" | "--landscape" | "--no-edits" | "--best-of-bursts"
             | "--no-captions" | "--trash" | "--recursive" | "--flat" | "--skip-existing"
             | "--move" | "--eject" | "--fill" | "--captions" | "--list" | "--no-rotate"
-            | "--half" => {
+            | "--half" | "--pet" | "--no-catchlight" => {
                 options.insert(arg.as_str(), "true");
             }
             "--out"
@@ -148,6 +149,8 @@ fn main() -> ExitCode {
             | "--at"
             | "--zone"
             | "--radius"
+            | "--pupil"
+            | "--darken"
             | "--baseline"
             | "--sensor"
             | "--groups"
@@ -503,6 +506,9 @@ fn main() -> ExitCode {
             None => Err("share needs --out PAGE.html".into()),
         },
         ["dust", photo] => dust(Path::new(photo), &options, json).map(|t| println!("{t}")),
+        ["red-eye", photo] => {
+            red_eye::red_eye(Path::new(photo), &options, json).map(|t| println!("{t}"))
+        }
         ["stats", photo] => stats(Path::new(photo), &options, json).map(|t| println!("{t}")),
         ["query", state] => match options.get("--queries") {
             Some(queries) => query(Path::new(state), queries),

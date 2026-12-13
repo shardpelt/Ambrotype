@@ -1,6 +1,6 @@
 # Spot removal (heal and clone)
 
-Status: implemented 2026-10-10. Round heal and clone spots, read and written as Lightroom's own `RetouchAreas`; Lightroom's brushed spots, content-aware and generative fills, and the pre-2018 `RetouchInfo` are read and rendered. AI Remove (our own content-aware fill, Big-LaMa) added 2026-11-02. Red eye is not done yet.
+Status: implemented 2026-10-10. Round heal and clone spots, read and written as Lightroom's own `RetouchAreas`; Lightroom's brushed spots, content-aware and generative fills, and the pre-2018 `RetouchInfo` are read and rendered. AI Remove (our own content-aware fill, Big-LaMa) added 2026-11-02. Red eye and pet eye: [red-eye.md](red-eye.md).
 
 Code: `crates/amb-presets/src/retouch.rs` (the shared model), `crates/amb-engine/src/retouch/` (rendering: `heal.rs`, `inpaint.rs`, and the donor search in `source.rs`), `crates/amb-protocol/src/spots.rs` (commands), `crates/amb-gui/ui/tools/spots.js` (the tool).
 
@@ -46,7 +46,7 @@ Spots run in order on the scene-linear image at the end of the first pipeline st
 2. Whether `RetouchInfo`'s radius is in widths.
 3. Answered (trial, 2026-12-05, `13-masks-spots` and the probe `13s-spots`): Lightroom Classic 16 leaves a spot undrawn without `Seed` on the area and `Alpha`, `CenterValue` and `PerimeterValue` on its ellipse. We write them since that day (`Seed` 2 and `Alpha` 0, `CenterValue` 1, `PerimeterValue` 0, as on Lightroom's own spots), and Lightroom draws our heal and clone spots. The patch-match fields aren't needed. A Size of 10 on a 1600×1000 frame is `SizeX` = `SizeY` = 0.016.
 4. Whether spots, like brushes, are placed before the lens corrections.
-5. Red eye (`RedEyeInfo`) and pet eye: the format, from Lightroom's sidecar of the synthetic `eyes` target (trial, 2026-12-05, `15-hand`). It is a list of strings, one per eye, such as `x = 0.313636, y = 0.302703, width = 0.012908, height = 0.019600, alpha = -0.089710, density = 0.916613, strength = 0.176716, redBias = 0.472549, pupilSize = 0.500000, pupilDarkenAmount = 0.500000, adaptivePupilColor = 0, gammaEncodeCorrection = 1, showPetEyeHighlight = 1, highlightX = 0.591000, highlightY = 0.424000`. `x` and `y` are the eye's centre and `width` and `height` about the pupil's radius, as fractions of the frame's width and height; `pupilSize` and `pupilDarkenAmount` are the two sliders (0.5 at their default, 50). A pet eye has `adaptivePupilColor = 1` (and `redBias` 0.343 in the sample). `alpha`, `density`, `strength` and `redBias` look like what Lightroom's detection found; ours would write its own. No render of the fixed eyes exists (`lr-out/15-hand` was exported before they were placed), so how strong the fix is will be ours.
+5. Answered: red eye and pet eye are in [red-eye.md](red-eye.md).
 
 ## AI Remove (2026-11-02)
 

@@ -15,7 +15,7 @@ What goes where in the editor, so it stays easy to find your way: what earns a t
 **A mode** is a temporary state you go into for one thing and leave with Esc, landing back where you were.
 - One key and one button to enter, Esc (or the same key) to leave, nothing to save.
 - It may cover the whole screen or take over the photo's clicks.
-- Today: the viewer (V), Slideshow, the crop tool (R), Masks (M), Spot removal (Q), Select object (O), Before/After (\\), the loupe (I), editing the layout.
+- Today: the viewer (V), Slideshow, the crop tool (R), Masks (M), Spot removal (Q), Red eye (Shift+E), Select object (O), Before/After (\\), the loupe (I), editing the layout.
 
 **A view** is another way of showing the same thing, inside a tab.
 - Switching views never changes what is selected or open.

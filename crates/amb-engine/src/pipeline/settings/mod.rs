@@ -179,6 +179,8 @@ pub struct DevelopSettings {
     pub masks: Masks,
     /// Spot removal (heal and clone).
     pub spots: Spots,
+    /// Red eyes and pet eyes (`RedEyeInfo`).
+    pub red_eyes: RedEyes,
     /// A `.cube` look (`amb:LUT`), after the colour and curves.
     pub lut: Option<LookLut>,
     /// Flat-field profile (`amb:FlatField`), applied first, in sensor light.
@@ -227,6 +229,7 @@ impl Default for DevelopSettings {
             effects: Vec::new(),
             masks: Masks::default(),
             spots: Spots::default(),
+            red_eyes: RedEyes::default(),
             calibration: Calibration::default(),
         }
     }

@@ -174,6 +174,8 @@ pub struct StateInfo {
     pub masks: serde_json::Value,
     /// The spots as `list_spots` describes them.
     pub spots: serde_json::Value,
+    /// The corrected eyes as `list_red_eyes` describes them.
+    pub red_eyes: serde_json::Value,
 }
 
 /// How the mask tool maps the shown photo to mask coordinates: a point at
@@ -479,6 +481,7 @@ impl Session {
             not_rendered,
             masks: amb_protocol::masks::describe(self.state.settings()),
             spots: amb_protocol::spots::describe(self.state.settings()),
+            red_eyes: amb_protocol::red_eyes::describe(self.state.settings()),
         }
     }
 

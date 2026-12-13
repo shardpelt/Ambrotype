@@ -360,7 +360,7 @@ What each item needs, and how far off ours is today. ΔE00 is "median / p95"; "a
 | `point-color` | `10c-redo`, `19d-local`, `10-tone-colour` (B&W) | `fitcmp.py` | Point Color's fall-offs; each B&W band | Point Color: done (Results, 11). B&W mix: done (Results, 11b) |
 | `glow-styles` | `11-detail-effects` (glow), `19c-order` | `fitcmp.py --full` | Lightroom's Glow names onto ours, then the look | Ours renders none of Lightroom's `Glow` (gain 0): it adds 3.3 / 15 (`11`, 92 steps) |
 | `fit-preset-amount` | `7-profiles`, `19c-order`, `ui/amount` | `fitcmp.py` | Profile Amount (needs our looks first) | Looks aren't rendered: Adobe Color adds 1.1 / 2, Landscape 2.4 / 5, Monochrome 3.2 / 10; creative looks at 100: Artistic 9.5 / 16, Modern 6 / 8, B&W 5.5 / 13, Vintage 2.2 / 4.3, growing about linearly with Amount. Exposure under a look: gain 0.5–0.8 |
-| `red-eye` | `15-hand` | none | Build to the format | Not built; no Lightroom render to fit to |
+| `red-eye` | `15-hand` | none | Build to the format | Done 2026-12-13; the look is ours, no Lightroom render to fit to ([design/red-eye.md](design/red-eye.md)) |
 
 ### Order
 
@@ -379,7 +379,7 @@ Done so far: 1 to 13 (Results below; what Lightroom does, by setting, is in [lig
 11. **`point-color` and the B&W mixer** (M).
 12. **Detail** (M): sharpening, noise reduction (seen at 100 % only).
 13. **`base-look`, part 2, and `fit-preset-amount`** (L): each camera's colour, the Camera Matching profiles, our own looks, then profile Amount.
-14. **`red-eye`** (M): built to the format; nothing to fit, so it needs nothing from this computer.
+14. **`red-eye`** (M): done 2026-12-13, built to the format; nothing to fit.
 
 ### Results
 

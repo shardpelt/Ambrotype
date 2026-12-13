@@ -126,6 +126,8 @@ pub const RENDERED_TAGS: &[&str] = &[
     "RetouchAreas",
     "RetouchInfo",
     "EnableRetouch",
+    "RedEyeInfo",
+    "EnableRedEye",
     "EnableMaskGroupBasedCorrections",
     "GradientBasedCorrections",
     "EnableGradientBasedCorrections",
@@ -229,7 +231,7 @@ pub fn is_rendered(tag: &str) -> bool {
 
 /// Lightroom's panel switches (`crs:Enable*`) and the registry groups each
 /// one turns off. The names come from preset corpora; which settings each
-/// covers is our reading. Transform, Calibration, masks and spots read their
+/// covers is our reading. Transform, Calibration, masks, spots and red eye read their
 /// own switches where they are read.
 pub(super) const PANEL_SWITCHES: &[(&str, &[&str])] = &[
     ("EnableToneCurve", &["tone_curve"]),

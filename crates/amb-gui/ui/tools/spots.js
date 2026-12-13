@@ -607,6 +607,7 @@ async function enterSpots() {
   if (ui.crop.on) await exitCrop(true);
   exitMasks();
   exitGuided();
+  exitRedEye();
   setPicking(false);
   try {
     sp.frame = await invoke("mask_frame");
@@ -625,6 +626,7 @@ async function enterSpots() {
 }
 
 function exitSpots() {
+  exitRedEye();
   if (!sp.on) return;
   if (sp.object) setObjectMode(false);
   sp.on = false;

@@ -79,6 +79,8 @@ jobs:
           target/debug/amb testimage colorchecker "$RUNNER_TEMP/test.dng"
           # A second folder, for showing folders together (browse.js).
           mkdir -p "$RUNNER_TEMP/more" && target/debug/amb testimage ramp "$RUNNER_TEMP/more/other.dng"
+          # A red and a pet eye (red-eye.js), hidden for the same reason as the settings below.
+          mkdir -p "$RUNNER_TEMP/.eyes" && target/debug/amb testimage eyes "$RUNNER_TEMP/.eyes/eyes.dng"
           # A Lightroom catalogue of it, for browse.js to open in place.
           target/debug/amb lrcat sample "$RUNNER_TEMP/more/Sample.lrcat" "$RUNNER_TEMP/more/other.dng"
           # Hidden, so the app's own thumbnails are not photos of the folder (batch-export.js).

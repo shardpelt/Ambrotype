@@ -593,8 +593,8 @@ mod tests {
         assert!(!validate(&doc, &doc, &json!({"query": "nope"})));
         assert_eq!(
             doc["$defs"]["Command"]["oneOf"].as_array().unwrap().len(),
-            21
+            24
         );
-        assert_eq!(doc["$defs"]["Query"]["oneOf"].as_array().unwrap().len(), 7);
+        assert_eq!(doc["$defs"]["Query"]["oneOf"].as_array().unwrap().len(), 8);
     }
 }

@@ -239,6 +239,27 @@ fn adding_haze_lifts_darks_as_lightrooms() {
     assert!((sky - 0.8).abs() < 0.03, "{sky}");
 }
 
+/// How much haze each step takes away or adds where the haze map reads 0.1:
+/// (1 − t) / d, the middle half of ten raws in Lightroom's renders (2-real,
+/// 2026-12-13).
+#[test]
+fn transmission_follows_lightrooms() {
+    let img = Image::from_fn(90, 60, |_, _| [0.07; 3]);
+    let a = DEFAULT_STRENGTHS.airlight_level as f32;
+    for (amount, low, high) in [
+        (50.0, 0.36, 0.46),
+        (100.0, 0.67, 0.85),
+        (-50.0, 0.95, 1.6),
+        (-100.0, 2.4, 4.2),
+    ] {
+        let v = dehazed(&img, amount).get(45, 30)[1];
+        let kept = (a - 0.07) / (a - v);
+        let t = if amount > 0.0 { kept } else { 1.0 / kept };
+        let share = (1.0 - t) / 0.1;
+        assert!((low..high).contains(&share), "{amount}: {share}");
+    }
+}
+
 #[test]
 fn haze_free_regions_barely_change() {
     let (w, h) = (150, 100);

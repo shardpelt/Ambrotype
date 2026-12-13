@@ -6,23 +6,22 @@
 //! - `amount` is the Camera Raw slider value in -100..100; no-op at 0;
 //! - values may exceed 1.0 (scene-linear); output stays finite and non-negative.
 //!
-//! **Model v1 (ours, not Adobe's).** Lightroom's Dehaze is closed source; what
-//! is known (docs/research/05 §6) is that positive values remove haze, raising
-//! contrast and saturation where the image is hazy and darkening a little, and
-//! negative values lay a fog-like veil over it. This version is He, Sun & Tang's
-//! dark channel prior (CVPR 2009 / PAMI 2011) applied to the scene-linear image,
-//! where the haze model `I = J·t + A·(1 − t)` (scene radiance `J`, transmission
-//! `t`, airlight `A`) is physically meaningful:
+//! The model is He, Sun & Tang's dark channel prior (CVPR 2009 / PAMI 2011) on
+//! the scene-linear image, where haze is `I = J·t + A·(1 − t)` (scene radiance
+//! `J`, transmission `t`, airlight `A`). Lightroom Classic 16 fits it: one
+//! airlight per photo and one transmission per pixel explain its renders of
+//! ten raws to 0.3–0.9 ΔE00 median at ±50, the transmission following the
+//! patch minimum below (trial, 2026-12-13, docs/lightroom-trial-plan.md, section 6,
+//! 16). Its exact map and airlight are its own; the constants here are fitted:
 //!
 //! 1. **Estimate at low resolution.** A box-downscaled copy (long side about
 //!    [`DehazeStrengths::estimate_long_side`]) carries all the statistics.
 //! 2. **Airlight.** Dark channel = per-pixel minimum over RGB, then minimum over
 //!    a square patch whose radius is a fraction of the short side (so the
-//!    result does not depend on resolution). `A` is the mean colour of the
-//!    brightest [`DehazeStrengths::airlight_fraction`] dark-channel pixels,
-//!    partly neutralised (a strongly coloured `A` would shift every hue) and
-//!    floored so black frames stay finite. The search runs on a copy whose
-//!    channels are capped at a high quantile
+//!    result does not depend on resolution). `A` has the mean colour of the
+//!    brightest [`DehazeStrengths::airlight_fraction`] dark-channel pixels, and
+//!    the same luminance ([`DehazeStrengths::airlight_level`]) unless the haze is
+//!    brighter: in Lightroom's renders it doesn't follow the haze's. The search runs on a copy whose channels are capped at a high quantile
 //!    ([`DehazeStrengths::airlight_cap_quantile`]): scene-linear data is
 //!    unbounded, and a small sun, lamp or sunlit wall must not pass for haze.
 //! 3. **Haze map.** `d = patch-min(min_c(I_c / A_c))` in 0..1, refined with a
@@ -30,39 +29,26 @@
 //!    upsampled bilinearly and applied to the full-resolution guide (He & Sun's
 //!    fast guided filter), so the map follows full-resolution edges and leaves
 //!    no low-resolution halos.
-//! 4. **Positive amounts** recover `J = A' + (I − A') / t` with
-//!    `t = max(1 − ω·amount·d, t0)` and `A' = A·(1 + headroom)`
-//!    ([`DehazeStrengths::airlight_headroom`]), so the haziest areas (sky, at
-//!    `A`) darken and deepen rather than keep their level. Only the part of
-//!    each channel below `A'` is stretched; anything brighter passes unchanged,
-//!    so highlights are never multiplied by `1 / t`. Instead of clipping
-//!    negatives, `t` is raised per pixel just enough for the darkest channel to
-//!    keep a fraction ([`DehazeStrengths::shadow_keep`]) of its value: one `t`
-//!    for all three channels, so hues stay consistent where shadows get crushed.
-//! 5. **Negative amounts** lift every channel towards a fog colour `F` derived
-//!    from `A`: `J = F·I·g / (F + I·(g − 1))`, `g = e^(fog_gain·|amount|)`, so
-//!    darks are multiplied by `g`, black stays black and `F` stays itself. As
-//!    measured on Lightroom Classic 16's renders (`2-real`, 2026-12-12), which
-//!    put no floor under the blacks and whose −100 is close to −50 done twice.
-//! 6. When removing haze, a mild exposure compensation undoes part of the
-//!    change in mean lightness, weighted per pixel by `1 − d`, so it lifts the
-//!    clearer areas without undoing the darkening of the haziest ones.
+//! 4. **Positive amounts** recover `J = A + (I − A) / t` with `t = 1 − ω·d`.
+//!    Only the part of each channel below `A` is stretched; anything brighter
+//!    passes unchanged, so highlights are never multiplied by `1 / t`. Instead
+//!    of clipping negatives, `t` is raised per pixel just enough for the
+//!    darkest channel to keep a part of its value that shrinks with the amount
+//!    ([`DehazeStrengths::shadow_keep`]): one `t` for all three channels, so
+//!    hues stay consistent where shadows get crushed.
+//! 5. **Negative amounts** add haze where there is some: `J = A + (I − A)·t`
+//!    with `t = 1 / (1 + (e^(fog_gain·|amount|) − 1)·d)`. Black stays black.
 //!
 //! Non-finite input values are treated as 0 so one bad pixel cannot poison the
-//! frame-wide statistics.
-//!
-//! The model is scale-equivariant (doubling the input doubles the output) as
-//! long as the airlight is above its floor, so Exposure and Dehaze commute.
-//! Every constant lives in [`DehazeStrengths`] for the calibration harness to
-//! fit against Lightroom sweeps (docs/lightroom-trial-plan.md).
+//! frame-wide statistics. Every constant lives in [`DehazeStrengths`].
 
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::buffer::{Image, Tile, luminance_weights};
 
-/// Tunable constants. `fog_gain` and `fog_level` are fitted to Lightroom Classic 16's −25, −50
-/// and −100 on four trial raws (2026-12-12); the others are starting values.
+/// Tunable constants, fitted to Lightroom Classic 16's renders of ten raws at
+/// ±10, ±25, ±50, ±75 and ±100 (2026-12-13).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DehazeStrengths {
@@ -79,14 +65,16 @@ pub struct DehazeStrengths {
     /// Share of the measured airlight colour kept (0 = neutral grey of the same
     /// luminance, 1 = as measured).
     pub airlight_saturation: f64,
-    /// Floor on the airlight luminance (scene-linear), so black frames stay finite.
-    pub airlight_min: f64,
+    /// The airlight's luminance (scene-linear), whatever the haze's...
+    pub airlight_level: f64,
+    /// ...unless the haze itself is brighter than that: then this much above it
+    /// (0.1 = 10 %), so a bright sky darkens and deepens too. No trial raw has
+    /// such haze.
+    pub airlight_headroom: f64,
     /// He's ω at +100: fraction of the estimated haze removed.
     pub omega: f64,
-    /// Haze removal treats the airlight as this much brighter than measured
-    /// (0.1 = 10 %). The haziest areas (sky), which sit at the measured airlight,
-    /// then darken and deepen with positive amounts instead of keeping their level.
-    pub airlight_headroom: f64,
+    /// How far ω runs ahead of the slider: ω(a) = a·(omega + omega_bend·(1 − a)).
+    pub omega_bend: f64,
     /// Guided-filter radius for the haze map, as a fraction of the short side.
     pub refine_radius: f64,
     /// Guided-filter regularisation (guide = sqrt(luminance / airlight luminance)).
@@ -94,20 +82,14 @@ pub struct DehazeStrengths {
     /// Lower bound on the transmission: caps the contrast gain in very hazy
     /// areas (sky) at `1 / min_transmission`.
     pub min_transmission: f64,
-    /// Fraction of a pixel's darkest channel that haze removal always keeps
-    /// (soft floor instead of clipping crushed shadows to zero).
+    /// Fraction of a pixel's darkest channel that haze removal keeps at +100,
+    /// however much haze there is (a soft floor instead of clipping crushed
+    /// shadows to zero); more at smaller amounts.
     pub shadow_keep: f64,
-    /// Natural log of the gain the darks get at -100.
+    /// Natural log of the darks' gain at −100.
     pub fog_gain: f64,
-    /// Fog colour luminance as a multiple of the airlight luminance.
-    pub fog_level: f64,
-    /// Share of the measured airlight colour the fog keeps (0 = neutral grey; at
-    /// most `airlight_saturation`). Lower than that by default: without real
-    /// haze the airlight is often a sunlit (warm) surface, and a tinted veil
-    /// reads as a colour cast.
-    pub fog_saturation: f64,
     /// Fraction of the change in mean lightness that haze removal undoes (0 =
-    /// none, 1 = all). It lifts each pixel by the factor raised to `1 − d` (haze
+    /// none, as Lightroom; 1 = all). It lifts each pixel by the factor raised to `1 − d` (haze
     /// map `d`), so the haziest areas keep their darkening.
     pub exposure_compensation: f64,
 }
@@ -120,27 +102,31 @@ impl Default for DehazeStrengths {
 
 pub const DEFAULT_STRENGTHS: DehazeStrengths = DehazeStrengths {
     estimate_long_side: 1536.0,
-    patch_radius: 0.01,
-    airlight_fraction: 0.001,
+    patch_radius: 0.0073,
+    airlight_fraction: 0.025,
     airlight_cap_quantile: 0.99,
-    airlight_saturation: 0.5,
-    airlight_min: 0.01,
-    omega: 0.9,
+    airlight_saturation: 0.9,
+    airlight_level: 0.7,
     airlight_headroom: 0.1,
-    refine_radius: 0.04,
-    refine_eps: 1e-3,
-    min_transmission: 0.3,
-    shadow_keep: 0.15,
-    fog_gain: 1.6,
-    fog_level: 1.0,
-    fog_saturation: 0.25,
-    exposure_compensation: 0.3,
+    omega: 0.74,
+    omega_bend: 0.24,
+    refine_radius: 0.06,
+    refine_eps: 1e-2,
+    min_transmission: 0.05,
+    shadow_keep: 0.18,
+    fog_gain: 1.73,
+    exposure_compensation: 0.0,
 };
 
+/// A darker airlight than this has no colour to go by (scene-linear).
+const MIN_AIRLIGHT_Y: f32 = 1e-4;
 /// Bounds on the exposure compensation factor, whatever the strengths say.
 const MAX_COMPENSATION: f32 = 2.0;
 /// Upper bound on `fog_gain` (a gain of 1000), whatever the strengths say.
 const MAX_FOG_GAIN: f64 = 6.9;
+/// How the share of the darkest channel kept falls with the amount a:
+/// 1 / (1 + (1/shadow_keep − 1)·a^1.5).
+const SHADOW_KEEP_POWER: f32 = 1.5;
 
 pub fn apply(img: &mut Image, amount: f64, k: &DehazeStrengths) {
     if amount == 0.0 || !amount.is_finite() || img.width == 0 || img.height == 0 {
@@ -395,9 +381,8 @@ pub struct ApplyNumbers {
     pub shadow_keep: f32,
     pub airlight: [f32; 3],
     pub inv_airlight: [f32; 3],
-    /// The darks' gain when adding haze; 1 when removing it.
-    pub fog_gain: f32,
-    pub fog_colour: [f32; 3],
+    /// Adding haze: the transmission is 1 / (1 + fog·d); 0 when removing it.
+    pub fog: f32,
     /// Exposure compensation; per pixel `comp^(1 − d)` when removing haze.
     pub comp: f32,
     pub inv_airlight_y: f32,
@@ -419,8 +404,7 @@ pub fn apply_numbers(amount: f64, est: &Estimate, k: &DehazeStrengths) -> ApplyN
         shadow_keep: op.shadow_keep,
         airlight: op.airlight,
         inv_airlight: op.inv_airlight,
-        fog_gain: op.fog_gain,
-        fog_colour: op.fog_colour,
+        fog: op.fog,
         comp,
         inv_airlight_y: est.inv_airlight_y,
         factor: est.factor,
@@ -437,54 +421,48 @@ struct Recovery {
     omega: f32,
     min_transmission: f32,
     shadow_keep: f32,
-    /// Airlight for haze removal (the measured one plus `airlight_headroom`).
     airlight: [f32; 3],
     inv_airlight: [f32; 3],
-    /// Negative: e^(fog_gain·|amount|), the darks' gain. 1 when removing haze.
-    fog_gain: f32,
-    fog_colour: [f32; 3],
+    /// Negative: e^(fog_gain·|amount|) − 1. 0 when removing haze.
+    fog: f32,
 }
 
 impl Recovery {
     fn new(amount: f32, est: &Estimate, k: &DehazeStrengths) -> Recovery {
         let removing = amount > 0.0;
-        let headroom = 1.0 + (k.airlight_headroom as f32).clamp(0.0, 1.0);
-        let removal_airlight = est.airlight.map(|v| v * headroom);
+        let keep = (k.shadow_keep as f32).clamp(0.01, 0.99);
         Recovery {
             omega: if removing {
-                (k.omega as f32 * amount).clamp(0.0, 1.0)
+                let bend = k.omega_bend as f32 * (1.0 - amount);
+                (amount * (k.omega as f32 + bend)).clamp(0.0, 1.0)
             } else {
                 0.0
             },
             min_transmission: (k.min_transmission as f32).clamp(0.01, 1.0),
-            shadow_keep: (k.shadow_keep as f32).clamp(0.0, 0.99),
-            airlight: removal_airlight,
-            inv_airlight: removal_airlight.map(|v| 1.0 / v),
-            fog_gain: if removing {
-                1.0
+            shadow_keep: 1.0 / (1.0 + (1.0 / keep - 1.0) * amount.max(0.0).powf(SHADOW_KEEP_POWER)),
+            airlight: est.airlight,
+            inv_airlight: est.airlight.map(|v| 1.0 / v),
+            fog: if removing {
+                0.0
             } else {
-                (k.fog_gain.clamp(0.0, MAX_FOG_GAIN) as f32 * -amount).exp()
+                (k.fog_gain.clamp(0.0, MAX_FOG_GAIN) as f32 * -amount).exp_m1()
             },
-            fog_colour: fog_colour(est.airlight, k),
         }
     }
 
     /// Whether this adds haze rather than removing it.
     fn adding(&self) -> bool {
-        self.fog_gain > 1.0
+        self.fog > 0.0
     }
 
     /// Pixel `p` with haze map value `d` (0..1) → dehazed or fogged pixel (before
     /// exposure compensation and the final non-negativity clamp).
     fn apply(&self, p: [f32; 3], d: f32) -> [f32; 3] {
         if self.adding() {
+            let haze = 1.0 - 1.0 / (1.0 + self.fog * d);
             return [0, 1, 2].map(|c| {
-                let (f, v) = (self.fog_colour[c], p[c].max(0.0));
-                if f > 0.0 {
-                    f * v * self.fog_gain / (f + v * (self.fog_gain - 1.0))
-                } else {
-                    v
-                }
+                let v = p[c].max(0.0);
+                v + (self.airlight[c] - v).max(0.0) * haze
             });
         }
         let mut t = (1.0 - self.omega * d).max(self.min_transmission);
@@ -507,16 +485,6 @@ impl Recovery {
     }
 }
 
-/// Fog colour: the airlight, scaled by `fog_level` and pulled towards the grey
-/// of equal luminance. The airlight already keeps `airlight_saturation` of the
-/// measured colour; the fog keeps `fog_saturation` of it (capped at the airlight's share).
-fn fog_colour(airlight: [f32; 3], k: &DehazeStrengths) -> [f32; 3] {
-    let y = dot(luminance_weights(), airlight);
-    let kept = (k.fog_saturation / k.airlight_saturation.max(1e-6)).clamp(0.0, 1.0) as f32;
-    let level = k.fog_level.max(0.0) as f32;
-    airlight.map(|v| (y + (v - y) * kept) * level)
-}
-
 fn dot(w: [f32; 3], p: [f32; 3]) -> f32 {
     w[0] * p[0] + w[1] * p[1] + w[2] * p[2]
 }
@@ -527,8 +495,8 @@ fn guide_value(p: [f32; 3], lum: [f32; 3], inv_airlight_y: f32) -> f32 {
     (dot(lum, p).max(0.0) * inv_airlight_y).sqrt()
 }
 
-/// Airlight: mean colour of the pixels whose dark channel is in the top
-/// `airlight_fraction`, partly neutralised and floored.
+/// Airlight: the mean colour of the pixels whose dark channel is in the top
+/// `airlight_fraction`, a little neutralised, at `airlight_level`.
 fn airlight(small: &[f32], dark: &[f32], k: &DehazeStrengths) -> [f32; 3] {
     let n = dark.len();
     let top = ((k.airlight_fraction.clamp(0.0, 1.0) * n as f64).ceil() as usize).clamp(1, n);
@@ -551,15 +519,16 @@ fn airlight(small: &[f32], dark: &[f32], k: &DehazeStrengths) -> [f32; 3] {
         [0.0; 3]
     };
     let y = dot(luminance_weights(), mean);
-    let y_floor = (k.airlight_min as f32).max(1e-6);
+    let level = (k.airlight_level as f32).max(1e-3);
     let sat = (k.airlight_saturation as f32).clamp(0.0, 1.0);
-    if y <= y_floor {
-        // Too dark to trust the colour: neutral airlight at the floor.
-        return [y_floor; 3];
+    if y <= MIN_AIRLIGHT_Y {
+        // Too dark to trust the colour.
+        return [level; 3];
     }
+    let level = level.max(y * (1.0 + k.airlight_headroom as f32));
     // Neutralise towards the grey of equal luminance (ProPhoto Y of (1,1,1) is 1),
     // keeping every channel well away from zero so I / A stays bounded.
-    mean.map(|v| (y + (v - y) * sat).max(0.1 * y))
+    mean.map(|v| (1.0 + (v / y - 1.0) * sat).max(0.1) * level)
 }
 
 /// Copy of the interleaved RGB `small` with every channel clipped at its own

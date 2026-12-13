@@ -4,8 +4,10 @@
 //! collections, missing photos and the trash. Each test has its own folder,
 //! catalogue and config folder.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 struct Lib {
     dir: PathBuf,
@@ -31,7 +33,7 @@ impl Lib {
 
     /// Run `amb` in the folder; stdout, or a panic with stderr.
     fn amb(&self, args: &[&str]) -> String {
-        let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        let out = launch::amb()
             .args(args)
             .args(["--catalog", "catalog.sqlite"].iter().filter(|_| {
                 !matches!(
@@ -333,7 +335,7 @@ fn slideshow_starts_the_editor_with_its_options() {
         cmd.trim_end().ends_with("p"),
         "the folder, as a folder: {cmd}"
     );
-    let bad = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let bad = launch::amb()
         .args(["slideshow", "p", "--effect", "wipe", "--dry-run"])
         .current_dir(&lib.dir)
         .output()
@@ -353,7 +355,7 @@ fn slideshow_starts_the_editor_with_its_options() {
         if deep {
             args.push("--subfolders");
         }
-        let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        let out = launch::amb()
             .args(&args)
             .current_dir(&lib.dir)
             .output()

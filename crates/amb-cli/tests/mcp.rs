@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `amb mcp` end to end: the real binary over stdio, on a synthetic DNG.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde_json::{Value, json};
 
@@ -19,10 +22,7 @@ impl Server {
 
     /// With its own config folder (where AI-free mode is saved), if given.
     fn start_in(config: Option<&std::path::Path>) -> Server {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_amb"));
-        if let Some(config) = config {
-            command.env("XDG_CONFIG_HOME", config).env("HOME", config);
-        }
+        let mut command = config.map_or_else(launch::amb, launch::amb_in);
         let mut child = command
             .arg("mcp")
             .stdin(Stdio::piped())
@@ -241,10 +241,8 @@ fn ai_free_switched_on_after_the_server_started_is_seen() {
     };
     let before = edit(&mut s);
     assert!(!text(&before).contains("AI-free mode is on"), "{before}");
-    let on = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let on = launch::amb_in(&config)
         .args(["ai-free", "on"])
-        .env("XDG_CONFIG_HOME", &config)
-        .env("HOME", &config)
         .output()
         .unwrap();
     assert!(on.status.success());

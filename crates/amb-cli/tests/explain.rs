@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `amb auto --explain` and `--json`: the reasons for Auto's changes.
 
-use std::process::Command;
+#[path = "common/launch.rs"]
+mod launch;
 
 fn amb(dir: &std::path::Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb()
         .args(args)
         .current_dir(dir)
         .env("XDG_CONFIG_HOME", dir.join("config"))

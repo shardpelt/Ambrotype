@@ -15,6 +15,23 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(root().join(rel)).unwrap()
 }
 
+/// A test that starts `amb` on its own forgets a system's settings variable
+/// sooner or later, and then reads and writes the settings of whoever runs it.
+#[test]
+fn every_test_starts_amb_through_the_launcher() {
+    let own = concat!("CARGO_BIN_EXE", "_amb");
+    let tests = root().join("crates/amb-cli/tests");
+    let on_their_own: Vec<_> = std::fs::read_dir(tests)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file() && std::fs::read_to_string(p).unwrap().contains(own))
+        .collect();
+    assert!(
+        on_their_own.is_empty(),
+        "use `launch::amb()` or `launch::amb_in(dir)` (tests/common/launch.rs): {on_their_own:?}"
+    );
+}
+
 /// The command names of `USAGE`: `amb NAME` at the start of a line, indented four spaces.
 fn usage_names() -> BTreeSet<String> {
     read("crates/amb-cli/src/usage.rs")

@@ -2,11 +2,13 @@
 //! `amb watermark` end to end: save a mark by name, list it, render with it
 //! by name, delete it. The editor's config folder is the test's own.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 fn amb(dir: &PathBuf, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb()
         .args(args)
         .current_dir(dir)
         .env("XDG_CONFIG_HOME", dir.join("config"))

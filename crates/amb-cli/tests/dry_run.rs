@@ -2,8 +2,10 @@
 //! `--dry-run`: the commands that act on it are the ones `usage.rs` shows it
 //! for; any other command refuses it before doing anything.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::collections::BTreeSet;
-use std::process::Command;
 
 /// The command words of the usage entries that mention `--dry-run`.
 fn usage_dry_run_words() -> BTreeSet<String> {
@@ -51,10 +53,8 @@ fn a_command_that_would_ignore_dry_run_refuses_it() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let run = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_amb"))
+        launch::amb_in(&dir.join("config"))
             .args(args)
-            .env("HOME", &dir)
-            .env("XDG_CONFIG_HOME", dir.join("config"))
             .output()
             .expect("amb runs")
     };

@@ -2,14 +2,14 @@
 //! `amb render FOLDER --out-dir OUT --recursive`: the same tree, smaller,
 //! and a second run with `--skip-existing` that does nothing.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn amb(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_amb"))
-        .args(args)
-        .output()
-        .unwrap()
+    launch::amb().args(args).output().unwrap()
 }
 
 fn s(p: &Path) -> String {

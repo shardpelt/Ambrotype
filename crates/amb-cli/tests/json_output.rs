@@ -3,12 +3,14 @@
 //! fixtures, and its standard output parses as JSON. (The guard that every
 //! command has `--json` or a reason is in `code_health.rs`.)
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// Runs `amb`; returns its standard output.
 fn run(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb()
         .args(args)
         .current_dir(dir)
         .env("XDG_CONFIG_HOME", dir.join("config"))

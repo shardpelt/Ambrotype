@@ -2,11 +2,14 @@
 //! `amb safety` end to end: verify stores checksums, a flipped byte under an
 //! unchanged date is damage (exit code 1), backup-check and space report.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn amb(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_amb"))
+    launch::amb()
         .args(args)
         .arg("--catalog")
         .arg(dir.join("catalog.sqlite"))
@@ -31,7 +34,7 @@ fn verify_finds_a_flipped_byte_and_exits_1() {
     let photos = dir.join("photos");
     std::fs::create_dir_all(&photos).unwrap();
     let photo = photos.join("photo.dng");
-    let made = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let made = launch::amb()
         .args(["testimage", "ramp"])
         .arg(&photo)
         .output()

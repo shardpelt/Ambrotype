@@ -3,14 +3,15 @@
 //! AI part is "ai_in_edit"; with AI-free mode on the part is left out and the
 //! verdict is clear, and `amb render --preset` says what it left out.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::Path;
-use std::process::Command;
 
 fn amb(dir: &Path, config: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb_in(config)
         .args(args)
         .current_dir(dir)
-        .env("XDG_CONFIG_HOME", config)
         .env("AMB_MODELS", dir.join("models"))
         .output()
         .unwrap();
@@ -76,12 +77,10 @@ fn a_first_ai_part_needs_ai_ok() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let run = |extra: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_amb"))
+        launch::amb_in(&dir.join("config"))
             .args(["do", "X.xmp", "EnhanceDenoiseLumaAmount=40"])
             .args(extra)
             .current_dir(&dir)
-            .env("XDG_CONFIG_HOME", dir.join("config"))
-            .env("HOME", &dir)
             .output()
             .unwrap()
     };

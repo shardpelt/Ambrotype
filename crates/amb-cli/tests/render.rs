@@ -2,8 +2,10 @@
 //! `amb render` end to end on copies of a synthetic DNG: how a batch names
 //! its files, and the export options.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 struct Work {
     dir: PathBuf,
@@ -25,7 +27,7 @@ impl Work {
 
     /// Run `amb` in the folder; stdout, or a panic with stderr.
     fn amb(&self, args: &[&str]) -> String {
-        let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        let out = launch::amb()
             .args(args)
             .current_dir(&self.dir)
             .env("XDG_CONFIG_HOME", self.dir.join("config"))
@@ -118,10 +120,9 @@ fn a_master_is_a_16_bit_tiff_with_its_profile() {
     }
     // What a master doesn't take, and a name that isn't a TIFF, are said plainly.
     let refuse = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+        let out = launch::amb()
             .args(args)
             .current_dir(&work.dir)
-            .env("HOME", &work.dir)
             .output()
             .unwrap();
         assert!(!out.status.success(), "{args:?}");
@@ -153,11 +154,9 @@ fn render_never_writes_over_the_photo_it_reads() {
         ("a.dng", "a.dng"),
     ] {
         let bytes = std::fs::read(work.dir.join(photo)).unwrap();
-        let run = Command::new(env!("CARGO_BIN_EXE_amb"))
+        let run = launch::amb()
             .args(["render", photo, out])
             .current_dir(&work.dir)
-            .env("HOME", &work.dir)
-            .env("XDG_CONFIG_HOME", work.dir.join("config"))
             .output()
             .expect("amb runs");
         assert!(!run.status.success(), "render {photo} {out} went on");

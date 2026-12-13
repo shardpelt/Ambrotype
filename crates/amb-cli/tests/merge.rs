@@ -2,7 +2,8 @@
 //! `amb merge focus` end to end: two synthetic DNGs, each sharp on a
 //! different half, stack into `<first>-Focus.dng` beside them.
 
-use std::process::Command;
+#[path = "common/launch.rs"]
+mod launch;
 
 #[test]
 fn merge_focus_writes_a_stack_beside_the_photos() {
@@ -32,7 +33,7 @@ fn merge_focus_writes_a_stack_beside_the_photos() {
         amb_testkit::dng::write(&path, &img, &Default::default()).unwrap();
         photos.push(path);
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb()
         .args(["merge", "focus"])
         .args(&photos)
         .args(["--no-align", "--json"])

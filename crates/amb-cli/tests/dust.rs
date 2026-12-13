@@ -3,14 +3,11 @@
 //! and the hair but not the wire, adds them as heal spots, and a second run
 //! adds nothing.
 
-use std::process::Command;
+#[path = "common/launch.rs"]
+mod launch;
 
 fn amb(dir: &std::path::Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
+    let out = launch::amb().args(args).current_dir(dir).output().unwrap();
     assert!(
         out.status.success(),
         "amb {args:?}: {}",

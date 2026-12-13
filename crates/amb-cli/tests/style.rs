@@ -3,11 +3,13 @@
 //! apply it to a dark one, delete it. The editor's config folder is the
 //! test's own.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::PathBuf;
-use std::process::Command;
 
 fn amb(dir: &PathBuf, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb()
         .args(args)
         .current_dir(dir)
         .env("XDG_CONFIG_HOME", dir.join("config"))
@@ -94,7 +96,7 @@ fn convert_with_a_style_look_records_the_style_step() {
     let xmp = std::fs::read_to_string(dir.join("dark.xmp")).unwrap();
     assert!(xmp.contains("Style: Bright"), "{xmp}");
 
-    let bad = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let bad = launch::amb()
         .args([
             "convert",
             "dark.dng",

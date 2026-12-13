@@ -3,14 +3,11 @@
 //! conversion, written to each sidecar with Auto off; stocks list their grain;
 //! a harder paper grade prints more contrast.
 
-use std::process::Command;
+#[path = "common/launch.rs"]
+mod launch;
 
 fn amb(dir: &std::path::Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
+    let out = launch::amb().args(args).current_dir(dir).output().unwrap();
     assert!(
         out.status.success(),
         "amb {args:?}: {}",
@@ -151,7 +148,7 @@ fn probe_reads_range_clipping_and_zone() {
     assert!(json["probe"]["zone"].as_u64().unwrap() <= 10);
     assert_eq!(json["probe"]["density"].as_array().unwrap().len(), 3);
     // Without the conversion on there is nothing to read.
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb()
         .args(["negative", "probe", "neg.dng", "--at", "0.5,0.5"])
         .current_dir(&dir)
         .output()
@@ -256,7 +253,7 @@ fn strip_and_ring_write_a_sheet_and_name_each_cell() {
     assert!(dir.join("wedge.png").metadata().unwrap().len() > 100);
     // Without the conversion on there is nothing to go round.
     std::fs::remove_file(dir.join("neg.xmp")).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb()
         .args(["negative", "ring", "neg.dng", "--out", "x.png"])
         .current_dir(&dir)
         .output()
@@ -290,7 +287,7 @@ fn place_finds_the_exposure_for_a_zone_and_writes_nothing() {
         "{text}"
     );
     assert!(!dir.join("ramp.xmp").exists());
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb()
         .args(args("12"))
         .current_dir(&dir)
         .output()
@@ -336,11 +333,7 @@ fn a_strip_is_split_into_frames() {
     assert!(text.contains("frame 4:"), "{text}");
     assert!(dir.join("strip.png.copy-4.xmp").exists());
     // A second split is refused.
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
-        .args(args)
-        .current_dir(&dir)
-        .output()
-        .unwrap();
+    let out = launch::amb().args(args).current_dir(&dir).output().unwrap();
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("virtual copies"));
     std::fs::remove_dir_all(&dir).unwrap();

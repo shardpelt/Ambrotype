@@ -3,13 +3,15 @@
 //! light, list it, and see a render with it come out even. The editor's
 //! config folder is the test's own.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use amb_testkit::dng::{DngOptions, LinearImage, write};
 
 fn amb(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb()
         .args(args)
         .current_dir(dir)
         .env("XDG_CONFIG_HOME", dir.join("config"))
@@ -89,11 +91,9 @@ fn a_profile_is_made_listed_and_evens_out_a_render() {
     amb(&dir, &["render", "scan.dng", "missing.png"]);
 
     // No name, no profile.
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
+    let out = launch::amb_in(&dir.join("config"))
         .args(["flatfield", "make", "light.dng"])
         .current_dir(&dir)
-        .env("XDG_CONFIG_HOME", dir.join("config"))
-        .env("HOME", &dir)
         .output()
         .unwrap();
     assert!(!out.status.success());

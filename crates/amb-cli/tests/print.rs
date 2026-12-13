@@ -2,15 +2,13 @@
 //! `amb print` and `amb contact … .pdf` end to end: valid PDFs, and the
 //! lists of papers and layouts.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::Path;
-use std::process::Command;
 
 fn amb(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
+    let out = launch::amb().args(args).current_dir(dir).output().unwrap();
     assert!(
         out.status.success(),
         "amb {args:?}: {}",

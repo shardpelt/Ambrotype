@@ -3,14 +3,16 @@
 //! damaged file means on, and with it on the commands that would run a model
 //! refuse with the mode's message.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn amb(dir: &Path, config: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_amb"))
+    launch::amb_in(config)
         .args(args)
         .current_dir(dir)
-        .env("XDG_CONFIG_HOME", config)
         .env("AMB_MODELS", dir.join("models"))
         .output()
         .unwrap()
@@ -32,7 +34,7 @@ fn the_switch_is_saved_and_refuses_models() {
     let _ = std::fs::remove_dir_all(&dir);
     let config = dir.join("config");
     std::fs::create_dir_all(&dir).unwrap();
-    let file = config.join("org.ambrotype.editor/ai-free.json");
+    let file = launch::editor_dir(&config).join("ai-free.json");
     let json = |args: &[&str]| -> serde_json::Value {
         serde_json::from_str(&ok(&dir, &config, args)).unwrap()
     };

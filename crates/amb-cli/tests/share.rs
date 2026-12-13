@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `amb share` end to end: one HTML file holding the photo before and after.
 
-use std::process::Command;
+#[path = "common/launch.rs"]
+mod launch;
 
 #[test]
 fn a_page_holds_before_and_after() {
@@ -9,11 +10,7 @@ fn a_page_holds_before_and_after() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let amb = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_amb"))
-            .args(args)
-            .current_dir(&dir)
-            .output()
-            .unwrap();
+        let out = launch::amb().args(args).current_dir(&dir).output().unwrap();
         assert!(
             out.status.success(),
             "amb {args:?}: {}",
@@ -35,11 +32,7 @@ fn a_contact_sheet_pages_a_roll() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let amb = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_amb"))
-            .args(args)
-            .current_dir(&dir)
-            .output()
-            .unwrap();
+        let out = launch::amb().args(args).current_dir(&dir).output().unwrap();
         assert!(
             out.status.success(),
             "amb {args:?}: {}",
@@ -79,11 +72,7 @@ fn raws_convert_to_jpegs_and_a_second_run_carries_on() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("card")).unwrap();
     let amb = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_amb"))
-            .args(args)
-            .current_dir(&dir)
-            .output()
-            .unwrap();
+        let out = launch::amb().args(args).current_dir(&dir).output().unwrap();
         assert!(
             out.status.success(),
             "amb {args:?}: {}",

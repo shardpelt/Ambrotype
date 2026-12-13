@@ -2,15 +2,13 @@
 //! `amb red-eye` end to end: on the synthetic eyes it finds a red and a
 //! pet's pupil, corrects them once, and they render dark.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::Path;
-use std::process::Command;
 
 fn amb(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_amb"))
-        .current_dir(dir)
-        .args(args)
-        .output()
-        .unwrap();
+    let out = launch::amb().current_dir(dir).args(args).output().unwrap();
     assert!(
         out.status.success(),
         "{args:?}: {}",
@@ -39,8 +37,11 @@ fn red_and_pet_eyes_are_found_and_corrected_once() {
     amb(&dir, &[&red[..], &["--apply"]].concat());
     amb(&dir, &[&pet[..], &["--darken", "70", "--apply"]].concat());
     let sidecar = std::fs::read_to_string(dir.join("eyes.xmp")).unwrap();
-    assert_eq!(sidecar.matches("adaptivePupilColor = 0").count(), 2);
-    assert_eq!(sidecar.matches("adaptivePupilColor = 1").count(), 1);
+    // The eyes themselves; the undo history beside them names them again.
+    let (_, eyes) = sidecar.split_once("<crs:RedEyeInfo>").unwrap();
+    let (eyes, _) = eyes.split_once("</crs:RedEyeInfo>").unwrap();
+    assert_eq!(eyes.matches("adaptivePupilColor = 0").count(), 2);
+    assert_eq!(eyes.matches("adaptivePupilColor = 1").count(), 1);
     assert!(sidecar.contains("pupilDarkenAmount = 0.700000"));
 
     let again: serde_json::Value =

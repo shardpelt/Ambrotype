@@ -161,6 +161,9 @@ pub struct DevelopSettings {
     pub transform: Transform,
     /// The Calibration panel.
     pub camera_calibration: CameraCalibration,
+    /// The raw look named in the settings (`Look`: "Adobe Color"…), which
+    /// [`crate::looks`] renders.
+    pub raw_look: Option<&'static str>,
     /// `CameraProfile`, as named in the settings.
     pub profile_name: Option<String>,
     /// The camera profile resolved for this photo by the caller
@@ -213,6 +216,7 @@ impl Default for DevelopSettings {
             lens: LensCorrections::default(),
             transform: Transform::default(),
             camera_calibration: CameraCalibration::default(),
+            raw_look: None,
             profile_name: None,
             camera_profile: None,
             crop: Crop::default(),

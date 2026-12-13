@@ -13,6 +13,7 @@ pub mod curve;
 pub mod files;
 pub mod limits;
 pub mod linked;
+pub mod looks;
 pub mod lrtemplate;
 pub mod masks;
 pub mod process;

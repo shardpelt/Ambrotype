@@ -528,7 +528,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
                     for v in o.iter_mut() {
                         *v *= gain_before_look;
                     }
-                    if let Some(t) = look_table {
+                    if let Some(t) = &look_table {
                         t.apply(o);
                     }
                     for v in o.iter_mut() {
@@ -556,16 +556,10 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
         crop.as_ref(),
         &tile,
     );
-    let base = match (
-        s.base_look_for(img.rendered),
-        profile.and_then(|p| p.tone_curve.as_ref()),
-    ) {
-        // A profile's tone curve stands in for our default one.
-        (BaseLook::Default, Some(curve)) => Base::Curve(curve),
-        (BaseLook::Default, None) => Base::Curve(
-            crate::base_curve::embedded(img, s).unwrap_or_else(|| crate::base_curve::curve()),
-        ),
-        (look, _) => Base::Look(look),
+    let base_curve = crate::base_curve::of(img, s, profile);
+    let base = match s.base_look_for(img.rendered) {
+        BaseLook::Default => Base::Curve(&base_curve),
+        look => Base::Look(look),
     };
     let masks = (!s.masks.is_empty()).then(|| {
         mask::draw_in(

@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use amb_presets::color_grading;
+use amb_presets::looks;
 use amb_presets::registry::{Registry, TagInfo};
 use amb_presets::white_balance;
 use amb_presets::{Preset, Value};

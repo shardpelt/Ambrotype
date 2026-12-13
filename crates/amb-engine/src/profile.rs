@@ -469,6 +469,33 @@ impl HsvTable {
             == (other.hues, other.sats, other.vals, other.data.len())
     }
 
+    /// This table, then `next` (which has one value step), as one table with
+    /// this one's grid.
+    pub(crate) fn then(&self, next: &HsvTable) -> HsvTable {
+        let mut t = self.clone();
+        for (i, d) in t.data.iter_mut().enumerate() {
+            let (hue, sat) = (i / self.sats % self.hues, i % self.sats);
+            let hue = hue as f32 * 360.0 / self.hues as f32 + d[0];
+            let sat = sat as f32 / (self.sats - 1) as f32 * d[1];
+            let e = next.entry(hue, sat.clamp(0.0, 1.0));
+            *d = [d[0] + e[0], d[1] * e[1], d[2] * e[2]];
+        }
+        t
+    }
+
+    /// The first value step's entry at a hue (degrees) and saturation.
+    fn entry(&self, hue: f32, sat: f32) -> [f32; 3] {
+        let h = hue.rem_euclid(360.0) * self.hues as f32 / 360.0;
+        let s = sat * (self.sats - 1) as f32;
+        let (h0, s0) = (h as usize % self.hues, (s as usize).min(self.sats - 2));
+        let (ht, st) = (h.fract(), s - s0 as f32);
+        let at = |h: usize, s: usize| self.data[h % self.hues * self.sats + s];
+        std::array::from_fn(|c| {
+            let row = |h: usize| at(h, s0)[c] * (1.0 - st) + at(h, s0 + 1)[c] * st;
+            row(h0) * (1.0 - ht) + row(h0 + 1) * ht
+        })
+    }
+
     /// Apply to one linear ProPhoto pixel (DNG's HSV: hue 0..6, value = max).
     pub fn apply(&self, rgb: &mut [f32]) {
         let (r, g, b) = (rgb[0], rgb[1], rgb[2]);

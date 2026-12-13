@@ -32,7 +32,7 @@ impl Session {
         if let Some(name) = develop.profile_name.clone() {
             develop.camera_profile = render::camera_profile(&self.full, &name, lens);
         }
-        self.profile_note = develop.profile_note();
+        self.profile_note = amb_engine::looks::profile_note(&self.full, &develop);
         if develop.transform != Default::default() {
             render::fill_crop_factor(&mut self.full, lens);
         }

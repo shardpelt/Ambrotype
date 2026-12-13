@@ -207,6 +207,33 @@ fn temperature_switches_white_balance_to_custom() {
 }
 
 #[test]
+fn a_raw_look_is_picked_by_name_and_kept_as_lightrooms() {
+    let mut s = DevelopState::new();
+    let o = s
+        .execute(&set("CameraProfile", json!("Adobe Monochrome")))
+        .unwrap();
+    let names: Vec<&str> = o.diff.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["CameraProfile", "ConvertToGrayscale", "Look"]);
+    let look = |s: &DevelopState| {
+        let l = s.get("Look")?.as_struct()?.get("Name")?;
+        l.as_str().map(str::to_string)
+    };
+    assert_eq!(look(&s).as_deref(), Some("Adobe Monochrome"));
+    // A profile of another kind, or none, takes the look away.
+    s.execute(&set("CameraProfile", json!("Camera Vivid")))
+        .unwrap();
+    assert_eq!((look(&s), s.settings().len()), (None, 1));
+    s.execute(&set("CameraProfile", json!("Adobe Color")))
+        .unwrap();
+    assert_eq!(look(&s).as_deref(), Some("Adobe Color"));
+    s.execute(&Command::ResetParam {
+        name: "CameraProfile".into(),
+    })
+    .unwrap();
+    assert!(s.settings().is_empty());
+}
+
+#[test]
 fn a_light_source_brings_its_temperature_and_tint() {
     let wb = |s: &DevelopState| {
         s.get("WhiteBalance")

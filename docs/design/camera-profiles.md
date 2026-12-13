@@ -1,6 +1,6 @@
 # Camera profiles
 
-Status: implemented 2026-10-10 for DNG Camera Profiles (`.dcp`). Adobe's "Adobe Raw" profiles (Adobe Color, Landscape, Portrait, …), which are `.xmp` files with a look table, are not read.
+Status: implemented 2026-10-10 for DNG Camera Profiles (`.dcp`). Adobe's "Adobe Raw" profiles (Adobe Color, Landscape, Portrait, …), `.xmp` files with a look table, are not read: our own fits stand in for them (2026-12-13).
 
 Code: `crates/amb-engine/src/profile.rs` (reading, finding, applying), used by `render` in `crates/amb-engine/src/pipeline/mod.rs`. `amb profile list` and `amb render --dcp-dir`; the editor's Profile menu in the Basic panel.
 
@@ -14,7 +14,9 @@ Code: `crates/amb-engine/src/profile.rs` (reading, finding, applying), used by `
 
 - `CameraProfile` names it, as in Lightroom: a preset's or sidecar's "Camera Standard" uses the `.dcp` called that for this camera.
 - No `CameraProfile`: our own colour and base look, fitted to Lightroom's Adobe Standard (`camera_colour.rs`, `base_curve.rs`).
-- A name we can't find (Lightroom's default "Adobe Color" is an `.xmp` profile, not a `.dcp`): our own look, and `amb render` and the editor say so.
+- One of Adobe's raw looks ("Adobe Color", Lightroom's default, and five more; `.xmp` profiles, not `.dcp`): our own fit of it, on top of Adobe Standard. Lightroom keeps it as a `Look` beside `CameraProfile="Adobe Standard"`, and so do we; picking one by name in the Profile menu or with `set_param CameraProfile` writes that (`amb_presets::looks`).
+- A Camera Matching name ("Camera Standard", …) without its `.dcp` here: our own fit, on the six cameras we measured (`looks.rs`).
+- Any other name: our default look, and `amb render` and the editor say so.
 - Rendered images (JPEG, PNG, …) and converted negatives don't use camera profiles.
 
 ## How a profile is applied

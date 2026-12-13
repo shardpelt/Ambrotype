@@ -171,6 +171,7 @@ impl DevelopSettings {
         s.transform = transform_settings(settings);
         s.camera_calibration = calibration_settings(settings);
         s.profile_name = text(settings, "CameraProfile");
+        s.raw_look = amb_presets::looks::of(settings);
         s.crop = crop_settings(settings);
         s.negative = negative_settings(settings);
         s.fade_restore = num(settings, "amb:FadeRestore")
@@ -237,6 +238,11 @@ impl DevelopSettings {
             let (active, notes) = crate::plugin_effects::active(&effects);
             s.effects = active;
             not_rendered.extend(notes);
+        }
+        // Another look's table isn't read.
+        let no_look = |v: &Value| v.as_struct().is_some_and(BTreeMap::is_empty);
+        if s.raw_look.is_some() || settings.get("Look").is_some_and(no_look) {
+            not_rendered.retain(|k| k != "Look");
         }
         match s.transform.upright_mode {
             UprightMode::Off => {}

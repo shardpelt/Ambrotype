@@ -399,7 +399,8 @@ USAGE:
                                             photos with Ambrotype's commands (docs/ai/mcp.md)
     amb profile list <RAW> [--dcp-dir DIR] [--json]  List the camera profiles (.dcp) on this computer for a raw's
                                             camera (Camera Raw's profile folders, AMB_DCP_DIRS, --dcp-dir);
-                                            a preset's or sidecar's CameraProfile picks one by name
+                                            a preset's or sidecar's CameraProfile picks one by name,
+                                            and our own matches of Lightroom's (Adobe Color, ...)
     amb ref [GROUP]                         The core card for AI clients (docs/ai/core.md: the compact
                                             syntax and the most used settings), or one group's settings
                                             one line each

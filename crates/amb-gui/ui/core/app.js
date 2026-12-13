@@ -43,6 +43,8 @@ function fromSlider(def, s) {
 
 function currentValue(name) {
   if (name in ui.overrides) return ui.overrides[name];
+  // A look sits on top of the camera profile, so it is the one to show.
+  if (name === "CameraProfile" && typeof ui.settings.Look?.Name === "string") return ui.settings.Look.Name;
   if (name in ui.settings) return ui.settings[name];
   if (name === "CameraProfile" || name === "amb:LUT" || name === "amb:FlatField" || name === "amb:Effects") return "";
   const def = ui.controls.get(name)?.def;
@@ -220,9 +222,9 @@ function commit(name, value) {
   run([{ cmd: "set_param", name, value }]);
 }
 
-// The Profile menu: our default look, then the camera profiles (.dcp) found
-// on this computer for the photo's camera, and the edit's own if it's
-// missing here.
+// The Profile menu: our default look, the camera profiles (.dcp) found on
+// this computer for the photo's camera, our own matches of Lightroom's, and
+// the edit's own if it's missing here.
 async function refreshProfiles(tries = 30) {
   let found = [];
   if (ui.info) {

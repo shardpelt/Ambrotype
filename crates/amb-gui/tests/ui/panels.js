@@ -92,6 +92,19 @@ await t.step("Ctrl+Z straight after a change is never lost, several times in a r
   }
 });
 
+await t.step("Profile: Adobe Color is in the menu, and a pick is one step that renders", async () => {
+  await t.until("the profiles", () => (ui.profiles ?? []).includes("Adobe Color"), 40000);
+  const steps = t.historyLength();
+  commit("CameraProfile", "Adobe Color");
+  await t.until("the look", () => t.setting("Look")?.Name === "Adobe Color");
+  t.expect(t.historyLength() === steps + 1, "one history step");
+  t.expect(t.setting("CameraProfile") === "Adobe Standard", "it sits on Adobe Standard");
+  await t.until("the menu shows it", () => ui.controls.get("CameraProfile").select.value === JSON.stringify("Adobe Color"));
+  t.expect(!(ui.state?.not_rendered ?? []).some((n) => /Look|CameraProfile/.test(n)), "nothing reported as not rendered");
+  commit("CameraProfile", "");
+  await t.until("the default", () => t.setting("Look") == null && t.setting("CameraProfile") == null);
+});
+
 await t.step("the history is put back for the next script", async () => {
   while (t.historyLength() > steps0) {
     const len = t.historyLength();

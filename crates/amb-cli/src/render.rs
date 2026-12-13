@@ -25,9 +25,10 @@ pub(crate) fn profile_list(
         .map_err(|e| format!("{}: {e}", source.display()))?;
     let lib = profile_library(options);
     let found = lib.for_camera(&meta.make, &meta.model);
+    let ours = amb_engine::looks::names(&meta.make, &meta.model);
     if json {
         return print_json(&serde_json::json!({
-            "make": meta.make, "model": meta.model, "dcp_files": lib.files.len(), "profiles": found,
+            "make": meta.make, "model": meta.model, "dcp_files": lib.files.len(), "profiles": found, "ours": ours,
         }));
     }
     println!(
@@ -40,6 +41,7 @@ pub(crate) fn profile_list(
     for f in found {
         println!("  {}  ({})", f.name, f.path.display());
     }
+    println!("Our own matches of Lightroom's: {}", ours.join(", "));
     Ok(())
 }
 
@@ -330,8 +332,12 @@ pub(crate) fn develop_from(
             None => {}
         }
     }
+    if let Some(look) = develop.raw_look {
+        notes.push(format!("look: {look} (our own match)"));
+    }
     if develop.profile_name.is_some() {
-        match (&develop.camera_profile, develop.profile_note()) {
+        let note = amb_engine::looks::profile_note(img, &develop);
+        match (&develop.camera_profile, note) {
             (Some(p), _) => notes.push(format!("camera profile: {} ({})", p.name, p.camera)),
             (None, Some(note)) => notes.push(format!("camera profile: {note}")),
             _ => {}

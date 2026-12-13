@@ -38,6 +38,9 @@ impl DevelopState {
                     known(name)?;
                 }
                 next.remove(name);
+                if name == "CameraProfile" {
+                    looks::profile_changed(next);
+                }
             }
             Command::ResetGroup { group } => {
                 known_group(group)?;
@@ -437,6 +440,9 @@ fn after_set(
             .and_then(Value::as_str)
             .and_then(white_balance::light_source)
     };
+    if name == "CameraProfile" {
+        looks::profile_changed(next);
+    }
     if name == "WhiteBalance"
         && let Some(source) = source(next)
     {

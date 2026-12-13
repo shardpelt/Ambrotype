@@ -8,7 +8,7 @@
 //! curve, keeping hue ([`ToneCurve::apply_rgb`]).
 
 use crate::pipeline::DevelopSettings;
-use crate::profile::ToneCurve;
+use crate::profile::{Dcp, ToneCurve};
 use crate::raw::CameraImage;
 use std::sync::{Arc, LazyLock};
 
@@ -61,6 +61,16 @@ pub(crate) fn curve() -> &'static Arc<ToneCurve> {
     &CURVE
 }
 
+/// The tone curve a raw gets before any edit: its camera profile's, its
+/// look's, the one its DNG embeds, or our default one.
+pub(crate) fn of(img: &CameraImage, s: &DevelopSettings, profile: Option<&Dcp>) -> Arc<ToneCurve> {
+    if let Some(c) = profile.and_then(|p| p.tone_curve.as_ref()) {
+        return Arc::new(c.clone());
+    }
+    let look = crate::looks::of(img, s).map(|l| &l.curve);
+    look.or_else(|| embedded(img, s)).unwrap_or(&CURVE).clone()
+}
+
 /// A DNG's embedded profile curve, when it stands in for ours: the edit
 /// names that profile or `Embedded`, or names none and no camera profile
 /// was found. Lightroom picked the trial's synthetic DNGs' embedded profile
@@ -71,7 +81,7 @@ pub(crate) fn embedded<'a>(
     s: &DevelopSettings,
 ) -> Option<&'a Arc<ToneCurve>> {
     let e = img.embedded_curve.as_ref()?;
-    if img.rendered || s.negative.enabled {
+    if img.rendered || s.negative.enabled || s.raw_look.is_some() {
         return None;
     }
     let picked = match s.profile_name.as_deref().map(str::trim) {

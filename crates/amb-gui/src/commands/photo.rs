@@ -437,7 +437,7 @@ pub(crate) fn copy_text(app: tauri::AppHandle, text: String) -> Res<()> {
     app.clipboard().write_text(text).map_err(Into::into)
 }
 
-/// The camera profiles found for the open photo's camera; `None` while the
+/// The camera profiles for the open photo's camera; `None` while the
 /// profile folders are still being read.
 #[tauri::command(async)]
 pub(crate) fn camera_profiles(state: tauri::State<'_, AppState>) -> Res<Option<Vec<String>>> {
@@ -448,12 +448,7 @@ pub(crate) fn camera_profiles(state: tauri::State<'_, AppState>) -> Res<Option<V
     Ok(Some(
         guard
             .as_ref()
-            .map(|s| {
-                s.camera_profiles(lens)
-                    .into_iter()
-                    .map(|f| f.name)
-                    .collect()
-            })
+            .map(|s| s.camera_profiles(lens))
             .unwrap_or_default(),
     ))
 }

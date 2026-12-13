@@ -396,7 +396,7 @@ pub(crate) struct CameraToWorking<'a> {
     pub m: [[f32; 3]; 3],
     pub gain: f32,
     pub hue_sat_map: Option<std::borrow::Cow<'a, crate::profile::HsvTable>>,
-    pub look_table: Option<&'a crate::profile::HsvTable>,
+    pub look_table: Option<std::borrow::Cow<'a, crate::profile::HsvTable>>,
     pub gain_before_look: f32,
     pub gain_after_look: f32,
     pub shadow_tint: Option<(f32, f32)>,
@@ -487,16 +487,7 @@ pub(crate) fn camera_to_working<'a>(
     let exposure = 2f32.powf(s.exposure_ev as f32);
     let gain = baseline * exposure;
     let hue_sat_map = profile.and_then(|p| p.hue_sat_map(p.white_temperature(neutral)));
-    // Our own look goes with our own base curve.
-    let ours = profile.is_none()
-        && !img.rendered
-        && !s.negative.enabled
-        && s.base_look_for(false) == BaseLook::Default
-        && crate::base_curve::embedded(img, s).is_none();
-    let look_table = match profile {
-        Some(p) => p.look_table.as_ref(),
-        None => ours.then(crate::camera_colour::look),
-    };
+    let look_table = crate::looks::table(img, s, profile);
     let profile_gain = baseline * profile.map_or(1.0, |p| 2f32.powf(p.exposure_offset as f32));
     // As in the DNG reference render, a brightening Exposure goes in before
     // the look table and a darkening one after it (DNG spec, look table).

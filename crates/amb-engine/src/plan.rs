@@ -271,7 +271,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         });
         steps.push(Step::ProfileTables(Box::new(ProfileTablesPlan {
             hue_sat_map: hue_sat_map.map(std::borrow::Cow::into_owned),
-            look_table: look_table.cloned(),
+            look_table: look_table.map(std::borrow::Cow::into_owned),
             gain_before_look,
             gain_after_look,
             shadow_tint,
@@ -285,15 +285,9 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         });
     }
     // The base look (linear for rendered images and paper prints), else a
-    // tone curve: the profile's, a DNG's embedded one, or our default one.
+    // tone curve.
     let look = s.base_look_for(img.rendered);
-    let curve = (look == BaseLook::Default).then(|| {
-        profile
-            .and_then(|p| p.tone_curve.clone())
-            .map(std::sync::Arc::new)
-            .or_else(|| crate::base_curve::embedded(img, s).cloned())
-            .unwrap_or_else(|| crate::base_curve::curve().clone())
-    });
+    let curve = (look == BaseLook::Default).then(|| crate::base_curve::of(img, s, profile));
     // Spot removal, masks and Defringe on the scene-linear photo as the CPU
     // does them, with the engine's own code.
     if !s.spots.is_empty() {

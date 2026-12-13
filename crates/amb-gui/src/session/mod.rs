@@ -429,13 +429,21 @@ impl Session {
         }
     }
 
-    /// The camera profiles on this computer for this photo's camera (none
-    /// for rendered images).
-    pub fn camera_profiles(&self, lens: &LensSources) -> Vec<amb_engine::profile::Found> {
+    /// The profiles for this photo's camera (none for rendered images): those
+    /// on this computer, then our own matches of Lightroom's.
+    pub fn camera_profiles(&self, lens: &LensSources) -> Vec<String> {
         if self.full.rendered {
             return Vec::new();
         }
-        lens.dcp.for_camera(&self.full.make, &self.full.model)
+        let (make, model) = (&self.full.make, &self.full.model);
+        let found = lens.dcp.for_camera(make, model);
+        let mut names: Vec<String> = found.into_iter().map(|f| f.name).collect();
+        for name in amb_engine::looks::names(make, model) {
+            if !names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+                names.push(name);
+            }
+        }
+        names
     }
 
     pub fn state_info(&self) -> StateInfo {

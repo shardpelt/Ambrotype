@@ -39,6 +39,7 @@ pub mod highlights;
 pub mod lens;
 pub mod local;
 pub mod local_tone;
+pub mod looks;
 pub mod lut;
 pub mod maker_lens;
 pub mod mask;

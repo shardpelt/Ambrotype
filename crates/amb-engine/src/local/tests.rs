@@ -99,7 +99,8 @@ fn flat_image_is_unchanged() {
 fn negative_clarity_softens_across_edges_as_lightrooms() {
     // A step of 0.2 encoded, narrower than the radius: Lightroom's −100
     // removes about two thirds of it in the midtones, without a limit
-    // (ours stopped at 0.04); its −50 half of that.
+    // (ours stopped at 0.04); its −50 takes 0.59 of that, on the edges
+    // chart's checkers and gratings alike.
     let (w, h) = (1200, 24);
     let bar = |x: usize, _: usize| if x.abs_diff(w / 2) < 4 { 0.6 } else { 0.4 };
     let original = grey(w, h, bar);
@@ -110,28 +111,37 @@ fn negative_clarity_softens_across_edges_as_lightrooms() {
     };
     let (d50, d100) = (drop(-50.0), drop(-100.0));
     assert!((0.07..0.14).contains(&d100), "-100: {d100}");
-    assert!((d50 / d100 - 0.5).abs() < 0.05, "-50: {d50}");
+    assert!((d50 / d100 - 0.59).abs() < 0.05, "-50: {d50}");
 }
 
 #[test]
 fn clarity_changes_large_scale_local_contrast() {
-    // End to end through `apply`: the radius follows the image size.
+    // End to end through `apply`: the levels follow the image size.
     let (w, h) = (600, 64);
     let radius = clarity_radius(w, h);
-    let period = 4.5 * radius;
     let tau = std::f32::consts::TAU;
-    let wave = |x: usize, _: usize| 0.5 + 0.08 * (tau * x as f32 / period).sin();
-    let original = grey(w, h, wave);
-    let amp = |img: &Image| std_dev(&row(img, h / 2)[60..w - 60]);
-    let a0 = amp(&original);
-
-    let mut plus = original.clone();
-    apply(&mut plus, &lc(0.0, 100.0), &K);
-    let mut minus = original.clone();
-    apply(&mut minus, &lc(0.0, -100.0), &K);
-    let (ap, am) = (amp(&plus), amp(&minus));
-    assert!(ap > 1.3 * a0, "+100 boosts the undulation: {a0} -> {ap}");
-    assert!(am < 0.7 * a0, "-100 flattens it: {a0} -> {am}");
+    // What is left of a wave of this period at this Clarity.
+    let left = |period: f32, clarity: f64| {
+        let wave = |x: usize, _: usize| 0.5 + 0.08 * (tau * x as f32 / period).sin();
+        let original = grey(w, h, wave);
+        let mut out = original.clone();
+        apply(&mut out, &lc(0.0, clarity), &K);
+        let amp = |img: &Image| std_dev(&row(img, h / 2)[60..w - 60]);
+        amp(&out) / amp(&original)
+    };
+    let slow = 4.5 * radius;
+    let plus = left(slow, 100.0);
+    assert!(plus > 1.3, "+100 boosts the undulation: {plus}");
+    // −100 takes only the seven finest levels: Lightroom leaves 0.36 of the
+    // edges chart's 64 px grating (2.5 % of the diagonal), and what is wider
+    // keeps more.
+    let medium = left(0.025 * (w as f32).hypot(h as f32), -100.0);
+    assert!((medium - 0.36).abs() < 0.15, "-100 flattens it: {medium}");
+    let wide = left(slow, -100.0);
+    assert!(
+        (medium + 0.1..0.9).contains(&wide),
+        "{medium}, wider {wide}"
+    );
 
     // A soft large-scale edge: contrast across it grows with +, shrinks with -.
     let edge = |x: usize, _: usize| {
@@ -154,24 +164,30 @@ fn clarity_changes_large_scale_local_contrast() {
 
 #[test]
 fn clarity_favours_midtones() {
-    // The same small undulation around mid-grey and in deep shadow.
+    // The same small undulation (in stops) around mid-grey, in the shadows
+    // and near white. Lightroom's +100 adds 1.5 times as much contrast to the
+    // edges chart's 18 % checkers as to its 2 % ones (encoded), and on ten
+    // raws 0.45 of the detail in the midtones but 0.04 to 0.16 near white.
     let (w, h) = (400, 32);
     let radius = clarity_radius(w, h);
     let tau = std::f32::consts::TAU;
-    let at = |level: f32| {
-        let original = grey(w, h, |x, _| {
-            level + 0.02 * (tau * x as f32 / (4.0 * radius)).sin()
+    let at = |light: f32| {
+        let original = Image::from_fn(w, h, |x, _| {
+            [light * (0.1 * (tau * x as f32 / (4.0 * radius)).sin()).exp2(); 3]
         });
         let mut out = original.clone();
         apply(&mut out, &lc(0.0, 100.0), &K);
         rms_change(&original, &out)
     };
-    let (mid, dark) = (at(0.5), at(0.05));
-    assert!(mid > 2.0 * dark, "midtones {mid} vs shadows {dark}");
+    let (dark, mid, bright) = (at(0.02), at(0.18), at(0.8));
+    assert!(mid > 1.3 * dark, "midtones {mid} vs shadows {dark}");
+    assert!(mid > 2.0 * bright, "midtones {mid} vs highlights {bright}");
 }
 
 #[test]
-fn texture_targets_medium_detail_not_pixel_noise_or_large_shapes() {
+fn texture_targets_fine_detail_not_large_shapes() {
+    // Lightroom's Texture moves the edges chart's gratings more the finer
+    // they are: 0.017, 0.024, 0.038 and 0.065 (encoded) at 64, 16, 6 and 3 px.
     let (w, h) = (128, 128);
     let tau = std::f32::consts::TAU;
     let grating = grey(w, h, |x, y| {
@@ -189,7 +205,7 @@ fn texture_targets_medium_detail_not_pixel_noise_or_large_shapes() {
     for t in [100.0, -100.0] {
         let (g, c, l) = (effect(&grating, t), effect(&checker, t), effect(&large, t));
         assert!(g > 0.01, "texture {t} moves the grating: {g}");
-        assert!(g > 10.0 * c, "texture {t}: grating {g} vs 1-px checker {c}");
+        assert!(c > g, "texture {t}: 1-px checker {c} vs grating {g}");
         assert!(g > 5.0 * l, "texture {t}: grating {g} vs large waves {l}");
     }
     // Positive enhances the grating, negative smooths it.
@@ -228,19 +244,21 @@ fn overshoot(img: &Image, lo: f32, hi: f32) -> f32 {
         .fold(0.0, f32::max)
 }
 
-/// Halo bound: next to a hard edge of any contrast (encoded), +100 Clarity
-/// and/or Texture may overshoot by at most 0.05 encoded (~13 levels in
-/// 8-bit). A Gaussian band-pass at the Texture scale and gain overshoots
-/// more than twice that next to a 0.2 → 0.8 edge. Not bounded relative to
-/// the step: an edge below the edge thresholds is local contrast, and
-/// steepening it is what Clarity is for.
-const HALO_LIMIT: f32 = 0.05;
+/// How far (encoded) +100 Clarity and +100 Texture push each side of a weak or
+/// moderate edge in Lightroom, at most: the edges chart's checkers with steps
+/// of 0.18 and 0.30. There it is contrast, not a halo.
+const LIGHTROOM_PUSH: [f32; 2] = [0.057, 0.027];
+
+/// How much further ours may go.
+const PUSH_SLACK: f32 = 0.015;
+
+/// The bound beside a strong edge (0.6 encoded and more). On the chart's,
+/// Lightroom's Clarity leaves no rim and its Texture one of 0.037.
+const HALO_LIMIT: f32 = 0.03;
 
 #[test]
 fn halos_at_hard_edges_stay_bounded() {
     let (w, h) = (1200, 24);
-    // Moderate edges (below the guided filters' edge thresholds) are where
-    // both controls build their largest rims, and where the two add up.
     for (lo, hi) in [
         (0.45, 0.55),
         (0.4, 0.6),
@@ -255,9 +273,17 @@ fn halos_at_hard_edges_stay_bounded() {
                 let mut out = original.clone();
                 apply_scaled(&mut out, &p, &K, scale);
                 let o = overshoot(&out, lo, hi);
+                let limit = if hi - lo > 0.5 {
+                    HALO_LIMIT
+                } else {
+                    let [clarity, texture] = LIGHTROOM_PUSH;
+                    PUSH_SLACK
+                        + clarity * (p.clarity / 100.0) as f32
+                        + texture * (p.texture / 100.0) as f32
+                };
                 assert!(
-                    o < HALO_LIMIT,
-                    "{lo}->{hi} {p:?} scale {scale}: overshoot {o}"
+                    o < limit,
+                    "{lo}->{hi} {p:?} scale {scale}: overshoot {o} over {limit}"
                 );
             }
         }
@@ -274,14 +300,13 @@ fn halos_at_hard_edges_stay_bounded() {
         .map(|(&v, (&f, &c))| v + TEXTURE_BAND_GAIN * (f - c))
         .map(|v| (v - 0.8).max(0.2 - v).max(0.0))
         .fold(0.0, f32::max);
-    assert!(naive > 2.0 * HALO_LIMIT, "naive overshoot {naive}");
+    assert!(naive > 0.1, "naive overshoot {naive}");
 }
 
-/// Mean encoded luminance (perceived brightness) is what the model keeps:
-/// detail is zero-mean around an edge-preserving base. Mean linear Y may
-/// rise a little with positive settings because decoding is convex (more
-/// contrast in L means a higher linear mean); bounded loosely here, and
-/// largest when the Clarity radius spans much of a small test image.
+/// Mean encoded luminance (perceived brightness) hardly moves. Mean linear Y
+/// may, because decoding is convex (more contrast in L means a higher linear
+/// mean): Lightroom's Texture moves it by up to 2 % on ten raws, its +100
+/// Clarity by −4 to +29 %, so that is bounded loosely.
 #[test]
 fn global_brightness_is_preserved() {
     let original = scene(320, 200);
@@ -297,13 +322,18 @@ fn global_brightness_is_preserved() {
         lc(-100.0, -100.0),
     ] {
         for scale in [reference_scale(320, 200), 1.0] {
+            // Clarity's levels are as large as the photo, so a piece this
+            // small at full size has no brightness of its own to keep.
+            if scale == 1.0 && p.clarity != 0.0 {
+                continue;
+            }
             let mut out = original.clone();
             apply_scaled(&mut out, &p, &K, scale);
             let dl = mean(&encoded(&out)) - mean(&l0);
             let dy = mean(&out.luminance()) / y0 - 1.0;
             assert!(dl.abs() < 0.005, "{p:?} scale {scale}: mean L moved {dl}");
             assert!(dy.abs() < 0.08, "{p:?} scale {scale}: mean Y moved {dy}");
-            if scale < 0.1 {
+            if scale < 0.1 && p.clarity <= 0.0 {
                 // At the image's own scale the linear mean barely moves either.
                 assert!(dy.abs() < 0.02, "{p:?}: mean Y moved {dy}");
             }

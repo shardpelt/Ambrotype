@@ -7,7 +7,7 @@
 //! bright sky (docs/research/05 §4). Here:
 //!
 //! 1. `L` = encoded luminance of the display-linear image.
-//! 2. `base` = self-guided filter of `L` (the fast guided filter Clarity uses),
+//! 2. `base` = self-guided filter of `L` (the fast guided filter, [`crate::local`]),
 //!    with a radius of [`ToneStrengths::local_radius_frac`] of the diagonal and
 //!    an `eps` that keeps strong edges in the base.
 //! 3. The region curve ([`tone::region_lut`]) is evaluated on the base, and its
@@ -22,7 +22,7 @@ use rayon::prelude::*;
 
 use crate::buffer::{Image, luminance_weights};
 use crate::local::{
-    CLARITY_LOW_RES_RADIUS, DECODE_LUT_SIZE, GuidedBase, GuidedPlan, LEVEL_BOUND,
+    DECODE_LUT_SIZE, GUIDED_LOW_RES_RADIUS, GuidedBase, GuidedPlan, LEVEL_BOUND,
     REFERENCE_DIAGONAL, apply_luminance, channel_cap, decode_level, filter_level, guided_reach,
     headroom_limit, lookup, reference_scale, scaled_radius, srgb_decode,
 };
@@ -37,7 +37,7 @@ pub fn reach(c: &ToneControls, k: &ToneStrengths, scale: f32) -> usize {
     }
     guided_reach(
         scaled_radius(k.local_radius_frac as f32 * REFERENCE_DIAGONAL, scale),
-        CLARITY_LOW_RES_RADIUS,
+        GUIDED_LOW_RES_RADIUS,
     )
 }
 
@@ -67,7 +67,7 @@ pub fn plan(
             h,
             scaled_radius(k.local_radius_frac as f32 * REFERENCE_DIAGONAL, scale),
             k.local_edge_eps as f32,
-            CLARITY_LOW_RES_RADIUS,
+            GUIDED_LOW_RES_RADIUS,
         ),
         change: change_lut(c, k),
     })
@@ -107,7 +107,7 @@ pub fn apply_scaled(img: &mut Image, c: &ToneControls, k: &ToneStrengths, scale:
         h,
         scaled_radius(k.local_radius_frac as f32 * REFERENCE_DIAGONAL, scale),
         k.local_edge_eps as f32,
-        CLARITY_LOW_RES_RADIUS,
+        GUIDED_LOW_RES_RADIUS,
     );
     let change = change_lut(c, k);
     let decode_lut: Vec<f32> = (0..DECODE_LUT_SIZE)

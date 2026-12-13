@@ -76,8 +76,9 @@ Shapes, evaluated per output pixel at its frame position (through the crop's map
 | after white balance and Exposure (scene-linear) | Exposure, Temp, Tint | gain 2^(EV × alpha); Temp/Tint as red/blue and green gains that keep luminance |
 | after global Dehaze | Dehaze | a dehazed copy blended in |
 | after the global Glow | Glow (Lightroom) (`LocalGlow`, a fraction), Glow (`amb:LocalGlow`, ours) | a copy with Lightroom's glow at the slider in the photo's own style and shape, then with our Bloom (our global Size, Range and Softness), blended in |
+| after the global Texture and Clarity (scene-linear) | Texture, Clarity | a copy through the same local Laplacian filter blended in |
 | after the global tone controls | Contrast, Highlights, Shadows, Whites, Blacks | the tone curve with the local values, as a luminance ratio raised to alpha (hue-preserving) |
-| after Texture/Clarity | Texture, Clarity; Hue; Saturation and Color (toning); Color Grading (`LocalColorGrade…`) | a copy through the local-contrast filter blended in; a turn of the encoded colour about the greys, by the slider's angle × alpha; chroma scale and an OkLab tint; the global Color Grading's curves, blended in |
+| after those | Hue; Saturation and Color (toning); Color Grading (`LocalColorGrade…`) | a turn of the encoded colour about the greys, by the slider's angle × alpha; chroma scale and an OkLab tint; the global Color Grading's curves, blended in |
 | after sharpening | Sharpness (below 0: a soft blur), Noise | a sharpened, blurred or denoised copy blended in |
 | after the global Grain | Grain (`LocalGrain`) | the photo's grain (its Size and Roughness) at the slider, with a pattern of its own for each mask, blended in |
 

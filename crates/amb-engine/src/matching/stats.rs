@@ -11,16 +11,13 @@ use serde::{Deserialize, Serialize};
 pub const L_PERCENTILES: [f32; 9] = [1.0, 5.0, 10.0, 25.0, 50.0, 75.0, 90.0, 95.0, 99.0];
 
 /// Blur of [`LookStats::detail`]'s fine scale, a Gaussian sigma in pixels:
-/// Texture's. Its 10 px box at 24 MP comes out below the engine's smallest
-/// box at the matcher's 256 px, so there it works on that one (radius 0.5 px,
-/// `MIN_BOX_RADIUS` in `local.rs`), which spreads like a sigma of 0.7 px.
+/// Texture's. The finest the matcher's 256 px show; Texture works on the
+/// photo's own finest pixels, so on a large photo little of it is left there.
 const FINE_SIGMA_PX: f32 = 0.7;
 
 /// Blur of the medium scale, a Gaussian sigma as a share of the image
-/// diagonal: Clarity's. At 256 px the engine's Clarity box has a radius of
-/// 4.1 px (`scaled_radius` of `clarity_radius_frac` 0.015 at 24 MP, in
-/// `local.rs`) in a 308 px diagonal, and spreads like a sigma of 2.7 px.
-/// Never below [`FINE_SIGMA_PX`], as the engine's boxes never shrink below theirs.
+/// diagonal: Clarity's, the middle of the scales it works on (2.7 px at the
+/// matcher's 256). Never below [`FINE_SIGMA_PX`].
 const MEDIUM_SIGMA_FRAC: f32 = 0.0087;
 
 /// A look as numbers.

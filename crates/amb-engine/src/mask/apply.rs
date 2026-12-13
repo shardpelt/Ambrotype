@@ -162,10 +162,7 @@ pub fn reach(masks: &Masks, cal: &Calibration, glow: &Glow, scale: f32) -> usize
         .iter()
         .map(|c| {
             let a = &c.adjust;
-            let contrast = LocalContrast {
-                texture: a.texture,
-                clarity: a.clarity,
-            };
+            let contrast = a.local_contrast();
             let noise = (a.noise > 0.0).then_some(NoiseReduction {
                 luminance: k.noise * a.noise / 100.0,
                 luminance_detail: 50.0,
@@ -197,6 +194,10 @@ pub fn reach(masks: &Masks, cal: &Calibration, glow: &Glow, scale: f32) -> usize
                 + sharpness
         })
         .sum()
+}
+
+fn changes_contrast(a: &LocalAdjustments) -> bool {
+    !a.local_contrast().is_neutral()
 }
 
 /// Blend `alt` into `img` through `alpha`.
@@ -386,16 +387,57 @@ impl Drawn {
         }
     }
 
-    pub fn apply_local_contrast(&self, img: &mut Image, cal: &Calibration) {
-        for (a, alpha) in self.each(|a| a.texture != 0.0 || a.clarity != 0.0) {
+    /// Local Texture and Clarity: the global filter on a copy, blended in
+    /// through the mask. `given`: each mask's coarse half as
+    /// [`Drawn::measure_local_contrast`] found it, for a part of the photo.
+    pub fn apply_local_contrast(
+        &self,
+        img: &mut Image,
+        k: &local::LocalStrengths,
+        given: Option<&[Option<local::Coarse>]>,
+        rendered: bool,
+    ) {
+        for (i, (a, alpha)) in self.each(changes_contrast).enumerate() {
             let mut alt = img.clone();
-            let p = LocalContrast {
-                texture: a.texture,
-                clarity: a.clarity,
-            };
-            local::apply_scaled(&mut alt, &p, &cal.local, self.tile.scale());
+            let coarse = given.and_then(|g| g.get(i)).and_then(Option::as_ref);
+            local::apply_in(
+                &mut alt,
+                &a.local_contrast(),
+                k,
+                &self.tile,
+                coarse,
+                rendered,
+            );
             blend(img, &alt, alpha);
         }
+    }
+
+    /// Each mask's coarse half, measured on `img`: the photo these masks were
+    /// drawn for, or a small copy of one `full` pixels large. Leaves the
+    /// masks' change in `img`, as the next mask sees it.
+    pub fn measure_local_contrast(
+        &self,
+        img: &mut Image,
+        k: &local::LocalStrengths,
+        full: (usize, usize),
+        rendered: bool,
+    ) -> Vec<Option<local::Coarse>> {
+        let mut out = Vec::new();
+        for (a, alpha) in self.each(changes_contrast) {
+            let coarse = local::measure(img, &a.local_contrast(), k, full);
+            let mut alt = img.clone();
+            local::apply_in(
+                &mut alt,
+                &a.local_contrast(),
+                k,
+                &self.tile,
+                coarse.as_ref(),
+                rendered,
+            );
+            blend(img, &alt, alpha);
+            out.push(coarse);
+        }
+        out
     }
 
     /// Each mask's point curves, after the global curves, faded by the mask.

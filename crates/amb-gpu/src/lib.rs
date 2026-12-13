@@ -13,6 +13,7 @@ mod develop;
 mod device;
 mod fringe;
 pub mod full;
+mod laplacian;
 mod local;
 pub mod memory;
 pub mod nn;

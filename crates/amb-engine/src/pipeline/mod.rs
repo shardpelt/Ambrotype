@@ -65,10 +65,12 @@ use crate::{
 mod camera;
 mod readout;
 mod settings;
+mod stages;
 
 pub use camera::*;
 pub use readout::{Readout, negative_readout};
 pub use settings::*;
+use stages::Stages;
 
 pub(crate) use crate::math::{srgb_decode, srgb_encode};
 pub(crate) const LUT: usize = 4096;
@@ -78,52 +80,6 @@ fn lookup(lut: &[f32], v: f32) -> f32 {
     let i = (pos as usize).min(LUT - 2);
     let f = pos - i as f32;
     lut[i] * (1.0 - f) + lut[i + 1] * f
-}
-
-/// Stage times for `AMB_TIMING=1`, printed to stderr when a render ends.
-struct Stages {
-    on: bool,
-    start: std::time::Instant,
-    last: std::time::Instant,
-    marks: Vec<(&'static str, f64)>,
-}
-
-impl Stages {
-    fn new() -> Stages {
-        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        let on = *ON.get_or_init(|| std::env::var_os("AMB_TIMING").is_some_and(|v| v != "0"));
-        let now = std::time::Instant::now();
-        Stages {
-            on,
-            start: now,
-            last: now,
-            marks: Vec::new(),
-        }
-    }
-
-    fn mark(&mut self, stage: &'static str) {
-        if self.on {
-            let now = std::time::Instant::now();
-            self.marks
-                .push((stage, (now - self.last).as_secs_f64() * 1000.0));
-            self.last = now;
-        }
-    }
-}
-
-impl Drop for Stages {
-    fn drop(&mut self) {
-        if self.on {
-            let total = self.start.elapsed().as_secs_f64() * 1000.0;
-            let parts: Vec<String> = self
-                .marks
-                .iter()
-                .filter(|(_, ms)| *ms >= 0.5)
-                .map(|(n, ms)| format!("{n} {ms:.0}"))
-                .collect();
-            eprintln!("render {total:.0} ms: {}", parts.join(", "));
-        }
-    }
 }
 
 /// What a render measures over the whole photo: a film negative's levels,

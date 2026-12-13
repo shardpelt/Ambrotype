@@ -104,6 +104,31 @@ fn clarity_fades_by_brightness_as_lightrooms() {
     }
 }
 
+/// Softening evens out light, so the photo gets no darker: the chart's mean
+/// light before the base curve, after over before. In plain stops −100 took
+/// 1.5 % of it here, and 4 % of ten raws' where Lightroom takes 1.6 %.
+#[test]
+fn negative_clarity_keeps_the_light_as_lightrooms() {
+    let before = chart();
+    let mean = |img: &Image| {
+        let light = img.luminance();
+        light.iter().map(|&y| f64::from(y)).sum::<f64>() / light.len() as f64
+    };
+    for (clarity, lightroom) in [(-25.0, 1.0018), (-50.0, 1.0058), (-100.0, 1.0106)] {
+        let mut after = before.clone();
+        let p = LocalContrast {
+            texture: 0.0,
+            clarity,
+        };
+        apply_in(&mut after, &p, &K, &Tile::of(&before), None, false);
+        let ours = mean(&after) / mean(&before);
+        assert!(
+            (ours - lightroom).abs() < 0.004,
+            "{clarity}: {ours} for {lightroom}"
+        );
+    }
+}
+
 /// A part of a photo, with the coarse half measured on a quarter-size copy of
 /// the whole, is what the whole gives there.
 #[test]

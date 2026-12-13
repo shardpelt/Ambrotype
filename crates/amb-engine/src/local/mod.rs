@@ -6,16 +6,17 @@
 //!
 //! It runs on scene-linear light, before the base tone curve, on
 //! `u = log2(Y + floor)`, `Y` the ProPhoto luminance. What the filter adds to
-//! `u` is the pixel's change in stops, the same for R, G and B, so hue and
-//! saturation stay.
+//! `u` gives the pixel's change in stops ([`laplacian::Remap::stops`]), the
+//! same for R, G and B, so hue and saturation stay.
 //!
 //! - **Texture** takes the finest levels of the pyramid, both ways alike:
 //!   the same ones whatever the photo's size, so fewer on a shrunk copy
 //!   ([`LocalStrengths::at_scale`]).
 //! - **Positive Clarity** takes every level, up to the whole photo.
-//! - **Negative Clarity** takes the fine and middle ones, with a remap three
-//!   times as wide, so it softens across stronger edges, and leaves the deep
-//!   shadows alone. Both fade out towards white.
+//! - **Negative Clarity** takes the fine and middle ones, with a remap wide
+//!   enough to soften across strong edges, and leaves the deep shadows alone.
+//!   Its floor is large, so it evens out light rather than stops and the
+//!   photo doesn't get darker. Both fade out towards white.
 //!
 //! How many levels Clarity takes follows the photo's size ([`LocalStrengths`]
 //! gives them at 24 MP). The last level counts in part, so a preview shows
@@ -40,7 +41,6 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::buffer::{Image, Tile, luminance_weights};
-use crate::math::smoothstep;
 
 mod guided;
 pub mod laplacian;
@@ -68,7 +68,7 @@ impl LocalContrast {
 #[serde(default)]
 pub struct LocalStrengths {
     /// Light added before the logarithm, so deep shadows and noise near
-    /// black hardly count as detail.
+    /// black hardly count as detail. Negative Clarity has its own.
     pub floor: f32,
     /// Texture's range (stops), its levels, and its strength at ±100.
     pub texture_sigma: f32,
@@ -79,12 +79,13 @@ pub struct LocalStrengths {
     pub clarity_levels: f32,
     pub clarity_gain: f32,
     pub clarity_power: f32,
-    /// Negative Clarity's.
+    /// Negative Clarity's, with its floor ([`Remap::of_light`]).
+    pub clarity_soften_floor: f32,
     pub clarity_soften_sigma: f32,
     pub clarity_soften_levels: f32,
     pub clarity_soften: f32,
     pub clarity_soften_power: f32,
-    /// Where Clarity fades by brightness, in stops from white: its negative
+    /// Where Clarity fades by brightness ([`Remap::level`]): its negative
     /// side in the dark ([`Remap::dark`]), both near white
     /// ([`Remap::bright`]).
     pub clarity_soften_dark: [f32; 2],
@@ -118,13 +119,16 @@ pub const DEFAULT_STRENGTHS: LocalStrengths = LocalStrengths {
     clarity_levels: 10.55,
     clarity_gain: 0.94,
     clarity_power: 0.95,
-    clarity_soften_sigma: 3.0,
-    clarity_soften_levels: 6.55,
-    clarity_soften: 0.65,
-    clarity_soften_power: 0.8,
-    clarity_soften_dark: [-7.7, -2.4],
+    clarity_soften_floor: 0.3,
+    clarity_soften_sigma: 2.5,
+    clarity_soften_levels: 6.65,
+    clarity_soften: 0.645,
+    clarity_soften_power: 0.79,
+    // Light of 0.002 and 0.09.
+    clarity_soften_dark: [-1.725, -1.36],
     clarity_bright: [-2.4, -0.2],
-    clarity_soften_bright: [-1.2, 0.0],
+    // Light of 0.46 and 0.97.
+    clarity_soften_bright: [-0.4, 0.35],
 };
 
 /// Diagonal of the 24 MP (6000 × 4000) reference frame.
@@ -169,7 +173,15 @@ pub fn reference_scale(width: usize, height: usize) -> f32 {
 fn remaps(p: &LocalContrast, k: &LocalStrengths, scale: f32) -> Vec<Remap> {
     let mut out = Vec::new();
     let sized = |levels: f32| (levels + scale.max(1e-6).log2()).clamp(0.0, 24.0);
-    let mut add = |slider: f64, sigma: f32, levels: f32, gain: f32, power: f32, (dark, bright)| {
+    let plain = Remap {
+        floor: k.floor.max(1e-6),
+        of_light: false,
+        sigma: 1.0,
+        strength: Vec::new(),
+        dark: NO_DARK,
+        bright: NO_BRIGHT,
+    };
+    let mut add = |slider: f64, levels: f32, gain: f32, power: f32, remap: Remap| {
         let s = (slider.clamp(-MAX_SLIDER, MAX_SLIDER) / 100.0) as f32;
         let amount = gain * s.signum() * s.abs().powf(power);
         // The coarsest level counts in part, so the filter's reach grows
@@ -178,55 +190,54 @@ fn remaps(p: &LocalContrast, k: &LocalStrengths, scale: f32) -> Vec<Remap> {
             .map(|i| amount * (levels - i as f32).min(1.0))
             .collect();
         if amount != 0.0 && !strength.is_empty() {
-            out.push(Remap {
-                sigma,
-                strength,
-                dark,
-                bright,
-            });
+            out.push(Remap { strength, ..remap });
         }
     };
     if p.texture != 0.0 {
         let levels = k.texture_levels.clamp(0.0, SPLIT as f32);
-        add(
-            p.texture,
-            k.texture_sigma,
-            levels,
-            k.texture_gain,
-            1.0,
-            (NO_DARK, NO_BRIGHT),
-        );
+        let remap = Remap {
+            sigma: k.texture_sigma,
+            ..plain.clone()
+        };
+        add(p.texture, levels, k.texture_gain, 1.0, remap);
     }
     if p.clarity > 0.0 {
-        add(
-            p.clarity,
-            k.clarity_sigma,
-            sized(k.clarity_levels),
-            k.clarity_gain,
-            k.clarity_power,
-            (NO_DARK, k.clarity_bright),
-        );
+        let (levels, gain, power) = (k.clarity_levels, k.clarity_gain, k.clarity_power);
+        let remap = Remap {
+            sigma: k.clarity_sigma,
+            bright: k.clarity_bright,
+            ..plain
+        };
+        add(p.clarity, sized(levels), gain, power, remap);
     } else if p.clarity < 0.0 {
+        let levels = sized(k.clarity_soften_levels);
+        let remap = Remap {
+            floor: k.clarity_soften_floor.max(1e-6),
+            of_light: true,
+            sigma: k.clarity_soften_sigma,
+            dark: k.clarity_soften_dark,
+            bright: k.clarity_soften_bright,
+            ..plain
+        };
         add(
             p.clarity,
-            k.clarity_soften_sigma,
-            sized(k.clarity_soften_levels),
+            levels,
             k.clarity_soften,
             k.clarity_soften_power,
-            (k.clarity_soften_dark, k.clarity_soften_bright),
+            remap,
         );
     }
     out
 }
 
-/// The coarse levels' change of a whole photo, in stops.
+/// What the coarse levels add over a whole photo, before [`Remap::stops`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Coarse {
     /// How many cells the photo spans, the last one in part.
     pub cells: [f32; 2],
     pub width: usize,
     pub height: usize,
-    pub stops: Vec<f32>,
+    pub sums: Vec<f32>,
 }
 
 /// Texture and Clarity as numbers, for both backends: where the picture sits
@@ -234,12 +245,11 @@ pub struct Coarse {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LocalPlan {
     pub tile: Tile,
-    pub floor: f32,
-    /// Levels worked out on the picture ([`SPLIT`], fewer on a draft's).
+    /// Texture's and Clarity's, whichever are set.
+    pub remaps: Vec<Remap>,
+    /// Levels worked out on the picture ([`SPLIT`], fewer on a draft's); the
+    /// ones after them on the grid.
     pub split: usize,
-    pub fine: Vec<Remap>,
-    /// The levels after them, on the grid.
-    pub coarse: Vec<Remap>,
     /// The coarse half when it is known already (a region render's).
     pub given: Option<Coarse>,
     /// Limit brightening to the room below white (a rendered picture).
@@ -257,8 +267,8 @@ impl LocalPlan {
         given: Option<&Coarse>,
         limit: bool,
     ) -> Option<LocalPlan> {
-        let all = remaps(p, k, scale);
-        if all.is_empty() || tile.full_width == 0 || tile.full_height == 0 {
+        let remaps = remaps(p, k, scale);
+        if remaps.is_empty() || tile.full_width == 0 || tile.full_height == 0 {
             return None;
         }
         // A coarse half made for this photo at another size (a draft's) still
@@ -270,61 +280,44 @@ impl LocalPlan {
             }
             None => SPLIT,
         };
-        let part = |take: fn(&[f32], usize) -> &[f32]| -> Vec<Remap> {
-            all.iter()
-                .map(|r| Remap {
-                    sigma: r.sigma,
-                    strength: take(&r.strength, split.min(r.strength.len())).to_vec(),
-                    dark: r.dark,
-                    bright: r.bright,
-                })
-                .filter(|r| !r.strength.is_empty())
-                .collect()
-        };
         Some(LocalPlan {
             tile: *tile,
-            floor: k.floor.max(1e-6),
+            remaps,
             split,
-            fine: part(|s, n| &s[..n]),
-            coarse: part(|s, n| &s[n..]),
             given: given.cloned(),
             limit,
         })
     }
 
-    /// The coarse levels' change, from the mean light of the grid's cells
-    /// (`width × height`).
-    pub fn coarse_from(&self, light: &[f32], width: usize, height: usize) -> Coarse {
+    /// How strong `remap`'s levels on the picture itself are.
+    pub fn fine<'a>(&self, remap: &'a Remap) -> &'a [f32] {
+        &remap.strength[..self.split.min(remap.strength.len())]
+    }
+
+    /// Whether `remap` has levels on the grid. Only Clarity does.
+    pub fn is_coarse(&self, remap: &Remap) -> bool {
+        remap.strength.len() > self.split
+    }
+
+    /// What the coarse levels add, from the mean light of the grid's cells
+    /// (`width × height`); `None` when no level is that coarse.
+    pub fn coarse_from(&self, light: &[f32], width: usize, height: usize) -> Option<Coarse> {
+        let remap = self.remaps.iter().find(|r| self.is_coarse(r))?;
         let cell = (1usize << self.split) as f32;
         let u = Plane {
             w: width,
             h: height,
-            v: light.iter().map(|&y| (y + self.floor).log2()).collect(),
+            v: light.iter().map(|&y| remap.level(y)).collect(),
         };
-        // The dark fade is read at the picture's pixels, not the grid's.
-        let whole: Vec<Remap> = self
-            .coarse
-            .iter()
-            .map(|r| Remap {
-                dark: NO_DARK,
-                ..r.clone()
-            })
-            .collect();
-        Coarse {
+        Some(Coarse {
             cells: [
                 self.tile.full_width as f32 / cell,
                 self.tile.full_height as f32 / cell,
             ],
             width,
             height,
-            stops: laplacian::change(&u, self.floor.log2(), &whole).v,
-        }
-    }
-
-    /// Where the coarse half fades out in the dark ([`Remap::dark`]). It is
-    /// all Clarity's.
-    pub fn coarse_dark(&self) -> [f32; 2] {
-        self.coarse.first().map_or(NO_DARK, |r| r.dark)
+            sums: laplacian::change(&u, remap, &remap.strength[self.split..]).v,
+        })
     }
 
     /// The grid's size for the whole photo.
@@ -339,7 +332,7 @@ impl LocalPlan {
     /// The coarse half measured on `light`, the luminance of the whole photo
     /// at any size; `None` when no level is that coarse.
     fn measure(&self, light: &Plane) -> Option<Coarse> {
-        if self.coarse.is_empty() || light.v.is_empty() {
+        if light.v.is_empty() || !self.remaps.iter().any(|r| self.is_coarse(r)) {
             return None;
         }
         let (gw, gh) = self.grid();
@@ -349,7 +342,7 @@ impl LocalPlan {
             (gw, cell * light.w as f32 / self.tile.full_width as f32),
             (gh, cell * light.h as f32 / self.tile.full_height as f32),
         );
-        Some(self.coarse_from(&means, gw, gh))
+        self.coarse_from(&means, gw, gh)
     }
 }
 
@@ -406,27 +399,20 @@ fn spline(x: usize, full: usize, cells: f32, n: usize) -> ([usize; 4], [f32; 4])
 }
 
 impl Coarse {
-    /// Add the change to `row`, a row of the picture at `tile` whose
-    /// brightness is `u`, as much as `weight` says for it.
-    fn add_row(
-        &self,
-        tile: &Tile,
-        y: usize,
-        (row, u): (&mut [f32], &[f32]),
-        weight: impl Fn(f32) -> f32,
-    ) {
+    /// Add it to `row`, row `y` of the picture at `tile`.
+    fn add_row(&self, tile: &Tile, y: usize, row: &mut [f32]) {
         let (ys, wy) = spline(tile.y + y, tile.full_height, self.cells[1], self.height);
         // The grid's four rows blended, then along the row.
         let line: Vec<f32> = (0..self.width)
             .map(|x| {
                 (0..4)
-                    .map(|j| wy[j] * self.stops[ys[j] * self.width + x])
+                    .map(|j| wy[j] * self.sums[ys[j] * self.width + x])
                     .sum()
             })
             .collect();
-        for (x, (d, &u)) in row.iter_mut().zip(u).enumerate() {
+        for (x, d) in row.iter_mut().enumerate() {
             let (xs, wx) = spline(tile.x + x, tile.full_width, self.cells[0], self.width);
-            *d += weight(u) * (0..4).map(|i| wx[i] * line[xs[i]]).sum::<f32>();
+            *d += (0..4).map(|i| wx[i] * line[xs[i]]).sum::<f32>();
         }
     }
 }
@@ -536,32 +522,37 @@ pub fn apply_plan(img: &mut Image, plan: &LocalPlan) {
         Some(g) => Some(Cow::Borrowed(g)),
         None => plan.measure(&light).map(Cow::Owned),
     };
-    let u = Plane {
-        v: light
-            .v
-            .par_iter()
-            .map(|&y| (y + plan.floor).log2())
-            .collect(),
-        ..light
-    };
-    let mut change = laplacian::change(&u, plan.floor.log2(), &plan.fine);
-    let [dark, full] = plan.coarse_dark();
+    let mut change = vec![0.0f32; light.v.len()];
+    for remap in &plan.remaps {
+        let u = Plane {
+            v: light.v.par_iter().map(|&y| remap.level(y)).collect(),
+            ..light
+        };
+        let mut sum = laplacian::change(&u, remap, plan.fine(remap));
+        let coarse = coarse.as_ref().filter(|_| plan.is_coarse(remap));
+        change
+            .par_chunks_mut(w)
+            .zip(sum.v.par_chunks_mut(w))
+            .zip(light.v.par_chunks(w))
+            .enumerate()
+            .for_each(|(y, ((change, sum), light))| {
+                if let Some(c) = coarse {
+                    c.add_row(&plan.tile, y, sum);
+                }
+                for ((d, &s), &y) in change.iter_mut().zip(sum.iter()).zip(light) {
+                    *d += remap.stops(y, s);
+                }
+            });
+    }
     let lut: Vec<f32> = (0..DECODE_LUT_SIZE)
         .map(|i| srgb_decode(i as f32 / (DECODE_LUT_SIZE - 1) as f32))
         .collect();
     let lw = luminance_weights();
     img.rgb
         .par_chunks_mut(3 * w)
-        .zip(change.v.par_chunks_mut(w))
-        .zip(u.v.par_chunks(w))
-        .enumerate()
-        .for_each(|(y, ((row, change), u))| {
-            if let Some(c) = &coarse {
-                c.add_row(&plan.tile, y, (&mut *change, u), |u| {
-                    smoothstep(dark, full, u)
-                });
-            }
-            for (px, &stops) in row.chunks_exact_mut(3).zip(change.iter()) {
+        .zip(change.par_chunks(w))
+        .for_each(|(row, change)| {
+            for (px, &stops) in row.chunks_exact_mut(3).zip(change) {
                 let y = lw[0] * px[0] + lw[1] * px[1] + lw[2] * px[2];
                 if stops == 0.0 || !px.iter().all(|c| c.is_finite()) || y.abs() >= MAX_LIGHT {
                     continue;

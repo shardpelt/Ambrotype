@@ -29,6 +29,8 @@ struct Lap {
     grid_w: u32,
     grid_h: u32,
     limited: u32,
+    // 1: the change is of the light plus its floor.
+    of_light: u32,
     // The remap's fades in the dark and towards white.
     dark: array<f32, 2>,
     bright: array<f32, 2>,
@@ -39,6 +41,7 @@ struct Lap {
 @group(0) @binding(0) var<storage, read> in_a4: array<vec4<f32>>;
 @group(0) @binding(1) var<storage, read> in_b: array<f32>;
 @group(0) @binding(1) var<storage, read> in_b4: array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read> in_c: array<f32>;
 @group(0) @binding(2) var<storage, read> in_c4: array<vec4<f32>>;
 @group(0) @binding(3) var<storage, read_write> out: array<f32>;
 @group(0) @binding(3) var<storage, read_write> out4: array<vec4<f32>>;
@@ -206,19 +209,6 @@ fn lap_sum(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups
     out[i] += lp.strength * full * dot(near, here - above);
 }
 
-// How much of a change applies to a pixel `u` bright, by its fade in the dark.
-fn in_dark(u: f32) -> f32 {
-    return smoothstep_(lp.dark[0], lp.dark[1], u);
-}
-
-// Add one remap's change `in_b`, faded where the picture `in_a` is dark.
-@compute @workgroup_size(256)
-fn lap_fade(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
-    let i = pixel_index(id, g);
-    if (i >= lp.w * lp.h) { return; }
-    out[i] += in_dark(in_a[i]) * in_b[i];
-}
-
 // Add the coarser level `in_a` to `out`.
 @compute @workgroup_size(256)
 fn lap_add_up(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
@@ -251,7 +241,7 @@ fn spline(f: f32) -> vec4<f32> {
     );
 }
 
-// The coarse half's change (`in_b`) at a pixel of the picture.
+// What the coarse half (`in_b`) adds at a pixel of the picture.
 fn coarse_at(x: u32, y: u32) -> f32 {
     let cx = (f32(x + lp.x0) + 0.5) * lp.cells_x / lp.full_w - 0.5;
     let cy = (f32(y + lp.y0) + 0.5) * lp.cells_y / lp.full_h - 0.5;
@@ -270,6 +260,25 @@ fn coarse_at(x: u32, y: u32) -> f32 {
     return sum;
 }
 
+// Add one remap's change in stops, as `Remap::stops`: `in_a` the light, `in_b`
+// the coarse half's grid, `in_c` what the fine levels add up to.
+@compute @workgroup_size(256)
+fn lap_stops(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
+    let i = pixel_index(id, g);
+    if (i >= lp.w * lp.h) { return; }
+    let y = in_a[i];
+    var change = in_c[i];
+    if (lp.grid_w > 0u) {
+        change += coarse_at(i % lp.w, i / lp.w);
+    }
+    change *= smoothstep_(lp.dark[0], lp.dark[1], log2(y + lp.floor_light));
+    if (lp.of_light == 1u && change != 0.0 && y > 0.0) {
+        let light = (y + lp.floor_light) * exp2(change) - lp.floor_light;
+        change = log2(max(light / y, 1.0 / 16.0));
+    }
+    out[i] += change;
+}
+
 fn headroom_limit(l: f32, d: f32) -> f32 {
     let room = 1.0 - l;
     if (room <= 0.0) { return 0.0; }
@@ -277,17 +286,14 @@ fn headroom_limit(l: f32, d: f32) -> f32 {
     return room * x / sqrt(1.0 + x * x);
 }
 
-// Both halves' change (`in_a`, `in_b`) on the image `out`.
+// The change `in_a` (stops) on the image `out`.
 @compute @workgroup_size(256)
 fn lap_apply(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
     let i = pixel_index(id, g);
     if (i >= lp.w * lp.h) { return; }
     let px = vec3<f32>(out[i * 3u], out[i * 3u + 1u], out[i * 3u + 2u]);
     let y = lp.lum[0] * px.x + lp.lum[1] * px.y + lp.lum[2] * px.z;
-    var stops = in_a[i];
-    if (lp.grid_w > 0u) {
-        stops += in_dark(log2(max(y, 0.0) + lp.floor_light)) * coarse_at(i % lp.w, i / lp.w);
-    }
+    let stops = in_a[i];
     if (stops == 0.0 || !is_finite(px.x) || !is_finite(px.y) || !is_finite(px.z) || abs(y) >= lp.max_light) {
         return;
     }

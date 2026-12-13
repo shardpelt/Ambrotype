@@ -29,10 +29,20 @@ const REMAP_LUT: usize = 2049;
 pub const NO_DARK: [f32; 2] = [-1e6, -1e5];
 pub const NO_BRIGHT: [f32; 2] = [1e5, 1e6];
 
+/// The least a [`Remap::of_light`] change may leave of a pixel's light.
+const LEAST_LEFT: f32 = 1.0 / 16.0;
+
 /// One remap: its range σ in stops, and how much of what it adds each level
 /// of the pyramid takes, the finest first.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Remap {
+    /// Light added before the logarithm: the filter sees `log2(Y + floor)`.
+    pub floor: f32,
+    /// The change is of `Y + floor`, not of `Y` in as many stops. With a
+    /// large floor the scale is nearly that of light itself, so softening
+    /// keeps a place's mean light; in plain stops it would go to the
+    /// geometric mean, which is darker.
+    pub of_light: bool,
     pub sigma: f32,
     pub strength: Vec<f32>,
     /// Where it fades out in the dark (stops): nothing below the first, all
@@ -43,6 +53,24 @@ pub struct Remap {
     /// from the second. Read at each level's own value, so the light and the
     /// dark half of a detail fade alike and its contrast can't turn round.
     pub bright: [f32; 2],
+}
+
+impl Remap {
+    /// What the filter sees of the light `y`.
+    pub fn level(&self, y: f32) -> f32 {
+        (y + self.floor).log2()
+    }
+
+    /// The change (stops) of a pixel with the light `y`, where the levels add
+    /// up to `sum`.
+    pub fn stops(&self, y: f32, sum: f32) -> f32 {
+        let change = sum * smoothstep(self.dark[0], self.dark[1], self.level(y));
+        if !self.of_light || change == 0.0 || y <= 0.0 {
+            return change;
+        }
+        let light = (y + self.floor) * change.exp2() - self.floor;
+        (light / y).max(LEAST_LEFT).log2()
+    }
 }
 
 /// How far (pixels) the `levels` finest levels reach: down to the level
@@ -219,17 +247,15 @@ pub(super) fn references(u: &[f32], floor: f32) -> std::ops::RangeInclusive<i32>
     index(lo).floor() as i32..=index(hi).ceil() as i32
 }
 
-/// What `remaps` add to `u` (stops, its darkest value `floor`): each level's
-/// coefficients times its strength, put back together, then each remap's
-/// dark fade.
-pub(super) fn change(u: &Plane, floor: f32, remaps: &[Remap]) -> Plane {
+/// What `remap` adds to `u` ([`Remap::level`]) when its levels are this
+/// strong: each level's coefficients times its strength, put back together.
+/// The dark fade is [`Remap::stops`]'s.
+pub(super) fn change(u: &Plane, remap: &Remap, strength: &[f32]) -> Plane {
     // A level needs the one below it, so both sides must still halve.
     let room = (usize::BITS - u.w.max(u.h).max(1).leading_zeros()) as usize;
-    let wanted = remaps.iter().map(|r| r.strength.len()).max().unwrap_or(0);
-    let levels = wanted.min(room);
-    let mut out = Plane::new(u.w, u.h);
+    let levels = strength.len().min(room);
     if levels == 0 || u.v.is_empty() {
-        return out;
+        return Plane::new(u.w, u.h);
     }
     let mut tmp = Vec::new();
     // The picture's Gaussian pyramid (`u` itself is level 0).
@@ -240,29 +266,14 @@ pub(super) fn change(u: &Plane, floor: f32, remaps: &[Remap]) -> Plane {
         down(src, |v| v, &mut tmp, &mut next);
         gauss.push(next);
     }
-    for remap in remaps {
-        let sum = one_change(u, &gauss, floor, remap);
-        out.v
-            .par_iter_mut()
-            .zip(&sum.v)
-            .zip(&u.v)
-            .for_each(|((o, s), &u)| *o += s * smoothstep(remap.dark[0], remap.dark[1], u));
-    }
-    out
-}
-
-/// One remap's change, before its dark fade. `gauss`: `u`'s Gaussian pyramid from
-/// level 1 up.
-fn one_change(u: &Plane, gauss: &[Plane], floor: f32, remap: &Remap) -> Plane {
-    let levels = remap.strength.len().min(gauss.len() + 1);
+    let floor = remap.floor.log2();
     let mut sums: Vec<Plane> = std::iter::once(u)
-        .chain(gauss)
+        .chain(&gauss)
         .take(levels)
         .map(|p| Plane::new(p.w, p.h))
         .collect();
     let taps: Vec<(Vec<Taps>, Vec<Taps>)> = sums.iter().map(|p| (taps(p.w), taps(p.h))).collect();
     let mut remapped = vec![Plane::default(); levels + 1];
-    let mut tmp = Vec::new();
     let curve = Curve::new(remap.sigma);
     for j in references(&u.v, floor) {
         let g = floor + j as f32 * REFERENCE_STEP;
@@ -276,7 +287,7 @@ fn one_change(u: &Plane, gauss: &[Plane], floor: f32, remap: &Remap) -> Plane {
                 down(&below[k - 1], |v| v, &mut tmp, &mut rest[0]);
             }
         }
-        for (k, (sum, &strength)) in sums.iter_mut().zip(&remap.strength).enumerate() {
+        for (k, (sum, &strength)) in sums.iter_mut().zip(strength).enumerate() {
             if strength == 0.0 {
                 continue;
             }

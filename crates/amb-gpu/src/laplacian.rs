@@ -3,7 +3,7 @@
 //! filter here, the coarse ones on the CPU from the picture's means over a
 //! small grid ([`LocalPlan::coarse_from`]), as Dehaze measures its haze.
 
-use amb_engine::local::laplacian::{REFERENCE_STEP, half};
+use amb_engine::local::laplacian::{REFERENCE_STEP, Remap, half};
 use amb_engine::local::{LocalPlan, MAX_LIGHT};
 use bytemuck::{Pod, Zeroable};
 
@@ -39,6 +39,7 @@ struct LapParams {
     grid_w: u32,
     grid_h: u32,
     limited: u32,
+    of_light: u32,
     dark: [f32; 2],
     bright: [f32; 2],
     lum: [f32; 3],
@@ -53,7 +54,7 @@ pub(crate) struct LaplacianKernels {
     down_remap: Kernel,
     sum: Kernel,
     add_up: Kernel,
-    fade: Kernel,
+    stops: Kernel,
     apply: Kernel,
 }
 
@@ -72,7 +73,7 @@ impl LaplacianKernels {
             down_remap: k("lap_down_remap"),
             sum: k("lap_sum"),
             add_up: k("lap_add_up"),
-            fade: k("lap_fade"),
+            stops: k("lap_stops"),
             apply: k("lap_apply"),
         }
     }
@@ -117,20 +118,20 @@ impl<'a> Run<'a> {
         kernel.dispatch(self.gpu, self.enc, &buffers, items);
     }
 
-    /// The fine levels' change of `u` (stops, between `lo` and `hi`).
+    /// What `remap`'s fine levels, this strong, add to `u`
+    /// ([`Remap::level`], between `lo` and `hi`).
     fn fine(
         &mut self,
         u: &wgpu::Buffer,
         size: (usize, usize),
         (lo, hi): (f32, f32),
-        plan: &LocalPlan,
+        (remap, strength): (&Remap, &[f32]),
         p: LapParams,
     ) -> wgpu::Buffer {
         let k = self.k();
-        let wanted = plan.fine.iter().map(|r| r.strength.len()).max();
         // As the CPU stops where a side is down to one pixel.
         let room = (usize::BITS - size.0.max(size.1).leading_zeros()) as usize;
-        let levels = wanted.unwrap_or(0).min(room);
+        let levels = strength.len().min(room);
         if levels == 0 {
             return self.gpu.buffer(size.0 * size.1);
         }
@@ -156,57 +157,48 @@ impl<'a> Run<'a> {
         let remapped: Vec<wgpu::Buffer> = (1..=levels)
             .map(|i| self.gpu.buffer(count(i) * BATCH))
             .collect();
-        let floor = plan.floor.log2();
+        let floor = remap.floor.log2();
         let index = |v: f32| (v - floor) / REFERENCE_STEP;
         let (start, end) = (index(lo).floor() as i32, index(hi).ceil() as i32);
-        let change = self.gpu.buffer(count(0));
-        for remap in &plan.fine {
-            let levels = levels.min(remap.strength.len());
-            let sums: Vec<wgpu::Buffer> = (0..levels).map(|i| self.gpu.buffer(count(i))).collect();
-            for first in (start..=end).step_by(BATCH) {
-                let p = LapParams {
-                    sigma: remap.sigma.max(1e-3),
-                    first: floor + first as f32 * REFERENCE_STEP,
-                    step: REFERENCE_STEP,
-                    bright: remap.bright,
-                    ..p
-                };
-                for i in 1..=levels {
-                    let p = sized(p, sizes[i - 1]);
-                    let (kernel, src) = match i {
-                        1 => (&k.down_remap, u),
-                        _ => (&k.down4, &remapped[i - 2]),
-                    };
-                    self.run(kernel, p, &[src], &remapped[i - 1], count(i));
-                }
-                for (i, (sum, &strength)) in sums.iter().zip(&remap.strength).enumerate() {
-                    if strength == 0.0 {
-                        continue;
-                    }
-                    let p = LapParams {
-                        strength,
-                        level: i as u32,
-                        ..sized(p, sizes[i])
-                    };
-                    let here = if i == 0 {
-                        self.unused.clone()
-                    } else {
-                        remapped[i - 1].clone()
-                    };
-                    self.run(&k.sum, p, &[&gauss[i], &here, &remapped[i]], sum, count(i));
-                }
-            }
-            for i in (0..levels - 1).rev() {
-                let (p, from) = (sized(p, sizes[i]), &sums[i + 1]);
-                self.run(&k.add_up, p, &[from], &sums[i], count(i));
-            }
+        let mut sums: Vec<wgpu::Buffer> = (0..levels).map(|i| self.gpu.buffer(count(i))).collect();
+        for first in (start..=end).step_by(BATCH) {
             let p = LapParams {
-                dark: remap.dark,
+                sigma: remap.sigma.max(1e-3),
+                first: floor + first as f32 * REFERENCE_STEP,
+                step: REFERENCE_STEP,
+                bright: remap.bright,
                 ..p
             };
-            self.run(&k.fade, p, &[u, &sums[0]], &change, count(0));
+            for i in 1..=levels {
+                let p = sized(p, sizes[i - 1]);
+                let (kernel, src) = match i {
+                    1 => (&k.down_remap, u),
+                    _ => (&k.down4, &remapped[i - 2]),
+                };
+                self.run(kernel, p, &[src], &remapped[i - 1], count(i));
+            }
+            for (i, (sum, &strength)) in sums.iter().zip(strength).enumerate() {
+                if strength == 0.0 {
+                    continue;
+                }
+                let p = LapParams {
+                    strength,
+                    level: i as u32,
+                    ..sized(p, sizes[i])
+                };
+                let here = if i == 0 {
+                    self.unused.clone()
+                } else {
+                    remapped[i - 1].clone()
+                };
+                self.run(&k.sum, p, &[&gauss[i], &here, &remapped[i]], sum, count(i));
+            }
         }
-        change
+        for i in (0..levels - 1).rev() {
+            let (p, from) = (sized(p, sizes[i]), &sums[i + 1]);
+            self.run(&k.add_up, p, &[from], &sums[i], count(i));
+        }
+        sums.swap_remove(0)
     }
 }
 
@@ -220,7 +212,6 @@ pub(crate) fn local_contrast(
 ) {
     let n = w * h;
     let p = LapParams {
-        floor_light: plan.floor,
         max_light: MAX_LIGHT,
         lum: amb_engine::buffer::luminance_weights(),
         ..sized(LapParams::default(), (w, h))
@@ -237,11 +228,9 @@ pub(crate) fn local_contrast(
     let blocks = n.div_ceil(RANGE_BLOCK);
     let range = gpu.buffer(2 * blocks);
     run.run(&k.range, p, &[&light], &range, blocks);
-    let measure = plan.given.is_none() && !plan.coarse.is_empty();
+    let measure = plan.given.is_none() && plan.remaps.iter().any(|r| plan.is_coarse(r));
     let means =
         measure.then(|| Planes::new(gpu, run.enc).block_means(&light, w, h, 1 << plan.split));
-    let u = gpu.buffer(n);
-    run.run(&k.log, p, &[&light], &u, n);
 
     // What the CPU needs: how dark and how bright it gets, and the grid.
     gpu.flush(run.enc);
@@ -251,27 +240,42 @@ pub(crate) fn local_contrast(
         .fold((f32::INFINITY, 0.0f32), |(a, b), c| {
             (a.min(c[0]), b.max(c[1]))
         });
-    let stops = |y: f32| (y + plan.floor).log2();
-    let measured = means.map(|b| {
+    let measured = means.and_then(|b| {
         let (gw, gh) = plan.grid();
         plan.coarse_from(&gpu.download(&b, gw * gh), gw, gh)
     });
     let coarse = plan.given.as_ref().or(measured.as_ref());
 
-    let change = run.fine(&u, (w, h), (stops(lo), stops(hi)), plan, p);
-    let grid = coarse.map_or_else(|| gpu.buffer(1), |c| gpu.upload(&c.stops));
+    let grid = coarse.map_or_else(|| gpu.buffer(1), |c| gpu.upload(&c.sums));
+    let change = gpu.buffer(n);
+    for remap in &plan.remaps {
+        let p = LapParams {
+            floor_light: remap.floor,
+            of_light: remap.of_light as u32,
+            dark: remap.dark,
+            ..p
+        };
+        let u = gpu.buffer(n);
+        run.run(&k.log, p, &[&light], &u, n);
+        let range = (remap.level(lo), remap.level(hi));
+        let sum = run.fine(&u, (w, h), range, (remap, plan.fine(remap)), p);
+        let coarse = coarse.filter(|_| plan.is_coarse(remap));
+        let p = LapParams {
+            x0: plan.tile.x as u32,
+            y0: plan.tile.y as u32,
+            full_w: plan.tile.full_width as f32,
+            full_h: plan.tile.full_height as f32,
+            cells_x: coarse.map_or(0.0, |c| c.cells[0]),
+            cells_y: coarse.map_or(0.0, |c| c.cells[1]),
+            grid_w: coarse.map_or(0, |c| c.width as u32),
+            grid_h: coarse.map_or(0, |c| c.height as u32),
+            ..p
+        };
+        run.run(&k.stops, p, &[&light, &grid, &sum], &change, n);
+    }
     let p = LapParams {
-        x0: plan.tile.x as u32,
-        y0: plan.tile.y as u32,
-        full_w: plan.tile.full_width as f32,
-        full_h: plan.tile.full_height as f32,
-        cells_x: coarse.map_or(0.0, |c| c.cells[0]),
-        cells_y: coarse.map_or(0.0, |c| c.cells[1]),
-        grid_w: coarse.map_or(0, |c| c.width as u32),
-        grid_h: coarse.map_or(0, |c| c.height as u32),
         limited: plan.limit as u32,
-        dark: plan.coarse_dark(),
         ..p
     };
-    run.run(&k.apply, p, &[&change, &grid], img, n);
+    run.run(&k.apply, p, &[&change], img, n);
 }

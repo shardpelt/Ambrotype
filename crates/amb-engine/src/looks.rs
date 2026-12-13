@@ -114,6 +114,15 @@ pub fn profile_note(img: &CameraImage, s: &DevelopSettings) -> Option<String> {
     s.profile_note()
 }
 
+/// Whether a photo with no camera profile takes our base look: a raw, not a
+/// negative, whose own file doesn't bring a tone curve.
+pub(crate) fn base_is_ours(img: &CameraImage, s: &DevelopSettings) -> bool {
+    !img.rendered
+        && !s.negative.enabled
+        && s.base_look_for(false) == BaseLook::Default
+        && crate::base_curve::embedded(img, s).is_none()
+}
+
 /// The hue, saturation and value table a raw goes through before its tone
 /// curve: the camera profile's, or our own with our own base curve, then the
 /// look's.
@@ -125,13 +134,7 @@ pub(crate) fn table<'a>(
     let look = of(img, s);
     let first = match profile {
         Some(p) => p.look_table.as_ref(),
-        None => {
-            let ours = !img.rendered
-                && !s.negative.enabled
-                && s.base_look_for(false) == BaseLook::Default
-                && crate::base_curve::embedded(img, s).is_none();
-            ours.then(camera_colour::look)
-        }
+        None => base_is_ours(img, s).then(camera_colour::look),
     };
     match (first, look) {
         (Some(t), Some(l)) => Some(Cow::Owned(t.then(&l.table))),

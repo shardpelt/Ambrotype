@@ -3,30 +3,39 @@
 //! `GreenSaturation`, `BlueHue`, `BlueSaturation` and `ShadowTint`
 //! (docs/design/calibration.md).
 //!
-//! **Model v1 (ours, not Adobe's).** Camera Raw describes these as moving
-//! the camera's red, green and blue primaries. We move the primaries of the
-//! linear ProPhoto working space, right after the camera matrix:
+//! Camera Raw describes these as moving the camera's red, green and blue
+//! primaries. In Lightroom each slider is one matrix on scene-linear colour,
+//! after the white balance and before the base look: it grows in proportion to
+//! the slider and leaves white white (trial, 2026-12-13,
+//! docs/lightroom-trial-plan.md, section 6, 15).
 //!
 //! - **Hue** turns a primary about the grey axis (R = G = B): positive moves
 //!   red toward yellow, green toward cyan and blue toward magenta, the order
 //!   of the colour wheel.
 //! - **Saturation** moves it away from grey (positive) or toward it.
-//! - The new primaries are rescaled so white stays white, so the sliders
-//!   change colours, never the white balance.
-//! - **Shadow Tint** shifts the shadows toward magenta (positive) or green,
-//!   fading out by [`PrimariesStrengths::shadow_end`].
+//!
+//! On our linear ProPhoto charts the primaries are ProPhoto's own; on a raw
+//! with a camera's base look they act as [`RAW_PRIMARIES`].
+//!
+//! **Shadow Tint** (ours, unfitted) shifts the shadows toward magenta
+//! (positive) or green, fading out by [`PrimariesStrengths::shadow_end`].
 //!
 //! The matrix folds into the camera matrix, so it costs nothing per pixel;
 //! the shadow tint is one gain per pixel.
 
-/// Strength constants, fitted later against Lightroom sweeps.
+use amb_color::matrix::{Mat3, invert3_or_identity, mul3};
+
+/// Strength constants. Hue and saturation are Lightroom Classic 16's, to 1 %
+/// (synthetic charts and ten raws, ±25 to ±100); the shadow tint is ours.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct PrimariesStrengths {
-    /// Hue ±100: the turn about the grey axis, in degrees.
+    /// Hue ±100: how far a primary moves about the grey axis, in degrees of a
+    /// small turn: 0.33 of red goes to green and leaves blue.
     pub max_hue_deg: f64,
     /// Saturation ±100: the change in the primary's distance from grey
-    /// (+0.6 is 1.6 times as far).
+    /// (1 would put it twice as far, or on grey): 0.4 of red leaves green and
+    /// blue.
     pub max_saturation: f64,
     /// Shadow Tint ±100: the green channel's change in the deepest shadows,
     /// in stops.
@@ -42,11 +51,23 @@ impl Default for PrimariesStrengths {
 }
 
 pub const DEFAULT_STRENGTHS: PrimariesStrengths = PrimariesStrengths {
-    max_hue_deg: 30.0,
-    max_saturation: 0.6,
+    max_hue_deg: 32.75,
+    max_saturation: 1.2,
     shadow_tint_stops: 0.35,
     shadow_end: 0.18,
 };
+
+/// The primaries the sliders move on a raw with a camera's base look: red,
+/// green and blue in columns, in linear ProPhoto, each row adding up to 1 as
+/// white is the same. One set for all cameras, fitted to ten raws at
+/// Temperature 5500 and Tint +150, the only white balance Lightroom rendered
+/// them at. They are not the camera matrix's own primaries: those make the
+/// hue sliders half as strong again as Lightroom's.
+const RAW_PRIMARIES: Mat3 = [
+    [1.5749, -0.2746, -0.3002],
+    [-0.3782, 1.6950, -0.3168],
+    [-0.4181, -0.2867, 1.7048],
+];
 
 /// The Calibration panel's sliders, −100..100 each.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -62,27 +83,37 @@ impl CameraCalibration {
         *self == CameraCalibration::default()
     }
 
-    /// The linear ProPhoto → linear ProPhoto matrix that moves the
-    /// primaries; `None` when the sliders leave them alone.
-    pub fn matrix(&self, k: &PrimariesStrengths) -> Option<[[f64; 3]; 3]> {
+    /// The matrix that moves the primaries of a raw with a camera's base look,
+    /// in linear ProPhoto; `None` when the sliders leave them alone.
+    pub fn raw_matrix(&self, k: &PrimariesStrengths) -> Option<Mat3> {
+        let m = self.matrix(k)?;
+        let back = invert3_or_identity(&RAW_PRIMARIES);
+        Some(mul3(&mul3(&RAW_PRIMARIES, &m), &back))
+    }
+
+    /// The same for any other photo, whose primaries are ProPhoto's.
+    pub fn matrix(&self, k: &PrimariesStrengths) -> Option<Mat3> {
         if self.hue == [0.0; 3] && self.saturation == [0.0; 3] {
             return None;
         }
-        let grey = [1.0 / 3.0; 3];
-        let mut cols = [[0.0f64; 3]; 3];
-        for (i, col) in cols.iter_mut().enumerate() {
-            let theta = (self.hue[i].clamp(-100.0, 100.0) / 100.0 * k.max_hue_deg).to_radians();
-            let s =
-                (1.0 + self.saturation[i].clamp(-100.0, 100.0) / 100.0 * k.max_saturation).max(0.0);
-            let mut d = grey.map(|g| -g);
+        let part = |v: f64| v.clamp(-100.0, 100.0) / 100.0;
+        // Each primary's move, in its own column...
+        let mut m = [[0.0f64; 3]; 3];
+        for i in 0..3 {
+            let mut d = [-1.0 / 3.0; 3];
             d[i] += 1.0;
-            let turned = rotate_about_grey(d, theta);
-            *col = [0, 1, 2].map(|c| grey[c] + s * turned[c]);
+            let aside = rotate_about_grey(d, std::f64::consts::FRAC_PI_2);
+            let turn = part(self.hue[i]) * k.max_hue_deg.to_radians();
+            let out = part(self.saturation[i]) * k.max_saturation;
+            for (r, row) in m.iter_mut().enumerate() {
+                row[i] = turn * aside[r] + out * d[r];
+            }
         }
-        let a = [0, 1, 2].map(|r| [cols[0][r], cols[1][r], cols[2][r]]);
-        // Rescale the primaries so (1, 1, 1) stays (1, 1, 1).
-        let k = solve3(&a, [1.0; 3])?;
-        Some(a.map(|row| [row[0] * k[0], row[1] * k[1], row[2] * k[2]]))
+        // ...and the diagonal keeping white white.
+        for (r, row) in m.iter_mut().enumerate() {
+            row[r] += 1.0 - row.iter().sum::<f64>();
+        }
+        Some(m)
     }
 
     /// The per-pixel shadow tint, if any: (strength in stops, fade end).
@@ -104,28 +135,6 @@ fn rotate_about_grey(v: [f64; 3], theta: f64) -> [f64; 3] {
     let dot = n * (v[0] + v[1] + v[2]);
     let cross = [n * (v[2] - v[1]), n * (v[0] - v[2]), n * (v[1] - v[0])];
     [0, 1, 2].map(|i| v[i] * c + cross[i] * s + n * dot * (1.0 - c))
-}
-
-/// x with a·x = b, by Cramer's rule.
-fn solve3(a: &[[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
-    let det = |m: &[[f64; 3]; 3]| {
-        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
-            - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
-            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-    };
-    let d = det(a);
-    if !d.is_finite() || d.abs() < 1e-12 {
-        return None;
-    }
-    let mut x = [0.0; 3];
-    for (i, xi) in x.iter_mut().enumerate() {
-        let mut m = *a;
-        for r in 0..3 {
-            m[r][i] = b[r];
-        }
-        *xi = det(&m) / d;
-    }
-    Some(x)
 }
 
 /// Apply the shadow tint to linear ProPhoto `rgb` (one pixel): the green
@@ -200,6 +209,85 @@ mod tests {
             v.iter().cloned().fold(f64::MIN, f64::max) - v.iter().cloned().fold(f64::MAX, f64::min)
         };
         assert!(spread(g) < 0.4 * 0.8, "{g:?}");
+    }
+
+    /// What +100 adds in Lightroom, fitted to its renders of the synthetic
+    /// charts one slider at a time with no model (2026-12-13); −100 takes the
+    /// same away.
+    #[test]
+    fn sliders_are_lightrooms_matrices() {
+        let measured: [Mat3; 6] = [
+            [[0.0, 0.0, 0.0], [0.33, -0.33, 0.0], [-0.33, 0.0, 0.33]],
+            [[0.33, -0.33, 0.0], [0.0, 0.0, 0.0], [0.0, 0.33, -0.33]],
+            [[-0.33, 0.0, 0.33], [0.0, 0.33, -0.33], [0.0, 0.0, 0.0]],
+            [[0.0, 0.0, 0.0], [-0.4, 0.4, 0.0], [-0.4, 0.0, 0.4]],
+            [[0.4, -0.4, 0.0], [0.0, 0.0, 0.0], [0.0, -0.4, 0.4]],
+            [[0.4, 0.0, -0.4], [0.0, 0.4, -0.4], [0.0, 0.0, 0.0]],
+        ];
+        for (i, want) in measured.iter().enumerate() {
+            for amount in [-100.0, -50.0, 100.0] {
+                let mut c = CameraCalibration::default();
+                let sliders = if i < 3 { &mut c.hue } else { &mut c.saturation };
+                sliders[i % 3] = amount;
+                let m = c.matrix(&K).unwrap();
+                for (r, (got, want)) in m.iter().zip(want).enumerate() {
+                    for (col, (g, w)) in got.iter().zip(want).enumerate() {
+                        let g = (g - (r == col) as u8 as f64) / (amount / 100.0);
+                        assert!((g - w).abs() < 0.001, "slider {i} at {amount}: {g} for {w}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// On raws: the matrices fitted one slider at a time with no model (all
+    /// steps of ten raws, 2026-12-13).
+    #[test]
+    fn raws_take_lightrooms_matrices() {
+        let measured: [Mat3; 6] = [
+            [
+                [-0.002, 0.051, -0.048],
+                [0.325, -0.274, -0.051],
+                [-0.323, 0.055, 0.268],
+            ],
+            [
+                [0.264, -0.327, 0.063],
+                [-0.056, -0.003, 0.059],
+                [-0.077, 0.327, -0.251],
+            ],
+            [
+                [-0.245, -0.061, 0.306],
+                [0.053, 0.275, -0.328],
+                [0.075, -0.068, -0.007],
+            ],
+            [
+                [0.088, -0.038, -0.050],
+                [-0.296, 0.348, -0.052],
+                [-0.292, -0.059, 0.351],
+            ],
+            [
+                [0.306, -0.248, -0.058],
+                [-0.082, 0.144, -0.061],
+                [-0.082, -0.264, 0.345],
+            ],
+            [
+                [0.300, -0.040, -0.260],
+                [-0.087, 0.345, -0.258],
+                [-0.085, -0.057, 0.141],
+            ],
+        ];
+        for (i, want) in measured.iter().enumerate() {
+            let mut c = CameraCalibration::default();
+            let sliders = if i < 3 { &mut c.hue } else { &mut c.saturation };
+            sliders[i % 3] = 100.0;
+            let m = c.raw_matrix(&K).unwrap();
+            for (r, (got, want)) in m.iter().zip(want).enumerate() {
+                for (col, (g, w)) in got.iter().zip(want).enumerate() {
+                    let g = g - (r == col) as u8 as f64;
+                    assert!((g - w).abs() < 0.03, "slider {i}, {r} {col}: {g} for {w}");
+                }
+            }
+        }
     }
 
     #[test]

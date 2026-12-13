@@ -466,13 +466,18 @@ pub(crate) fn camera_to_working<'a>(
             }
         }
     };
-    // The Calibration panel's primaries fold into the camera matrix.
     let mut m = match profile {
         Some(p) => p.camera_to_prophoto(neutral),
         None if s.negative.enabled => img.to_prophoto_adapted(neutral),
         None => img.to_prophoto(neutral),
     };
-    if let Some(p) = s.camera_calibration.matrix(&cal.primaries) {
+    // The Calibration panel's primaries fold into the camera matrix.
+    let primaries = if profile.is_some() || crate::looks::base_is_ours(img, s) {
+        s.camera_calibration.raw_matrix(&cal.primaries)
+    } else {
+        s.camera_calibration.matrix(&cal.primaries)
+    };
+    if let Some(p) = primaries {
         m = mul3(&p, &m);
     }
     let m = m.map(|row| row.map(|v| v as f32));

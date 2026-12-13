@@ -2,6 +2,11 @@
 // Retouch: the Spot panel and Remove object.
 // Run: ambrotype --ui-test crates/amb-gui/tests/ui/retouch.js photo.dng
 
+// A Remove spot is an AI part, and the first in a clean photo asks
+// (ai-mark.js tests that); here the answer is always yes.
+const askReal = window.askYes;
+window.askYes = async () => true;
+
 await t.step("the photo opens and a preview shows", async () => {
   await t.until("the photo", () => ui.info, 60000);
   await t.until("the preview", () => t.visible("#preview") && $("preview").naturalWidth > 0, 60000);
@@ -193,3 +198,5 @@ await t.step("Remove object: Shift+Q opens the tool; a box sends its corners, a 
   t.key("Escape");
   await t.until("the spot tool closed", () => !sp.on);
 });
+
+window.askYes = askReal;

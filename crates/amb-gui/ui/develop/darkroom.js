@@ -25,6 +25,7 @@ const darkroom = {
   row: null, range: null, probe: null, // the panel's lines (built with the panel)
   seq: 0,     // the newest readout asked for; older answers are dropped
   rest: 0,    // the timer of the pointer at rest
+  at: null,   // where the pointer is on the photo (fractions), null off it
   zonesOn: false, canvas: null, legend: null, cells: [], map: null, mapW: 0, mapH: 0, under: -1,
   rgb: ZONE_COLOURS.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))),
 };
@@ -70,7 +71,9 @@ async function darkroomRefresh(draft = false) {
   }
   const seq = ++darkroom.seq;
   try {
-    const r = await invoke("negative_readout", { at: null });
+    // The point under the pointer too: this drops an answer still on its way
+    // for it, and the render may have changed what is there.
+    const r = await invoke("negative_readout", { at: darkroomProbing() ? darkroom.at : null });
     if (seq === darkroom.seq) darkroomShow(r);
   } catch {
     darkroom.row.hidden = true;
@@ -121,6 +124,7 @@ function darkroomWhole() {
 function darkroomClearProbe() {
   clearTimeout(darkroom.rest);
   darkroom.seq++;
+  darkroom.at = null;
   darkroom.probe?.replaceChildren();
 }
 
@@ -138,8 +142,8 @@ async function darkroomProbe(at) {
 function darkroomPointer(e) {
   darkroomUnder(e);
   clearTimeout(darkroom.rest);
-  const at = darkroomProbing() ? darkroomAt(e) : null;
-  if (!at) return darkroom.probe?.replaceChildren();
+  const at = darkroom.at = darkroomAt(e);
+  if (!at || !darkroomProbing()) return darkroom.probe?.replaceChildren();
   darkroom.rest = setTimeout(() => darkroomProbe(at), DARKROOM_REST_MS);
 }
 

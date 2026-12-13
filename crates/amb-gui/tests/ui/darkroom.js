@@ -39,6 +39,10 @@ await t.step("Film Negative: with the conversion on, the range line has text", a
   const r = $("preview").getBoundingClientRect();
   $("viewer").dispatchEvent(new PointerEvent("pointermove", { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true }));
   await t.until("the zone and density", () => /Zone [0IVX]+ · D -?\d/.test($("darkroom-probe")?.textContent ?? ""), 30000);
+  // A render reads it again, the pointer still there.
+  $("darkroom-probe").textContent = "";
+  await darkroomRefresh();
+  t.expect(/Zone [0IVX]+/.test($("darkroom-probe").textContent), "read again after a render");
   $("viewer").dispatchEvent(new PointerEvent("pointerleave", { bubbles: true }));
   t.expect($("darkroom-probe").textContent === "", "cleared when the pointer leaves");
   await switchTask("develop");

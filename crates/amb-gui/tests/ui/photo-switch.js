@@ -41,7 +41,7 @@ await t.step("A is put back for the next script", async () => {
   // Auto's step, if it landed (it may have been refused, as B opened first),
   // is saved with A. Undoing it would leave a redo list in the
   // sidecar that the next script trips over, so reset what Auto set instead.
-  const names = ["Exposure2012", "Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012"];
+  const names = ["Exposure2012", "Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012", "Vibrance"];
   // Sent as a custom interface does, naming no photo: that still works.
   setState((await invoke("execute", { commands: names.map((name) => ({ cmd: "reset_param", name })), group: "reset A" })).state);
   await t.until("A as it was", () => names.every((n) => !t.setting(n)));

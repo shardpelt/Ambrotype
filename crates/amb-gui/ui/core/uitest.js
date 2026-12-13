@@ -82,8 +82,17 @@ async function runUiTest(test) {
   window.addEventListener("unhandledrejection", (e) => fail(`unhandled: ${e.reason}`));
   // Steps: `t.step("name", async () => …)` reports each one.
   const t = uiTestHelpers((line) => report.push(`  ${line}`));
+  let now = "(script)";
+  // Nobody answers a system question here, and the page would wait for it for
+  // ever: say what asked, and end the run.
+  window.__TAURI__.dialog.ask = async (message) => {
+    report.push(`FAIL ${now}: a question nobody answers: ${message}`);
+    await invoke("ui_test_done", { passed: false, report });
+    return false;
+  };
   t.step = async (name, fn) => {
     if (failed) return;
+    now = name;
     const start = performance.now();
     try {
       await fn();

@@ -17,7 +17,7 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 | Exposure per camera (stops) | None | E-M1 II +0.65, GH5 +0.15, Z 6 +0.09, A7 III +0.08, a6400 +0.03, 90D 0, R6 −0.03, 5D IV −0.04, X-T3 −0.08, K-1 −0.69 | The same. `crates/amb-engine/data/camera-exposure.json` |
 | A DNG's embedded curve | Ignored | Used when its profile is | Used: charts 0.25–0.54 / 0.6–1.4 (were 2.2–7.4 / 9–10) |
 | A Panasonic raw's frame | The whole 4:3 sensor | The crop the raw carries (3:2) | The same, within 1 px |
-| Each camera's colour | Our matrix | Adobe Standard; Camera Matching profiles differ from it by 1.9–3.4 / 4–8 | Not fitted (`base-look` part 2). The X-T3 and Z 6 keep a high p95 |
+| Each camera's colour | Our matrix | Adobe Standard; Camera Matching profiles differ from it by 1.9–3.4 / 4–8 | Not fitted (`base-look` part 2). The X-T3 and Z 6 had a high p95 because their lens wasn't corrected (Geometry) |
 | White balance in kelvin | – | Our 17 known white points (1800 to 20000 K) read the same, within its 50 K rounding; tint ±30 per 0.01 off the locus | The same. Four cameras' As Shot is 220–460 K apart, from their matrices |
 
 ## Tone
@@ -136,6 +136,7 @@ Everything the Lightroom Classic 16.0.1 trial (2026-12-02 to 12-07) taught us, b
 | Upright's modes | Numbers mixed up; our own result 18–53 px off on the facade (of 1024) | 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided; it renders from the matrix it stored (`UprightTransform_N`, 3×3 in fractions of the frame), or solves afresh when it has none yet. Each is a pure camera turn (tilt, then roll) for the photo's focal length, 4/3 of half the diagonal (28.8 mm) when unknown; the inner corners' box centred; scaled to fill the frame, or one side only when that would keep under about 0.765 of the photo | The same from a stored matrix (0.05 px). From our own lines: Vertical 1–4 px on two photos, the others 2–25 |
 | Guided | – | `UprightFourSegments_N` is a guide as `x1,y1,x2,y2`, the matrix is `UprightTransform_5` | The guides are read |
 | Manual Distortion | A third as strong: 23–43 px off at ±50 (of 1024) | Source radius r(1 + c) / (1 + c·r²), c 0.406 at +100 and −0.499 at −100, in proportion | 0.2–5 px |
+| Built-in lens corrections | Not read: the Z 6 16 px off (of 1024), the X-T3 2 to 11, the GH5 1.3 to 1.9, the E-M1 II 0.6 to 1.2 | Always applied, also with lens corrections off, on Nikon Z, Olympus, Panasonic and Fujifilm raws; formulas in [design/lens-corrections.md](design/lens-corrections.md). Not on the Sony a6400's. Nikon's vignetting too: corners × 1.21 | 0.01–0.2 px, the X-T3's corner 0.8; not the vignetting. `crates/amb-engine/src/maker_lens.rs` |
 | Lens profiles | lensfun's | Its own | Unchanged; on the a6400 our profile's amounts do nothing (to find) |
 | A turned crop that leaves the photo | Left as it is (12 px off at −10° on 3:2, of 1024) | Pulled in when read: shrunk about its centre until the upright box round it fits, then moved the least. The full 4:3 frame at +3° becomes 0.034–0.966, +10° 0.082–0.918, +20° 0.099–0.901, −10° 0.142–0.858 | The same to six decimals (0.01 px) |
 | `ReshapeAmount` | Not read | A barrel with blank corners, nearly the same at 50 and 100 | Not built |

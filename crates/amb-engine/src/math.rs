@@ -118,3 +118,16 @@ pub(crate) fn percentile(values: &mut [f64], q: f64) -> f64 {
     let i = ((values.len() - 1) as f64 * q.clamp(0.0, 1.0)).round() as usize;
     *values.select_nth_unstable_by(i, f64::total_cmp).1
 }
+
+/// The line through `table`'s points at `x`; its end values beyond them.
+pub(crate) fn points(table: &[(f64, f64)], x: f64) -> f64 {
+    let (first, last) = (table[0], table[table.len() - 1]);
+    match table.windows(2).find(|p| x < p[1].0) {
+        Some(p) if x > first.0 => {
+            let t = (x - p[0].0) / (p[1].0 - p[0].0);
+            p[0].1 + (p[1].1 - p[0].1) * t
+        }
+        Some(_) => first.1,
+        None => last.1,
+    }
+}

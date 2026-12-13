@@ -15,12 +15,12 @@
 //! CA tags (0x7032, 0x7035) are not used yet: our samples didn't show what
 //! the camera does with them.
 
-use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use amb_lens::model::MAX_KNOTS;
 use amb_lens::{Correction, Distortion, Frame, Source};
+
+use crate::tiff_tags::Tiff;
 
 const SUB_IFDS: u16 = 0x014a;
 const DISTORTION_ON: u16 = 0x7036;
@@ -69,6 +69,7 @@ pub fn correction(
         distortion: Some((Distortion::Knots { n, scale }, frame)),
         tca: None,
         vignetting: None,
+        zoom: None,
     })
 }
 
@@ -150,131 +151,6 @@ pub fn largest_jpeg(path: &Path) -> Option<Vec<u8>> {
     }
     let b = t.read(u64::from(at), len as usize)?;
     b.starts_with(&[0xff, 0xd8]).then_some(b)
-}
-
-struct Entry {
-    tag: u16,
-    kind: u16,
-    count: u32,
-    /// The value field: the data itself when it fits in 4 bytes.
-    raw: [u8; 4],
-}
-
-struct Tiff {
-    f: File,
-    little: bool,
-    /// IFD0's offset.
-    first: u32,
-}
-
-impl Tiff {
-    fn open(path: &Path) -> Option<Tiff> {
-        let mut f = File::open(path).ok()?;
-        let mut head = [0u8; 8];
-        f.read_exact(&mut head).ok()?;
-        let little = match &head[..4] {
-            b"II*\0" => true,
-            b"MM\0*" => false,
-            _ => return None,
-        };
-        let mut t = Tiff {
-            f,
-            little,
-            first: 0,
-        };
-        t.first = t.u32_at(&head[4..8]);
-        Some(t)
-    }
-
-    fn u16_at(&self, b: &[u8]) -> u16 {
-        let b = [b[0], b[1]];
-        if self.little {
-            u16::from_le_bytes(b)
-        } else {
-            u16::from_be_bytes(b)
-        }
-    }
-
-    fn u32_at(&self, b: &[u8]) -> u32 {
-        let b = [b[0], b[1], b[2], b[3]];
-        if self.little {
-            u32::from_le_bytes(b)
-        } else {
-            u32::from_be_bytes(b)
-        }
-    }
-
-    fn read(&mut self, off: u64, len: usize) -> Option<Vec<u8>> {
-        self.f.seek(SeekFrom::Start(off)).ok()?;
-        let mut buf = vec![0; len];
-        self.f.read_exact(&mut buf).ok()?;
-        Some(buf)
-    }
-
-    fn entries(&mut self, off: u32) -> Option<Vec<Entry>> {
-        let head = self.read(u64::from(off), 2)?;
-        let n = self.u16_at(&head);
-        if n == 0 || n > 1000 {
-            return None;
-        }
-        let b = self.read(u64::from(off) + 2, usize::from(n) * 12)?;
-        Some(
-            b.chunks_exact(12)
-                .map(|e| Entry {
-                    tag: self.u16_at(&e[0..2]),
-                    kind: self.u16_at(&e[2..4]),
-                    count: self.u32_at(&e[4..8]),
-                    raw: [e[8], e[9], e[10], e[11]],
-                })
-                .collect(),
-        )
-    }
-
-    fn next_ifd(&mut self, off: u32, n: usize) -> Option<u32> {
-        let b = self.read(u64::from(off) + 2 + n as u64 * 12, 4)?;
-        Some(self.u32_at(&b))
-    }
-
-    /// An entry's data (at most 4096 bytes).
-    fn data(&mut self, e: &Entry, size: usize) -> Option<Vec<u8>> {
-        let len = size.checked_mul(e.count as usize)?;
-        if len > 4096 {
-            return None;
-        }
-        if len <= 4 {
-            Some(e.raw[..len].to_vec())
-        } else {
-            self.read(u64::from(self.u32_at(&e.raw)), len)
-        }
-    }
-
-    /// SHORT, LONG or IFD values.
-    fn values_u32(&mut self, e: &Entry) -> Vec<u32> {
-        match e.kind {
-            3 => self
-                .data(e, 2)
-                .map(|b| {
-                    b.chunks_exact(2)
-                        .map(|c| u32::from(self.u16_at(c)))
-                        .collect()
-                })
-                .unwrap_or_default(),
-            4 | 13 => self
-                .data(e, 4)
-                .map(|b| b.chunks_exact(4).map(|c| self.u32_at(c)).collect())
-                .unwrap_or_default(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// SSHORT values.
-    fn values_i16(&mut self, e: &Entry) -> Option<Vec<i16>> {
-        if e.kind != 8 {
-            return None;
-        }
-        let b = self.data(e, 2)?;
-        Some(b.chunks_exact(2).map(|c| self.u16_at(c) as i16).collect())
-    }
 }
 
 #[cfg(test)]

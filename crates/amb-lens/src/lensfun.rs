@@ -416,6 +416,7 @@ impl LensfunDb {
             file: Some(cal.file.display().to_string()),
             distortion: distortion.map(|d| (d, hugin)),
             tca: tca.map(|t| (t, hugin)),
+            zoom: None,
             vignetting: vignetting.map(|v| {
                 (
                     v,

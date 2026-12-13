@@ -177,9 +177,11 @@ fn load_raw(
             _ => {}
         }
     }
-    // Else a Sony ARW's own distortion correction (what its JPEGs show).
+    // Else the distortion correction the camera's maker keeps in the raw (what
+    // its JPEGs show).
     let embedded = dng_opcodes::correction(&opcodes, placement, width, height)
-        .or_else(|| crate::sony::correction(path, placement, width, height));
+        .or_else(|| crate::sony::correction(path, placement, width, height))
+        .or_else(|| crate::maker_lens::correction(path, placement, width, height));
 
     // As-shot white: rawler stores multipliers (1 / neutral). Fall back to D65.
     let wb = raw.wb_coeffs;

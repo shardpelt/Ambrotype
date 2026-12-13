@@ -358,6 +358,7 @@ impl LcpFile {
             distortion,
             tca,
             vignetting,
+            zoom: None,
         })
     }
 

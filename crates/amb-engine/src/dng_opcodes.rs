@@ -337,6 +337,7 @@ pub fn correction(
         distortion: None,
         tca: None,
         vignetting: None,
+        zoom: None,
     };
     for op in ops {
         match op {

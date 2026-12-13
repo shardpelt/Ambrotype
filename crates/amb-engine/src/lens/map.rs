@@ -90,8 +90,10 @@ impl LensMap {
                 let (mx, my) = map.manual(x, y);
                 map.prof(mx, my)
             })
-        } else if map.distortion.is_some() {
-            fill_zoom(width, height, |x, y| map.prof(x, y))
+        } else if let Some(g) = &map.distortion {
+            // A maker's correction names its zoom; blank edges never show.
+            let named = g.zoom.map_or(0.0, |z| 1.0 + (z - 1.0) * map.ds);
+            fill_zoom(width, height, |x, y| map.prof(x, y)).max(named)
         } else {
             1.0
         };

@@ -465,6 +465,8 @@ Tests whose numbers stood on the old curve: the auto white balance test's wall i
 | Vibrance (chart) | 3.7 / 8.2 (0.34) | 0.27–0.50 / 1.3 (0.90–1.01) |
 | B&W conversion and mix (chart) | 5.8 / 25 (0.88) | 0.46–0.54 / 3.7–5.0, worst p95 6.8 (0.98–1.02) |
 
+**13a. Built-in lens corrections** (2026-12-13, `al2.py`–`al7.py`, `mn1.py`, `mn2.py`, `vg1.py`, `vg2.py`). Looking for why the Z 6's and X-T3's baselines kept a high p95: Lightroom applies the distortion correction the raw itself carries, with its lens corrections off. Every comparison on those raws so far was partly of pictures that don't line up (the Z 6 by 16 px of 1024, the X-T3 by up to 11, the GH5 1.9, the E-M1 II 1.2); the other five raws line up within 0.02. The four makers' tags are now read. Baselines, before → after: Z 6 3.3 / 29.7 → 2.0 / 6.6, X-T3 2.2 / 18.1 → 1.6 / 6.3, GH5 3.6 / 12.3 → 1.3 / 3.5, E-M1 II 2.0 / 6.3 → 1.4 / 3.7. Left: Nikon's vignetting (GAPS §8).
+
 ## Storage and legal
 
 - Keep all renders in a **private** place, never in the public repo. They come from your licensed use of Lightroom. Only CC0 inputs and our fitted numbers are committed.

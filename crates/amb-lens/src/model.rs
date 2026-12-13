@@ -239,7 +239,7 @@ pub enum Source {
     Lensfun,
     Lcp,
     /// Correction data embedded in the raw file (DNG `WarpRectilinear` and
-    /// `FixVignetteRadial` opcodes; Sony's distortion tags in an ARW).
+    /// `FixVignetteRadial` opcodes; a maker's distortion tags).
     Embedded,
 }
 
@@ -255,6 +255,9 @@ pub struct Correction {
     pub distortion: Option<(Distortion, Frame)>,
     pub tca: Option<(Tca, Frame)>,
     pub vignetting: Option<(Vignetting, Frame)>,
+    /// How much the corrected picture is enlarged, where the correction says;
+    /// `None`: just enough to fill the frame.
+    pub zoom: Option<f64>,
 }
 
 impl Distortion {

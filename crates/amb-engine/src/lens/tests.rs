@@ -16,6 +16,7 @@ fn correction(
         distortion,
         tca,
         vignetting,
+        zoom: None,
     }
 }
 
@@ -35,6 +36,7 @@ fn a_dng_correction_applies_without_profile_corrections() {
         file: None,
         distortion: None,
         tca: None,
+        zoom: None,
         vignetting: Some((
             Vignetting::DngGain {
                 k: [1.0, 0.0, 0.0, 0.0, 0.0],

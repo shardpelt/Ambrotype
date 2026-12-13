@@ -16,7 +16,7 @@ Status: v1 implemented (`crates/amb-lens`, `crates/amb-engine/src/lens/`). Every
 | Defringe: Purple/Green Amount (0–20) and Hue ranges (0–100) | `DefringePurple*`, `DefringeGreen*` | At high-contrast edges (OkLab lightness range in a window that widens with Amount), pull chroma towards grey for hues inside the range. |
 | Constrain Crop | `CropConstrainToWarp` | Scale up until no blank area is left. |
 
-Not yet (Transform and Upright are in [transform.md](transform.md)): fisheye profiles, and built-in profiles in maker notes other than Sony's distortion (see Next).
+Not yet (Transform and Upright are in [transform.md](transform.md)): fisheye profiles, and what the built-in profiles in maker notes hold beyond distortion (see Next).
 
 ## Corrections the DNG carries
 
@@ -32,6 +32,19 @@ The last two become the photo's own lens correction (`Source::Embedded`, "Built-
 
 A Sony ARW keeps the camera's own lens correction in its raw image's IFD (`amb_engine::sony`). When `DistortionCorrection` (0x7036) is on, its `DistortionCorrParams` (0x7037: a knot count, then the knots) becomes the photo's built-in correction ("Built-in (Sony)", `Distortion::Knots`), applied like a DNG's. Measured, not documented: the knots are evenly spaced from the centre to the corner of the camera's corrected frame (the sensor's, zoomed in by the corner's scale so nothing is blank), and each scales the radius an output pixel comes from by 1 + v / 2^14. On an A6400 with the E PZ 18-105mm at 105 mm (corner value 2156, a 13 % zoom), our render matches the camera's JPEG framing within 0.3 % across the frame. Not used yet: the vignetting (0x7032) and CA (0x7035) tags. The camera's JPEGs from an A7 III and A7R V showed no measurable vignetting correction, so we couldn't confirm their scale.
 
+
+### Nikon Z, Olympus, Panasonic and Fujifilm (2026-12-13)
+
+These raws carry the distortion their camera removes in its JPEGs, and Lightroom always applies it, also with its lens corrections off. `amb_engine::maker_lens` reads it as the photo's built-in correction. The tags are known; the formulas were fitted to where Lightroom's renders of the trial put the picture. Radii are shares of half the sensor picture's diagonal, `out` is the corrected picture, `raw` the one in the file.
+
+| Maker | Where | Formula | Off by (of 1024 px) |
+|---|---|---|---|
+| Nikon Z | `NEFInfo` (0xc7d5, raw IFD), tag 5: k at 20, 28, 36, zoom z at 64 | raw = out · (1 + k1 out + k2 out² + k3 out³) / (1.0012 · (1 + z)) | 0.2 px (was 16) |
+| Olympus | Maker note, `ImageProcessing` 0x150a: k1, k2, k3, s | raw = u · (1 + k1 u² + k2 u⁴ + k3 u⁶), u = s · out | 0.02 (was 0.6, corner 1.2) |
+| Panasonic | 0x0119, words of 1/32768: k = 8, 4, 11, scale 5 | out = raw · (1 + k1 raw² + k2 raw⁴ + k3 raw⁶) / (1 + scale) | 0.01 (was 1.3, corner 1.9) |
+| Fujifilm | RAF raw IFD 0xf00b: a number we don't know, the radii (× 1 / 0.985), then as many percentages p | raw = out · (1 + p(out) / 100), linear in out² between the radii, zoomed to fill the frame | 0.2, corner 0.8 (was 2 and 11) |
+
+A correction that names its zoom (`Correction::zoom`) gets it, unless filling the frame needs more.
 
 ## Getting the lensfun database
 
@@ -100,7 +113,7 @@ Checked on real raws with the lensfun database:
 
 ## Next
 
-- **Built-in profiles in maker notes.** Micro Four Thirds, Fujifilm X and many compacts store correction data in maker notes (Sony's distortion is read since 2026-11-03). Lightroom applies it automatically ("Built-in Lens Profile Applied"). Reading these covers lenses that no database has. (DNGs with opcodes are read since 2026-10-12.)
+- **The rest of the built-in profiles.** The same raws also hold vignetting and colour fringe numbers, and many compacts store theirs elsewhere. Reading these covers lenses that no database has. (DNGs with opcodes are read since 2026-10-12.)
 - Transform and Upright: done, a homography in the same resampling pass ([transform.md](transform.md)).
 - Fisheye profiles and projection changes.
 - Defringe on the GPU. The resample runs on the GPU since 2026-11-29 ([gpu.md](gpu.md), "Stage 0's resample"); on the CPU it is about 1.25 s for 24 MP on 4 cores.

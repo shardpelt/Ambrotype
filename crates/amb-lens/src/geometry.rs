@@ -110,6 +110,8 @@ impl PixelFrame {
 /// A correction bound to one image size: maps output pixels to source pixels.
 #[derive(Debug, Clone)]
 pub struct Geometry {
+    /// The zoom that goes with the distortion ([`Correction::zoom`]).
+    pub zoom: Option<f64>,
     distortion: Option<(Distortion, PixelFrame, f64)>,
     tca: Option<(Tca, PixelFrame)>,
     vignetting: Option<(Vignetting, PixelFrame)>,
@@ -118,6 +120,7 @@ pub struct Geometry {
 impl Geometry {
     pub fn new(c: &Correction, img: &ImageFrame) -> Geometry {
         Geometry {
+            zoom: c.zoom,
             distortion: c.distortion.map(|(d, f)| {
                 let s = d.centre_scale();
                 let s = if s.abs() > 1e-6 { s } else { 1.0 };
@@ -194,6 +197,7 @@ mod tests {
             distortion,
             tca: None,
             vignetting,
+            zoom: None,
         }
     }
 

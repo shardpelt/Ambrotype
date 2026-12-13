@@ -160,7 +160,8 @@ fn open_edit_preview_undo_save_export() {
     assert!(text.contains("crs:Exposure2012=\"+1\""), "{text}");
     let reopened = Session::open(&path).unwrap();
     assert!(reopened.info().sidecar_loaded);
-    assert_eq!(reopened.state.settings().len(), 1);
+    // Exposure, and the process version every saved edit names.
+    assert_eq!(reopened.state.settings().len(), 2);
 
     let out = path.with_extension("jpg");
     let mut settings = amb_export::ExportSettings::new(amb_export::Format::Jpeg);
@@ -401,7 +402,8 @@ fn rating_and_keywords_are_written_at_once_without_unsaved_edits() {
     assert!(!s.has_unsaved_edits());
     let again = Session::open(&path).unwrap();
     assert_eq!(again.info, info);
-    assert_eq!(again.state.settings().len(), 1);
+    // Exposure, and the process version every saved edit names.
+    assert_eq!(again.state.settings().len(), 2);
 }
 
 #[test]

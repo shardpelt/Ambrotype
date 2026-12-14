@@ -487,6 +487,27 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 
 **19. Leftovers: moved splits of the parametric curve, and clipped highlights** (2026-12-13, `ps1.py`–`ps9.py`, `1a-synthetic`, `10c-redo`, `2-real` at its stuck white balance). Our bell per region ran on past the midtone split, where Lightroom's Shadows and Highlights stop dead. One bump with a hard end, turned round for the upper half, fits every step: on the ramp's ten moved splits 0.026 → 0.007 rms of encoded luminance. On five raws at the default splits the added error stays level (Darks −50 0.98 → 0.84, Lights +50 1.14 → 0.93, Darks +100 1.72 → 2.02, the others within 0.2). Test: `moved_splits_bend_the_curve_as_lightrooms`. Negative Exposure on clipped highlights (3581, worst 5 % once 14–32) was measured again on all ten raws at −0.5 to −4: 0.7–5.0 p95, as with no edit (0.8–5.2), so nothing was left to change there.
 
+**20. The angles Upright finds: measured, not fitted yet** (2026-12-14, `upang.py`, `upang2.py`, `up_lv.py`, `up_a.py`, `up_b.py`; `16-own`, `8-transform`, `14-upright` and the catalogue's matrices). No code changed. Lightroom's turns were read back from its renders for 21 pictures in all four modes (within about 0.1° of the matrices its catalogue keeps, on the five photos that have them and were solved the same way). What it does:
+
+- **It gives up often, and the same way in every mode.** Of the owner's 17 photos it leaves six alone (five with no near-vertical line our detector finds, or none at all; one with many lines in every direction), and only levels six more, all with almost no near-vertical lines (0.6 half diagonals of them in total at most): Auto, Full and Vertical then give Level's turn. Ours tilts those six by up to 13° in Vertical and 29° in Full.
+- **Vertical comes first; Full adds a sideways turn to it.** Full's up-and-down tilt is Vertical's within 0.1° on eight of nine pictures (0.5° on the 90D's), and Level's roll is within 0.2° of Vertical's. So the roll comes from the vertical lines where there are any. The sideways turn is 0 to 25° (two of nine get none).
+- **Auto is not a fixed share:** 0.74 to 0.88 of Vertical's tilt where that is 4 to 22°, nothing or a little the other way where it is about 1° or less. Its sideways turn stays within 2.2°.
+- **Level follows the longest lines:** on the six, the one longest line alone gives Lightroom's turn within 0.35° (0.01° on two of them); ours averages in the many short ones and is up to 0.5° off.
+- **It is not exact itself:** on the synthetic facade it leaves about 1° of lean (tilt 16.3° where its lines ask for about 17.7°), and it turns a perfect grid by 0.14°. Two solves of one photo differ by up to 0.75°. So about 0.5° is as close as ours can be asked to get.
+
+| Degrees: tilt, sideways, roll (clockwise +) | Auto | Full | Level | Vertical | Ours, Vertical | Ours, Full |
+|---|---|---|---|---|---|---|
+| 90D (4650) | −4.9, 1.1, 0.0 | −5.2, 25.3, 0.2 | 0.0 | −5.6, 0.0 | −6.2, −0.2 | −8.0, 22.2, −0.6 |
+| GH5 (1516) | 0.0, −0.1, 0.1 | −0.3, −1.9, 0.2 | 0.1 | −0.3, 0.2 | 7.6, −0.3 | 8.3, −3.9, −0.5 |
+| Facade (stored) | 14.3, −0.1, −2.1 | 16.3, 0.7, −1.9 | −2.1 | 16.3, −1.9 | 17.6, −2.4 | 17.7, −1.1, −2.3 |
+| Owner's, buildings and rooms | 4.3, −0.7, −0.8 | 5.6, −13.8, −1.1 | −0.8 | 5.6, −0.8 | 4.1, −0.3 | 5.1, −2.4, 0.0 |
+| | −0.2, 0.0, 0.2 | −0.9, 0.0, 0.2 | 0.2 | −0.9, 0.2 | 0.7, 0.8 | 0.3, 21.8, 0.9 |
+| | −0.5, −0.3, 0.0 | 1.0, −17.1, −1.2 | 0.0 | 1.0, −0.1 | −1.1, −0.9 | −1.8, 19.8, −0.7 |
+| | 16.3, 1.5, 0.6 | 22.0, 1.8, 0.8 | 0.5 | 22.0, 0.7 | −8.6, −0.3 | −3.9, 4.4, −1.5 |
+| | −0.1, 2.1, −0.2 | 0.9, −8.4, −0.2 | −0.2 | 0.9, −0.2 | −0.3, 0.0 | −0.1, 8.9, 0.1 |
+
+**Next:** (1) the rule for giving up and for only levelling, from how much near-vertical line there is; (2) Level from the longest lines; (3) Vertical: `up_b.py` searches line weight, robust width, damping and the share of horizontals on the nine tilted pictures, scored in pixels (its first run was stopped before it gave anything); (4) Full's sideways turn after Vertical, and when it is left at 0; (5) Auto from Vertical. `updump.rs` and `upseg.rs` (in `ui/scripts/fit`, copy them to `crates/amb-ops/examples/` to build, don't commit them) write the planes and lines the Python reads. Nine pictures are few: leave one out when choosing constants.
+
 ## Storage and legal
 
 - Keep all renders in a **private** place, never in the public repo. They come from your licensed use of Lightroom. Only CC0 inputs and our fitted numbers are committed.

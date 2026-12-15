@@ -109,7 +109,7 @@ impl ProfileLibrary {
     }
 
     fn header(&self, path: &Path) -> Option<(String, String)> {
-        let mut index = self.index.lock().ok()?;
+        let mut index = self.index.lock().unwrap_or_else(|e| e.into_inner());
         index
             .entry(path.to_path_buf())
             .or_insert_with(|| Dcp::read(path).ok().map(|d| (d.camera, d.name)))
@@ -147,7 +147,7 @@ impl ProfileLibrary {
             .for_camera(make, model)
             .into_iter()
             .find(|f| f.name.eq_ignore_ascii_case(name.trim()))?;
-        let mut loaded = self.loaded.lock().ok()?;
+        let mut loaded = self.loaded.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(d) = loaded.get(&found.path) {
             return Some(d.clone());
         }

@@ -246,7 +246,12 @@ pub fn load(path: &Path) -> Result<Arc<CubeLut>, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let stamp = (meta.modified().unwrap_or(std::time::UNIX_EPOCH), meta.len());
     let cache = CACHE.get_or_init(Default::default);
-    if let Some((t, len, lut)) = cache.lock().ok().and_then(|c| c.get(path).cloned()) {
+    let cached = cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(path)
+        .cloned();
+    if let Some((t, len, lut)) = cached {
         if (t, len) == stamp {
             return Ok(lut);
         }
@@ -255,9 +260,10 @@ pub fn load(path: &Path) -> Result<Arc<CubeLut>, String> {
         .map_err(|e| e.to_string())?;
     let text = String::from_utf8(bytes).map_err(|_| format!("{}: not text", path.display()))?;
     let lut = Arc::new(CubeLut::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?);
-    if let Ok(mut c) = cache.lock() {
-        c.insert(path.to_path_buf(), (stamp.0, stamp.1, lut.clone()));
-    }
+    cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(path.to_path_buf(), (stamp.0, stamp.1, lut.clone()));
     Ok(lut)
 }
 

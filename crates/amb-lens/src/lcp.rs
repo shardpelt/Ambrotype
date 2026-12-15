@@ -595,15 +595,19 @@ impl LcpLibrary {
 
     /// Parse a profile (cached).
     pub fn load(&self, path: &Path) -> Result<Arc<LcpFile>, Error> {
-        if let Ok(cache) = self.cache.lock() {
-            if let Some(f) = cache.get(path) {
-                return Ok(f.clone());
-            }
+        if let Some(f) = self
+            .cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(path)
+        {
+            return Ok(f.clone());
         }
         let file = Arc::new(LcpFile::parse(path)?);
-        if let Ok(mut cache) = self.cache.lock() {
-            cache.insert(path.to_path_buf(), file.clone());
-        }
+        self.cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(path.to_path_buf(), file.clone());
         Ok(file)
     }
 

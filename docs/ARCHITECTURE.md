@@ -222,7 +222,7 @@ amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
        with the paper curve, negative/paper.rs, a print's reflectance, and no base look in step 3)
      → Fade Restoration (optional, amb:FadeRestore, fade.rs: levels and midtones per channel in log, inside the crop)
   1  clipped channels → neutral, white balance (the camera's own channels scaled) + forward matrix (× Calibration primaries)
-     → linear ProPhoto → our look's hue, saturation and value table, or the camera profile's (`camera_colour.rs`, `profile.rs`)
+     → linear ProPhoto → our look's hue, saturation and value table, or the camera profile's (`camera_colour.rs`, `profile/`)
      → a look's table and curve, when the edit names one of Adobe's raw looks or a Camera Matching profile (looks.rs, data/looks.json)
      (a camera profile, profile.rs: its matrices, hue/sat map, exposure offset, look table)
      → Exposure → Calibration shadow tint → Defringe

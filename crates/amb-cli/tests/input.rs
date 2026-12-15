@@ -2,16 +2,16 @@
 //! Bad input to `amb` changes nothing: a flag with no value, a photo name
 //! with a typo, a turn on a virtual copy.
 
+#[path = "common/launch.rs"]
+mod launch;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn amb(dir: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_amb"))
+    launch::amb_in(&dir.join("config"))
         .args(args)
         .current_dir(dir)
-        .env("XDG_CONFIG_HOME", dir.join("config"))
-        .env("HOME", dir)
-        .env("APPDATA", dir.join("config"))
         .output()
         .expect("amb runs")
 }

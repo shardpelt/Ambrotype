@@ -338,7 +338,7 @@ mod tests {
         let sidecar = amb_engine::sidecar_path(&photo);
         std::fs::write(&sidecar, [0xff, 0xfe, 0xfd]).unwrap(); // not UTF-8
         let err = split(&photo, &Options::default()).unwrap_err();
-        assert!(err.contains("can't be read"), "{err}");
+        assert!(err.contains("left as it was"), "{err}");
         assert_eq!(std::fs::read(&sidecar).unwrap(), [0xff, 0xfe, 0xfd]);
         assert!(amb_library::virtual_copy::copies_of(&photo).is_empty());
         let _ = std::fs::remove_dir_all(&dir);

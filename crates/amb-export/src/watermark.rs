@@ -612,6 +612,35 @@ mod tests {
             uw.abs_diff(fh) <= 3 && uh.abs_diff(fw) <= 3,
             "{uw}×{uh} vs {fw}×{fh}"
         );
+        // And counter-clockwise: the start of the word ends at the bottom.
+        // "W." has its ink on the left, so how far the ink's centre sits from
+        // the middle of the mark shows where the start went.
+        let lean = |img: &Image| {
+            let px = changed(img);
+            let ink = |&(x, y): &(usize, usize)| img.get(x, y)[0] - 0.5;
+            let total: f32 = px.iter().map(ink).sum();
+            let off = |f: fn(&(usize, usize)) -> usize| {
+                let mid = (px.iter().map(f).max().unwrap() + px.iter().map(f).min().unwrap())
+                    as f32
+                    / 2.0;
+                px.iter().map(|p| f(p) as f32 * ink(p)).sum::<f32>() / total - mid
+            };
+            (off(|p| p.0), off(|p| p.1))
+        };
+        let mut word = Watermark {
+            text: "W.".into(),
+            rotate: 0.0,
+            ..w.clone()
+        };
+        let mut flat = grey(400, 400);
+        apply(&mut flat, &word, &|_| [1.0; 3], &|c| c.map(|v| v as f32)).unwrap();
+        let (lx, _) = lean(&flat);
+        assert!(lx < -2.0, "the ink leans left: {lx}");
+        word.rotate = 90.0;
+        let mut up = grey(400, 400);
+        apply(&mut up, &word, &|_| [1.0; 3], &|c| c.map(|v| v as f32)).unwrap();
+        let (_, ly) = lean(&up);
+        assert!(ly > 2.0, "the start is at the bottom: {ly}");
         // Tiled: marks all over, in every quarter of the photo.
         w.rotate = 30.0;
         w.tile = true;

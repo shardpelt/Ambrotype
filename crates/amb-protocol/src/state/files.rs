@@ -15,6 +15,11 @@ impl DevelopState {
         if let Some(history) = sidecar::read_history(text) {
             state.restore_history(&history);
         }
+        // An edit with no history of ours (an older version, another app):
+        // History starts at it, not at the photo's original.
+        if state.undo.is_empty() && state.redo.is_empty() {
+            state.trimmed = amb_presets::process::changes_look(&state.settings);
+        }
         if let Some(snapshots) = sidecar::read_snapshots(text) {
             if let Ok(json) = serde_json::from_str::<serde_json::Value>(&snapshots) {
                 state.restore_snapshots(&json);

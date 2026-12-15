@@ -38,7 +38,7 @@ saved IMG_0001.xmp
 |---|---|
 | `Name=v` | `set_param` (a number, `true`/`false`, or text; quote text with spaces: `CameraProfile="Camera Vivid"`) |
 | `Name+=d`, `Name-=d` | `adjust_param` |
-| `reset:Name`, `reset:group` | `reset_param`, `reset_group` |
+| `reset:Name`, `reset:group`, `reset:all` | `reset_param`, `reset_group`, `reset_all` |
 | `preset:PATH[@amount]` | `apply_preset` |
 | `sky:Name=v,Name=v` | `add_mask` sky with those sliders, e.g. `sky:exp=-0.5,sat=10` (a new mask each time); `subject:`, `background:` and `people:` the same for those masks |
 | `snap:NAME`, `load:NAME` | `save_snapshot`, `apply_snapshot` |
@@ -189,6 +189,7 @@ Every command returns a diff: a list of `{name, before, after}` where `null` mea
 | `adjust_param` | `name`, `delta` | Numeric settings only. Starts from the current value, or the default when unset. Temperature has no default, so set it absolutely. |
 | `reset_param` | `name` | Removes the setting so the default applies. |
 | `reset_group` | `group` | Removes every setting of a group, e.g. `"hsl"`. |
+| `reset_all` | | Removes every setting: the photo back to its defaults, as one undo step. |
 | `apply_preset` | `path`, `amount`?, `include_groups`?, `exclude_groups`? | See above. |
 | `add_mask` | `kind`, `mask`?, `mode`?, `values`? | A linear, radial, luminance, color, sky, subject, background or people mask (sky: Lightroom's Select Sky, found by our own rules; subject, background and people: found by a local AI model, see [AI models](#ai-models)); with `mask`, a new part of that mask (`mode` add, subtract, intersect). See [Masks](#masks). |
 | `set_mask` | `mask`, `part`?, `values` | A mask's local sliders, `name`, `active`, `amount`; with `part`, that part's geometry, `mode`, `invert`. |

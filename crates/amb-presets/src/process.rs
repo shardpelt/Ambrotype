@@ -42,6 +42,12 @@ pub fn is_old(settings: &BTreeMap<String, Value>) -> bool {
     }
 }
 
+/// Whether `settings` change the look: anything but bookkeeping
+/// (`ProcessVersion`, `HasSettings`, …).
+pub fn changes_look(settings: &BTreeMap<String, Value>) -> bool {
+    settings.keys().any(|k| !BOOKKEEPING.contains(&k.as_str()))
+}
+
 /// `settings` with `ProcessVersion` set to [`CURRENT`], when they name none,
 /// hold a develop setting and are not an old edit. Lightroom reads an edit
 /// without a version that has a setting old processes also had (`Sharpness`,

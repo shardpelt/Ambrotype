@@ -114,6 +114,7 @@ pub fn command_schema() -> Value {
             variant("cmd", "reset_group", "Remove every setting of one registry group.", json!({
                 "group": groups
             }), &["group"]),
+            variant("cmd", "reset_all", "Remove every setting: the photo back to its defaults, as one undo step.", json!({}), &[]),
             variant("cmd", "apply_preset", "Apply a preset file (.xmp, .lrtemplate, or a file with embedded XMP). Preset metadata (name, UUID, ...) is never copied. Values are validated like set_param: numbers are clamped (and the clamping reported), values of the wrong kind are skipped with a note.", json!({
                 "path": { "type": "string", "minLength": 1 },
                 "amount": { "type": "number", "minimum": 0, "maximum": 200, "default": 100, "description": "Preset strength in percent." },
@@ -432,6 +433,7 @@ mod tests {
             Command::ResetGroup {
                 group: "hsl".into(),
             },
+            Command::ResetAll,
             Command::ApplyPreset {
                 path: "look.xmp".into(),
                 amount: 50.0,
@@ -546,6 +548,7 @@ mod tests {
             Command::AdjustParam { .. } => "adjust_param",
             Command::ResetParam { .. } => "reset_param",
             Command::ResetGroup { .. } => "reset_group",
+            Command::ResetAll => "reset_all",
             Command::ApplyPreset { .. } => "apply_preset",
             Command::AddMask { .. } => "add_mask",
             Command::SetMask { .. } => "set_mask",
@@ -645,7 +648,7 @@ mod tests {
         assert!(!validate(&doc, &doc, &json!({"query": "nope"})));
         assert_eq!(
             doc["$defs"]["Command"]["oneOf"].as_array().unwrap().len(),
-            24
+            25
         );
         assert_eq!(doc["$defs"]["Query"]["oneOf"].as_array().unwrap().len(), 8);
     }

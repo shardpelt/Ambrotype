@@ -57,6 +57,8 @@ pub enum Command {
     ResetParam { name: String },
     /// Remove every setting of a registry group (e.g. `"hsl"`).
     ResetGroup { group: String },
+    /// Remove every setting: the photo back to its defaults, as one step.
+    ResetAll,
     /// Apply a preset file at `amount` percent (0-200, default 100),
     /// optionally limited to or excluding some registry groups.
     ApplyPreset {
@@ -226,6 +228,7 @@ impl Command {
             Command::AdjustParam { name, delta } => format!("adjust_param {name} {delta:+}"),
             Command::ResetParam { name } => format!("reset_param {name}"),
             Command::ResetGroup { group } => format!("reset_group {group}"),
+            Command::ResetAll => "reset_all".into(),
             Command::ApplyPreset { path, amount, .. } => {
                 format!("apply_preset {path} at {amount}%")
             }

@@ -189,3 +189,34 @@ fn a_forged_history_is_not_trusted() {
     let loaded = sidecar_with(json!({"name": "a b<c", "before": 1, "after": 2}));
     assert!(loaded.undo_stack().is_empty());
 }
+
+/// An edit read from a sidecar with no history of ours (an older version,
+/// Lightroom): History doesn't start at the photo's original, so it must not
+/// say "Original" over a photo that is edited.
+#[test]
+fn an_edit_without_history_does_not_start_at_the_original() {
+    let edited = DevelopState::from_settings([("Exposure2012".to_string(), Value::Number(0.7))].into());
+    let read = DevelopState::from_xmp_str(&edited.to_xmp()).unwrap();
+    assert!(read.history_trimmed());
+    // A sidecar with only the process version (no look) is the original.
+    let blank = DevelopState::from_xmp_str(&DevelopState::new().to_xmp()).unwrap();
+    assert!(!blank.history_trimmed());
+}
+
+/// Reset all: every setting back to its default, as one undo step.
+#[test]
+fn reset_all_is_one_undoable_step() {
+    let mut s = DevelopState::from_settings(
+        [
+            ("Exposure2012".to_string(), Value::Number(0.7)),
+            ("Vibrance".to_string(), Value::Number(20.0)),
+        ]
+        .into(),
+    );
+    s.execute(&Command::ResetAll).unwrap();
+    assert!(s.settings().is_empty());
+    assert_eq!(s.undo_stack().len(), 1);
+    s.execute(&Command::Undo).unwrap();
+    assert_eq!(s.settings().len(), 2);
+    assert_eq!(amb_protocol::compact::parse("reset:all").unwrap(), vec![Command::ResetAll]);
+}

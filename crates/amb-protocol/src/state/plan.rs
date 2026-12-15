@@ -49,6 +49,7 @@ impl DevelopState {
                 known_group(group)?;
                 next.retain(|name, _| group_of(name).as_deref() != Some(group.as_str()));
             }
+            Command::ResetAll => next.clear(),
             Command::ApplySnapshot { name } => {
                 *next = self.snapshot(name)?.settings.clone();
             }

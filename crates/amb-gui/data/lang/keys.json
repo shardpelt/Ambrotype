@@ -4947,6 +4947,9 @@
  "One score per class (softmax)": [
   "index.html"
  ],
+ "One step in History, so Undo brings the edit back. For a photo whose edit came from an older version or another app.": [
+  "core/keys.js"
+ ],
  "One stop per zone, V is middle grey; blue is dark, red is bright. The legend outlines the zone under the pointer. Not saved.": [
   "core/keys.js"
  ],
@@ -6046,8 +6049,14 @@
   "index.html",
   "looks/layout.js"
  ],
+ "Reset all": [
+  "develop/history.js"
+ ],
  "Reset all shortcuts": [
   "index.html"
+ ],
+ "Reset all: every setting back to its default": [
+  "core/keys.js"
  ],
  "Reset channel": [
   "develop/curve.js"
@@ -7532,6 +7541,9 @@
   "dialogs/ai-free.js"
  ],
  "The edit is this snapshot": [
+  "develop/history.js"
+ ],
+ "The edit the photo had when it opened. Reset all takes it back to the defaults.": [
   "develop/history.js"
  ],
  "The editor's appearance is a layout (what goes where, and which kind of slider each setting uses) plus a theme (colours). Built-in ones 🔒 can't be changed: clone one to make it yours. Layouts and themes are small files you can share; your AI assistant can write them too (docs/ai/ui-layouts.md).": [

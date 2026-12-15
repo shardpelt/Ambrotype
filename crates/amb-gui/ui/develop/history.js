@@ -9,6 +9,7 @@ function historyLabel(label) {
   const n = (i) => t("Mask {n}", { n: Number(i) + 1 });
   return label
     .replace(/^set_param (\S+)$/, (_, tag) => historyName(tag))
+    .replace(/^reset_all$/, () => t("Reset all"))
     .replace(/^reset_param (\S+)$/, (_, tag) => t("Reset {name}", { name: historyName(tag) }))
     .replace(/^adjust_param (\S+) (\S+)$/, (_, tag, d) => `${historyName(tag)} ${d}`)
     .replace(/^apply_preset .*[\\/](.*)$/, (_, name) => t("preset {name}", { name }))
@@ -184,7 +185,10 @@ function renderHistory() {
     if (lines.length) li.title = [li.title, ...lines].filter(Boolean).join("\n");
     hist.append(li);
   });
-  if (!done.length && !undone.length) emptyTip(hist, t("No edits yet"));
+  // An edit read without its history (an older version, another app) is
+  // still an edit: its row says so, and there's no "No edits yet".
+  if (ui.state.history_trimmed && !done.length) hist.firstChild.title = t("The edit the photo had when it opened. Reset all takes it back to the defaults.");
+  else if (!done.length && !undone.length) emptyTip(hist, t("No edits yet"));
   // Keep the current step in view inside the list only: scrollIntoView would
   // also scroll the column, and the panels above History with it.
   const cur = hist.querySelector(".current");
@@ -214,6 +218,13 @@ function undoAll() {
   const n = ui.state?.history?.length ?? 0;
   if (!n) return;
   historyGo(-n).then(() => status(t("Undid all {steps}; Redo brings them back", { steps: plural(n, "step") })));
+}
+
+// Every setting back to its default, as one step (Undo brings the edit
+// back): Lightroom's Reset, and the way back for an edit read without its
+// history.
+function historyResetAll() {
+  if (ui.state && Object.keys(ui.settings ?? {}).length) run([{ cmd: "reset_all" }]);
 }
 
 // With History focused (clicked, or Tab), the arrows step through it one

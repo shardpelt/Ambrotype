@@ -147,7 +147,9 @@ fn one(item: &str) -> Result<Command, Error> {
         return match key {
             "reset" => {
                 let c = Catalog::builtin();
-                if c.group(arg).is_some() {
+                if arg == "all" {
+                    Ok(Command::ResetAll)
+                } else if c.group(arg).is_some() {
                     Ok(Command::ResetGroup { group: arg.into() })
                 } else {
                     Ok(Command::ResetParam { name: resolve(arg) })

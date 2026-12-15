@@ -6,13 +6,22 @@
 /// Most dabs one brush stroke may hold (a count of stamps).
 pub const MAX_DABS: usize = 20_000;
 
-/// Most masks (corrections) one edit may hold. Each keeps a full-frame plane
-/// while rendering, so a few hundred already cost gigabytes.
-pub const MAX_CORRECTIONS: usize = 256;
+/// Most masks (corrections) one edit may hold. People run 10 to 25 masks on
+/// a photo (docs/research/12-user-feedback-and-design-implications.md); 64
+/// leaves room past that. Each mask keeps one full-frame plane of f32 while
+/// rendering: at most 64 × 61 MP × 4 bytes, about 15.6 GB at 61 MP and
+/// 6.1 GB at 24 MP.
+pub const MAX_CORRECTIONS: usize = 64;
 
 /// Most parts (shapes joined by add, subtract or intersect) one mask may
 /// hold. Each part is a full-frame pass.
 pub const MAX_MASK_PARTS: usize = 64;
+
+/// Most parts all of one edit's masks may hold together: the full-frame
+/// passes a render draws. The two caps above alone multiply to 4,096; this
+/// keeps the passes to 4 per mask on average at [`MAX_CORRECTIONS`], far
+/// past an edit of 25 masks with a few parts each.
+pub const MAX_MASK_PASSES: usize = 256;
 
 /// Most corners one polygon mask may have. Every pixel tests every edge.
 pub const MAX_POLYGON_POINTS: usize = 2_000;

@@ -26,7 +26,9 @@ use sky::{sky_colour, sky_map};
 use std::collections::BTreeMap;
 
 use amb_presets::Value;
-use amb_presets::limits::{MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_MASK_PARTS, MAX_POLYGON_POINTS};
+use amb_presets::limits::{
+    MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_MASK_PARTS, MAX_MASK_PASSES, MAX_POLYGON_POINTS,
+};
 use amb_presets::masks::{
     self, Combination, LEGACY_TAGS, MASK_ENABLE_TAG, MASK_TAG, MaskKind, Mode, flag, num,
 };
@@ -480,6 +482,7 @@ impl Masks {
         let lists = std::iter::once((MASK_TAG, MASK_ENABLE_TAG))
             .chain(LEGACY_TAGS)
             .filter(|(tag, enable)| enabled(enable) && settings.contains_key(*tag));
+        let mut passes = 0;
         for (tag, _) in lists {
             let Some(Value::Seq(items)) = settings.get(tag) else {
                 continue;
@@ -488,14 +491,18 @@ impl Masks {
                 // Caps (here and below): a crafted sidecar must not hang or
                 // exhaust the render. What is past one is left out; real
                 // edits are far below them.
-                if out.corrections.len() >= MAX_CORRECTIONS {
+                if out.corrections.len() >= MAX_CORRECTIONS || passes >= MAX_MASK_PASSES {
+                    notes.push(format!(
+                        "{tag}: masks past {MAX_CORRECTIONS} masks or {MAX_MASK_PASSES} parts in all are left out"
+                    ));
                     break;
                 }
                 let Value::Struct(c) = item else { continue };
                 if flag(c, "CorrectionActive") == Some(false) {
                     continue;
                 }
-                let mut correction = read_correction(tag, c, &mut notes);
+                let mut correction = read_correction(tag, c, MAX_MASK_PASSES - passes, &mut notes);
+                passes += correction.parts.len();
                 correction.index = (tag == MASK_TAG).then_some(i);
                 out.corrections.push(correction);
             }
@@ -565,11 +572,20 @@ fn amount(c: &BTreeMap<String, Value>) -> f64 {
     num(c, "CorrectionAmount").unwrap_or(1.0).clamp(0.0, 1.0)
 }
 
-fn read_correction(tag: &str, c: &BTreeMap<String, Value>, notes: &mut Vec<String>) -> Correction {
+/// `max_parts`: what is left of the edit's [`MAX_MASK_PASSES`].
+fn read_correction(
+    tag: &str,
+    c: &BTreeMap<String, Value>,
+    max_parts: usize,
+    notes: &mut Vec<String>,
+) -> Correction {
     let name = masks::text(c, "CorrectionName").unwrap_or_else(|| "Mask".into());
     let components = masks::components(c);
     let mut parts = Vec::new();
-    for range in masks::parts(components).into_iter().take(MAX_MASK_PARTS) {
+    for range in masks::parts(components)
+        .into_iter()
+        .take(max_parts.min(MAX_MASK_PARTS))
+    {
         let entries: Vec<&BTreeMap<String, Value>> = components[range]
             .iter()
             .filter_map(|v| match v {

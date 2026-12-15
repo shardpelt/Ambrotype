@@ -562,6 +562,22 @@ fn masks_and_parts_have_caps() {
 }
 
 #[test]
+fn all_the_masks_parts_have_one_budget() {
+    // Masks full of parts reach the budget long before either cap alone.
+    let mut s = BTreeMap::new();
+    for m in 0..MAX_MASK_PASSES / MAX_MASK_PARTS {
+        add(&mut s, "linear", None, None, None, &mut Vec::new()).unwrap();
+        for _ in 1..MAX_MASK_PARTS {
+            add(&mut s, "radial", Some(m), None, None, &mut Vec::new()).unwrap();
+        }
+    }
+    let e = add(&mut s, "linear", None, None, None, &mut Vec::new()).unwrap_err();
+    assert!(e.to_string().contains("parts in all"), "{e}");
+    assert!(add(&mut s, "radial", Some(0), None, None, &mut Vec::new()).is_err());
+    assert!(duplicate(&mut s, 0).is_err());
+}
+
+#[test]
 fn set_param_cannot_write_the_mask_or_spot_lists() {
     use crate::{Command, DevelopState};
     let mut st = DevelopState::new();

@@ -775,6 +775,26 @@ fn a_crafted_sidecar_is_cut_to_the_caps() {
 }
 
 #[test]
+fn a_sidecar_past_both_mask_caps_is_cut_to_the_pass_budget() {
+    // Past the mask cap and the part cap at once: the parts over all masks
+    // (each a full-frame pass) stop at the budget, and a note says so.
+    let list: Vec<Value> = (0..MAX_CORRECTIONS + 10)
+        .map(|_| {
+            correction(
+                (0..MAX_MASK_PARTS + 10)
+                    .map(|_| linear("0.55", "0.45"))
+                    .collect(),
+            )
+        })
+        .collect();
+    let (m, notes) = Masks::from_settings(&settings(list));
+    let passes: usize = m.corrections.iter().map(|c| c.parts.len()).sum();
+    assert_eq!(passes, MAX_MASK_PASSES);
+    assert!(m.corrections.len() <= MAX_CORRECTIONS);
+    assert!(notes.iter().any(|n| n.contains("left out")), "{notes:?}");
+}
+
+#[test]
 fn colour_samples_outside_the_picture_are_dropped_not_clamped() {
     let (w, h) = (20, 20);
     // Left half one colour, right half another.

@@ -41,7 +41,8 @@ pub const ADD_KINDS: &[&str] = &[
 ];
 
 pub(crate) use amb_presets::limits::{
-    MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_DABS, MAX_MASK_PARTS, MAX_POLYGON_POINTS,
+    MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_DABS, MAX_MASK_PARTS, MAX_MASK_PASSES,
+    MAX_POLYGON_POINTS,
 };
 
 /// A new mask fits under [`MAX_CORRECTIONS`].
@@ -61,6 +62,24 @@ fn room_for_part(c: &Fields, mask: usize) -> Result<(), Error> {
         return Err(invalid(
             format!("mask {mask}"),
             format!("a mask may have at most {MAX_MASK_PARTS} parts"),
+        ));
+    }
+    Ok(())
+}
+
+/// `adding` more parts keep all the masks under [`MAX_MASK_PASSES`].
+fn room_for_parts(list: &[Value], adding: usize) -> Result<(), Error> {
+    let used: usize = list
+        .iter()
+        .filter_map(|v| match v {
+            Value::Struct(c) => Some(masks::parts(masks::components(c)).len()),
+            _ => None,
+        })
+        .sum();
+    if used + adding > MAX_MASK_PASSES {
+        return Err(invalid(
+            "mask",
+            format!("an edit's masks may have at most {MAX_MASK_PASSES} parts in all"),
         ));
     }
     Ok(())
@@ -93,6 +112,7 @@ pub fn add(
     }
     let mut list = corrections(next);
     let index = mask.unwrap_or(list.len());
+    room_for_parts(&list, 1)?;
     match mask {
         None => room_for_mask(&list)?,
         Some(m) => room_for_part(correction_mut(&mut list, m)?, m)?,
@@ -404,6 +424,9 @@ pub fn paint(
         room_for_mask(&list)?;
         list.push(Value::Struct(new_correction(index)));
     }
+    if part.is_none() {
+        room_for_parts(&list, 1)?;
+    }
     let c = correction_mut(&mut list, index)?;
     let Some(p) = part else {
         room_for_part(c, index)?;
@@ -498,6 +521,7 @@ pub fn duplicate(next: &mut BTreeMap<String, Value>, mask: usize) -> Result<(), 
     let mut list = corrections(next);
     room_for_mask(&list)?;
     let mut copy = correction_mut(&mut list, mask)?.clone();
+    room_for_parts(&list, masks::parts(masks::components(&copy)).len())?;
     copy.insert("CorrectionSyncID".into(), Value::Text(masks::new_sync_id()));
     let name = masks::text(&copy, "CorrectionName").unwrap_or_else(|| format!("Mask {}", mask + 1));
     copy.insert("CorrectionName".into(), Value::Text(format!("{name} copy")));

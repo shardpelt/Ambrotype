@@ -329,7 +329,10 @@ pub fn dust() -> LinearImage {
         }
     }
     for t in 0..40u32 {
-        let (x, y) = (600 + t, 600 + (8.0 * (f64::from(t) / 7.0).sin()) as u32 + 8);
+        let (x, y) = (
+            600 + t,
+            600 + (8.0 * (f64::from(t) / 7.0).sin() + 8.0) as u32,
+        );
         darken(x, y);
         darken(x, y + 1);
     }
@@ -431,7 +434,7 @@ pub fn keystone() -> LinearImage {
                 let (ix, iy) = (fx.fract(), fy.fract());
                 if (0.2..0.8).contains(&ix) && (0.25..0.75).contains(&iy) {
                     [0.04, 0.045, 0.05]
-                } else if ix < 0.03 || ix > 0.97 {
+                } else if !(0.03..=0.97).contains(&ix) {
                     [0.12, 0.1, 0.09] // pilasters
                 } else {
                     [0.4, 0.34, 0.28]

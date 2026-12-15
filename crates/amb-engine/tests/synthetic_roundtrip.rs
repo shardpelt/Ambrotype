@@ -6,8 +6,27 @@
 use amb_engine::{output, pipeline, raw};
 use amb_testkit::{dng, patterns};
 
-fn write_target(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("amb-engine-test-{}", std::process::id()));
+/// A synthetic DNG in a folder of the test's own (tests run in parallel, and
+/// one must not read a file another is still writing), removed when dropped.
+struct Target(std::path::PathBuf);
+
+impl std::ops::Deref for Target {
+    type Target = std::path::Path;
+    fn deref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for Target {
+    fn drop(&mut self) {
+        if let Some(dir) = self.0.parent() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+fn write_target(test: &str, name: &str) -> Target {
+    let dir = std::env::temp_dir().join(format!("amb-engine-test-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{name}.dng"));
     dng::write(
@@ -16,7 +35,7 @@ fn write_target(name: &str) -> std::path::PathBuf {
         &Default::default(),
     )
     .unwrap();
-    path
+    Target(path)
 }
 
 /// Centre of ColorChecker patch `i` in the synthetic target (see patterns::colorchecker).
@@ -30,7 +49,7 @@ fn patch_centre(i: usize) -> (usize, usize) {
 
 #[test]
 fn neutral_develop_reproduces_colorchecker_srgb() {
-    let path = write_target("colorchecker");
+    let path = write_target("neutral", "colorchecker");
     let img = raw::load(&path).expect("decode synthetic DNG");
     assert_eq!((img.width, img.height), (1368, 920));
     for c in img.as_shot_neutral {
@@ -61,7 +80,7 @@ fn neutral_develop_reproduces_colorchecker_srgb() {
 
 #[test]
 fn exposure_plus_one_doubles_linear_values() {
-    let path = write_target("colorchecker");
+    let path = write_target("exposure", "colorchecker");
     let img = raw::load(&path).unwrap();
     let linear = pipeline::DevelopSettings {
         base_look: pipeline::BaseLook::Linear,
@@ -83,7 +102,7 @@ fn exposure_plus_one_doubles_linear_values() {
 
 #[test]
 fn as_shot_white_reads_as_d50() {
-    let path = write_target("colorchecker");
+    let path = write_target("as-shot", "colorchecker");
     let img = raw::load(&path).unwrap();
     let (t, tint) = pipeline::as_shot_temp_tint(&img);
     // The synthetic camera's neutral is D50 (about 5003 K, slightly green).
@@ -94,7 +113,7 @@ fn as_shot_white_reads_as_d50() {
 #[test]
 fn scanned_negative_converts_to_a_neutral_positive() {
     use std::collections::BTreeMap;
-    let path = write_target("negative");
+    let path = write_target("negative", "negative");
     let img = raw::load(&path).expect("decode synthetic negative");
     let settings: BTreeMap<String, amb_presets::Value> = [(
         "amb:NegativeConvert".to_string(),

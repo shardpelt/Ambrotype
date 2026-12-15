@@ -255,7 +255,7 @@ pub fn apply_sharpening(img: &mut Image, p: &Sharpening, k: &DetailStrengths) {
                 if let Some(m) = &mask {
                     d *= m[i];
                 }
-                let y_old = dot(lw, px);
+                let y_old = dot(lw, &*px);
                 if d.abs() < MIN_CHANGE || !y_old.is_finite() {
                     continue;
                 }

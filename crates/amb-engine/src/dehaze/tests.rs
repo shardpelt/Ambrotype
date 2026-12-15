@@ -1,4 +1,4 @@
-use super::filters::{downscale, min_filter};
+use super::filters::min_filter;
 use super::*;
 use crate::buffer::{Image, luminance_weights};
 

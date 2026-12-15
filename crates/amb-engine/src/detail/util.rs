@@ -53,143 +53,8 @@ pub(super) fn convolve_row(
     }
 }
 
-/// Guided-filter coefficients (He, Sun & Tang) of several sources sharing one
-/// guide: per source the box-averaged `(a, b)` with `q ≈ a · guide + b`, ready
-/// to be upsampled and applied to a full-resolution guide. `|a|` is capped at
-/// `max_slope` (with `b` recomputed, so local means are still reproduced).
-pub(super) fn guided_coefficients(
-    guide: &[f32],
-    srcs: &[Vec<f32>],
-    w: usize,
-    h: usize,
-    r: f32,
-    eps: f32,
-    max_slope: f32,
-) -> Vec<(Vec<f32>, Vec<f32>)> {
-    let mean_i = box_blur_frac(guide, w, h, r);
-    let ii: Vec<f32> = guide.par_iter().map(|v| v * v).collect();
-    let var_i: Vec<f32> = box_blur_frac(&ii, w, h, r)
-        .par_iter()
-        .zip(&mean_i)
-        .map(|(c, m)| (c - m * m).max(0.0))
-        .collect();
-    srcs.iter()
-        .map(|src| {
-            let mean_p = box_blur_frac(src, w, h, r);
-            let ip: Vec<f32> = guide.par_iter().zip(src).map(|(a, b)| a * b).collect();
-            let corr_ip = box_blur_frac(&ip, w, h, r);
-            let (a, b): (Vec<f32>, Vec<f32>) = (0..w * h)
-                .into_par_iter()
-                .map(|i| {
-                    let cov = corr_ip[i] - mean_i[i] * mean_p[i];
-                    let a = (cov / (var_i[i] + eps)).clamp(-max_slope, max_slope);
-                    (a, mean_p[i] - a * mean_i[i])
-                })
-                .unzip();
-            (box_blur_frac(&a, w, h, r), box_blur_frac(&b, w, h, r))
-        })
-        .collect()
-}
-
-/// Separable box blur of radius `r` (pixels, fractional): the window holds
-/// the `2⌊r⌋ + 1` nearest samples at full weight and the next one on each side
-/// at weight `r − ⌊r⌋`, so the result changes continuously with `r`. Edges
-/// clamped, running sums (cost independent of `r`); the vertical pass runs on
-/// bands of rows, so no transposes are needed.
-pub(super) fn box_blur_frac(plane: &[f32], w: usize, h: usize, r: f32) -> Vec<f32> {
-    debug_assert_eq!(plane.len(), w * h);
-    // Radii beyond the larger side (runaway calibration values only) are capped there.
-    let r = if r.is_nan() {
-        0.0
-    } else {
-        r.min(w.max(h) as f32)
-    };
-    if r <= 0.0 || plane.is_empty() {
-        return plane.to_vec();
-    }
-    let ri = r.floor() as usize;
-    let f = r - ri as f32;
-    let norm = ((2 * ri + 1) as f32 + 2.0 * f).recip();
-    let mut horiz = vec![0.0f32; plane.len()];
-    horiz
-        .par_chunks_mut(w)
-        .zip(plane.par_chunks(w))
-        .for_each(|(dst, src)| {
-            let n = src.len() as isize;
-            let at = |i: isize| src[i.clamp(0, n - 1) as usize];
-            let (ri, rn) = (ri as isize, ri as isize + 1);
-            let mut sum: f32 = (-ri..=ri).map(at).sum();
-            for (i, d) in dst.iter_mut().enumerate() {
-                let i = i as isize;
-                *d = (sum + f * (at(i - rn) + at(i + rn))) * norm;
-                sum += at(i + rn) - at(i - ri);
-            }
-        });
-    let band = (4 * ri).max(64);
-    let mut out = vec![0.0f32; plane.len()];
-    out.par_chunks_mut(band * w)
-        .enumerate()
-        .for_each(|(b, dst)| {
-            let row = |y: isize| {
-                let y = y.clamp(0, h as isize - 1) as usize;
-                &horiz[y * w..(y + 1) * w]
-            };
-            let (ri, rn) = (ri as isize, ri as isize + 1);
-            let y0 = (b * band) as isize;
-            let mut sum = vec![0.0f32; w];
-            for j in -ri..=ri {
-                sum.iter_mut().zip(row(y0 + j)).for_each(|(s, &v)| *s += v);
-            }
-            for (dy, d) in dst.chunks_exact_mut(w).enumerate() {
-                let y = y0 + dy as isize;
-                let (above, below) = (row(y - rn), row(y + rn));
-                for (((d, &s), &a), &b) in d.iter_mut().zip(&sum).zip(above).zip(below) {
-                    *d = (s + f * (a + b)) * norm;
-                }
-                let (enter, leave) = (row(y + rn), row(y - ri));
-                for ((s, &e), &l) in sum.iter_mut().zip(enter).zip(leave) {
-                    *s += e - l;
-                }
-            }
-        });
-    out
-}
-
-/// Box-average downscale by an integer factor (partial blocks at the right and
-/// bottom edges average what they cover). Non-finite pixels are left out and
-/// channels clamped to ±[`MAX_LINEAR`], so one bad pixel cannot poison the
-/// guided filter's running sums.
-pub(super) fn downscale(img: &Image, f: usize) -> (Vec<f32>, usize, usize) {
-    let (w, h) = (img.width, img.height);
-    let (sw, sh) = (w.div_ceil(f), h.div_ceil(f));
-    let mut out = vec![0.0f32; sw * sh * 3];
-    out.par_chunks_mut(sw * 3).enumerate().for_each(|(j, row)| {
-        let (y0, y1) = (j * f, ((j + 1) * f).min(h));
-        let mut count = vec![0u32; sw];
-        for y in y0..y1 {
-            let src = &img.rgb[y * w * 3..(y + 1) * w * 3];
-            for (i, (acc, n)) in row.chunks_exact_mut(3).zip(&mut count).enumerate() {
-                let (x0, x1) = (i * f, ((i + 1) * f).min(w));
-                for p in src[x0 * 3..x1 * 3].chunks_exact(3) {
-                    if p.iter().all(|v| v.is_finite()) {
-                        for (a, &v) in acc.iter_mut().zip(p) {
-                            *a += v.clamp(-MAX_LINEAR, MAX_LINEAR);
-                        }
-                        *n += 1;
-                    }
-                }
-            }
-        }
-        for (acc, &n) in row.chunks_exact_mut(3).zip(&count) {
-            if n > 0 {
-                acc.iter_mut().for_each(|v| *v /= n as f32);
-            }
-        }
-    });
-    (out, sw, sh)
-}
-
-pub(super) use crate::math::{lerp_position, srgb_decode, srgb_encode};
+pub(super) use crate::filters::{box_blur_frac, downscale, guided_coefficients};
+pub(super) use crate::math::{dot, lerp_position, srgb_decode, srgb_encode};
 
 /// Change a pixel's linear luminance from `y` to `y_new` keeping its
 /// chromaticity: scale RGB by the ratio, capped at `max_ratio`; any further
@@ -234,11 +99,6 @@ pub(super) fn bounded(y: f32) -> f32 {
 /// Slider value clamped to its range; non-finite values fall back to `default`.
 pub(super) fn slider(v: f64, default: f64, lo: f64, hi: f64) -> f64 {
     if v.is_finite() { v } else { default }.clamp(lo, hi)
-}
-
-#[inline]
-pub(super) fn dot(w: [f32; 3], p: &[f32]) -> f32 {
-    w[0] * p[0] + w[1] * p[1] + w[2] * p[2]
 }
 
 /// Linear interpolation in a table sampling 0..1 at `M - 1` steps (fixed size,

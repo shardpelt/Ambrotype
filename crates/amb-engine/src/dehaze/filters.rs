@@ -1,39 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The image filters Dehaze is built from: resampling, minimum filters, the guided filter's coefficients.
+//! The image filters Dehaze is built from: resampling and minimum filters.
+//! Downscaling and the guided filter's coefficients are shared, in `crate::filters`.
 
 use crate::buffer::Image;
-use crate::filters::box_blur;
+use crate::filters::transpose;
 use rayon::prelude::*;
-
-/// Box-average downscale by an integer factor (partial blocks at the right and
-/// bottom edges average what they cover).
-pub(super) fn downscale(img: &Image, f: usize) -> (Vec<f32>, usize, usize) {
-    let (w, h) = (img.width, img.height);
-    if f == 1 {
-        return (img.rgb.clone(), w, h);
-    }
-    let (sw, sh) = (w.div_ceil(f), h.div_ceil(f));
-    let mut out = vec![0.0f32; sw * sh * 3];
-    out.par_chunks_mut(sw * 3).enumerate().for_each(|(j, row)| {
-        let (y0, y1) = (j * f, ((j + 1) * f).min(h));
-        for y in y0..y1 {
-            let src = &img.rgb[y * w * 3..(y + 1) * w * 3];
-            for (i, acc) in row.chunks_exact_mut(3).enumerate() {
-                let (x0, x1) = (i * f, ((i + 1) * f).min(w));
-                for p in src[x0 * 3..x1 * 3].chunks_exact(3) {
-                    acc[0] += p[0];
-                    acc[1] += p[1];
-                    acc[2] += p[2];
-                }
-            }
-        }
-        for (i, acc) in row.chunks_exact_mut(3).enumerate() {
-            let cover = ((y1 - y0) * (((i + 1) * f).min(w) - i * f)) as f32;
-            acc.iter_mut().for_each(|v| *v /= cover);
-        }
-    });
-    (out, sw, sh)
-}
 
 /// `img` area-averaged (or, where it is smaller, bilinearly sampled) to
 /// `sw × sh`, pixel areas aligned.
@@ -86,17 +57,6 @@ fn lerp_position_f(i: usize, f: f64, n: usize) -> (usize, usize, f32) {
     let s = ((i as f64 + 0.5) * f - 0.5).clamp(0.0, (n - 1) as f64);
     let lo = (s.floor() as usize).min(n - 1);
     (lo, (lo + 1).min(n - 1), (s - lo as f64) as f32)
-}
-
-/// Transpose a `w × h` plane into `h × w`.
-fn transpose(src: &[f32], w: usize, h: usize) -> Vec<f32> {
-    let mut out = vec![0.0f32; src.len()];
-    out.par_chunks_mut(h).enumerate().for_each(|(x, col)| {
-        for (y, v) in col.iter_mut().enumerate() {
-            *v = src[y * w + x];
-        }
-    });
-    out
 }
 
 /// Square minimum filter of radius `r` (window (2r+1)²), clamped edges.
@@ -157,41 +117,6 @@ fn min_row(src: &[f32], dst: &mut [f32], r: usize, fwd: &mut Vec<f32>, bwd: &mut
     for (j, d) in dst.iter_mut().enumerate() {
         *d = bwd[j].min(fwd[j + 2 * r]);
     }
-}
-
-/// Guided filter (He, Sun & Tang 2010) returning the box-averaged linear
-/// coefficients instead of the filtered plane, so they can be upsampled and
-/// applied to a full-resolution guide (He & Sun 2015, "fast guided filter").
-pub(super) fn guided_coefficients(
-    guide: &[f32],
-    src: &[f32],
-    w: usize,
-    h: usize,
-    r: usize,
-    eps: f32,
-) -> (Vec<f32>, Vec<f32>) {
-    let mean = |p: &[f32]| box_blur(p, w, h, r);
-    let mean_i = mean(guide);
-    let mean_p = mean(src);
-    let ii: Vec<f32> = guide.par_iter().map(|v| v * v).collect();
-    let ip: Vec<f32> = guide
-        .par_iter()
-        .zip(src.par_iter())
-        .map(|(a, b)| a * b)
-        .collect();
-    let corr_i = mean(&ii);
-    let corr_ip = mean(&ip);
-    let eps = eps.max(1e-6);
-    let (a, b): (Vec<f32>, Vec<f32>) = (0..w * h)
-        .into_par_iter()
-        .map(|k| {
-            let var_i = (corr_i[k] - mean_i[k] * mean_i[k]).max(0.0);
-            let cov_ip = corr_ip[k] - mean_i[k] * mean_p[k];
-            let a = cov_ip / (var_i + eps);
-            (a, mean_p[k] - a * mean_i[k])
-        })
-        .unzip();
-    (mean(&a), mean(&b))
 }
 
 /// Mean of `f(0..n)` summed in fixed chunks, so the result does not depend on

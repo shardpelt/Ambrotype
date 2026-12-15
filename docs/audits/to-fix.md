@@ -124,10 +124,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S5-2 | Must | fixed 3c47a7f | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
 | S5-3 | Must | fixed 6003b0f | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
 | S5-4 | Should | fixed d506b9e | The smaller copy can leave a file over its limit, and loosens a small limit | `small.rs:186,192,204-213` | R6 |
-| S5-5 | Should | fixed eed806c | Nothing tests that "strip location" removes GPS in every format | `exif.rs:378` | R6 |
+| S5-5 | Should | fixed 81c4c9c | Nothing tests that "strip location" removes GPS in every format | `exif.rs:378` | R6 |
 | S5-6 | Should | fixed d506b9e | Metadata that does not fit is dropped without a word, or fails the whole export | `embed/mod.rs:156-162,181,346` | R6 |
 | S5-7 | Should | fixed d506b9e | A bad font or logo is parsed again for every label and every photo | `watermark.rs:171-175` | R6 |
-| S5-8 | Should | fixed eed806c | No test exports a tiny photo through the writers | `lib.rs:742` | R6 |
+| S5-8 | Should | fixed 81c4c9c | No test exports a tiny photo through the writers | `lib.rs:742` | R6 |
 | S5-9 | Nice | open | The AV1 colour patch trusts the header's own size | `embed/avif.rs:346-357` | R6 |
 | S5-10 | Nice | open | MP4 sizes and the picture width wrap silently | `video.rs:300-301,326,350,356` | R6 |
 | S5-11 | Nice | open | `draw_caption` can write past the canvas edge on a very narrow frame | `border.rs:554-566` | R6 |

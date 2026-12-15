@@ -6,6 +6,10 @@ use crate::Error;
 use crate::decode::guarded;
 use std::path::Path;
 
+/// The most values a raw keeps per pixel: 1 for a mosaic, 3 for a linear
+/// DNG, 4 for a four-colour one.
+const MAX_SAMPLES_PER_PIXEL: usize = 4;
+
 /// A small thumbnail from the preview the camera embedded in the raw (no raw
 /// decoding, so it's quick), upright and at most `max_edge` pixels on its long
 /// side. `None` when the file has no usable preview. It shows the camera's
@@ -24,12 +28,31 @@ pub fn embedded_thumbnail(path: &Path, max_edge: u32) -> Result<Option<image::Rg
     Ok(Some(upright(path, small)))
 }
 
-/// The camera's own JPEG inside a raw, as large as it stores one, upright:
-/// what the camera would have saved had it been set to JPEG (often full
-/// size; on some cameras smaller). `None` when it keeps none.
 /// The raw's sensor size in pixels, read without decoding it (None for a
 /// raster file or what can't be read).
 pub fn raw_size(path: &Path) -> Option<(usize, usize)> {
+    header_size(path).map(|(w, h, _)| (w, h))
+}
+
+/// Refuse a raw whose header claims more pixels than we open, or more
+/// samples per pixel than a raw has, before rawler allocates for them.
+pub(super) fn check_header(path: &Path) -> Result<(), Error> {
+    let Some((w, h, samples)) = header_size(path) else {
+        return Ok(());
+    };
+    crate::decode::check_size(w as u64, h as u64)?;
+    if samples > MAX_SAMPLES_PER_PIXEL {
+        return Err(Error::Unsupported(format!(
+            "This raw file has {samples} values per pixel; a raw has at most {MAX_SAMPLES_PER_PIXEL}."
+        )));
+    }
+    Ok(())
+}
+
+/// Width, height and samples per pixel from the raw's header.
+fn header_size(path: &Path) -> Option<(usize, usize, usize)> {
+    use rawler::decoders::{FormatHint, WellKnownIFD};
+    use rawler::tags::TiffCommonTag;
     if crate::raster::is_raster(path) {
         return None;
     }
@@ -37,10 +60,21 @@ pub fn raw_size(path: &Path) -> Option<(usize, usize)> {
         let src = rawler::rawsource::RawSource::new(path).ok();
         let size = src.and_then(|src| {
             let decoder = rawler::get_decoder(&src).ok()?;
+            if matches!(decoder.format_hint(), FormatHint::DNG) {
+                // rawler's DNG decoder ignores `dummy` and decodes every
+                // pixel, so the size comes from the raw IFD's tags.
+                let ifd = decoder.ifd(WellKnownIFD::Raw).ok()??;
+                let tag = |t| ifd.get_entry(t)?.value.get_usize(0).ok()?;
+                return Some((
+                    tag(TiffCommonTag::ImageWidth)?,
+                    tag(TiffCommonTag::ImageLength)?,
+                    tag(TiffCommonTag::SamplesPerPixel).unwrap_or(1),
+                ));
+            }
             let img = decoder
                 .raw_image(&src, &rawler::decoders::RawDecodeParams::default(), true)
                 .ok()?;
-            Some((img.width, img.height))
+            Some((img.width, img.height, img.cpp))
         });
         Ok(size)
     })
@@ -48,6 +82,9 @@ pub fn raw_size(path: &Path) -> Option<(usize, usize)> {
     .flatten()
 }
 
+/// The camera's own JPEG inside a raw, as large as it stores one, upright:
+/// what the camera would have saved had it been set to JPEG (often full
+/// size; on some cameras smaller). `None` when it keeps none.
 pub fn embedded_preview(path: &Path) -> Result<Option<image::RgbImage>, Error> {
     Ok(embedded_jpeg(path, true)?.map(|img| upright(path, img.to_rgb8())))
 }
@@ -112,5 +149,59 @@ fn upright(path: &Path, small: image::RgbImage) -> image::RgbImage {
         7 => rotate90(&flip_horizontal(&small)),
         8 => rotate270(&small),
         _ => small,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use amb_testkit::dng::{DngOptions, LinearImage, encode};
+
+    /// A small DNG whose header then says `tags` (tag, value) instead.
+    fn patched_dng(name: &str, tags: &[(u16, u32)]) -> std::path::PathBuf {
+        let mut bytes = encode(&LinearImage::new(4, 4), &DngOptions::default());
+        let count = u16::from_le_bytes([bytes[8], bytes[9]]) as usize;
+        for &(tag, value) in tags {
+            let at = (0..count)
+                .map(|i| 10 + 12 * i)
+                .find(|&p| u16::from_le_bytes([bytes[p], bytes[p + 1]]) == tag)
+                .unwrap();
+            let short = u16::from_le_bytes([bytes[at + 2], bytes[at + 3]]) == 3;
+            if short {
+                bytes[at + 8..at + 10].copy_from_slice(&(value as u16).to_le_bytes());
+            } else {
+                bytes[at + 8..at + 12].copy_from_slice(&value.to_le_bytes());
+            }
+        }
+        let path = std::env::temp_dir().join(format!("amb-{name}-{}.dng", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_dngs_size_comes_from_its_header() {
+        let path = patched_dng("dng-size", &[]);
+        assert_eq!(raw_size(&path), Some((4, 4)));
+        assert!(crate::raw::load(&path).is_ok());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_dng_claiming_a_huge_size_is_refused_before_decoding() {
+        // Just past the cap, with no pixels for it: decoding would
+        // allocate 2.4 GB before failing.
+        let path = patched_dng("dng-huge", &[(256, 20_001), (257, 20_000)]);
+        assert_eq!(raw_size(&path), Some((20_001, 20_000)));
+        let e = crate::raw::load(&path).err().unwrap().to_string();
+        assert!(e.contains("too large"), "{e}");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_dng_claiming_too_many_samples_per_pixel_is_refused() {
+        let path = patched_dng("dng-samples", &[(277, MAX_SAMPLES_PER_PIXEL as u32 + 1)]);
+        let e = crate::raw::load(&path).err().unwrap().to_string();
+        assert!(e.contains("values per pixel"), "{e}");
+        std::fs::remove_file(path).unwrap();
     }
 }

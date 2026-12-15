@@ -106,9 +106,7 @@ fn load_raw(
     denoise: Option<&crate::raw_denoise::Denoise<'_>>,
 ) -> Result<CameraImage, Error> {
     // The size from the header first: decoding allocates the whole sensor.
-    if let Some((w, h)) = raw_size(path) {
-        crate::decode::check_size(w as u64, h as u64)?;
-    }
+    preview::check_header(path)?;
     let mut raw = rawler::decode_file(path).map_err(|e| Error::Decode(e.to_string()))?;
     check_levels(&raw.whitelevel, &raw.blacklevel)?;
     panasonic::apply_crop(path, &mut raw);

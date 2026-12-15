@@ -146,7 +146,7 @@ pub(super) fn luminance_noise_reduction(img: &mut Image, p: &NoiseReduction, k: 
                 if v == lv {
                     continue;
                 }
-                let y_old = dot(lw, &*px);
+                let y_old = dot(lw, px);
                 if !y_old.is_finite() {
                     continue;
                 }

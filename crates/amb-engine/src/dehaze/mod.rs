@@ -507,6 +507,11 @@ impl Recovery {
     }
 }
 
+/// [`crate::math::dot`] of a pixel held as an array.
+fn dot(w: [f32; 3], p: [f32; 3]) -> f32 {
+    crate::math::dot(w, &p)
+}
+
 /// Guide for the haze map: luminance relative to the airlight, square-root
 /// encoded so shadow edges count, and scale-invariant (Exposure does not change it).
 fn guide_value(p: [f32; 3], lum: [f32; 3], inv_airlight_y: f32) -> f32 {
@@ -574,7 +579,7 @@ fn cap_channels(small: &[f32], quantile: f64) -> Vec<f32> {
 }
 
 use crate::filters::{downscale, guided_coefficients};
-use crate::math::{dot, lerp_position};
+use crate::math::lerp_position;
 
 mod filters;
 #[cfg(test)]

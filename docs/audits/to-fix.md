@@ -472,6 +472,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-18 | Should | open | The strokes in one brush part have no cap: `MAX_DABS` limits dabs per stroke, not strokes per part, so a crafted sidecar can hang a render with one mask of one part. Found by the review of the Z1-3 fix | `crates/amb-engine/src/brush.rs:116`, `crates/amb-presets/src/masks.rs:470` | R25 |
 | Z1-19 | Should | open | An LJPEG-compressed raw (DNG tiles, CR2, others) sizes its buffer from each tile's own SOF header, not from the TIFF tags: a few bytes can claim 65535 x 65535 and allocate gigabytes past every header check. Found by the review of the Z1-1 fix | rawler 0.8.0 `decompressors/ljpeg/mod.rs:36` (`PixU16::new(sof.width*cps, sof.height)`); fix by pre-scanning the SOF against the tile size, or a rawler patch | R25 |
 | Z1-20 | Should | open | `raw_size` for non-DNG raws still calls `raw_image(dummy=true)`, which reserves `w*h` (`Vec::with_capacity`) from the header before `check_size`: a 100000² header reserves 20 GB, which aborts on Windows or with strict overcommit. Found by the review of the Z1-1 fix | `crates/amb-engine/src/raw/preview.rs:75`; rawler `pixarray.rs:77,662` | R25 |
+| Z1-21 | Nice | open | A polygon mask whose points are all the same, with feather on, gives a soft dot up to 0.5 instead of nothing; a test pins today's behaviour. Found while fixing F34 (E3-9) | `crates/amb-engine/src/mask/` (polygon) | R25 |
+| Z1-22 | Nice | open | The engine's own dust test draws its hair with the same cast bug E7-9 fixed in the testkit, so it is half straight | `crates/amb-engine/src/dust.rs:858` | R25 |
 
 ## Codestyle rules proposed
 

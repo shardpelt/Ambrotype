@@ -124,10 +124,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S5-2 | Must | fixed 3c47a7f | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
 | S5-3 | Must | fixed 6003b0f | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
 | S5-4 | Should | fixed d506b9e | The smaller copy can leave a file over its limit, and loosens a small limit | `small.rs:186,192,204-213` | R6 |
-| S5-5 | Should | open | Nothing tests that "strip location" removes GPS in every format | `exif.rs:378` | R6 |
+| S5-5 | Should | fixed eed806c | Nothing tests that "strip location" removes GPS in every format | `exif.rs:378` | R6 |
 | S5-6 | Should | fixed d506b9e | Metadata that does not fit is dropped without a word, or fails the whole export | `embed/mod.rs:156-162,181,346` | R6 |
 | S5-7 | Should | fixed d506b9e | A bad font or logo is parsed again for every label and every photo | `watermark.rs:171-175` | R6 |
-| S5-8 | Should | open | No test exports a tiny photo through the writers | `lib.rs:742` | R6 |
+| S5-8 | Should | fixed eed806c | No test exports a tiny photo through the writers | `lib.rs:742` | R6 |
 | S5-9 | Nice | open | The AV1 colour patch trusts the header's own size | `embed/avif.rs:346-357` | R6 |
 | S5-10 | Nice | open | MP4 sizes and the picture width wrap silently | `video.rs:300-301,326,350,356` | R6 |
 | S5-11 | Nice | open | `draw_caption` can write past the canvas edge on a very narrow frame | `border.rs:554-566` | R6 |
@@ -425,9 +425,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U5-18 | Nice | open | Reset and Level wait for Rust before they take their place in the undo queue | `ui/tools/croptool.js:259` | R23 |
 | X1-1 | Should | fixed 7bea092 | The built-in plugin test compares the wrong id | `crates/amb-plugin/tests/builtin.rs:26-32` | R24 |
 | X1-2 | Should | fixed 7bea092 | The same test skips a plugin folder that has no readable `plugin.json`, though its header says it fails | `crates/amb-plugin/tests/builtin.rs:3-5` | R24 |
-| X1-3 | Should | open | The collage "background" test cannot tell a painted background from an empty canvas | `crates/amb-export/src/collage.rs:631-650` | R24 |
-| X1-4 | Should | open | Orientations 2, 4, 5 and 7 (the mirrored ones) are never checked against what EXIF says | `crates/amb-export/src/geometry.rs:430-455` | R24 |
-| X1-5 | Should | open | Turn and rotate tests use inputs that look the same turned either way | `crates/amb-export/src/collage.rs:667-707` | R24 |
+| X1-3 | Should | fixed eed806c | The collage "background" test cannot tell a painted background from an empty canvas | `crates/amb-export/src/collage.rs:631-650` | R24 |
+| X1-4 | Should | fixed eed806c | Orientations 2, 4, 5 and 7 (the mirrored ones) are never checked against what EXIF says | `crates/amb-export/src/geometry.rs:430-455` | R24 |
+| X1-5 | Should | fixed eed806c | Turn and rotate tests use inputs that look the same turned either way | `crates/amb-export/src/collage.rs:667-707` | R24 |
 | X1-6 | Should | fixed ed067a3 | A build can succeed with no starter presets, and the fault is only found by one test, if at all | `crates/amb-gui/build.rs:7-13` | R24 |
 | X1-7 | Nice | open | Tests that only say "is an error" do not say which rule fired | `crates/amb-export/src/collage.rs:592-612` | R24 |
 | X1-8 | Nice | open | `resize_preserves_flat_fields_and_averages` ignores the green channel, and `resize_targets` skips the other modes | `crates/amb-export/src/geometry.rs:700-715` | R24 |

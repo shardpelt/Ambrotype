@@ -346,6 +346,37 @@ fn preset_masks_join_and_scale() {
 }
 
 #[test]
+fn preset_masks_past_the_caps_are_left_out() {
+    // A photo with masks at the parts budget takes no new mask from a preset.
+    let mut s = BTreeMap::new();
+    for m in 0..MAX_MASK_PASSES / MAX_MASK_PARTS {
+        add(&mut s, "linear", None, None, None, &mut Vec::new()).unwrap();
+        for _ in 1..MAX_MASK_PARTS {
+            add(&mut s, "radial", Some(m), None, None, &mut Vec::new()).unwrap();
+        }
+    }
+    let mut other = BTreeMap::new();
+    add(&mut other, "linear", None, None, None, &mut Vec::new()).unwrap();
+    assert_eq!(merge(&mut s, &other[MASK_TAG], 1.0), 1);
+    assert_eq!(corrections(&s).len(), MAX_MASK_PASSES / MAX_MASK_PARTS);
+
+    // More masks than an edit holds: the first ones join, the rest are counted.
+    let Value::Struct(one) = corrections(&other)[0].clone() else {
+        panic!("a mask")
+    };
+    let items = (0..MAX_CORRECTIONS + 3)
+        .map(|_| {
+            let mut c = one.clone();
+            c.insert("CorrectionSyncID".into(), Value::Text(masks::new_sync_id()));
+            Value::Struct(c)
+        })
+        .collect();
+    let mut many = BTreeMap::new();
+    assert_eq!(merge(&mut many, &Value::Seq(items), 1.0), 3);
+    assert_eq!(corrections(&many).len(), MAX_CORRECTIONS);
+}
+
+#[test]
 fn given_dabs_keep_their_own_sizes() {
     let mut s = BTreeMap::new();
     let dabs = [[0.5, 0.5, 0.1], [0.62, 0.5, 0.1], [0.7, 0.5, 0.02]];

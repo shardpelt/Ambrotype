@@ -795,6 +795,38 @@ fn a_sidecar_past_both_mask_caps_is_cut_to_the_pass_budget() {
 }
 
 #[test]
+fn a_mask_past_the_pass_budget_is_left_out_whole() {
+    let mask = |n: usize| correction((0..n).map(|_| linear("0.55", "0.45")).collect());
+    // 4 × 60 parts fit; the fifth mask's 60 don't (it is not cut to 16), and
+    // the last mask's 10 still do. The kept ones are the first ones.
+    let (m, notes) = Masks::from_settings(&settings(vec![
+        mask(60),
+        mask(60),
+        mask(60),
+        mask(60),
+        mask(60),
+        mask(10),
+    ]));
+    let kept: Vec<_> = m
+        .corrections
+        .iter()
+        .map(|c| (c.index, c.parts.len()))
+        .collect();
+    let want = [(0, 60), (1, 60), (2, 60), (3, 60), (5, 10)].map(|(i, n)| (Some(i), n));
+    assert_eq!(kept, want);
+    assert!(notes.iter().any(|n| n.contains("left out")), "{notes:?}");
+
+    // Masks switched off past the budget are no loss: no note.
+    let mut off = mask(10);
+    if let Value::Struct(c) = &mut off {
+        c.insert("CorrectionActive".into(), Value::Bool(false));
+    }
+    let (_, notes) =
+        Masks::from_settings(&settings(vec![mask(64), mask(64), mask(64), mask(64), off]));
+    assert!(!notes.iter().any(|n| n.contains("left out")), "{notes:?}");
+}
+
+#[test]
 fn colour_samples_outside_the_picture_are_dropped_not_clamped() {
     let (w, h) = (20, 20);
     // Left half one colour, right half another.

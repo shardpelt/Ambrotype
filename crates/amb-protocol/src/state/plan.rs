@@ -277,7 +277,14 @@ fn plan_preset(
     }
     // Masks join the photo's own, as in Lightroom.
     if let Some(incoming) = filtered.remove(amb_presets::masks::MASK_TAG) {
-        masks::merge(next, &incoming, amount / 100.0);
+        let left_out = masks::merge(next, &incoming, amount / 100.0);
+        if left_out > 0 {
+            notes.push(format!(
+                "{left_out} mask(s) left out: an edit holds at most {} masks with {} parts in all",
+                masks::MAX_CORRECTIONS,
+                masks::MAX_MASK_PASSES
+            ));
+        }
     }
     let unscaled = apply_amount(next, &filtered, amount / 100.0, clamped, &mut rejected);
     if !rejected.is_empty() {

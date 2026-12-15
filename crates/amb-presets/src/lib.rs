@@ -141,9 +141,11 @@ impl Preset {
         let sidecar = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
+        // `and_then`, not `and`: the linked text reads the file with no cap,
+        // so only a sidecar the catalogue knows may take this way.
         if let Some(text) = linked::get(path)
             .filter(|_| sidecar)
-            .and(linked::text(path))
+            .and_then(|_| linked::text(path))
         {
             return Self::parse(&text);
         }
@@ -297,6 +299,28 @@ mod tests {
         std::fs::write(&big, vec![b' '; limits::MAX_PRESET_BYTES as usize + 1]).unwrap();
         assert!(Preset::from_path(&big).is_err());
         assert!(Preset::from_path(&d).is_err());
+    }
+
+    /// A named pipe as a preset (audit Z1-2): refused at once, never opened.
+    /// Reading it whole first waited for a writer forever (and `/dev/zero`
+    /// grew memory without end).
+    #[cfg(unix)]
+    #[test]
+    fn from_path_does_not_read_a_pipe_first() {
+        let d = std::env::temp_dir().join(format!("amb-preset-pipe-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let fifo = d.join("look.cube");
+        let _ = std::fs::remove_file(&fifo);
+        let made = std::process::Command::new("mkfifo").arg(&fifo).status();
+        if !made.is_ok_and(|s| s.success()) {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(Preset::from_path(&fifo).is_err());
+        });
+        let refused = rx.recv_timeout(std::time::Duration::from_secs(5));
+        assert_eq!(refused, Ok(true), "a pipe as a preset should be refused at once");
     }
 
     use super::*;

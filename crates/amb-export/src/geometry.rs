@@ -453,6 +453,19 @@ mod tests {
         assert_eq!(r8.get(0, 0), [2.0, 0.0, 0.0]);
         assert_eq!(orient(&img, 3).get(0, 0), [2.0, 1.0, 0.0]);
         assert_eq!(orient(&img, 1).rgb, img.rgb);
+        // The mirrored ones, from the EXIF table: which stored pixel is seen
+        // at the top left, and the one to its right.
+        for (o, size, top_left, next) in [
+            (2, (3, 2), [2.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+            (4, (3, 2), [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]),
+            (5, (2, 3), [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+            (7, (2, 3), [2.0, 1.0, 0.0], [2.0, 0.0, 0.0]),
+        ] {
+            let r = orient(&img, o);
+            assert_eq!((r.width, r.height), size, "orientation {o}");
+            assert_eq!(r.get(0, 0), top_left, "orientation {o}");
+            assert_eq!(r.get(1, 0), next, "orientation {o}");
+        }
         // 6 then 8 is the identity.
         assert_eq!(orient(&orient(&img, 6), 8).rgb, img.rgb);
     }

@@ -50,6 +50,9 @@ pub use small::{SMALL_MIN_QUALITY, small_path};
 
 pub use amb_engine::MAX_PIXELS;
 
+/// The JPEG XL encoder (zune-jpegxl) refuses a side under 2 pixels.
+const JXL_MIN_SIDE: u32 = 2;
+
 /// Refuse a `w × h` picture over [`MAX_PIXELS`], before any buffer is made.
 pub fn check_pixels(w: u64, h: u64) -> Result<(), Error> {
     if w.saturating_mul(h) > MAX_PIXELS {
@@ -480,6 +483,11 @@ fn encode(
             buf.into_inner()
         }
         (Format::Jxl, depth) => {
+            if w < JXL_MIN_SIDE || h < JXL_MIN_SIDE {
+                return Err(Error::Unsupported(format!(
+                    "JPEG XL needs a picture at least {JXL_MIN_SIDE} pixels on each side, and this one is {w} × {h}. Export it as PNG or TIFF, or add a border."
+                )));
+            }
             use zune_core::{
                 bit_depth::BitDepth as ZDepth, colorspace::ColorSpace, options::EncoderOptions,
             };
@@ -1177,6 +1185,176 @@ mod tests {
                 "{space:?} {g:?}"
             );
             assert!(w.iter().all(|c| *c >= 65400), "{space:?} {w:?}");
+        }
+    }
+
+    /// The tags in IFD0 of the first little-endian TIFF block in `bytes` (an
+    /// embedded EXIF block, or a TIFF file itself), if there is one.
+    fn ifd0_tags(bytes: &[u8]) -> Option<Vec<u16>> {
+        let u16_at = |at: usize| Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
+        let u32_at = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+        bytes
+            .windows(4)
+            .enumerate()
+            .filter(|(_, w)| *w == b"II*\0")
+            .find_map(|(start, _)| {
+                let ifd = start + u32_at(start + 4)? as usize;
+                let n = usize::from(u16_at(ifd)?);
+                let tags: Option<Vec<u16>> = (0..n).map(|i| u16_at(ifd + 2 + 12 * i)).collect();
+                // Tags in an IFD are sorted: anything else is a chance match.
+                tags.filter(|t| n > 0 && n < 200 && t.windows(2).all(|p| p[0] < p[1]))
+            })
+    }
+
+    #[test]
+    fn strip_location_removes_gps_in_every_format() {
+        const GPS_IFD: u16 = 0x8825;
+        const MAKE: u16 = 0x010F;
+        const COPYRIGHT: u16 = 0x8298;
+        // The camera's position, and the sidecar's place that replaces it.
+        // Each has a seconds value no other number in the file has.
+        let camera_seconds = 123_457u32;
+        let meta = PhotoMetadata {
+            make: "Testcam".into(),
+            copyright: Some("© Someone".into()),
+            gps: Some(amb_engine::raw::Gps {
+                latitude: ("N".into(), [(52, 1), (22, 1), (camera_seconds, 10_000)]),
+                longitude: ("E".into(), [(4, 1), (54, 1), (0, 1)]),
+                altitude: None,
+            }),
+            ..Default::default()
+        };
+        // -33.8568: 33° 51' 24.48" S.
+        let place_seconds = 244_800u32;
+        let rational = |n: u32| [n.to_le_bytes(), 10_000u32.to_le_bytes()].concat();
+        let img = Image::from_fn(16, 12, |x, _| [x as f32 / 15.0; 3]);
+        let mut cases: Vec<(String, ExportSettings)> = Format::ALL
+            .iter()
+            .map(|&f| (f.extension().to_string(), ExportSettings::new(f)))
+            .collect();
+        let mut master = ExportSettings::new(Format::Tiff);
+        master.master = Some(MasterCurve::Linear);
+        cases.push(("master.tif".into(), master));
+        for (name, base) in cases {
+            for policy in [
+                MetadataPolicy::All,
+                MetadataPolicy::AllExceptLocation,
+                MetadataPolicy::CopyrightOnly,
+                MetadataPolicy::None,
+            ] {
+                let mut s = base.clone();
+                s.avif_speed = 10;
+                s.metadata = policy;
+                s.tags.place = Some((-33.8568, 151.2153));
+                let path = tmp(&format!("gps-{policy:?}.{name}"));
+                export(&img, &meta, &s, &path).unwrap_or_else(|e| panic!("{name}: {e}"));
+                let bytes = std::fs::read(&path).unwrap();
+                let has = |b: &[u8]| bytes.windows(b.len()).any(|w| w == b);
+                let tags = ifd0_tags(&bytes);
+                let gps_ifd = tags.as_ref().is_some_and(|t| t.contains(&GPS_IFD));
+                let what = format!("{name} {policy:?}");
+                if name == "exr" {
+                    // OpenEXR carries no EXIF.
+                    assert!(!gps_ifd && !has(&rational(place_seconds)), "{what}");
+                    continue;
+                }
+                if policy == MetadataPolicy::All {
+                    assert!(gps_ifd, "{what}: no GPS directory");
+                    assert!(has(&rational(place_seconds)), "{what}: no place");
+                } else {
+                    assert!(!gps_ifd, "{what}: a GPS directory");
+                    for secs in [place_seconds, camera_seconds] {
+                        assert!(!has(&rational(secs)), "{what}: a position");
+                    }
+                    assert!(!has(b"GPSLatitude"), "{what}: a position in the XMP");
+                }
+                // The rest of the EXIF is still there.
+                let want = match policy {
+                    MetadataPolicy::All | MetadataPolicy::AllExceptLocation => Some(MAKE),
+                    MetadataPolicy::CopyrightOnly => Some(COPYRIGHT),
+                    MetadataPolicy::None => None,
+                };
+                if let Some(tag) = want {
+                    assert!(
+                        tags.as_ref().is_some_and(|t| t.contains(&tag)),
+                        "{what}: EXIF dropped ({tags:?})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tiny_photos_export_in_every_format_with_a_frame_and_a_mark() {
+        let meta = PhotoMetadata::default();
+        let caption = Some(border::Caption::new("A caption wider than the photo"));
+        // A frame in percent of the photo, and one in pixels with a keyline
+        // and a bottom band tall enough that the caption is drawn.
+        let percent = border::Border {
+            caption: caption.clone(),
+            ..border::Border::simple(10.0, "#ffffff")
+        };
+        let pixels = border::Border {
+            unit: border::Unit::Px,
+            bottom: Some(40.0),
+            keyline: Some(border::Keyline {
+                width: 1.0,
+                color: "#000000".into(),
+            }),
+            caption,
+            ..border::Border::simple(4.0, "#ffffff")
+        };
+        let mark = watermark::Watermark::text("© Test");
+        for (w, h) in [(1, 1), (2, 2), (1, 50), (50, 1)] {
+            let img = Image::from_fn(w, h, |x, y| [x as f32 / 50.0, y as f32 / 50.0, 0.5]);
+            for extras in [None, Some(&percent), Some(&pixels)] {
+                for format in Format::ALL {
+                    for &depth in format.bit_depths() {
+                        let mut s = ExportSettings::new(format);
+                        s.bit_depth = Some(depth);
+                        s.avif_speed = 10;
+                        if let Some(frame) = extras {
+                            s.border = Some(frame.clone());
+                            s.watermark = Some(mark.clone());
+                        }
+                        let what = format!("{w}×{h} {format:?} {depth:?} {extras:?}");
+                        let path = tmp(&format!("tiny-{depth:?}.{}", format.extension()));
+                        let done = export(&img, &meta, &s, &path);
+                        // The JPEG XL encoder can't do a side of 1 pixel: said in
+                        // plain words.
+                        if let (Format::Jxl, true, Err(e)) = (format, w.min(h) < 2, &done) {
+                            let e = e.to_string();
+                            assert!(e.starts_with("JPEG XL needs a picture"), "{what}: {e}");
+                            continue;
+                        }
+                        let r = done.unwrap_or_else(|e| panic!("{what}: {e}"));
+                        let size = match format {
+                            // No pure-Rust AVIF decoder here: check the container signature.
+                            Format::Avif => {
+                                let bytes = std::fs::read(&path).unwrap();
+                                assert_eq!(&bytes[4..12], b"ftypavif", "{what}");
+                                continue;
+                            }
+                            Format::Jxl => {
+                                let file = std::fs::File::open(&path).unwrap();
+                                let jxl = jxl_oxide::JxlImage::builder().read(file).unwrap();
+                                jxl.render_frame(0)
+                                    .unwrap_or_else(|e| panic!("{what}: {e}"));
+                                (jxl.width() as usize, jxl.height() as usize)
+                            }
+                            _ => {
+                                let d =
+                                    image::open(&path).unwrap_or_else(|e| panic!("{what}: {e}"));
+                                (d.width() as usize, d.height() as usize)
+                            }
+                        };
+                        assert_eq!(size, (r.width, r.height), "{what}");
+                        if extras.is_none() {
+                            assert_eq!(size, (w, h), "{what}");
+                        }
+                    }
+                }
+            }
         }
     }
 }

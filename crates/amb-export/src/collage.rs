@@ -590,13 +590,36 @@ mod tests {
             name: "Two".into(),
             width: 1000,
             height: 500,
-            background: "#000000".into(),
+            // Not black: a canvas left at zero must not pass for it.
+            background: "#336699".into(),
             gap: 2.0,
             margin: 4.0,
             radius: 0.0,
             cells: vec![[0.0, 0.0, 0.5, 1.0].into(), [0.5, 0.0, 0.5, 1.0].into()],
             free: false,
         }
+    }
+
+    /// A working-space pixel as encoded sRGB, through the conversion an
+    /// sRGB export makes.
+    fn as_srgb(p: [f32; 3]) -> [f64; 3] {
+        use amb_color::space::OutputSpace;
+        let m = OutputSpace::Srgb.from_prophoto();
+        [0, 1, 2].map(|i| {
+            let lin: f64 = (0..3).map(|j| m[i][j] * f64::from(p[j])).sum();
+            OutputSpace::Srgb.transfer().encode(lin)
+        })
+    }
+
+    /// Grey with one red pixel at the top left: shows which way a turn went.
+    fn marked(w: usize, h: usize) -> Image {
+        Image::from_fn(w, h, |x, y| {
+            if (x, y) == (0, 0) {
+                [1.0, 0.0, 0.0]
+            } else {
+                [0.5; 3]
+            }
+        })
     }
 
     #[test]
@@ -693,15 +716,32 @@ mod tests {
         let red = Image::from_fn(300, 200, |_, _| [1.0, 0.0, 0.0]);
         c.place(0, &red, &Placement::default()).unwrap();
         let px = |x, y| c.image.get(x, y);
-        assert_eq!(px(5, 5), [0.0; 3], "margin is background");
+        // #336699 comes back as 0.2, 0.4, 0.6.
+        let is_background = |x, y| {
+            let got = as_srgb(px(x, y));
+            got.iter()
+                .zip([0.2, 0.4, 0.6])
+                .all(|(g, w)| (g - w).abs() < 1e-3)
+        };
+        assert!(is_background(5, 5), "margin is background");
         assert!(
             (px(100, 100)[0] - 1.0).abs() < 1e-4 && px(100, 100)[1].abs() < 1e-4,
             "the photo"
         );
-        assert_eq!(px(500, 100), [0.0; 3], "the gap");
-        assert_eq!(px(700, 100), [0.0; 3], "an empty cell");
-        // Turning swaps width and height.
-        assert_eq!(turn(&red, 1).width, 200);
+        assert!(is_background(500, 100), "the gap");
+        assert!(is_background(700, 100), "an empty cell");
+        // Clockwise quarter turns swap width and height, and take the marked
+        // top left to the top right, the bottom right, then the bottom left.
+        let m = marked(3, 2);
+        for (turns, size, at) in [
+            (1, (2, 3), (1, 0)),
+            (2, (3, 2), (2, 1)),
+            (3, (2, 3), (0, 2)),
+        ] {
+            let r = turn(&m, turns);
+            assert_eq!((r.width, r.height), size, "{turns}");
+            assert_eq!(r.get(at.0, at.1), [1.0, 0.0, 0.0], "{turns}");
+        }
     }
 
     #[test]
@@ -740,10 +780,17 @@ mod tests {
         );
 
         // A red photo under a green one turned a quarter: the green one is
-        // 50 wide and 100 tall on the canvas, centred.
+        // 50 wide and 100 tall on the canvas, centred. Its top left quarter
+        // is blue, to see which way it turned.
         let mut canvas = Canvas::new(&t).unwrap();
         let red = Image::from_fn(40, 20, |_, _| [1.0, 0.0, 0.0]);
-        let green = Image::from_fn(40, 20, |_, _| [0.0, 1.0, 0.0]);
+        let green = Image::from_fn(40, 20, |x, y| {
+            if x < 10 && y < 5 {
+                [0.0, 0.0, 1.0]
+            } else {
+                [0.0, 1.0, 0.0]
+            }
+        });
         canvas.place(0, &red, &Placement::default()).unwrap();
         canvas.place(1, &green, &Placement::default()).unwrap();
         let is = |x: usize, y: usize, want: [f32; 3]| {
@@ -756,6 +803,9 @@ mod tests {
         );
         assert!(is(60, 50, [1.0, 0.0, 0.0]), "but is only 50 px wide");
         assert!(is(100, 50, [0.0, 1.0, 0.0]));
+        // 90 degrees is clockwise: the photo's top left is at the top right.
+        assert!(is(120, 10, [0.0, 0.0, 1.0]), "turned clockwise");
+        assert!(is(80, 90, [0.0, 1.0, 0.0]), "not counter-clockwise");
 
         // A grid template can't turn cells; a free cell must touch the canvas.
         let grid = text.replace("\"free\": true,", "");

@@ -26,7 +26,9 @@ use sky::{sky_colour, sky_map};
 use std::collections::BTreeMap;
 
 use amb_presets::Value;
-use amb_presets::limits::{MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_MASK_PARTS, MAX_POLYGON_POINTS};
+use amb_presets::limits::{
+    MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_MASK_PARTS, MAX_MASK_PASSES, MAX_POLYGON_POINTS,
+};
 use amb_presets::masks::{
     self, Combination, LEGACY_TAGS, MASK_ENABLE_TAG, MASK_TAG, MaskKind, Mode, flag, num,
 };
@@ -480,21 +482,33 @@ impl Masks {
         let lists = std::iter::once((MASK_TAG, MASK_ENABLE_TAG))
             .chain(LEGACY_TAGS)
             .filter(|(tag, enable)| enabled(enable) && settings.contains_key(*tag));
+        let mut passes = 0;
         for (tag, _) in lists {
             let Some(Value::Seq(items)) = settings.get(tag) else {
                 continue;
             };
             for (i, item) in items.iter().enumerate() {
-                // Caps (here and below): a crafted sidecar must not hang or
-                // exhaust the render. What is past one is left out; real
-                // edits are far below them.
-                if out.corrections.len() >= MAX_CORRECTIONS {
-                    break;
-                }
                 let Value::Struct(c) = item else { continue };
                 if flag(c, "CorrectionActive") == Some(false) {
                     continue;
                 }
+                // Caps (here and below): a crafted sidecar must not hang or
+                // exhaust the render. What is past one is left out; real
+                // edits are far below them. A mask past the parts budget is
+                // left out whole: without a subtract part it would spread
+                // over what it excludes. A later, smaller mask may still fit.
+                let parts = masks::parts(masks::components(c)).len().min(MAX_MASK_PARTS);
+                let full = out.corrections.len() >= MAX_CORRECTIONS;
+                if full || passes + parts > MAX_MASK_PASSES {
+                    notes.push(format!(
+                        "{tag}: masks past {MAX_CORRECTIONS} masks or {MAX_MASK_PASSES} parts in all are left out"
+                    ));
+                    if full {
+                        break;
+                    }
+                    continue;
+                }
+                passes += parts;
                 let mut correction = read_correction(tag, c, &mut notes);
                 correction.index = (tag == MASK_TAG).then_some(i);
                 out.corrections.push(correction);

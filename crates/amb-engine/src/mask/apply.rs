@@ -4,15 +4,17 @@
 use super::*;
 use crate::effects::{self, Grain};
 use crate::grading::GradeCurves;
+use std::sync::Arc;
 
-/// Masks drawn for one render, with the adjustments they carry.
+/// Masks drawn for one render, with the adjustments they carry. A mask's
+/// plane is shared by the lists it is in, so each mask costs one plane.
 pub struct Drawn {
-    planes: Vec<(LocalAdjustments, Vec<f32>)>,
+    planes: Vec<(LocalAdjustments, Arc<Vec<f32>>)>,
     /// The masks with point curves, and where they apply.
-    curves: Vec<(std::sync::Arc<LocalCurves>, Vec<f32>)>,
+    curves: Vec<(Arc<LocalCurves>, Arc<Vec<f32>>)>,
     /// The masks with Point Color swatches, and where they apply.
-    point_colors: Vec<(PointColors, Vec<f32>)>,
-    overlay: Option<Vec<f32>>,
+    point_colors: Vec<(PointColors, Arc<Vec<f32>>)>,
+    overlay: Option<Arc<Vec<f32>>>,
     /// The part of the output the planes cover.
     tile: Tile,
     /// The colours the colour range masks selected (see [`draw_in`]).
@@ -131,7 +133,7 @@ pub fn draw_in(
         if !shown && !c.changes_anything() {
             continue;
         }
-        let alpha = draw_correction(c, &frame, &reference, &mut targets);
+        let alpha = Arc::new(draw_correction(c, &frame, &reference, &mut targets));
         if shown {
             overlay = Some(alpha.clone());
         }
@@ -250,7 +252,7 @@ impl Drawn {
     fn each(
         &self,
         active: impl Fn(&LocalAdjustments) -> bool,
-    ) -> impl Iterator<Item = &(LocalAdjustments, Vec<f32>)> {
+    ) -> impl Iterator<Item = &(LocalAdjustments, Arc<Vec<f32>>)> {
         self.planes.iter().filter(move |(a, _)| active(a))
     }
 
@@ -284,7 +286,7 @@ impl Drawn {
             let s = (-a.defringe / 100.0).min(1.0) as f32;
             let w = protect.get_or_insert_with(|| vec![1.0; alpha.len()]);
             w.iter_mut()
-                .zip(alpha)
+                .zip(alpha.iter())
                 .for_each(|(w, &m)| *w *= 1.0 - s * m);
         }
         lens::apply_defringe_weighted(img, global, &cal.lens, &self.tile, protect.as_deref());
@@ -296,7 +298,7 @@ impl Drawn {
                 green_amount: amount,
                 ..*global
             };
-            lens::apply_defringe_weighted(img, &d, &cal.lens, &self.tile, Some(alpha));
+            lens::apply_defringe_weighted(img, &d, &cal.lens, &self.tile, Some(&alpha[..]));
         }
     }
 
@@ -525,7 +527,7 @@ impl Drawn {
                 });
         }
         for (p, alpha) in &self.point_colors {
-            p.apply_image(img, Some(alpha));
+            p.apply_image(img, Some(&alpha[..]));
         }
     }
 

@@ -41,7 +41,8 @@ pub const ADD_KINDS: &[&str] = &[
 ];
 
 pub(crate) use amb_presets::limits::{
-    MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_DABS, MAX_MASK_PARTS, MAX_POLYGON_POINTS,
+    MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_DABS, MAX_MASK_PARTS, MAX_MASK_PASSES,
+    MAX_POLYGON_POINTS,
 };
 
 /// A new mask fits under [`MAX_CORRECTIONS`].
@@ -61,6 +62,26 @@ fn room_for_part(c: &Fields, mask: usize) -> Result<(), Error> {
         return Err(invalid(
             format!("mask {mask}"),
             format!("a mask may have at most {MAX_MASK_PARTS} parts"),
+        ));
+    }
+    Ok(())
+}
+
+/// How many parts a mask in the list holds.
+fn parts_of(v: &Value) -> usize {
+    match v {
+        Value::Struct(c) => masks::parts(masks::components(c)).len(),
+        _ => 0,
+    }
+}
+
+/// `adding` more parts keep all the masks under [`MAX_MASK_PASSES`].
+fn room_for_parts(list: &[Value], adding: usize) -> Result<(), Error> {
+    let used: usize = list.iter().map(parts_of).sum();
+    if used + adding > MAX_MASK_PASSES {
+        return Err(invalid(
+            "mask",
+            format!("an edit's masks may have at most {MAX_MASK_PASSES} parts in all"),
         ));
     }
     Ok(())
@@ -93,6 +114,7 @@ pub fn add(
     }
     let mut list = corrections(next);
     let index = mask.unwrap_or(list.len());
+    room_for_parts(&list, 1)?;
     match mask {
         None => room_for_mask(&list)?,
         Some(m) => room_for_part(correction_mut(&mut list, m)?, m)?,
@@ -404,6 +426,9 @@ pub fn paint(
         room_for_mask(&list)?;
         list.push(Value::Struct(new_correction(index)));
     }
+    if part.is_none() {
+        room_for_parts(&list, 1)?;
+    }
     let c = correction_mut(&mut list, index)?;
     let Some(p) = part else {
         room_for_part(c, index)?;
@@ -498,6 +523,7 @@ pub fn duplicate(next: &mut BTreeMap<String, Value>, mask: usize) -> Result<(), 
     let mut list = corrections(next);
     room_for_mask(&list)?;
     let mut copy = correction_mut(&mut list, mask)?.clone();
+    room_for_parts(&list, masks::parts(masks::components(&copy)).len())?;
     copy.insert("CorrectionSyncID".into(), Value::Text(masks::new_sync_id()));
     let name = masks::text(&copy, "CorrectionName").unwrap_or_else(|| format!("Mask {}", mask + 1));
     copy.insert("CorrectionName".into(), Value::Text(format!("{name} copy")));
@@ -572,10 +598,14 @@ pub fn move_part(
 
 /// Masks from a preset or another photo join the current ones; a mask with
 /// the same `CorrectionSyncID` is replaced. `amount` (0-2) scales their local
-/// sliders, as Lightroom's preset Amount does.
-pub fn merge(next: &mut BTreeMap<String, Value>, incoming: &Value, amount: f64) {
-    let Value::Seq(items) = incoming else { return };
+/// sliders, as Lightroom's preset Amount does. Masks past [`MAX_CORRECTIONS`]
+/// or [`MAX_MASK_PASSES`] are left out; returns how many.
+pub fn merge(next: &mut BTreeMap<String, Value>, incoming: &Value, amount: f64) -> usize {
+    let Value::Seq(items) = incoming else {
+        return 0;
+    };
     let mut list = corrections(next);
+    let mut left_out = 0;
     for item in items {
         let Value::Struct(c) = item else { continue };
         let mut c = c.clone();
@@ -592,12 +622,20 @@ pub fn merge(next: &mut BTreeMap<String, Value>, incoming: &Value, amount: f64) 
             Value::Struct(m) => id.is_some() && masks::text(m, "CorrectionSyncID") == id,
             _ => false,
         };
+        let c = Value::Struct(c);
+        let parts = parts_of(&c);
         match list.iter().position(same) {
-            Some(i) => list[i] = Value::Struct(c),
-            None => list.push(Value::Struct(c)),
+            Some(i) if room_for_parts(&list, parts.saturating_sub(parts_of(&list[i]))).is_ok() => {
+                list[i] = c
+            }
+            None if room_for_mask(&list).is_ok() && room_for_parts(&list, parts).is_ok() => {
+                list.push(c)
+            }
+            _ => left_out += 1,
         }
     }
     store(next, list);
+    left_out
 }
 
 #[cfg(test)]

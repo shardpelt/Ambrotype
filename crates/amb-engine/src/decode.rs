@@ -16,6 +16,10 @@ pub(crate) const MAX_DECODE_PIXELS: u64 = 400_000_000;
 /// 16-bit RGBA (8 bytes) at [`MAX_DECODE_PIXELS`].
 pub(crate) const MAX_DECODE_BYTES: u64 = MAX_DECODE_PIXELS * 8;
 
+/// The most values (one per channel per pixel) a raw decoder may allocate,
+/// tile padding included: an RGB picture at [`MAX_DECODE_PIXELS`].
+pub(crate) const MAX_DECODE_SAMPLES: u64 = MAX_DECODE_PIXELS * 3;
+
 /// Run `f`, turning a panic inside it (a decoder library's `todo!()` or an
 /// index past a crafted size) into an error. `what` names the kind of file.
 pub(crate) fn guarded<T>(what: &str, f: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {

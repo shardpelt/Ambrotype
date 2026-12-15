@@ -31,26 +31,60 @@ pub fn embedded_thumbnail(path: &Path, max_edge: u32) -> Result<Option<image::Rg
 /// The raw's sensor size in pixels, read without decoding it (None for a
 /// raster file or what can't be read).
 pub fn raw_size(path: &Path) -> Option<(usize, usize)> {
-    header_size(path).map(|(w, h, _)| (w, h))
+    header_size(path).map(|h| (h.width, h.height))
+}
+
+/// What a raw's header says rawler will allocate for it.
+struct Header {
+    width: usize,
+    height: usize,
+    samples: usize,
+    /// A tiled DNG's tile width and length: rawler decodes whole tiles, so
+    /// it allocates the picture padded up to them.
+    tile: Option<(usize, usize)>,
 }
 
 /// Refuse a raw whose header claims more pixels than we open, or more
 /// samples per pixel than a raw has, before rawler allocates for them.
 pub(super) fn check_header(path: &Path) -> Result<(), Error> {
-    let Some((w, h, samples)) = header_size(path) else {
+    let Some(h) = header_size(path) else {
         return Ok(());
     };
-    crate::decode::check_size(w as u64, h as u64)?;
-    if samples > MAX_SAMPLES_PER_PIXEL {
+    crate::decode::check_size(h.width as u64, h.height as u64)?;
+    if h.samples > MAX_SAMPLES_PER_PIXEL {
         return Err(Error::Unsupported(format!(
-            "This raw file has {samples} values per pixel; a raw has at most {MAX_SAMPLES_PER_PIXEL}."
+            "This raw file has {} values per pixel; a raw has at most {MAX_SAMPLES_PER_PIXEL}.",
+            h.samples
+        )));
+    }
+    let (w, l) = match h.tile {
+        Some((tw, tl)) => (padded(h.width, tw)?, padded(h.height, tl)?),
+        None => (h.width as u64, h.height as u64),
+    };
+    let samples = w.saturating_mul(l).saturating_mul(h.samples as u64);
+    if samples > crate::decode::MAX_DECODE_SAMPLES {
+        return Err(Error::Unsupported(format!(
+            "This picture is too large to open ({} × {} pixels, {} values each, stored as {w} × {l}).",
+            h.width, h.height, h.samples
         )));
     }
     Ok(())
 }
 
-/// Width, height and samples per pixel from the raw's header.
-fn header_size(path: &Path) -> Option<(usize, usize, usize)> {
+/// `side` rounded up to whole tiles of `tile`.
+fn padded(side: usize, tile: usize) -> Result<u64, Error> {
+    if tile == 0 {
+        return Err(Error::Decode(
+            "Couldn't read this raw file: its tiles have no size.".into(),
+        ));
+    }
+    Ok((side as u64)
+        .div_ceil(tile as u64)
+        .saturating_mul(tile as u64))
+}
+
+/// What the raw's header says about its size.
+fn header_size(path: &Path) -> Option<Header> {
     use rawler::decoders::{FormatHint, WellKnownIFD};
     use rawler::tags::TiffCommonTag;
     if crate::raster::is_raster(path) {
@@ -65,16 +99,31 @@ fn header_size(path: &Path) -> Option<(usize, usize, usize)> {
                 // pixel, so the size comes from the raw IFD's tags.
                 let ifd = decoder.ifd(WellKnownIFD::Raw).ok()??;
                 let tag = |t| ifd.get_entry(t)?.value.get_usize(0).ok()?;
-                return Some((
-                    tag(TiffCommonTag::ImageWidth)?,
-                    tag(TiffCommonTag::ImageLength)?,
-                    tag(TiffCommonTag::SamplesPerPixel).unwrap_or(1),
-                ));
+                let tile = ifd
+                    .has_entry(TiffCommonTag::TileOffsets)
+                    .then(|| {
+                        Some((
+                            tag(TiffCommonTag::TileWidth)?,
+                            tag(TiffCommonTag::TileLength)?,
+                        ))
+                    })
+                    .flatten();
+                return Some(Header {
+                    width: tag(TiffCommonTag::ImageWidth)?,
+                    height: tag(TiffCommonTag::ImageLength)?,
+                    samples: tag(TiffCommonTag::SamplesPerPixel).unwrap_or(1),
+                    tile,
+                });
             }
             let img = decoder
                 .raw_image(&src, &rawler::decoders::RawDecodeParams::default(), true)
                 .ok()?;
-            Some((img.width, img.height, img.cpp))
+            Some(Header {
+                width: img.width,
+                height: img.height,
+                samples: img.cpp,
+                tile: None,
+            })
         });
         Ok(size)
     })
@@ -157,51 +206,134 @@ mod tests {
     use super::*;
     use amb_testkit::dng::{DngOptions, LinearImage, encode};
 
-    /// A small DNG whose header then says `tags` (tag, value) instead.
-    fn patched_dng(name: &str, tags: &[(u16, u32)]) -> std::path::PathBuf {
-        let mut bytes = encode(&LinearImage::new(4, 4), &DngOptions::default());
+    // TIFF tags the tests rewrite.
+    const IMAGE_WIDTH: u16 = 256;
+    const IMAGE_LENGTH: u16 = 257;
+    const STRIP_OFFSETS: u16 = 273;
+    const SAMPLES_PER_PIXEL: u16 = 277;
+    const ROWS_PER_STRIP: u16 = 278;
+    const STRIP_BYTE_COUNTS: u16 = 279;
+    const PLANAR_CONFIGURATION: u16 = 284;
+    const TILE_WIDTH: u16 = 322;
+    const TILE_LENGTH: u16 = 323;
+    const TILE_OFFSETS: u16 = 324;
+    const TILE_BYTE_COUNTS: u16 = 325;
+
+    /// A 4 × 4 testkit DNG, whose header the tests then rewrite.
+    fn small_dng() -> Vec<u8> {
+        encode(&LinearImage::new(4, 4), &DngOptions::default())
+    }
+
+    /// Where `tag`'s entry is: the testkit writes one IFD, at offset 8.
+    fn entry_at(bytes: &[u8], tag: u16) -> usize {
         let count = u16::from_le_bytes([bytes[8], bytes[9]]) as usize;
-        for &(tag, value) in tags {
-            let at = (0..count)
-                .map(|i| 10 + 12 * i)
-                .find(|&p| u16::from_le_bytes([bytes[p], bytes[p + 1]]) == tag)
-                .unwrap();
-            let short = u16::from_le_bytes([bytes[at + 2], bytes[at + 3]]) == 3;
-            if short {
-                bytes[at + 8..at + 10].copy_from_slice(&(value as u16).to_le_bytes());
-            } else {
-                bytes[at + 8..at + 12].copy_from_slice(&value.to_le_bytes());
-            }
+        (0..count)
+            .map(|i| 10 + 12 * i)
+            .find(|&p| u16::from_le_bytes([bytes[p], bytes[p + 1]]) == tag)
+            .expect("the testkit DNG has this tag")
+    }
+
+    /// Set `tag`'s inline value (a SHORT or a LONG).
+    fn set(bytes: &mut [u8], tag: u16, value: u32) {
+        let at = entry_at(bytes, tag);
+        let short = u16::from_le_bytes([bytes[at + 2], bytes[at + 3]]) == 3;
+        if short {
+            let v = u16::try_from(value).expect("a SHORT tag's value fits 16 bits");
+            bytes[at + 8..at + 10].copy_from_slice(&v.to_le_bytes());
+        } else {
+            bytes[at + 8..at + 12].copy_from_slice(&value.to_le_bytes());
         }
+    }
+
+    /// Give the entry of tag `from` the number `to`, keeping its value.
+    fn retag(bytes: &mut [u8], from: u16, to: u16) {
+        let at = entry_at(bytes, from);
+        bytes[at..at + 2].copy_from_slice(&to.to_le_bytes());
+    }
+
+    fn save(name: &str, bytes: &[u8]) -> std::path::PathBuf {
         let path = std::env::temp_dir().join(format!("amb-{name}-{}.dng", std::process::id()));
-        std::fs::write(&path, bytes).unwrap();
+        std::fs::write(&path, bytes).expect("the temp folder is writable");
         path
+    }
+
+    fn open_error(name: &str, bytes: &[u8]) -> String {
+        let path = save(name, bytes);
+        let e = crate::raw::load(&path).err().map(|e| e.to_string());
+        std::fs::remove_file(path).expect("the test made this file");
+        e.expect("the open is refused")
     }
 
     #[test]
     fn a_dngs_size_comes_from_its_header() {
-        let path = patched_dng("dng-size", &[]);
+        let path = save("dng-size", &small_dng());
         assert_eq!(raw_size(&path), Some((4, 4)));
         assert!(crate::raw::load(&path).is_ok());
-        std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(path).expect("the test made this file");
     }
 
     #[test]
     fn a_dng_claiming_a_huge_size_is_refused_before_decoding() {
         // Just past the cap, with no pixels for it: decoding would
         // allocate 2.4 GB before failing.
-        let path = patched_dng("dng-huge", &[(256, 20_001), (257, 20_000)]);
+        let mut bytes = small_dng();
+        set(&mut bytes, IMAGE_WIDTH, 20_001);
+        set(&mut bytes, IMAGE_LENGTH, 20_000);
+        let path = save("dng-huge", &bytes);
         assert_eq!(raw_size(&path), Some((20_001, 20_000)));
-        let e = crate::raw::load(&path).err().unwrap().to_string();
+        std::fs::remove_file(path).expect("the test made this file");
+        let e = open_error("dng-huge", &bytes);
         assert!(e.contains("too large"), "{e}");
-        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
     fn a_dng_claiming_too_many_samples_per_pixel_is_refused() {
-        let path = patched_dng("dng-samples", &[(277, MAX_SAMPLES_PER_PIXEL as u32 + 1)]);
-        let e = crate::raw::load(&path).err().unwrap().to_string();
+        let mut bytes = small_dng();
+        set(
+            &mut bytes,
+            SAMPLES_PER_PIXEL,
+            MAX_SAMPLES_PER_PIXEL as u32 + 1,
+        );
+        let e = open_error("dng-samples", &bytes);
         assert!(e.contains("values per pixel"), "{e}");
-        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_dng_with_more_samples_than_the_cap_is_refused() {
+        // Under the pixel cap, but four values a pixel pass the samples
+        // cap: decoding would allocate 3 GB before failing.
+        let mut bytes = small_dng();
+        set(&mut bytes, IMAGE_WIDTH, 20_000);
+        set(&mut bytes, IMAGE_LENGTH, 19_000);
+        set(&mut bytes, SAMPLES_PER_PIXEL, 4);
+        let e = open_error("dng-many-samples", &bytes);
+        assert!(e.contains("too large"), "{e}");
+    }
+
+    /// The small DNG stored as one tile of `side` × `side`.
+    fn tiled_dng(side: u32) -> Vec<u8> {
+        let mut bytes = small_dng();
+        retag(&mut bytes, STRIP_OFFSETS, TILE_OFFSETS);
+        retag(&mut bytes, STRIP_BYTE_COUNTS, TILE_BYTE_COUNTS);
+        set(&mut bytes, ROWS_PER_STRIP, side);
+        retag(&mut bytes, ROWS_PER_STRIP, TILE_WIDTH);
+        set(&mut bytes, PLANAR_CONFIGURATION, side);
+        retag(&mut bytes, PLANAR_CONFIGURATION, TILE_LENGTH);
+        bytes
+    }
+
+    #[test]
+    fn a_dngs_tile_padding_counts_toward_the_cap() {
+        // The rewrite makes a real tiled DNG: one that fits opens.
+        let path = save("dng-tiled", &tiled_dng(4));
+        let opened = crate::raw::load(&path);
+        std::fs::remove_file(path).expect("the test made this file");
+        assert!(opened.is_ok(), "{:?}", opened.err());
+        // A 4 × 4 picture in one 20032-pixel-square tile: rawler would
+        // allocate the whole tile (2.4 GB).
+        let e = open_error("dng-big-tile", &tiled_dng(20_032));
+        assert!(e.contains("too large"), "{e}");
+        let e = open_error("dng-no-tile", &tiled_dng(0));
+        assert!(e.contains("tiles have no size"), "{e}");
     }
 }

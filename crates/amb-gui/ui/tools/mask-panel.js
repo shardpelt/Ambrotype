@@ -9,14 +9,15 @@
 // table (mask_field_ranges), so the panel and the commands' clamps agree.
 function maskRange(key) {
   const r = mk.ranges.find((x) => x.key === key);
-  return { label: t(r.label), min: r.min, max: r.max, step: r.step };
+  return { label: t(r.label), min: r.min, max: r.max, step: r.step, reset: r.default };
 }
 const maskDefault = (key) => mk.ranges.find((x) => x.key === key).default;
 
 // How a part joins the ones above it: the command's word and its label.
 const MASK_MODES = [["add", tKey("Add")], ["subtract", tKey("Subtract")], ["intersect", tKey("Intersect")]];
 
-function sliderRow({ label, min, max, step, value, title, onInput, onChange, disabled }) {
+// `reset` is where a double-click puts the slider back (the setting's default; 0 if none).
+function sliderRow({ label, min, max, step, value, title, onInput, onChange, disabled, reset }) {
   const decimals = step < 1 ? 2 : 0;
   const show = (v) => (min < 0 && v > 0 ? "+" : "") + Number(v).toFixed(decimals);
   const range = el("input", { type: "range", min, max, step, value, disabled });
@@ -29,7 +30,7 @@ function sliderRow({ label, min, max, step, value, title, onInput, onChange, dis
   });
   range.addEventListener("change", () => onChange(Number(range.value)));
   range.addEventListener("dblclick", () => {
-    const d = min < 0 ? 0 : Number(range.defaultValue ?? min);
+    const d = Math.min(max, Math.max(min, reset ?? 0));
     range.value = d;
     num.value = show(d);
     onChange(d);
@@ -81,7 +82,11 @@ function renderMaskPanel() {
       name.replaceWith(input);
       input.focus();
       input.select();
+      let finished = false;
       const done = (save) => {
+        // Enter, Escape and the blur of removing the box all come here: once.
+        if (finished) return;
+        finished = true;
         if (save && input.value.trim() && input.value !== mask.name) {
           run([{ cmd: "set_mask", mask: mask.index, values: { name: input.value.trim() } }]);
         } else renderMaskPanel();

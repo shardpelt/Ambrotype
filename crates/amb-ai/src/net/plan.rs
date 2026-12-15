@@ -22,7 +22,13 @@ impl OnGpu {
                 || node.op_is::<TConv>()
                 || node.op_is::<TDeconv>();
             let fit = fits(&OutletId::new(id, 0)) && node.inputs.iter().all(fits);
-            match step(model, id).filter(|_| fit) {
+            // A conv or matmul too big for one dispatch stays on the CPU.
+            let dispatchable = |s: &Step| match s {
+                Step::MatMul(p) => p.mm.fits_dispatch(),
+                Step::Conv(c, _, _) => c.fits_dispatch(),
+                _ => true,
+            };
+            match step(model, id).filter(|s| fit && dispatchable(s)) {
                 Some(s) => {
                     let out = shape_of(model, OutletId::new(id, 0))?;
                     work += match &s {
@@ -154,7 +160,7 @@ fn step(model: &TypedModel, id: usize) -> Option<Step> {
         return Some(Step::RmsNorm(r.axis, r.eps.cast_to_scalar::<f32>().ok()?));
     }
     if let Some(g) = op.downcast_ref::<ops::array::Gather>() {
-        return step_gather(g, model, node, first_f32);
+        return step_gather(g, model, node, first_f32, &ins[0]);
     }
     if let Some(e) = op.downcast_ref::<ops::einsum::EinSum>() {
         if e.q_params.is_some() || e.operating_dt != DatumType::F32 || ins.len() != 2 {
@@ -320,6 +326,7 @@ fn step_gather(
     model: &TypedModel,
     node: &TypedNode,
     first_f32: bool,
+    input: &[usize],
 ) -> Option<Step> {
     let indices = konst(model, node.inputs[1])?;
     if !first_f32 || g.output_type.is_some_and(|dt| dt != DatumType::F32) {
@@ -331,7 +338,11 @@ fn step_gather(
         .ok()?
         .iter()
         .copied()
-        .collect();
+        .collect::<Vec<i64>>();
+    // tract fails on a bad index; the kernel would read a neighbour instead.
+    if !indices_in_range(&indices, *input.get(g.axis)?) {
+        return None;
+    }
     Some(Step::Gather(g.axis, indices))
 }
 
@@ -697,4 +708,22 @@ fn matmul(e: &ops::einsum::EinSum, sa: &[usize], sb: &[usize], sc: &[usize]) -> 
         },
         out,
     })
+}
+
+/// Every index is inside an axis of length `len` (negative ones count from the end).
+fn indices_in_range(indices: &[i64], len: usize) -> bool {
+    let len = len as i64;
+    indices.iter().all(|&i| (-len..len).contains(&i))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gather_indices_must_be_inside_the_axis() {
+        assert!(indices_in_range(&[0, 4, -1, -5], 5));
+        assert!(!indices_in_range(&[5], 5));
+        assert!(!indices_in_range(&[-6], 5));
+    }
 }

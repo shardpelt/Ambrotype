@@ -272,6 +272,8 @@ async function selectApply(action, by = null) {
 
 async function enterSelect() {
   if (!ui.info || sl.on) return;
+  // The O key reaches it though its button is off: it needs a model.
+  if (aiFree.on) return toast(t("AI-free mode is on: this tool is off."), true);
   if (ui.crop.on) await exitCrop(true);
   exitMasks();
   exitSpots();
@@ -332,6 +334,16 @@ function wireSelect() {
     }
     drawSelect();
   });
+  // The system took the pointer: end the drag, ask nothing.
+  const cancelDrag = () => {
+    if (!sl.drag) return;
+    sl.drag = null;
+    sl.offset = [0, 0];
+    drawSelect();
+    renderSelectPanel();
+  };
+  c.addEventListener("pointercancel", cancelDrag);
+  c.addEventListener("lostpointercapture", cancelDrag);
   c.addEventListener("pointerup", (e) => {
     const d = sl.drag;
     sl.drag = null;

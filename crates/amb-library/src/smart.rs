@@ -250,11 +250,11 @@ pub fn from_catalog(
     if !smart.folders.iter().all(|f| cat.is_indexed(f)) {
         return None;
     }
-    let all = cat.all();
     let mut seen = std::collections::HashSet::new();
     let mut found = Vec::new();
     for folder in &smart.folders {
-        for e in &all {
+        // One query per folder, not a parse of the whole catalogue.
+        for e in &cat.entries_in(folder, true) {
             let Some(rel) = e.path.parent().and_then(|p| p.strip_prefix(folder).ok()) else {
                 continue;
             };

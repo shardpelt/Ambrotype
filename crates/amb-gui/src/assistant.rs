@@ -416,8 +416,26 @@ pub fn converse(
         tokens_in: 0,
         tokens_out: 0,
     };
+    // A failure after an edit was made ends the turn with what was done, so the
+    // panel agrees with the photo; before any edit it is the request's error.
+    let stop = |out: &mut Outcome, e: String| -> Result<(), String> {
+        if out.edits == 0 {
+            return Err(e);
+        }
+        out.shown.push(Shown {
+            role: "app".into(),
+            text: format!("Stopped: {e}"),
+        });
+        Ok(())
+    };
     for step in 0..MAX_STEPS {
-        let reply = ask(&history)?;
+        let reply = match ask(&history) {
+            Ok(r) => r,
+            Err(e) => {
+                stop(&mut out, e)?;
+                break;
+            }
+        };
         out.tokens_in += reply.tokens_in;
         out.tokens_out += reply.tokens_out;
         history.push(message("assistant", reply.text.trim()));
@@ -470,9 +488,15 @@ pub fn converse(
             }
         }
         let mut image = None;
+        let mut failure = None;
         if again && edited {
-            answer.push(format!("Photo now:\n{}", context()?));
-            image = look(&mut picture)?;
+            match context().and_then(|c| Ok((c, look(&mut picture)?))) {
+                Ok((c, i)) => {
+                    answer.push(format!("Photo now:\n{c}"));
+                    image = i;
+                }
+                Err(e) => failure = Some(e),
+            }
         }
         if !answer.is_empty() {
             // Kept even when the turn ends, so the model knows next time.
@@ -481,6 +505,10 @@ pub fn converse(
                 format!("[app]\n{}", answer.join("\n\n")),
                 image,
             );
+        }
+        if let Some(e) = failure {
+            stop(&mut out, e)?;
+            break;
         }
         if !again {
             break;
@@ -682,6 +710,42 @@ mod tests {
         );
         assert_eq!(wire[4]["content"][0]["source"]["data"], "jpeg2");
         assert!(out.history.iter().all(|m| m.image.is_none()));
+    }
+
+    #[test]
+    fn a_request_that_fails_after_an_edit_keeps_what_was_done() {
+        let mut calls = 0;
+        let out = converse(
+            |_| {
+                calls += 1;
+                if calls == 2 {
+                    return Err("timed out".to_string());
+                }
+                Ok(Reply {
+                    text: "amb: exp=+1\ncheck".into(),
+                    ..Default::default()
+                })
+            },
+            Vec::new(),
+            "brighter",
+            || Ok(String::new()),
+            None,
+            |_| Ok(Applied::Done("Exposure2012 0→+1".into())),
+        )
+        .expect("the edit is reported, not lost");
+        assert_eq!((calls, out.edits), (2, 1));
+        assert_eq!(out.shown.last().unwrap().text, "Stopped: timed out");
+        assert!(out.history.len() >= 3, "the history so far is kept");
+        // Before any edit the error is the request's.
+        let failed = converse(
+            |_| Err("key rejected".to_string()),
+            Vec::new(),
+            "x",
+            || Ok(String::new()),
+            None,
+            |_| Ok(Applied::Held),
+        );
+        assert_eq!(failed.err().as_deref(), Some("key rejected"));
     }
 
     #[test]

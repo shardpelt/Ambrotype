@@ -448,7 +448,7 @@ const LOOP_TRY_LIMIT: usize = 24;
 const JOIN_LIMIT: usize = 13;
 const LOCK_LIMIT: usize = 9;
 const SYNC_SESSION_LIMIT: usize = 0;
-const PROGRESS_LIMIT: usize = 13;
+const PROGRESS_LIMIT: usize = 7;
 const EDIT_BY_SIDECAR_LIMIT: usize = 0;
 
 /// `text` with comments and literals blanked, line breaks kept.
@@ -659,4 +659,23 @@ fn safety_counts_may_only_fall() {
             .map(|(p, raw, quiet)| (p.clone(), progress_emits(raw, quiet)))
             .collect(),
     );
+}
+
+/// A test that starts `amb` gives it its own home and config folder, so it
+/// never reads or writes the developer's AI-free setting, catalogue or
+/// Lightroom list.
+#[test]
+fn every_test_that_runs_amb_sets_home() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut bad = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|e| e == "rs") && !path.ends_with("code_health.rs") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            if text.contains("CARGO_BIN_EXE_amb") && !text.contains("\"HOME\"") {
+                bad.push(path.file_name().unwrap().to_string_lossy().to_string());
+            }
+        }
+    }
+    assert!(bad.is_empty(), "set HOME and XDG_CONFIG_HOME in: {bad:?}");
 }

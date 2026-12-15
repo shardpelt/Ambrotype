@@ -252,7 +252,11 @@ fn move_file(from: &Path, to: &Path) -> Result<(), String> {
         return Ok(());
     }
     import::copy_file(from, to)?;
-    std::fs::remove_file(from).map_err(|e| format!("{}: {e}", from.display()))
+    // Not in both places: if the original can't go, the copy goes.
+    std::fs::remove_file(from).map_err(|e| {
+        let _ = std::fs::remove_file(to);
+        format!("{}: {e}", from.display())
+    })
 }
 
 /// Move `photos` and all their files to the system's trash. Returns how
@@ -273,10 +277,12 @@ pub fn trash(photos: &[PathBuf]) -> Result<usize, String> {
             }
         }
     }
-    files.retain(|f| f.exists());
+    // A link counts as the file it is, not what it points at.
+    files.retain(|f| std::fs::symlink_metadata(f).is_ok());
     if files.is_empty() {
         return Ok(0);
     }
+    // Every file is tried; the error names each that failed.
     trash_files(&files)?;
     // The helpers can answer "done" with files left (PowerShell gives the
     // last statement's result): what is still there decides.
@@ -288,7 +294,7 @@ pub fn trash(photos: &[PathBuf]) -> Result<usize, String> {
 fn still_there(files: &[PathBuf]) -> Result<(), String> {
     let left: Vec<String> = files
         .iter()
-        .filter(|f| f.exists())
+        .filter(|f| std::fs::symlink_metadata(f).is_ok())
         .map(|f| f.display().to_string())
         .collect();
     match left.as_slice() {
@@ -327,10 +333,22 @@ pub fn trash_files(files: &[PathBuf]) -> Result<(), String> {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .ok_or("no home folder for the trash")?
         .join("Trash");
-    for f in files {
-        linux_trash(f, &home)?;
+    linux_trash_all(files, &home)
+}
+
+/// Trash each file; one that fails doesn't stop the rest, and the error
+/// names every failure.
+#[cfg(target_os = "linux")]
+fn linux_trash_all(files: &[PathBuf], home_trash: &Path) -> Result<(), String> {
+    let errors: Vec<String> = files
+        .iter()
+        .filter_map(|f| linux_trash(f, home_trash).err())
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
     }
-    Ok(())
 }
 
 /// The freedesktop.org trash: the home trash on the home drive, otherwise
@@ -339,8 +357,17 @@ pub fn trash_files(files: &[PathBuf]) -> Result<(), String> {
 fn linux_trash(file: &Path, home_trash: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;
     let err = |e: std::io::Error| format!("{}: {e}", file.display());
-    let file = std::fs::canonicalize(file).map_err(err)?;
-    let meta = std::fs::metadata(&file).map_err(err)?;
+    // The folder is made absolute, the file itself is not followed: a link
+    // goes to the trash as the link, never its target.
+    let leaf = file
+        .file_name()
+        .ok_or_else(|| err(std::io::ErrorKind::InvalidInput.into()))?;
+    let dir = file
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let file = std::fs::canonicalize(dir).map_err(err)?.join(leaf);
+    let meta = std::fs::symlink_metadata(&file).map_err(err)?;
     let home_dev = std::fs::create_dir_all(home_trash)
         .and_then(|_| std::fs::metadata(home_trash))
         .map(|m| m.dev());
@@ -433,10 +460,9 @@ fn iso_time(secs: i64) -> String {
 /// The Finder's trash, so "Put Back" works.
 #[cfg(target_os = "macos")]
 pub fn trash_files(files: &[PathBuf]) -> Result<(), String> {
-    for chunk in files.chunks(TRASH_CHUNK) {
-        run_helper("osascript", &["-e", &finder_script(chunk)])?;
-    }
-    Ok(())
+    each_chunk(files, |chunk| {
+        run_helper("osascript", &["-e", &finder_script(chunk)])
+    })
 }
 
 /// The AppleScript that moves `files` to the Finder's trash.
@@ -462,14 +488,13 @@ fn finder_script(files: &[PathBuf]) -> String {
 /// The Recycle Bin.
 #[cfg(target_os = "windows")]
 pub fn trash_files(files: &[PathBuf]) -> Result<(), String> {
-    for chunk in files.chunks(TRASH_CHUNK) {
+    each_chunk(files, |chunk| {
         let script = recycle_script(chunk);
         run_helper(
             "powershell",
             &["-NoProfile", "-NonInteractive", "-Command", &script],
-        )?;
-    }
-    Ok(())
+        )
+    })
 }
 
 /// The PowerShell that moves `files` to the Recycle Bin. It goes on past
@@ -485,6 +510,24 @@ fn recycle_script(files: &[PathBuf]) -> String {
         "Add-Type -AssemblyName Microsoft.VisualBasic; $failed = 0; foreach ($f in @({})) {{ try {{ [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') }} catch {{ $failed = 1; [Console]::Error.WriteLine(\"${{f}}: $($_.Exception.Message)\") }} }}; exit $failed",
         list.join(", ")
     )
+}
+
+/// Run `helper` on each chunk of `files`; a chunk that fails doesn't stop
+/// the next, and the error holds every failure.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn each_chunk(
+    files: &[PathBuf],
+    helper: impl Fn(&[PathBuf]) -> Result<(), String>,
+) -> Result<(), String> {
+    let errors: Vec<String> = files
+        .chunks(TRASH_CHUNK)
+        .filter_map(|c| helper(c).err())
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("; "))
+    }
 }
 
 /// Run a trash helper; its error output is the message when it fails.
@@ -786,6 +829,31 @@ mod tests {
         touch(&d, &["IMG_1.NEF"]);
         into(&d.join("IMG_1.NEF"));
         assert!(data.join("Trash/files/IMG_1.2.NEF").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn trash_goes_on_past_a_failed_file_and_takes_a_link_as_the_link() {
+        let d = folder("trash-more");
+        let trash = d.join("Trash");
+        touch(&d, &["a.NEF", "c.NEF", "target.NEF"]);
+        std::os::unix::fs::symlink(d.join("target.NEF"), d.join("link.NEF")).unwrap();
+        let err = linux_trash_all(
+            &[
+                d.join("a.NEF"),
+                d.join("nope.NEF"),
+                d.join("link.NEF"),
+                d.join("c.NEF"),
+            ],
+            &trash,
+        )
+        .unwrap_err();
+        assert!(err.contains("nope.NEF") && !err.contains("a.NEF"), "{err}");
+        assert_eq!(names(&trash.join("files")), ["a.NEF", "c.NEF", "link.NEF"]);
+        // The link went, its target is where it was.
+        assert_eq!(names(&d), ["Trash", "target.NEF"]);
+        assert!(trash.join("files/link.NEF").is_symlink());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

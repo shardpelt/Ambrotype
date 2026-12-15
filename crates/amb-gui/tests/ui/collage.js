@@ -40,3 +40,19 @@ await t.step("a frame dragged near another's line snaps to it and shows a guide;
   collage.dirty = false;
   closeCollage();
 });
+
+await t.step("Bring to front in a free collage moves the photo with its frame, even when fewer photos than frames are placed", async () => {
+  await collageFlow();
+  await t.until("the collage maker", () => $("collage-dialog").open && collage.templates.length);
+  toggleFree();
+  collage.t.cells = [[0.05, 0.05, 0.2, 0.2], [0.3, 0.05, 0.2, 0.2], [0.55, 0.05, 0.2, 0.2], [0.05, 0.5, 0.2, 0.2]];
+  const photo = { path: ui.info.path, placement: defaultPlacement() };
+  collage.cells = [photo];
+  collage.selected = 0;
+  restack(0, true);
+  t.expect(collage.selected === 3, `the frame is on top: ${collage.selected}`);
+  t.expect(collage.cells.length === 4 && collage.cells[3]?.path === photo.path, `the photo went with its frame: ${JSON.stringify(collage.cells.map((c) => c?.path ?? null))}`);
+  t.expect(collage.cells.slice(0, 3).every((c) => !c), "the other frames stay empty");
+  collage.dirty = false;
+  closeCollage();
+});

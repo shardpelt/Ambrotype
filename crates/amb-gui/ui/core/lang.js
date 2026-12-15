@@ -86,7 +86,7 @@ function translateDom(root) {
   if (!lang.texts && !lang.swapped) return;
   const look = (en) => {
     const key = en.replace(/\s+/g, " ").trim();
-    return (key && lang.texts?.[key]) || null;
+    return (key && tLook(key)) || null;
   };
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {

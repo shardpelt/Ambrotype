@@ -7,7 +7,8 @@
 //! share one guard, so two runs never overlap.
 
 use crate::*;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 /// Wait this long after start before the first run, so the first photo opens first.
@@ -139,13 +140,20 @@ fn reachable(roots: Vec<PathBuf>, is_dir: impl Fn(&Path) -> bool) -> Vec<PathBuf
 
 /// The photos (path, offline) whose thumbnail isn't cached yet, in the
 /// order given; photos on an unplugged drive can't be made.
-fn missing_thumbnails(
-    photos: impl Iterator<Item = (PathBuf, bool)>,
-    cached: impl Fn(&Path) -> bool,
-) -> impl Iterator<Item = PathBuf> {
+fn missing_thumbnails<'a>(
+    photos: impl Iterator<Item = (PathBuf, bool)> + 'a,
+    cached: impl Fn(&Path) -> bool + 'a,
+    failed: &'a HashSet<PathBuf>,
+) -> impl Iterator<Item = PathBuf> + 'a {
     photos
-        .filter(move |(path, offline)| !offline && !cached(path))
+        .filter(move |(path, offline)| !offline && !failed.contains(path) && !cached(path))
         .map(|(path, _)| path)
+}
+
+/// Whether the catalogue changed since the last full pass (`last` is its
+/// counter then, `u64::MAX` before the first pass).
+fn catalogue_changed(now: u64, last: &AtomicU64) -> bool {
+    last.load(Ordering::Relaxed) != now
 }
 
 /// Whether the cache, at `used` bytes, has room for more of the fill.
@@ -166,28 +174,58 @@ fn dir_bytes(dir: &Path) -> u64 {
         .unwrap_or(0)
 }
 
+/// Files whose thumbnail failed this session (corrupt, an unsupported
+/// camera): the fill doesn't decode them again every pass.
+static FAILED: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+/// The catalogue's change count at the end of the last full pass.
+static LAST_PASS: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// The one thread the fill renders on, so a raw with no embedded preview
+/// (a full decode) doesn't take the cores the editor's previews need.
+fn fill_pool() -> Option<&'static rayon::ThreadPool> {
+    static POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+    POOL.get_or_init(|| rayon::ThreadPoolBuilder::new().num_threads(1).build().ok())
+        .as_ref()
+}
+
 /// Make the missing thumbnails of the catalogue's photos, newest first,
 /// until the cache is nearly full or `wanted` says the setting went off.
+/// A pass is skipped when the catalogue hasn't changed since the last full one.
 fn prefetch(cache: &Path, wanted: impl Fn() -> bool) {
-    let photos = folder::catalog()
-        .all()
-        .into_iter()
-        .map(|e| (e.path, e.offline));
+    let catalog = folder::catalog();
+    let seen = catalog.changes();
+    if !catalogue_changed(seen, &LAST_PASS) {
+        return;
+    }
+    let photos = catalog.all().into_iter().map(|e| (e.path, e.offline));
     let mut used = dir_bytes(cache);
-    let todo = missing_thumbnails(photos, |p| {
-        folder::thumbnail_cached(p, folder::THUMB_EDGE, cache)
-    });
+    let failed = locked(&FAILED).clone().unwrap_or_default();
+    let todo = missing_thumbnails(
+        photos,
+        |p| folder::thumbnail_cached(p, folder::THUMB_EDGE, cache),
+        &failed,
+    );
     for path in todo {
-        if !wanted() || !has_room(used, folder::THUMB_CACHE_BYTES) {
+        if !wanted() {
             return;
         }
+        if !has_room(used, folder::THUMB_CACHE_BYTES) {
+            break;
+        }
         survives(&format!("thumbnail of {}", path.display()), || {
-            if let Ok(jpeg) = folder::thumbnail(&path, folder::THUMB_EDGE, Some(cache)) {
-                used += jpeg.len() as u64;
+            let make = || folder::thumbnail(&path, folder::THUMB_EDGE, Some(cache));
+            match fill_pool().map_or_else(make, |pool| pool.install(make)) {
+                Ok(jpeg) => used += jpeg.len() as u64,
+                Err(_) => {
+                    locked(&FAILED)
+                        .get_or_insert_with(HashSet::new)
+                        .insert(path.clone());
+                }
             }
         });
         std::thread::sleep(Duration::from_millis(PREFETCH_PAUSE_MS));
     }
+    LAST_PASS.store(seen, Ordering::Relaxed);
 }
 
 /// One pass: index, then fill thumbnails, each as the settings allow.
@@ -271,9 +309,31 @@ mod tests {
             (PathBuf::from("d.dng"), false),
         ];
         let have = [PathBuf::from("b.dng")];
+        let none = HashSet::new();
         let got: Vec<_> =
-            missing_thumbnails(photos.into_iter(), |p| have.iter().any(|h| h == p)).collect();
+            missing_thumbnails(photos.into_iter(), |p| have.iter().any(|h| h == p), &none)
+                .collect();
         assert_eq!(got, [PathBuf::from("a.dng"), PathBuf::from("d.dng")]);
+    }
+
+    #[test]
+    fn a_file_that_failed_is_not_tried_again() {
+        let photos = vec![
+            (PathBuf::from("a.dng"), false),
+            (PathBuf::from("bad.dng"), false),
+        ];
+        let failed: HashSet<PathBuf> = [PathBuf::from("bad.dng")].into();
+        let got: Vec<_> = missing_thumbnails(photos.into_iter(), |_| false, &failed).collect();
+        assert_eq!(got, [PathBuf::from("a.dng")]);
+    }
+
+    #[test]
+    fn a_pass_runs_only_when_the_catalogue_changed() {
+        let last = AtomicU64::new(u64::MAX);
+        assert!(catalogue_changed(0, &last), "the first pass always runs");
+        last.store(7, Ordering::Relaxed);
+        assert!(!catalogue_changed(7, &last));
+        assert!(catalogue_changed(8, &last));
     }
 
     #[test]

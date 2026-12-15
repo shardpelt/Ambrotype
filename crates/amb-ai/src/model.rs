@@ -138,6 +138,10 @@ pub(super) fn fingerprint(rgb: &[f32], w: usize, h: usize) -> [u64; 4] {
     bits
 }
 
+/// How long a failed download or load is remembered, so a broken model is
+/// not tried again on every render.
+const FAILURE_MEMORY: std::time::Duration = std::time::Duration::from_secs(300);
+
 /// The finder to register with [`amb_engine::subject::set_finder`]: for
 /// each kind of mask, the model its task uses (the small default downloads
 /// itself on first use), with the last few results kept.
@@ -169,41 +173,51 @@ pub fn finder(dir: PathBuf) -> Arc<amb_engine::subject::Finder> {
             let data = match found {
                 Some(m) => m,
                 None => {
-                    let model = {
-                        let mut loaded = models.lock().unwrap_or_else(|p| p.into_inner());
-                        match loaded.get(&spec.id) {
-                            Some(m) => m.clone(),
-                            None => {
-                                let mut f = failed.lock().unwrap_or_else(|p| p.into_inner());
-                                if let Some((when, why)) = f.get(&spec.id) {
-                                    if when.elapsed() < std::time::Duration::from_secs(300) {
-                                        return Err(why.clone());
-                                    }
+                    let cached = models
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .get(&spec.id)
+                        .cloned();
+                    let model = match cached {
+                        Some(m) => m,
+                        None => {
+                            let recent = failed
+                                .lock()
+                                .unwrap_or_else(|p| p.into_inner())
+                                .get(&spec.id)
+                                .filter(|(when, _)| when.elapsed() < FAILURE_MEMORY)
+                                .map(|(_, why)| why.clone());
+                            if let Some(why) = recent {
+                                return Err(why);
+                            }
+                            // Not stored: it is cheap to find out again, and
+                            // installing the model must work at once.
+                            if !is_installed(&dir, &spec)
+                                && (spec.bytes > AUTO_INSTALL_BYTES || spec.custom)
+                            {
+                                return Err(format!(
+                                    "install a model for {} first: Settings → AI models, or `amb models install {}`",
+                                    kind.task(),
+                                    spec.id
+                                ));
+                            }
+                            // No lock is held while it downloads and loads.
+                            let got = install(&dir, &spec.id, &|_, _| {})
+                                .and_then(|s| load(&file_of(&dir, &s.id), &s));
+                            match got {
+                                Ok(m) => {
+                                    models
+                                        .lock()
+                                        .unwrap_or_else(|p| p.into_inner())
+                                        .insert(spec.id.clone(), m.clone());
+                                    m
                                 }
-                                let got = if is_installed(&dir, &spec)
-                                    || (spec.bytes <= AUTO_INSTALL_BYTES && !spec.custom)
-                                {
-                                    install(&dir, &spec.id, &|_, _| {})
-                                        .and_then(|s| load(&file_of(&dir, &s.id), &s))
-                                } else {
-                                    Err(format!(
-                                        "install a model for {} first: Settings → AI models, or `amb models install {}`",
-                                        kind.task(),
-                                        spec.id
-                                    ))
-                                };
-                                match got {
-                                    Ok(m) => {
-                                        loaded.insert(spec.id.clone(), m.clone());
-                                        m
-                                    }
-                                    Err(e) => {
-                                        f.insert(
-                                            spec.id.clone(),
-                                            (std::time::Instant::now(), e.clone()),
-                                        );
-                                        return Err(e);
-                                    }
+                                Err(e) => {
+                                    failed.lock().unwrap_or_else(|p| p.into_inner()).insert(
+                                        spec.id.clone(),
+                                        (std::time::Instant::now(), e.clone()),
+                                    );
+                                    return Err(e);
                                 }
                             }
                         }

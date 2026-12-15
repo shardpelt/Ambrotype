@@ -43,6 +43,7 @@ pub(crate) fn fuji(
     }
     let apply = photo.filter(|_| options.contains_key("--apply"));
     if let Some(photo) = apply {
+        crate::edit::photo_exists(photo)?;
         let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
         edit.state
             .execute_grouped(&format!("Fuji recipe: {name}"), &made.commands)
@@ -57,6 +58,7 @@ pub(crate) fn fuji(
             "params": made.recipe.params,
             "notes": made.recipe.notes,
             "settings": settings,
+            "applied": apply.is_some(),
         }))
         .map_err(|e| e.to_string());
     }

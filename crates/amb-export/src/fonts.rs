@@ -48,6 +48,23 @@ pub fn bytes(id: &str) -> &'static [u8] {
         .2
 }
 
+/// The parsed font for `id` (as [`bytes`]), parsed once for the whole run:
+/// a contact sheet or a watermarked batch asks for it thousands of times.
+pub(crate) fn parsed(id: &str) -> &'static fontdue::Font {
+    static PARSED: std::sync::OnceLock<Vec<fontdue::Font>> = std::sync::OnceLock::new();
+    let all = PARSED.get_or_init(|| {
+        FONTS
+            .iter()
+            .map(|(_, _, data)| {
+                fontdue::Font::from_bytes(*data, fontdue::FontSettings::default())
+                    .expect("the bundled fonts read")
+            })
+            .collect()
+    });
+    let at = FONTS.iter().position(|(i, _, _)| *i == id).unwrap_or(0);
+    &all[at]
+}
+
 pub fn is_known(id: &str) -> bool {
     id.is_empty() || FONTS.iter().any(|(i, _, _)| *i == id)
 }

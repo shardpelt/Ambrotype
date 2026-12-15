@@ -328,4 +328,14 @@ function Kit.describe(diffs)
   return table.concat(out, "; ")
 end
 
+-- What both commands ask before they change anything in the open catalogue:
+-- which catalogue, and which photo (nil when the command adds its own).
+function Kit.confirmText(catalogPath, photoName)
+  local what = photoName
+      and ("It will move every Develop slider of the selected photo " .. photoName .. ", and put each back.")
+    or "It will add the kit's photos to this catalogue and apply thousands of Develop steps to them (one history entry each); nothing removes them afterwards."
+  return "Change the open catalogue?",
+    string.format("Catalogue: %s\n\n%s\n\nA new, empty catalogue is safest: File → New Catalog first.", tostring(catalogPath), what)
+end
+
 return Kit

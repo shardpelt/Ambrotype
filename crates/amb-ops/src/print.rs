@@ -24,6 +24,9 @@ const CAPTION_CHAR_WIDTH: f64 = 0.5;
 /// Fill crops to the cell, so the photo is developed larger than the cell
 /// by this much, to have enough for any shape.
 const FILL_HEADROOM: f64 = 2.0;
+/// The most pixels one cell's picture may have (100 MP, 300 MB as RGB): a
+/// 1200 dpi A3 cell would be 280 MP. Past it the photo fails, not the job.
+const MAX_CELL_PIXELS: u64 = 100_000_000;
 const DPI_RANGE: (u32, u32) = (72, 1200);
 const MM_PER_INCH: f64 = 25.4;
 
@@ -70,6 +73,8 @@ pub struct Report {
     pub pages: usize,
     pub photos: usize,
     pub out: PathBuf,
+    /// Photos left out (their cell is empty), with why.
+    pub failed: Vec<(PathBuf, String)>,
 }
 
 /// A cell on the page, in millimetres from the paper's top-left.
@@ -154,6 +159,14 @@ fn render(path: &Path, cell: Rect, o: &Options) -> Result<(PdfImage, Rect), Stri
     };
     let inner = (cell[2], (cell[3] - band).max(1.0));
     let px = (pixels(inner.0, o.dpi), pixels(inner.1, o.dpi));
+    if u64::from(px.0) * u64::from(px.1) > MAX_CELL_PIXELS {
+        return Err(format!(
+            "{}: a cell of {} x {} pixels is too large; lower the resolution",
+            path.display(),
+            px.0,
+            px.1
+        ));
+    }
     let headroom = if o.fill { FILL_HEADROOM } else { 1.0 };
     let edge = (px.0.max(px.1) as f64 * headroom).ceil() as usize;
     let named = |e: String| {
@@ -238,13 +251,14 @@ pub fn run(o: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Repo
     let total = o.photos.len();
     let done = AtomicUsize::new(0);
     let mut pages = Vec::new();
+    let mut failed = Vec::new();
     progress(0, total);
     for chunk in o.photos.chunks(cells.len()) {
         let drawn: Vec<_> = chunk
             .par_iter()
             .zip(cells.par_iter())
             .map(|(path, cell)| {
-                let r = render(path, *cell, o);
+                let r = crate::guard::run(|| render(path, *cell, o));
                 progress(done.fetch_add(1, Ordering::Relaxed) + 1, total);
                 r
             })
@@ -255,7 +269,13 @@ pub fn run(o: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Repo
             ..Default::default()
         };
         for ((path, cell), r) in chunk.iter().zip(&cells).zip(drawn) {
-            page.images.push(r?.0);
+            match r {
+                Ok((image, _)) => page.images.push(image),
+                Err(e) => {
+                    failed.push((path.clone(), e));
+                    continue;
+                }
+            }
             if o.captions {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
                 let width_pt = cell[2] * PT_PER_MM;
@@ -269,11 +289,18 @@ pub fn run(o: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Repo
         }
         pages.push(page);
     }
+    if failed.len() == total {
+        return Err(format!(
+            "none of the photos could be developed: {}",
+            failed[0].1
+        ));
+    }
     write_pdf(&pages, &o.out)?;
     Ok(Report {
         pages: pages.len(),
-        photos: total,
+        photos: total - failed.len(),
         out: o.out.clone(),
+        failed,
     })
 }
 
@@ -368,5 +395,41 @@ mod tests {
         };
         assert!(run(&bad, &|_, _| {}).unwrap_err().contains("7-up"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_bad_photo_leaves_its_cell_empty_and_is_listed() {
+        let dir = std::env::temp_dir().join(format!("amb-print-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+        let good = dir.join("good.dng");
+        amb_testkit::dng::write(&good, &img, &Default::default()).unwrap();
+        let bad = dir.join("bad.dng");
+        std::fs::write(&bad, b"not a raw").unwrap();
+        let o = Options {
+            photos: vec![good, bad.clone()],
+            layout: "4-up".into(),
+            dpi: 72,
+            out: dir.join("out.pdf"),
+            ..Default::default()
+        };
+        let r = run(&o, &|_, _| {}).unwrap();
+        assert_eq!((r.pages, r.photos, r.failed.len()), (1, 1, 1));
+        assert_eq!(r.failed[0].0, bad);
+        assert!(o.out.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_cell_past_the_pixel_cap_fails_the_photo() {
+        let o = Options {
+            dpi: DPI_RANGE.1,
+            paper: "a3".into(),
+            ..Default::default()
+        };
+        let e = render(Path::new("x.dng"), [0.0, 0.0, 297.0, 420.0], &o)
+            .err()
+            .unwrap();
+        assert!(e.contains("too large"), "{e}");
     }
 }

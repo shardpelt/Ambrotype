@@ -85,7 +85,7 @@ fn avif_gets_an_xmp_item() {
     let xmp = xmp_packet(&tags()).unwrap();
     for exif in [false, true] {
         let before = avif(exif);
-        let after = embed(Format::Avif, before.clone(), &tags());
+        let after = embed(Format::Avif, before.clone(), &tags()).unwrap().bytes;
         let (old, _) = items(&before);
         let (new, kinds) = items(&after);
         // The image (and the EXIF) still read the same, and the XMP is there.
@@ -155,7 +155,7 @@ fn avif_colour_is_named_in_the_box_and_the_av1_data() {
 fn jxl_boxes_go_before_the_image() {
     let code = [0xFF, 0x0A, 1, 2, 3];
     let one = jxl_with_boxes(&code, &[(*b"Exif", b"\0\0\0\0II*\0")]).unwrap();
-    let two = embed(Format::Jxl, one, &tags());
+    let two = embed(Format::Jxl, one, &tags()).unwrap().bytes;
     let kinds: Vec<_> = boxes(&two, 0, two.len())
         .unwrap()
         .iter()
@@ -169,4 +169,40 @@ fn jxl_boxes_go_before_the_image() {
 #[test]
 fn crc_matches_the_png_spec() {
     assert_eq!(crc32(b"IEND"), 0xAE42_6082);
+}
+
+#[test]
+fn too_many_keywords_are_cut_to_fit_a_jpeg_and_said() {
+    let jpeg = vec![0xFF, 0xD8, 0xFF, 0xD9];
+    let tags = Tags {
+        keywords: (0..3000).map(|i| format!("keyword number {i}")).collect(),
+        rating: Some(3),
+        ..Default::default()
+    };
+    let e = embed(Format::Jpeg, jpeg.clone(), &tags).unwrap();
+    assert!(
+        e.bytes.len() > jpeg.len(),
+        "the rating and some keywords are in"
+    );
+    assert_eq!(e.warnings.len(), 1, "{:?}", e.warnings);
+    assert!(e.warnings[0].contains("keywords left out"));
+    // What is left holds the first keywords.
+    assert!(String::from_utf8_lossy(&e.bytes).contains("keyword number 0<"));
+    // A few keywords: nothing cut.
+    let few = Tags {
+        keywords: vec!["a".into()],
+        ..Default::default()
+    };
+    assert!(
+        embed(Format::Jpeg, jpeg.clone(), &few)
+            .unwrap()
+            .warnings
+            .is_empty()
+    );
+    // A caption too long for any segment: an error, not a silent drop.
+    let long = Tags {
+        caption: Some("x".repeat(70_000)),
+        ..Default::default()
+    };
+    assert!(embed(Format::Jpeg, jpeg, &long).is_err());
 }

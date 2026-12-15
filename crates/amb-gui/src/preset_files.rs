@@ -106,14 +106,21 @@ fn alt(s: &str) -> Value {
     Value::Alt(vec![("x-default".into(), s.to_string())])
 }
 
+/// The words around the name in the error of saving over a preset; the page
+/// asks "Replace?" when it sees them (`savePresetFlow`).
+pub const EXISTS_START: &str = "a preset called “";
+pub const EXISTS_END: &str = "” already exists";
+
 /// Save `settings` as a Lightroom-style XMP preset `dir/<group>/<name>.xmp`
-/// (crop, masks, retouching and geometry left out). Returns its path.
+/// (crop, masks, retouching and geometry left out). Returns its path. A
+/// preset of that name already there is an error ([`EXISTS`]) unless `replace`.
 pub fn save_preset(
     dir: &Path,
     name: &str,
     group: &str,
     settings: &BTreeMap<String, Value>,
     in_group_folder: bool,
+    replace: bool,
 ) -> Result<PathBuf, String> {
     let name = name.trim();
     let group = if group.trim().is_empty() {
@@ -148,6 +155,9 @@ pub fn save_preset(
     };
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let path = folder.join(format!("{}.xmp", safe_file_name(name)));
+    if !replace && path.exists() {
+        return Err(format!("{EXISTS_START}{name}{EXISTS_END}"));
+    }
     let text = amb_presets::xmp_writer::write_packet(&out, amb_presets::is_signed_tag);
     amb_protocol::sidecar::write_atomic(&path, &text).map_err(|e| e.to_string())?;
     Ok(path)
@@ -379,43 +389,66 @@ pub fn default_preset_dirs() -> Vec<PathBuf> {
 /// All presets (.xmp, .lrtemplate) under `dirs`, sorted by group and name.
 /// `own` is the app's presets folder: only files in it are `deletable`.
 pub fn scan_presets(dirs: &[PathBuf], own: Option<&Path>) -> Vec<PresetEntry> {
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+    /// A preset file, and whether a rendered image of the same name sits beside it
+    /// (a preview, or the image's own sidecar: its preset name tells which).
+    struct Found {
+        path: PathBuf,
+        beside_image: bool,
+    }
+    fn walk(dir: &Path, out: &mut Vec<Found>, depth: usize) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
         };
+        // One listing of the folder serves every file in it.
+        let mut presets = Vec::new();
+        let (mut names, mut raw_stems, mut image_stems) = (
+            std::collections::HashSet::new(),
+            std::collections::HashSet::new(),
+            std::collections::HashSet::new(),
+        );
         for e in entries.flatten() {
             let p = e.path();
-            if p.is_dir() && depth < 6 {
-                walk(&p, out, depth + 1);
-            } else if is_preset_extension(&p) && !is_photo_sidecar(&p) {
-                out.push(p);
+            if p.is_dir() {
+                if depth < 6 {
+                    walk(&p, out, depth + 1);
+                }
+                continue;
+            }
+            let lower = |s: Option<&std::ffi::OsStr>| {
+                s.map(|s| s.to_string_lossy().to_lowercase())
+                    .unwrap_or_default()
+            };
+            names.insert(lower(p.file_name()));
+            let ext = lower(p.extension());
+            if amb_engine::raw::RAW_EXTENSIONS.contains(&ext.as_str()) {
+                raw_stems.insert(lower(p.file_stem()));
+            } else if amb_engine::raster::EXTENSIONS.contains(&ext.as_str()) {
+                image_stems.insert(lower(p.file_stem()));
+            }
+            if is_preset_extension(&p) {
+                presets.push(p);
             }
         }
-    }
-    // A photo's own sidecar (IMG_1234.xmp next to IMG_1234.NEF,
-    // photo.jpg.xmp next to photo.jpg, or a virtual copy's), not a preset:
-    // a folder of presets can hold photos.
-    fn is_photo_sidecar(p: &Path) -> bool {
-        if amb_engine::virtual_copy_of(p).is_some() {
-            return true;
+        for p in presets {
+            // A photo's own sidecar (IMG_1234.xmp next to IMG_1234.NEF,
+            // photo.jpg.xmp next to photo.jpg, or a virtual copy's), not a
+            // preset: a folder of presets can hold photos.
+            let stem = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if amb_engine::virtual_copy_of(&p).is_some()
+                || names.contains(&stem)
+                || raw_stems.contains(&stem)
+            {
+                continue;
+            }
+            let beside_image = image_stems.contains(&stem);
+            out.push(Found {
+                path: p,
+                beside_image,
+            });
         }
-        // A JPEG's (or other rendered photo's) sidecar is its whole name plus .xmp.
-        if p.file_stem().is_some_and(|s| p.with_file_name(s).is_file()) {
-            return true;
-        }
-        let (Some(dir), Some(stem)) = (p.parent(), p.file_stem()) else {
-            return false;
-        };
-        std::fs::read_dir(dir).is_ok_and(|entries| {
-            entries.flatten().any(|e| {
-                let q = e.path();
-                q != p
-                    && q.file_stem() == Some(stem)
-                    && q.extension().and_then(|x| x.to_str()).is_some_and(|x| {
-                        !x.eq_ignore_ascii_case("xmp") && !x.eq_ignore_ascii_case("lrtemplate")
-                    })
-            })
-        })
     }
     let mut files = Vec::new();
     for d in dirs {
@@ -423,21 +456,30 @@ pub fn scan_presets(dirs: &[PathBuf], own: Option<&Path>) -> Vec<PresetEntry> {
     }
     let mut presets: Vec<PresetEntry> = files
         .par_iter()
-        .filter_map(|p| {
-            let preset = amb_presets::Preset::from_path(p).ok()?;
-            let stem = p.file_stem()?.to_string_lossy().into_owned();
-            let parent = p
-                .parent()
-                .and_then(|d| d.file_name())
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            Some(PresetEntry {
-                name: preset.name().map(str::to_string).unwrap_or(stem),
-                group: preset.group().map(str::to_string).unwrap_or(parent),
-                path: p.display().to_string(),
-                deletable: own.is_some_and(|o| preset_deletable(p, o)),
-            })
-        })
+        .filter_map(
+            |Found {
+                 path: p,
+                 beside_image,
+             }| {
+                let preset = amb_presets::Preset::from_path(p).ok()?;
+                // Beside a picture, a file with no preset name is that picture's sidecar.
+                if *beside_image && preset.name().is_none_or(str::is_empty) {
+                    return None;
+                }
+                let stem = p.file_stem()?.to_string_lossy().into_owned();
+                let parent = p
+                    .parent()
+                    .and_then(|d| d.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                Some(PresetEntry {
+                    name: preset.name().map(str::to_string).unwrap_or(stem),
+                    group: preset.group().map(str::to_string).unwrap_or(parent),
+                    path: p.display().to_string(),
+                    deletable: own.is_some_and(|o| preset_deletable(p, o)),
+                })
+            },
+        )
         .collect();
     presets.sort_by(|a, b| {
         (a.group.to_lowercase(), a.name.to_lowercase())
@@ -549,7 +591,7 @@ mod tests {
         let mut s = BTreeMap::new();
         s.insert("amb:Effects".to_string(), Value::Text(fx.into()));
         s.insert("CropTop".to_string(), Value::Text("0.1".into()));
-        let path = save_preset(&dir, "Acid", "Trippy", &s, true).unwrap();
+        let path = save_preset(&dir, "Acid", "Trippy", &s, true, false).unwrap();
         let p = amb_presets::Preset::from_path(&path).unwrap();
         assert_eq!(p.get("amb:Effects"), Some(&Value::Text(fx.into())));
         assert_eq!(p.get("CropTop"), None, "the crop stays with the photo");

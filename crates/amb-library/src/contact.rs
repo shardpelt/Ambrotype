@@ -56,15 +56,25 @@ pub fn srgb8(img: &amb_engine::buffer::Image) -> Option<image::RgbImage> {
 /// JPEG quality of the pages in a PDF sheet.
 const PDF_QUALITY: u8 = 92;
 
+/// What [`write`] made.
+#[derive(Debug, Default, serde::Serialize)]
+pub struct Written {
+    pub pages: Vec<PathBuf>,
+    /// Photos that could not be developed: their frame is left empty.
+    pub failed: Vec<(PathBuf, String)>,
+}
+
 /// Write the sheets for `photos` to `out` (`name-001.jpg`, … when there is
 /// more than one page) with `export`; the pages written. When `out` ends in
 /// `.pdf` the pages go into that one file instead, each a full-page picture.
+/// A photo that can't be developed leaves its frame empty and is listed in
+/// [`Written::failed`]; the sheet carries on.
 pub fn write(
     photos: &[PathBuf],
     sheet: &Sheet,
     export: &amb_export::ExportSettings,
     out: &Path,
-) -> Result<Vec<PathBuf>, String> {
+) -> Result<Written, String> {
     if photos.is_empty() {
         return Err("no photos for the contact sheet".into());
     }
@@ -77,7 +87,7 @@ pub fn write(
     let as_pdf = out
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-    let mut written = Vec::new();
+    let mut written = Written::default();
     let mut pdf_pages = Vec::new();
     for (p, chunk) in photos.chunks(per).enumerate() {
         let developed: Vec<_> = chunk.par_iter().map(|path| small(path, edge)).collect();
@@ -87,7 +97,10 @@ pub fn write(
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            page.place(i, &img?, &label, p * per + i + 1);
+            match img {
+                Ok(img) => page.place(i, &img, &label, p * per + i + 1),
+                Err(e) => written.failed.push((path.clone(), e)),
+            }
         }
         if as_pdf {
             let rgb = srgb8(&page.image).ok_or("the page could not be drawn")?;
@@ -114,11 +127,42 @@ pub fn write(
         };
         amb_export::export(&page.image, &Default::default(), export, &path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
-        written.push(path);
+        written.pages.push(path);
     }
     if as_pdf {
         write_pdf(&pdf_pages, out)?;
-        written.push(out.to_path_buf());
+        written.pages.push(out.to_path_buf());
     }
     Ok(written)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unreadable_photo_leaves_its_frame_empty_and_is_listed() {
+        let dir = std::env::temp_dir().join(format!("amb-contact-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let good = dir.join("good.dng");
+        let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+        amb_testkit::dng::write(&good, &img, &Default::default()).unwrap();
+        let bad = dir.join("bad.dng");
+        std::fs::write(&bad, b"not a raw").unwrap();
+        let sheet = Sheet {
+            width: 600,
+            height: 400,
+            columns: 2,
+            style: amb_export::contact::Style::Plain,
+            title: String::new(),
+        };
+        let export = amb_export::ExportSettings::new(amb_export::Format::Jpeg);
+        let out = dir.join("sheet.jpg");
+        let w = write(&[bad.clone(), good], &sheet, &export, &out).unwrap();
+        assert_eq!(w.pages, vec![out.clone()]);
+        assert!(out.is_file());
+        assert_eq!(w.failed.len(), 1);
+        assert_eq!(w.failed[0].0, bad);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -41,7 +41,7 @@ fn store(next: &mut BTreeMap<String, Value>, list: Vec<Value>) {
 }
 
 fn check_at(name: &str, at: [f64; 2]) -> Result<(), Error> {
-    if at.iter().all(|v| v.is_finite()) && crate::masks::near_frame(at) {
+    if at.iter().all(|v| (0.0..=1.0).contains(v)) {
         Ok(())
     } else {
         Err(invalid(

@@ -20,9 +20,19 @@ fn hidden(path: &Path) -> bool {
         .is_some_and(|n| n.starts_with('.'))
 }
 
-/// The photo files and sidecars under `dir`.
-pub(super) fn scan(dir: &Path, subfolders: bool, out: &mut Vec<PathBuf>) -> Result<(), String> {
+/// The photo files and sidecars under `dir`. A subfolder that can't be
+/// listed is skipped and put in `unreadable`; only `dir` itself is an error.
+/// Folder links are followed, each real folder once (`seen`), so a link up
+/// the tree doesn't list its photos again.
+pub(super) fn scan(
+    dir: &Path,
+    subfolders: bool,
+    out: &mut Vec<PathBuf>,
+    unreadable: &mut Vec<PathBuf>,
+    seen: &mut HashSet<PathBuf>,
+) -> Result<(), String> {
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    seen.insert(std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()));
     let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
     entries.sort();
     for p in entries {
@@ -30,8 +40,10 @@ pub(super) fn scan(dir: &Path, subfolders: bool, out: &mut Vec<PathBuf>) -> Resu
             continue;
         }
         if p.is_dir() {
-            if subfolders {
-                scan(&p, true, out)?;
+            let real = std::fs::canonicalize(&p).unwrap_or_else(|_| p.clone());
+            if subfolders && !seen.contains(&real) && scan(&p, true, out, unreadable, seen).is_err()
+            {
+                unreadable.push(p);
             }
         } else if is_photo(&p) || ext_of(&p) == "xmp" {
             out.push(p);

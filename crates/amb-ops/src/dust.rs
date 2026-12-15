@@ -34,9 +34,7 @@ const MARGIN: f64 = 1.5;
 pub fn find_file(photo: &Path) -> Result<Found, String> {
     let source = amb_engine::source_path(photo);
     let img = amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
-    let settings = amb_engine::sidecar_text(photo)
-        .and_then(|t| amb_presets::xmp::parse_crs(&t).ok())
-        .unwrap_or_default();
+    let settings = crate::render::read_settings(photo)?;
     Ok(find_image(&img, &settings))
 }
 
@@ -211,9 +209,7 @@ pub fn along_image(
 fn load_with_settings(photo: &Path) -> Result<(CameraImage, BTreeMap<String, Value>), String> {
     let source = amb_engine::source_path(photo);
     let img = amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
-    let settings = amb_engine::sidecar_text(photo)
-        .and_then(|t| amb_presets::xmp::parse_crs(&t).ok())
-        .unwrap_or_default();
+    let settings = crate::render::read_settings(photo)?;
     Ok((img, settings))
 }
 

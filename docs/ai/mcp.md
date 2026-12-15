@@ -26,6 +26,8 @@ claude mcp add ambrotype -- /path/to/amb mcp
 
 Other clients: run `amb mcp` as a stdio server. Lens profiles (`AMB_LENSFUN_DB`, `AMB_LCP_DIRS`) and camera profiles (`AMB_DCP_DIRS`) are found as for `amb render`; set those variables in the client's server config if yours are elsewhere.
 
+**Which paths the tools take:** `photo`, `folder` and `references` must be in a library folder or in a folder of catalogued photos (the editor's Library tab, `amb catalog add`). Any other path is refused with a message that names the setting. To allow any path, set `AMB_MCP_ANY_PATH=1` in the client's server config.
+
 ## Tools
 
 | Tool | What it does |

@@ -117,6 +117,17 @@ await t.step("a request that arrives as the port's event is answered through age
   t.expect(asked[0].req === 4242 && reply.ok && "library_selection_count" in reply, `reply: ${asked[0].json}`);
 });
 
+await t.step("an edit written outside the editor is announced", async () => {
+  const core = tauri.core;
+  tauri.core = { ...core, invoke: (cmd, args) => (cmd === "reload_sidecar" ? Promise.resolve({ state: ui.state, changes: 1 }) : core.invoke(cmd, args)) };
+  $("toast").hidden = true;
+  $("toast").textContent = "";
+  try {
+    await sidecarChanged();
+  } finally { tauri.core = core; }
+  t.expect(!$("toast").hidden && $("toast").textContent.includes("changed outside Ambrotype"), `the note: ${$("toast").textContent}`);
+});
+
 await t.step("turning the setting off leaves no file", async () => {
   await agentControlSet(false);
   const info = await invoke("agent_control_get");

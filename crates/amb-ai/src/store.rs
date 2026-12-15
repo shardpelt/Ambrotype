@@ -9,6 +9,29 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+/// The biggest ONNX file `add_custom` takes: past this, tract's parse and
+/// optimise could use all of memory (no real mask model is near it; the
+/// biggest in the list is 224 MB).
+const MAX_CUSTOM_MODEL_BYTES: u64 = 1 << 30;
+
+/// The input sizes (pixels, a side) a model of the user's own may have.
+const CUSTOM_SIZES: std::ops::RangeInclusive<usize> = 16..=4096;
+
+/// The tasks whose models give a map the size of the photo, the only shape
+/// `add_custom` checks; the others' code reads their outputs by position.
+const CUSTOM_TASKS: [&str; 2] = ["subject", "people"];
+
+/// Whether a description from `custom/` is one `add_custom` could have
+/// written: its id is a plain `own-…` name (it becomes a file name) and its
+/// size is one the model code can divide by.
+fn valid(spec: &ModelSpec) -> bool {
+    spec.id.strip_prefix("own-").is_some_and(|r| {
+        !r.is_empty()
+            && r.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    }) && CUSTOM_SIZES.contains(&spec.input.size)
+}
+
 pub(super) fn known_task(task: &str) -> Result<(), String> {
     if TASKS.iter().any(|(t, _)| *t == task) {
         Ok(())
@@ -43,6 +66,7 @@ fn custom_specs(dir: &Path) -> Vec<ModelSpec> {
         .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
         .filter_map(|e| std::fs::read_to_string(e.path()).ok())
         .filter_map(|t| serde_json::from_str::<ModelSpec>(&t).ok())
+        .filter(valid)
         .map(|mut s| {
             s.custom = true;
             s.default = false;
@@ -292,8 +316,24 @@ pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
 pub fn add_custom(dir: &Path, file: &Path, m: CustomModel) -> Result<ModelSpec, String> {
     amb_presets::ai_free::check()?;
     known_task(&m.task)?;
-    if !(16..=4096).contains(&m.size) {
+    if !CUSTOM_TASKS.contains(&m.task.as_str()) {
+        return Err(format!(
+            "Your own models work for the subject and people tasks, not {}",
+            m.task
+        ));
+    }
+    if !CUSTOM_SIZES.contains(&m.size) {
         return Err(format!("size {} should be 16 to 4096 pixels", m.size));
+    }
+    let bytes = std::fs::metadata(file)
+        .map_err(|e| format!("{}: {e}", file.display()))?
+        .len();
+    if bytes > MAX_CUSTOM_MODEL_BYTES {
+        return Err(format!(
+            "{} is bigger than {} GB, more than a model for masks needs",
+            file.display(),
+            MAX_CUSTOM_MODEL_BYTES >> 30
+        ));
     }
     let slug: String = m
         .name
@@ -322,9 +362,7 @@ pub fn add_custom(dir: &Path, file: &Path, m: CustomModel) -> Result<ModelSpec, 
         by: String::new(),
         source: m.source,
         notes: String::new(),
-        bytes: std::fs::metadata(file)
-            .map_err(|e| format!("{}: {e}", file.display()))?
-            .len(),
+        bytes,
         sha256: sha256_file(file)?,
         urls: Vec::new(),
         seconds: 0.0,
@@ -346,13 +384,23 @@ pub fn add_custom(dir: &Path, file: &Path, m: CustomModel) -> Result<ModelSpec, 
         },
         custom: true,
     };
-    // It has to run before it's listed.
-    let model = load(file, &spec)?;
+    // It has to run before it's listed. A file that makes the model reader
+    // panic is an error too, not a crash.
     let grey = vec![0.5f32; spec.input.size * spec.input.size * 3];
-    let t = std::time::Instant::now();
-    run(&model, &spec, &grey)?;
+    let tried = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let model = load(file, &spec)?;
+        let t = std::time::Instant::now();
+        run(&model, &spec, &grey)?;
+        Ok::<f64, String>(t.elapsed().as_secs_f64())
+    }));
+    let took = tried.map_err(|_| {
+        format!(
+            "{} didn't load: the file isn't a model this can read",
+            spec.name
+        )
+    })??;
     let mut spec = spec;
-    spec.seconds = (t.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+    spec.seconds = (took * 10.0).round() / 10.0;
     std::fs::create_dir_all(dir.join("custom")).map_err(|e| e.to_string())?;
     std::fs::copy(file, file_of(dir, &spec.id)).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&spec).expect("plain spec");

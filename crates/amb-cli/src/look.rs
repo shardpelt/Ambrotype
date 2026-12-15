@@ -144,6 +144,7 @@ pub(crate) fn apply_result(
         preset.execute_all(&commands).map_err(|e| e.to_string())?;
         preset.save(Path::new(out)).map_err(|e| e.to_string())?;
     }
+    crate::edit::photo_exists(photo)?;
     let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
     let results = edit
         .state

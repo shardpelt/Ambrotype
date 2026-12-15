@@ -196,6 +196,14 @@ function wireGuided() {
     }
     drawGuides();
   });
+  // The system took the pointer: drop the line being drawn, keep the guides.
+  const cancelDrag = () => {
+    if (!gu.drag) return;
+    gu.drag = null;
+    renderGuidedPanel();
+  };
+  c.addEventListener("pointercancel", cancelDrag);
+  c.addEventListener("lostpointercapture", cancelDrag);
   c.addEventListener("pointerup", () => {
     const d = gu.drag;
     gu.drag = null;

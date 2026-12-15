@@ -186,6 +186,7 @@ async function wmkSave() {
   const mark = wmkRead();
   if (!name) return void (wmkField("status").textContent = t("Give the watermark a name."));
   if (!mark) return void (wmkField("status").textContent = t("Type some text or choose a logo first."));
+  if (wmk.saved.some((s) => s.name.toLowerCase() === name.toLowerCase()) && !(await askYes(t("Replace “{name}”?", { name })))) return;
   try {
     wmk.saved = await invoke("save_watermark", { name, mark });
     wmkFillAll(wmk.saved.find((s) => s.name.toLowerCase() === name.toLowerCase())?.name);
@@ -233,6 +234,15 @@ function wireWatermarkMaker() {
   wmkField("preview").addEventListener("click", wmkPlace);
   wmkField("saved").addEventListener("change", wmkPick);
   wmkField("save").addEventListener("click", () => wmkSave());
+  // Enter in a text box is its own: the name saves; the dialog's main button doesn't take it.
+  for (const id of ["text", "name"]) {
+    wmkField(id).addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (id === "name") wmkSave();
+    });
+  }
   wmkField("delete").addEventListener("click", () => wmkDelete());
   wmkField("close").addEventListener("click", wmkClose);
   $("wmk-dialog").addEventListener("cancel", wmkClose);

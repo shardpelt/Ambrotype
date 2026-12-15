@@ -360,6 +360,11 @@
  "AI-free mode is on: no AI model makes or changes your photos. Click to change it in Settings.": [
   "dialogs/ai-free.js"
  ],
+ "AI-free mode is on: this tool is off.": [
+  "tools/masks.js",
+  "tools/select.js",
+  "tools/spots.js"
+ ],
  "AI-free mode leaves out: {parts}.": [
   "dialogs/ai-free.js"
  ],
@@ -1126,6 +1131,9 @@
  ],
  "Bursts within": [
   "index.html"
+ ],
+ "Busy: wait for the last spot": [
+  "tools/spots.js"
  ],
  "Buttons": [
   "looks/editor-inspector.js"
@@ -1977,7 +1985,8 @@
   "develop/styles.js"
  ],
  "Delete the template “{name}”?": [
-  "collage/collage-tray.js"
+  "collage/collage-tray.js",
+  "library/organise.js"
  ],
  "Delete the watermark {name}?": [
   "dialogs/watermark-maker.js"
@@ -2812,6 +2821,9 @@
  ],
  "Flagged as rejected": [
   "develop/info.js"
+ ],
+ "Flagged {done} of {total}; stopped at {error}": [
+  "library/library-grid.js"
  ],
  "Flat log (ACEScct, keeps highlights)": [
   "index.html"
@@ -4354,6 +4366,9 @@
  "Move photos inside": [
   "index.html"
  ],
+ "Move the place of {photos} here?": [
+  "library/map-pins.js"
+ ],
  "Move the selected photos (or all shown) into folders by capture date": [
   "index.html"
  ],
@@ -5410,6 +5425,10 @@
  "Pick the ★ one, reject the others": [
   "library/duplicates.js"
  ],
+ "Pick {picked} and reject {rejected}? A flag you set on those photos is replaced.": [
+  "library/bursts.js",
+  "library/duplicates.js"
+ ],
  "Picked {picked}, rejected {rejected} (Filter → Rejected shows them; X and U change a flag)": [
   "library/bursts.js",
   "library/duplicates.js"
@@ -5448,6 +5467,9 @@
  ],
  "Place this spot in zone…": [
   "develop/print-aids.js"
+ ],
+ "Place {photos} here? {placed} already have a place.": [
+  "library/browse.js"
  ],
  "Placed {photos}": [
   "library/browse.js"
@@ -5951,6 +5973,12 @@
  "Remove {name}? Its folder is deleted.": [
   "dialogs/plugins.js"
  ],
+ "Remove “{name}”? It can be downloaded again.": [
+  "dialogs/models.js"
+ ],
+ "Remove “{name}”? Your own model is deleted from Ambrotype's folder.": [
+  "dialogs/models.js"
+ ],
  "Remove “{path}” from the library folders? Its photos leave the catalogue; the files stay where they are.": [
   "library/folders.js"
  ],
@@ -5998,6 +6026,14 @@
  ],
  "Replace the snapshot “{name}” with the edit as it is now?": [
   "develop/history.js"
+ ],
+ "Replace the template “{name}”?": [
+  "library/organise.js"
+ ],
+ "Replace “{name}”?": [
+  "dialogs/export.js",
+  "dialogs/plugins.js",
+  "dialogs/watermark-maker.js"
  ],
  "Report a bug, an idea, or a photo that looks different from Lightroom": [
   "index.html"
@@ -7132,6 +7168,9 @@
  "Stacked {bursts}, the best on top": [
   "library/bursts.js"
  ],
+ "Stacked {done} of {total}; stopped at {error}": [
+  "library/library-grid.js"
+ ],
  "Stacked {groups}": [
   "library/duplicates.js"
  ],
@@ -7198,6 +7237,7 @@
   "library/library-actions.js"
  ],
  "Stop": [
+  "core/core.js",
   "index.html"
  ],
  "Stop (T or Esc)": [
@@ -7502,6 +7542,9 @@
  ],
  "The effect {plugin} isn't installed.": [
   "tools/trip.js"
+ ],
+ "The export did not finish": [
+  "index.html"
  ],
  "The exposure stops at the end of its range, short of zone {zone}.": [
   "develop/print-aids.js"
@@ -8934,6 +8977,7 @@
  ],
  "{done} of {total}": [
   "library/batch-export.js",
+  "library/library-grid.js",
   "library/safety.js"
  ],
  "{done} of {total} · {folder}": [
@@ -8941,6 +8985,9 @@
  ],
  "{error} (offline?)": [
   "library/place-picker.js"
+ ],
+ "{error}. Replace it?": [
+  "develop/presets.js"
  ],
  "{field} saved": [
   "develop/info.js"
@@ -9328,6 +9375,7 @@
   "dialogs/plugins.js",
   "dialogs/print.js",
   "library/browse.js",
+  "library/bursts.js",
   "library/cleanup.js",
   "library/collections.js",
   "library/denoise.js",

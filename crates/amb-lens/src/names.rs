@@ -11,6 +11,20 @@
 /// Minimum score for a name to count as a match.
 pub(crate) const MIN_SCORE: f64 = 0.6;
 
+/// What the score is multiplied by when the two names give another aperture.
+const APERTURE_PENALTY: f64 = 0.7;
+/// ... and when one carries a version word (`II`, `mark`, `new`) the other
+/// does not: a later generation is another optical design.
+const VERSION_PENALTY: f64 = 0.5;
+
+/// Words and numerals that mark a generation of a lens.
+fn is_version(token: &str) -> bool {
+    matches!(
+        token,
+        "ii" | "iii" | "iv" | "v" | "vi" | "mark" | "new" | "old"
+    )
+}
+
 /// Normalised tokens of a lens (or maker) name.
 pub(crate) fn tokens(name: &str) -> Vec<String> {
     let lower = name.to_lowercase().replace("f/", "f");
@@ -152,7 +166,16 @@ pub(crate) fn score(profile: &[String], shot: &[String], makers: &[String]) -> O
     let p_ap: Vec<&str> = p.iter().filter_map(|t| aperture_key(t)).collect();
     let s_ap: Vec<&str> = s.iter().filter_map(|t| aperture_key(t)).collect();
     if !p_ap.is_empty() && !s_ap.is_empty() && !p_ap.iter().any(|a| s_ap.contains(a)) {
-        score *= 0.85;
+        score *= APERTURE_PENALTY;
+    }
+    let versions = |v: &[&String]| {
+        v.iter()
+            .filter(|t| is_version(t))
+            .map(|t| t.to_string())
+            .collect::<Vec<_>>()
+    };
+    if versions(&p) != versions(&s) {
+        score *= VERSION_PENALTY;
     }
     Some(score)
 }
@@ -219,5 +242,33 @@ mod tests {
             None
         );
         assert!(same_maker("NIKON CORPORATION", "Nikon"));
+    }
+
+    #[test]
+    fn another_generation_or_aperture_is_not_a_match() {
+        let makers = maker_words(["Sony", "Canon", "Nikon"]);
+        let pairs = [
+            ("FE 24-70mm F2.8 GM II", "Sony FE 24-70mm F2.8 GM"),
+            ("FE 24-70mm F2.8 GM", "Sony FE 24-70mm F2.8 GM II"),
+            (
+                "EF70-200mm f/2.8L IS III USM",
+                "Canon EF 70-200mm f/2.8L IS II USM",
+            ),
+            ("AF-S Nikkor 50mm f/1.8G", "Nikon AF-S Nikkor 50mm f/1.4G"),
+        ];
+        for (shot, profile) in pairs {
+            let got = score(&t(profile), &t(shot), &makers);
+            assert!(
+                got.is_none_or(|v| v < MIN_SCORE),
+                "{shot} vs {profile}: {got:?}"
+            );
+        }
+        // The same generation still matches.
+        let same = score(
+            &t("Sony FE 24-70mm F2.8 GM II"),
+            &t("FE 24-70mm F2.8 GM II"),
+            &makers,
+        );
+        assert!(same.unwrap() >= MIN_SCORE);
     }
 }

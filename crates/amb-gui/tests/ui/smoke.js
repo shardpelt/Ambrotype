@@ -742,6 +742,14 @@ await t.step("only a preset saved in the app can be deleted, to the trash", asyn
   renderPresets();
   const p = ui.presets.find((x) => x.name === "Own look");
   t.expect(p?.deletable, "a preset saved in the app can be deleted");
+  let again = "";
+  try {
+    await t.invoke("save_preset", { name: "Own look", group: "Tests" });
+  } catch (e) {
+    again = String(e);
+  }
+  t.expect(again.includes("already exists"), `the same name is not silently replaced: ${again}`);
+  await t.invoke("save_preset", { name: "Own look", group: "Tests", replace: true });
   const real = window.askYes;
   const asked = [];
   window.askYes = async (m) => { asked.push(m); return true; };

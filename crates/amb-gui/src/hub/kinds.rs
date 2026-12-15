@@ -467,11 +467,8 @@ pub fn install_interface(
         std::fs::write(tmp.join(HUB_SOURCE_FILE), source.to_string()).map_err(|e| e.to_string())
     })();
     let target = dir.join(name);
-    let done = staged.and_then(|()| {
-        // An update replaces the old files whole: none of them is kept.
-        let _ = std::fs::remove_dir_all(&target);
-        std::fs::rename(&tmp, &target).map_err(|e| e.to_string())
-    });
+    // An update replaces the old files whole, and the old copy goes only once the new one is in.
+    let done = staged.and_then(|()| crate::plugins::swap_dir(&tmp, &target));
     let _ = std::fs::remove_dir_all(&tmp);
     done.map(|()| target)
 }

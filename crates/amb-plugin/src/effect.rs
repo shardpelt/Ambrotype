@@ -142,6 +142,12 @@ impl Plugin {
             return native_pixels(f, &base, rgb, width, height, region, margin);
         }
         if self.manifest.whole {
+            if width * height > crate::MAX_WHOLE_PIXELS {
+                return Err(format!(
+                    "This effect needs the whole photo; the limit is {:.1} MP",
+                    crate::MAX_WHOLE_PIXELS as f64 / 1e6
+                ));
+            }
             let mut info = base.clone();
             info["x"] = region.x.into();
             info["y"] = region.y.into();

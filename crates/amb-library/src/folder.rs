@@ -198,34 +198,64 @@ pub fn photo_paths(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(ordered)
 }
 
+/// A photo with its folder relative to the walk's root.
+pub type TreePhotos = Vec<(PathBuf, String)>;
+
 /// The photos in `dir` and all its subfolders (hidden ones left out): the
 /// folder's own first, then each subfolder's in name order. Each comes with
 /// its folder relative to `dir` ("" for `dir`'s own, "2026-07/b" deeper).
-pub fn tree_paths(dir: &Path) -> Result<Vec<(PathBuf, String)>, String> {
-    let mut out: Vec<(PathBuf, String)> = photo_paths(dir)?
-        .into_iter()
-        .map(|p| (p, String::new()))
-        .collect();
+/// A subfolder that can't be read is skipped; `tree_paths_checked` names it.
+pub fn tree_paths(dir: &Path) -> Result<TreePhotos, String> {
+    tree_paths_checked(dir).map(|(photos, _)| photos)
+}
+
+/// `tree_paths`, and the subfolders that could not be read (their photos
+/// are not in the list, and are not known to be gone). Folder links are
+/// followed, each real folder once, so a link up the tree or to a sibling
+/// doesn't list its photos again.
+pub fn tree_paths_checked(dir: &Path) -> Result<(TreePhotos, Vec<PathBuf>), String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut unreadable = Vec::new();
+    let mut out = Vec::new();
+    walk(dir, "", &mut seen, &mut out, &mut unreadable)?;
+    Ok((out, unreadable))
+}
+
+/// One folder of `tree_paths_checked`; an error only when `dir` can't be listed.
+fn walk(
+    dir: &Path,
+    rel: &str,
+    seen: &mut std::collections::HashSet<PathBuf>,
+    out: &mut TreePhotos,
+    unreadable: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let mut photos = photo_paths(dir)?;
     let mut subdirs: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.is_dir() && !hidden(p))
         .collect();
+    seen.insert(std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()));
+    out.extend(photos.drain(..).map(|p| (p, rel.to_string())));
     subdirs.sort_by(|a, b| natural(&file_name(a), &file_name(b)));
     for sub in subdirs {
-        let folder = file_name(&sub);
-        // A folder that can't be read is skipped, not the whole tree.
-        for (p, inner) in tree_paths(&sub).unwrap_or_default() {
-            let rel = if inner.is_empty() {
-                folder.clone()
-            } else {
-                format!("{folder}/{inner}")
-            };
-            out.push((p, rel));
+        let real = std::fs::canonicalize(&sub).unwrap_or_else(|_| sub.clone());
+        if seen.contains(&real) {
+            continue;
+        }
+        let name = file_name(&sub);
+        let inner = if rel.is_empty() {
+            name
+        } else {
+            format!("{rel}/{name}")
+        };
+        // Named, not an error: the rest of the tree is still listed.
+        if walk(&sub, &inner, seen, out, unreadable).is_err() {
+            unreadable.push(sub);
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 fn file_name(p: &Path) -> String {
@@ -314,5 +344,50 @@ mod tests {
                 "IMG_10.NEF"
             ]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn folder_links_are_followed_once_and_an_unreadable_folder_is_named() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("amb-walk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let lib = dir.join("lib");
+        std::fs::create_dir_all(lib.join("a")).unwrap();
+        std::fs::create_dir_all(lib.join("locked")).unwrap();
+        std::fs::create_dir_all(dir.join("elsewhere")).unwrap();
+        for f in [
+            "lib/1.NEF",
+            "lib/a/2.NEF",
+            "elsewhere/3.NEF",
+            "lib/locked/4.NEF",
+        ] {
+            std::fs::write(dir.join(f), b"x").unwrap();
+        }
+        // A link up the tree, one to a sibling folder, and one that doubles a folder.
+        std::os::unix::fs::symlink(&lib, lib.join("a/up")).unwrap();
+        std::os::unix::fs::symlink(&lib, lib.join("loop")).unwrap();
+        std::os::unix::fs::symlink(dir.join("elsewhere"), lib.join("more")).unwrap();
+        std::os::unix::fs::symlink(lib.join("a"), lib.join("again")).unwrap();
+        let locked = lib.join("locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let readable = std::fs::read_dir(&locked).is_ok();
+        let walked = tree_paths_checked(&lib);
+        let plain = tree_paths(&lib);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let (found, skipped) = walked.unwrap();
+        let mut names: Vec<String> = found.iter().map(|(p, _)| file_name(p)).collect();
+        names.sort();
+        // Each real folder once; the linked sibling is a folder of the library.
+        let want: &[&str] = if readable {
+            &["1.NEF", "2.NEF", "3.NEF", "4.NEF"]
+        } else {
+            &["1.NEF", "2.NEF", "3.NEF"]
+        };
+        assert_eq!(names, want, "{found:?}");
+        assert_eq!(skipped.is_empty(), readable);
+        // The plain list is the same photos.
+        assert_eq!(plain.unwrap().len(), want.len());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

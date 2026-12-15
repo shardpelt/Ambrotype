@@ -73,6 +73,20 @@ pub(crate) fn edit(
     Ok(())
 }
 
+/// A refusal for a photo that isn't there (an `.xmp` itself may be new):
+/// a typo in a name would otherwise leave an orphan sidecar.
+pub(crate) fn photo_exists(target: &Path) -> Result<(), String> {
+    let is_xmp = target
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
+    if is_xmp || target.is_file() {
+        Ok(())
+    } else {
+        Err(format!("{}: no such photo", target.display()))
+    }
+}
+
 /// `amb do`: a compact edit line on a photo (or its sidecar, an `.xmp`
 /// itself), with a brief report.
 pub(crate) fn do_edits(
@@ -82,6 +96,7 @@ pub(crate) fn do_edits(
     ai_ok: bool,
     json: bool,
 ) -> Result<String, String> {
+    photo_exists(target)?;
     let commands = amb_library::edit::Commands {
         text: edits,
         compact: true,

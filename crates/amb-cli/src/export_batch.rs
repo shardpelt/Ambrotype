@@ -36,7 +36,7 @@ pub(crate) fn render_dir(
         export: export_settings(Path::new("out.jpg"), options)?,
     };
     let sources: Vec<PathBuf> = inputs.iter().map(PathBuf::from).collect();
-    let jobs = export_batch::plan(&sources, dir, &batch_options)?;
+    let (jobs, unread) = export_batch::plan_with_warnings(&sources, dir, &batch_options)?;
     if dry_run {
         if json {
             println!(
@@ -48,6 +48,9 @@ pub(crate) fn render_dir(
                 println!("{} -> {}", j.source.display(), j.out.display());
             }
             println!("{} photos would be written", jobs.len());
+            for w in &unread {
+                println!("warning: {w}");
+            }
         }
         return Ok(());
     }
@@ -60,13 +63,14 @@ pub(crate) fn render_dir(
         render_quiet(photo, out, export, options, &sources)
     };
     let progress = crate::progress::line(json, |done, total| format!("[{done}/{total}]"));
-    let report = export_batch::run(
+    let mut report = export_batch::run(
         &jobs,
         &batch_options,
         &render,
         &progress,
         &AtomicBool::new(false),
     );
+    report.warnings.splice(0..0, unread);
     if json {
         println!(
             "{}",

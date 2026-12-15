@@ -63,6 +63,7 @@ pub(crate) fn dust(
     } else {
         (amb_ops::dust::find_file(photo)?, "Dust and hairs")
     };
+    crate::edit::photo_exists(photo)?;
     let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
     let results = if found.commands.is_empty() {
         Vec::new()

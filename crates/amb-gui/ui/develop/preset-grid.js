@@ -127,6 +127,7 @@ async function pumpPresetThumbs() {
 
 // Another photo: the previews are made again for it.
 function presetsPhotoChanged() {
+  presetLibraryRefresh();
   if ((ui.info?.path ?? null) === presetGrid.photo) return;
   if (presetGrid.urls.size > 600) presetGrid.urls.clear();
   renderPresets();

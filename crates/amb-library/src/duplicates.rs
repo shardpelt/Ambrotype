@@ -22,22 +22,25 @@ use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Options {
+#[derive(Debug, Clone, Copy)]
+pub struct Options<'a> {
     /// Photos this close in time (seconds) are a burst; 0 leaves bursts out.
     pub burst_seconds: f64,
     /// Pictures whose fingerprints differ in at most this many of 64 bits
     /// are alike; 0 finds only identical files.
     pub max_bits: u32,
+    /// Set from outside to give up: `find` then returns no groups.
+    pub stop: Option<&'a AtomicBool>,
 }
 
-impl Default for Options {
+impl Default for Options<'_> {
     fn default() -> Self {
         Options {
             burst_seconds: 2.0,
             max_bits: 6,
+            stop: None,
         }
     }
 }
@@ -104,6 +107,9 @@ pub fn find(
         .par_iter()
         .map(|&i| {
             let mut p = prints[i].clone();
+            if options.stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
+                return (i, p);
+            }
             if p.dhash.is_none() {
                 if let Some(img) = thumb(&photos[i]) {
                     let grey = image::imageops::grayscale(&img);
@@ -126,6 +132,9 @@ pub fn find(
     );
     for (i, p) in measured {
         prints[i] = p;
+    }
+    if options.stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
+        return Vec::new();
     }
     group(&photos, &records, &prints, &sizes, options)
 }
@@ -451,6 +460,7 @@ mod tests {
             Options {
                 burst_seconds: 0.0,
                 max_bits: 0,
+                stop: None,
             },
         );
         assert_eq!(strict.len(), 1);

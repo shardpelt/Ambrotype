@@ -134,11 +134,13 @@ pub fn add(
     let radius = clamp("radius", s.radius, 0.001, 0.5, clamped);
     let feather = clamp("feather", s.feather, 0.0, 100.0, clamped) / 100.0;
     let opacity = clamp("opacity", s.opacity, 1.0, 100.0, clamped) / 100.0;
+    // A click past the photo's edge puts the spot on the edge.
+    let on_photo = |p: [f64; 2]| (crate::masks::in_frame(p[0]), crate::masks::in_frame(p[1]));
     let mut area = retouch::new_area(
         kind,
-        (s.at[0], s.at[1]),
+        on_photo(s.at),
         radius,
-        s.source.map(|p| (p[0], p[1])),
+        s.source.map(on_photo),
         s.source_auto,
         feather,
         opacity,
@@ -152,22 +154,22 @@ pub fn add(
                 "a brushed spot needs two or more [x, y] points",
             ));
         }
-        if !crate::masks::near_frame(points.iter().flatten().copied()) {
-            return Err(invalid(
-                "points",
-                "Stroke points are fractions of the frame, from 0 to 1.",
-            ));
-        }
         // The same stroke format as a brush mask; the spot's own Feather
         // gives the brush's softness.
         let dabs = if s.separate {
             if points.len() > crate::masks::MAX_DABS {
                 return Err(invalid(
                     "points",
-                    format!("a spot may have at most {} dabs", crate::masks::MAX_DABS),
+                    format!(
+                        "a spot may have at most {} dabs; send fewer, or add several spots",
+                        crate::masks::MAX_DABS
+                    ),
                 ));
             }
-            points.iter().map(|p| (p[0], p[1])).collect()
+            points
+                .iter()
+                .map(|p| (crate::masks::in_frame(p[0]), crate::masks::in_frame(p[1])))
+                .collect()
         } else {
             crate::masks::dabs_along(points, radius)?
         };
@@ -631,6 +633,45 @@ mod tests {
                 &mut clamped
             )
             .is_err()
+        );
+    }
+
+    #[test]
+    fn a_spot_or_stroke_past_the_photo_is_clipped_to_it() {
+        let mut s = BTreeMap::new();
+        let mut clamped = Vec::new();
+        let round = NewSpot {
+            source: Some([-3.0, 0.5]),
+            ..spot([-0.3, 2.0])
+        };
+        add(&mut s, &round, &mut clamped).unwrap();
+        let d = describe(&s);
+        assert_eq!(d["spots"][0]["at"], json!([0.0, 1.0]));
+        assert_eq!(d["spots"][0]["source"], json!([0.0, 0.5]));
+        let mut s = BTreeMap::new();
+        let stroke = [[0.5, 0.5], [1e9, -1e9]];
+        let brushed = NewSpot {
+            points: Some(&stroke),
+            ..spot([0.5, 0.5])
+        };
+        add(&mut s, &brushed, &mut clamped).unwrap();
+        let Value::Seq(areas) = &s[RETOUCH_TAG] else {
+            panic!()
+        };
+        let Value::Struct(a) = &areas[0] else {
+            panic!()
+        };
+        let comps = retouch::shape_components(a);
+        let Some(Value::Seq(dabs)) = comps[0].get("Dabs") else {
+            panic!()
+        };
+        let in_photo = |v: f64| (0.0..=1.0).contains(&v);
+        assert!(dabs.len() > 2);
+        assert!(
+            dabs.iter()
+                .filter_map(Value::as_str)
+                .filter_map(masks::parse_dab)
+                .all(|(x, y)| in_photo(x) && in_photo(y))
         );
     }
 

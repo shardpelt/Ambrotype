@@ -7,7 +7,7 @@
 // sidecar as usual; a later change in Lightroom shows again.
 "use strict";
 
-const lrin = { list: [], open: new Set(), seen: new Set() };
+const lrin = { list: [], open: new Set(), seen: new Set(), seq: 0 };
 
 async function loadLightroom() {
   try {
@@ -125,8 +125,11 @@ async function closeLightroomCatalogue(c) {
 
 // A catalogue's collection in the grid (read-only: it's Lightroom's).
 async function showLightroomCollection(c, name) {
+  // Two quick clicks: only the last answer is shown.
+  const seq = ++lrin.seq;
   try {
     const view = await invoke("lightroom_collection", { catalogue: c.catalogue, name });
+    if (seq !== lrin.seq) return;
     lib.collection = null;
     lib.smart = null;
     lib.lightroom = { catalogue: c.catalogue, name };

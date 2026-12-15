@@ -492,18 +492,23 @@ const ASK_WITHIN_LINES: usize = 12;
 /// collection, template, …) asks first with `askYes`, a few lines above the
 /// call, so neither a slip nor an AI agent driving the editor deletes without
 /// the person saying yes. The commands that delete: a name with `delete` or
-/// `trash` in it, and these two.
+/// `trash` in it, and these three (`ai_model_remove` is reached through `modelAction`).
 #[test]
 fn every_delete_asks_first() {
-    const ALSO: [&str; 2] = ["remove_plugin", "remove_library_folder"];
+    const ALSO: [&str; 3] = ["remove_plugin", "remove_library_folder", "ai_model_remove"];
     let mut silent = Vec::new();
     for (path, text) in ui_text("js") {
         let lines: Vec<&str> = text.lines().collect();
         for (i, line) in lines.iter().enumerate() {
-            let Some(at) = line.find("invoke(\"") else {
+            // `modelAction("…")` passes a command name on to `invoke`.
+            let Some(at) = line
+                .find("invoke(\"")
+                .map(|a| a + 8)
+                .or_else(|| line.find("modelAction(\"").map(|a| a + 13))
+            else {
                 continue;
             };
-            let name: String = line[at + 8..]
+            let name: String = line[at..]
                 .chars()
                 .take_while(|c| c.is_ascii_lowercase() || *c == '_')
                 .collect();

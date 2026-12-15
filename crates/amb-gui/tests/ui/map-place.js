@@ -41,9 +41,31 @@ await t.step("a pin of several photos drags too, and every photo gets the new pl
   const pin = document.querySelector(".map-pin:not(.one)");
   const r = pin.getBoundingClientRect();
   const at = (dx, dy) => ({ clientX: r.left + r.width / 2 + dx, clientY: r.top + r.height / 2 + dy, button: 0, pointerId: 9, bubbles: true });
-  pin.dispatchEvent(new PointerEvent("pointerdown", at(0, 0)));
-  pin.dispatchEvent(new PointerEvent("pointermove", at(60, 40)));
-  pin.dispatchEvent(new PointerEvent("pointerup", at(60, 40)));
+  const drag = () => {
+    pin.dispatchEvent(new PointerEvent("pointerdown", at(0, 0)));
+    pin.dispatchEvent(new PointerEvent("pointermove", at(60, 40)));
+    pin.dispatchEvent(new PointerEvent("pointerup", at(60, 40)));
+  };
+  // Moving many photos' places asks first; no leaves them where they were.
+  const realAsk = window.askYes;
+  const asked = [];
+  window.askYes = async (m) => (asked.push(m), false);
+  try {
+    drag();
+    await t.until("the question", () => asked.length === 1);
+    await t.sleep(300);
+    t.expect(paths.every((q) => Math.abs(libPhoto(q).gps[1] - 2.2945) < 1e-6), "a no keeps the places");
+    window.askYes = async (m) => (asked.push(m), true);
+    await t.until("the pin back", () => document.querySelector(".map-pin:not(.one)") && !document.querySelector(".map-pin.dragging"));
+    const again = document.querySelector(".map-pin:not(.one)").getBoundingClientRect();
+    const pin2 = document.querySelector(".map-pin:not(.one)");
+    const at2 = (dx, dy) => ({ clientX: again.left + again.width / 2 + dx, clientY: again.top + again.height / 2 + dy, button: 0, pointerId: 9, bubbles: true });
+    pin2.dispatchEvent(new PointerEvent("pointerdown", at2(0, 0)));
+    pin2.dispatchEvent(new PointerEvent("pointermove", at2(60, 40)));
+    pin2.dispatchEvent(new PointerEvent("pointerup", at2(60, 40)));
+  } finally {
+    window.askYes = realAsk;
+  }
   await t.until("the places saved", () => paths.every((q) => Math.abs(libPhoto(q).gps[1] - 2.2945) > 1e-4));
   const [a, b] = paths.map((q) => libPhoto(q).gps);
   t.expect(Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6 && a[1] > 2.2945, "both at the new place, right of the old");
@@ -66,4 +88,34 @@ await t.step("Add place names is a key action and a button on the Map; names sho
   photoChanged(p.path, { city: "Paris", state: null, country: "France" });
   t.expect(placeNamesText(libPhoto(p.path)) === "Paris, France", "City, Country");
   t.expect(libPhoto(p.path).city === "Paris", "the library copy has the city, which the grid's search reads");
+});
+
+await t.step("a right-click on the Map asks before it replaces a place", async () => {
+  const path = lib.photos[0].path;
+  await placePhotos([path], "48.858400,2.294500");
+  select(path, "only");
+  const map = document.querySelector("#library-view .map");
+  const r = map.getBoundingClientRect();
+  const rightClick = () => map.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + r.width * 0.7, clientY: r.top + r.height * 0.7 }));
+  const realAsk = window.askYes;
+  const asked = [];
+  window.askYes = async (m) => (asked.push(m), false);
+  try {
+    rightClick();
+    await t.until("the question", () => asked.length === 1);
+    await t.sleep(300);
+    t.expect(Math.abs(libPhoto(path).gps[0] - 48.8584) < 1e-6, "a no keeps the place");
+    window.askYes = async (m) => (asked.push(m), true);
+    rightClick();
+    await t.until("the place replaced", () => Math.abs(libPhoto(path).gps[0] - 48.8584) > 1e-3);
+    // No place yet: nothing to overwrite, so no question.
+    await placePhotos([path], "");
+    const n = asked.length;
+    rightClick();
+    await t.until("placed without a question", () => libPhoto(path).gps);
+    t.expect(asked.length === n, "no question for a photo with no place");
+  } finally {
+    window.askYes = realAsk;
+  }
+  await placePhotos([path], "");
 });

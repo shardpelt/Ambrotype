@@ -148,7 +148,9 @@ pub(crate) async fn library_place_names(
     replace: bool,
     app: tauri::AppHandle,
 ) -> Res<PlaceNamesResult> {
+    let run = jobs::PLACES.start()?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _run = run;
         let paths: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
         let progress = crate::progress::throttled(&app, "place-names-progress");
         let report = amb_library::places::add_names(

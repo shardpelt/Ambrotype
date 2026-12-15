@@ -155,7 +155,7 @@ pub struct Operand {
 
 /// `C[b, m, n] = Σk A[b, m, k] · B[b, k, n]`, each addressed by strides; the
 /// output `C` is a new buffer of `out_len` floats.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct MatMul {
     pub m: usize,
     pub n: usize,
@@ -166,6 +166,21 @@ pub struct MatMul {
     pub b: Operand,
     pub c: Operand,
     pub out_len: usize,
+}
+
+/// Most workgroups wgpu allows in one dimension of a dispatch.
+const MAX_WORKGROUPS: usize = 65_535;
+/// Output columns (or rows) one workgroup of the conv and matmul kernels covers.
+const KERNEL_TILE: usize = 64;
+
+impl MatMul {
+    /// Whether the product's dispatch fits wgpu's limit per dimension; the
+    /// kernel does not wrap into another one, so a bigger one stays on the CPU.
+    pub fn fits_dispatch(&self) -> bool {
+        self.n.div_ceil(KERNEL_TILE) <= MAX_WORKGROUPS
+            && self.m.div_ceil(KERNEL_TILE) <= MAX_WORKGROUPS
+            && self.batch.iter().product::<usize>() <= MAX_WORKGROUPS
+    }
 }
 
 /// A 2-D convolution (or pooling) of an NCHW input; a 1-D one has `h = 1`.
@@ -188,6 +203,15 @@ pub struct Conv {
 }
 
 impl Conv {
+    /// Whether the convolution's dispatch fits wgpu's limit per dimension
+    /// (see [`MatMul::fits_dispatch`]).
+    pub fn fits_dispatch(&self) -> bool {
+        let g = self.group.max(1);
+        (self.n * self.oh * self.ow).div_ceil(KERNEL_TILE) <= MAX_WORKGROUPS
+            && (self.o / g).div_ceil(KERNEL_TILE) <= MAX_WORKGROUPS
+            && g <= MAX_WORKGROUPS
+    }
+
     pub(super) fn params(&self) -> Vec<i32> {
         let g = self.group.max(1);
         let mut p = vec![

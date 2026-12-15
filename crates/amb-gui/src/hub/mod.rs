@@ -401,29 +401,52 @@ pub fn browse(index_url: &str, mine: Mine<'_>) -> Result<Vec<HubEntry>, String> 
             mine.insert(id, have);
         }
     }
-    Ok(items
-        .into_par_iter()
-        .map(|item| {
-            let (data, error) = match fetch_item(index_url, &item) {
-                Ok(mut d) => {
-                    // A theme may give only a few colours; preview it whole.
-                    if item.kind == "theme" {
-                        looks::complete_theme(&mut d);
+    Ok(on_hub_pool(|| {
+        items
+            .into_par_iter()
+            .map(|item| {
+                let (data, error) = match fetch_item(index_url, &item) {
+                    Ok(mut d) => {
+                        // A theme may give only a few colours; preview it whole.
+                        if item.kind == "theme" {
+                            looks::complete_theme(&mut d);
+                        }
+                        (Some(d), None)
                     }
-                    (Some(d), None)
+                    Err(e) => (None, Some(e)),
+                };
+                let have = mine.get(&item.id);
+                HubEntry {
+                    installed: have.map(|(id, _)| id.clone()),
+                    update: have.is_some_and(|(_, sha)| !sha.eq_ignore_ascii_case(&item.sha256)),
+                    item,
+                    data,
+                    error,
                 }
-                Err(e) => (None, Some(e)),
-            };
-            let have = mine.get(&item.id);
-            HubEntry {
-                installed: have.map(|(id, _)| id.clone()),
-                update: have.is_some_and(|(_, sha)| !sha.eq_ignore_ascii_case(&item.sha256)),
-                item,
-                data,
-                error,
-            }
-        })
-        .collect())
+            })
+            .collect()
+    }))
+}
+
+/// Threads for the hub's network waits: a slow hub holds these two, not the
+/// pool the editor's previews and exports run on.
+const HUB_FETCH_THREADS: usize = 2;
+
+/// Run `f` so that its `par_iter`s use the hub's own small pool (on the
+/// caller's thread when the pool can't be made).
+fn on_hub_pool<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    static POOL: std::sync::OnceLock<Option<rayon::ThreadPool>> = std::sync::OnceLock::new();
+    let pool = POOL.get_or_init(|| {
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(HUB_FETCH_THREADS)
+            .thread_name(|i| format!("hub-fetch-{i}"))
+            .build()
+            .ok()
+    });
+    match pool {
+        Some(p) => p.install(f),
+        None => f(),
+    }
 }
 
 /// Install (or update) one look from the hub as one of the user's.

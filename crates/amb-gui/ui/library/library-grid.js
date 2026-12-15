@@ -136,19 +136,63 @@ async function unstackSelection() {
 }
 
 // Write stacks: `[tops, rest]` path lists into stack `id` ("" for none).
-async function setStacks([tops, rest], id) {
+// Throws on the first failure.
+async function writeStacks([tops, rest], id) {
   for (const [paths, top] of [[tops, true], [rest, false]]) {
     if (!paths.length) continue;
-    try {
-      const updates = await setInfo(paths, { stack: { id, top: id ? top : false } });
-      for (const u of updates) {
-        const p = libPhoto(u.path);
-        if (p) p.stack = u.info.stack ?? null;
-      }
-    } catch (e) {
-      showError(e);
+    const updates = await setInfo(paths, { stack: { id, top: id ? top : false } });
+    for (const u of updates) {
+      const p = libPhoto(u.path);
+      if (p) p.stack = u.info.stack ?? null;
     }
   }
+}
+
+async function setStacks(groups, id) {
+  try {
+    await writeStacks(groups, id);
+  } catch (e) {
+    showError(e);
+  }
+}
+
+// How many photos or groups a bulk job sends between two progress lines.
+const BULK_CHUNK = 200;
+
+// Stack many groups, `[[tops, rest], id]` each. Stops at the first error and
+// says how far it got, so a drive that went away isn't 30,000 toasts.
+async function stackGroups(items) {
+  for (const [done, [groups, id]] of items.entries()) {
+    if (done % BULK_CHUNK === 0) status(t("{done} of {total}", { done: done.toLocaleString(), total: items.length.toLocaleString() }));
+    try {
+      await writeStacks(groups, id);
+    } catch (e) {
+      toast(t("Stacked {done} of {total}; stopped at {error}", { done: done.toLocaleString(), total: items.length.toLocaleString(), error: t(String(e)) }), true);
+      return done;
+    }
+  }
+  return items.length;
+}
+
+// Pick the first of each group and reject the rest, BULK_CHUNK photos at a
+// time. True when all were written; on an error the count so far is shown.
+async function flagPickReject(keep, rest) {
+  const total = keep.length + rest.length;
+  let done = 0;
+  for (const [paths, flag] of [[keep, "pick"], [rest, "reject"]]) {
+    for (let i = 0; i < paths.length; i += BULK_CHUNK) {
+      status(t("{done} of {total}", { done: done.toLocaleString(), total: total.toLocaleString() }));
+      try {
+        const chunk = paths.slice(i, i + BULK_CHUNK);
+        for (const u of await setInfo(chunk, { flag })) photoChanged(u.path, { flag: u.info.flag ?? null });
+        done += chunk.length;
+      } catch (e) {
+        toast(t("Flagged {done} of {total}; stopped at {error}", { done: done.toLocaleString(), total: total.toLocaleString(), error: t(String(e)) }), true);
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 // Stack the shown photos taken within `seconds` of the one before, by capture time.
@@ -165,9 +209,7 @@ async function autoStack() {
     else groups.push([p]);
   }
   const stacks = groups.filter((g) => g.length > 1);
-  for (const [i, g] of stacks.entries()) {
-    await setStacks([[g[0].path], g.slice(1).map((p) => p.path)], `s${Date.now().toString(36)}${i}`);
-  }
+  await stackGroups(stacks.map((g, i) => [[[g[0].path], g.slice(1).map((p) => p.path)], `s${Date.now().toString(36)}${i}`]));
   status(stacks.length ? t("Made {stacks} of {n} photos", { stacks: plural(stacks.length, "stack"), n: stacks.reduce((n, g) => n + g.length, 0) }) : t("No photos close enough in time to stack"));
   renderLibrary();
 }
@@ -187,12 +229,12 @@ async function renderSubfolders() {
   lib.dirs = [];
   renderRange(true);
   // Only for one folder on its own (not a collection, All photos or a search).
-  if (!dir || lib.collection || lib.smart || lib.more.length) return;
+  if (!dir || lib.collection || lib.smart || lib.lightroom || lib.more.length) return;
   let subs = [];
   try {
     subs = await invoke("library_subfolders", { dir });
   } catch { /* none shown */ }
-  if (lib.dir !== dir || lib.collection || lib.smart) return;
+  if (lib.dir !== dir || lib.collection || lib.smart || lib.lightroom) return;
   const sep = dir.includes("\\") ? "\\" : "/";
   const trimmed = dir.replace(/[\\/]+$/, "");
   const parent = trimmed.includes(sep) ? trimmed.slice(0, trimmed.lastIndexOf(sep)) || sep : null;
@@ -217,7 +259,7 @@ function renderLibrary() {
   applyView();
   // A folder or collection shown is a step for Back.
   navNote();
-  if (lib.collection || lib.smart) lib.dirs = [];
+  if (lib.collection || lib.smart || lib.lightroom) lib.dirs = [];
   const grid = $("library-grid");
   lib.near?.stop();
   lib.queue.clear();

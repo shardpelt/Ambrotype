@@ -37,6 +37,22 @@ impl Default for ReplayOptions {
     }
 }
 
+/// The video's long side, in pixels, and its frame rate: what `replay`
+/// accepts, whoever calls it (the editor, `amb`, an agent).
+const EDGE_RANGE: (usize, usize) = (240, 4096);
+const FPS_RANGE: (u32, u32) = (1, 60);
+
+impl ReplayOptions {
+    /// These options within the ranges above.
+    fn clamped(self) -> ReplayOptions {
+        ReplayOptions {
+            long_edge: self.long_edge.clamp(EDGE_RANGE.0, EDGE_RANGE.1),
+            fps: self.fps.clamp(FPS_RANGE.0, FPS_RANGE.1),
+            ..self
+        }
+    }
+}
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Replay {
     /// Where it was written (set by the caller that knows).
@@ -161,6 +177,8 @@ pub fn replay(
     gpu: Option<&amb_gpu::Gpu>,
     progress: &dyn Fn(usize, usize),
 ) -> Result<Replay, String> {
+    let o = &o.clamped();
+    crate::output::refuse_own_files(&[photo], out)?;
     let sidecar = amb_engine::sidecar_path(photo);
     let state = DevelopState::load(&sidecar).map_err(|e| format!("{}: {e}", sidecar.display()))?;
     let (original, steps) = steps(&state);
@@ -269,6 +287,27 @@ fn fit(img: &Image, w: usize, h: usize) -> Vec<u8> {
 mod tests {
     use super::*;
     use amb_protocol::Command;
+
+    #[test]
+    fn sizes_are_clamped_and_the_video_never_replaces_its_photo() {
+        let o = ReplayOptions {
+            long_edge: 100_000,
+            fps: 0,
+            captions: true,
+        }
+        .clamped();
+        assert_eq!((o.long_edge, o.fps), (EDGE_RANGE.1, FPS_RANGE.0));
+        let o = ReplayOptions {
+            long_edge: 0,
+            fps: 1000,
+            captions: true,
+        }
+        .clamped();
+        assert_eq!((o.long_edge, o.fps), (EDGE_RANGE.0, FPS_RANGE.1));
+        let photo = Path::new("/nonexistent-dir/a.dng");
+        let e = replay(photo, photo, &ReplayOptions::default(), None, &|_, _| {}).unwrap_err();
+        assert!(e.contains("would replace"), "{e}");
+    }
 
     #[test]
     fn history_becomes_the_settings_at_each_step() {

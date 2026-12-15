@@ -282,3 +282,70 @@ fn a_rename_carries_on_past_a_sidecar_it_cannot_write() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_path_with_thousands_of_parts_is_cut_to_the_depth_limit() {
+    let long = vec!["a"; 5_000].join("|");
+    assert_eq!(parse_path(&long).len(), MAX_KEYWORD_DEPTH);
+    // The tree built from a sidecar holding it is that deep, not deeper.
+    let mut i = PhotoInfo::default();
+    i.keyword_paths.push(long);
+    let nodes = tree([&i], &Synonyms::default());
+    let mut depth = 0;
+    let mut level = &nodes;
+    while let Some(n) = level.first() {
+        depth += 1;
+        level = &n.children;
+    }
+    assert_eq!(depth, MAX_KEYWORD_DEPTH);
+}
+
+#[test]
+fn several_edits_go_through_in_one_pass_and_see_each_other() {
+    let dir = std::env::temp_dir().join(format!("amb-kwmany-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let ramp = amb_testkit::patterns::generate("ramp").unwrap();
+    let a = dir.join("a.dng");
+    amb_testkit::dng::write(&a, &ramp, &Default::default()).unwrap();
+    crate::info::change_info(
+        &a,
+        &InfoChange {
+            add_keywords: vec!["cat".into()],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let cat = Catalog::in_memory();
+    cat.scan(std::slice::from_ref(&dir)).unwrap();
+    let rename = |from: &str, to: &str| Edit::Rename {
+        from: from.into(),
+        to: to.into(),
+    };
+    // cat becomes feline, then feline becomes animal: the second edit finds
+    // what the first made, and the photo is written once for each.
+    let edits = [rename("cat", "feline"), rename("feline", "animal")];
+    let written = std::cell::Cell::new(0);
+    let write = |p: &Path, e: &Edit| {
+        written.set(written.get() + 1);
+        crate::info::change_info(
+            p,
+            &InfoChange {
+                keyword_edit: Some(e.clone()),
+                ..Default::default()
+            },
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    };
+    let seen = std::sync::Mutex::new(Vec::new());
+    let report = apply_edits(&cat, &edits, false, &write, &|d, t| {
+        seen.lock().unwrap().push((d, t))
+    })
+    .unwrap();
+    assert_eq!((report.changed.len(), written.get()), (1, 2));
+    assert!(report.errors.is_empty());
+    assert_eq!(crate::info::read_info(&a).keywords, ["animal"]);
+    assert_eq!(*seen.lock().unwrap(), [(1, 1)]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

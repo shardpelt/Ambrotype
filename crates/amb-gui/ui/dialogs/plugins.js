@@ -188,6 +188,8 @@ async function saveRecipe() {
     $("plugin-recipe-name").focus();
     return toast(t("Give the recipe a name first."), true);
   }
+  const have = (pluginUi.recipes[p.id] ?? []).some((r) => r.name.toLowerCase() === name.toLowerCase());
+  if (have && !(await askYes(t("Replace “{name}”?", { name })))) return;
   try {
     pluginUi.recipes = await invoke("save_plugin_recipe", { id: p.id, name, params: paramValues(p) });
     pluginUi.recipe.set(p.id, `u:${name}`);
@@ -404,6 +406,12 @@ function wirePlugins() {
   });
   $("plugin-recipe").addEventListener("change", pickRecipe);
   $("plugin-recipe-save").addEventListener("click", saveRecipe);
+  $("plugin-recipe-name").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    e.stopPropagation();
+    saveRecipe();
+  });
   $("plugin-recipe-delete").addEventListener("click", deleteRecipe);
   $("plugin-as-preset").addEventListener("click", () => {
     const v = pluginUi.recipe.get(pluginUi.selected) ?? "";

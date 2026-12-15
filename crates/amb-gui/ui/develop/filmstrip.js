@@ -22,6 +22,7 @@ const strip = {
   hidden: false,
   selected: new Set(), // paths picked with Ctrl- or Shift-click
   anchor: null,        // where a Shift-click range starts
+  loading: 0,          // counts loadFolder calls: only the newest answer is kept
 };
 
 const stripIndex = {};
@@ -127,9 +128,13 @@ async function loadFolder(path, force = false) {
   const dir = dirOf(path);
   if (!force && dir === strip.dir && strip.photos.some((p) => p.path === path)) return markCurrent();
   strip.dir = dir;
+  const seq = ++strip.loading;
   try {
-    strip.photos = await stripPhotos(await invoke("folder_photos", { path }));
+    const photos = await stripPhotos(await invoke("folder_photos", { path }));
+    if (seq !== strip.loading) return;
+    strip.photos = photos;
   } catch (e) {
+    if (seq !== strip.loading) return;
     strip.photos = [];
     toast(t("Couldn't list the folder: {why}", { why: e }), true);
   }
@@ -198,7 +203,7 @@ function stripCell(p) {
     rateFromStrip(p, k);
   });
   const label = el("span", { class: "film-label", hidden: !p.label, title: p.label ? t("{colour} label", { colour: t(p.label) }) : "" });
-  if (p.label) label.style.background = LABEL_COLOURS[p.label] ?? "var(--muted)";
+  if (p.label) label.style.background = (Object.hasOwn(LABEL_COLOURS, p.label) ? LABEL_COLOURS[p.label] : "var(--muted)");
   const flag = el("span", { class: "film-flag" });
   showFlag(flag, p.flag);
   const img = el("img", { alt: "", draggable: "false" });
@@ -318,7 +323,7 @@ function stripUpdate(path, { rating, label, edited, keywords, flag, gps } = {}) 
     p.label = label;
     const mark = cell.querySelector(".film-label");
     mark.hidden = !label;
-    mark.style.background = label ? LABEL_COLOURS[label] ?? "var(--muted)" : "";
+    mark.style.background = label ? (Object.hasOwn(LABEL_COLOURS, label) ? LABEL_COLOURS[label] : "var(--muted)") : "";
   }
   if (edited !== undefined) {
     p.edited = edited;

@@ -122,9 +122,10 @@ fn shot_of(m: &amb_engine::raw::PhotoMetadata) -> Shot {
         camera: Some(camera).filter(|c| !c.is_empty()),
         lens: m.lens_model.clone().filter(|l| !l.trim().is_empty()),
         iso: m.iso,
-        aperture: ratio(m.fnumber),
+        // Adapted lenses write 0/1: not known, not f/0.
+        aperture: ratio(m.fnumber).filter(|v| *v > 0.0),
         shutter: ratio(m.exposure_time),
-        focal: ratio(m.focal_length),
+        focal: ratio(m.focal_length).filter(|v| *v > 0.0),
         camera_gps: m.gps.as_ref().and_then(|g| {
             let deg = |(r, dms): &(String, [(u32, u32); 3]), neg: &str| {
                 let [d, m, s] = dms.map(|v| ratio(Some(v)));
@@ -171,6 +172,9 @@ pub struct Indexed {
     pub forgotten: usize,
     /// The folder couldn't be reached; nothing was changed.
     pub offline: bool,
+    /// Subfolders that couldn't be read: their photos were left as they
+    /// were, and the folder is not marked as read whole.
+    pub unreadable: usize,
 }
 
 /// How many photos are indexed at a time between progress reports.
@@ -189,6 +193,8 @@ pub struct Catalog {
     fts: bool,
     /// Where a damaged catalogue file was moved to when this one replaced it.
     damaged: Option<PathBuf>,
+    /// Counts the changes this process made to the photos' rows (see [`Catalog::changes`]).
+    changes: std::sync::atomic::AtomicU64,
 }
 
 /// Whether SQLite says the file is not a catalogue it can read at all.
@@ -355,6 +361,7 @@ impl Catalog {
             db: Mutex::new(db),
             fts,
             damaged: None,
+            changes: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -436,7 +443,21 @@ impl Catalog {
             .collect()
     }
 
+    /// How many times this process has stored, forgotten or replaced photos'
+    /// rows: a background job compares it with the last value it saw and
+    /// skips its pass when nothing changed. (Another process's changes
+    /// aren't counted; the job is then a pass late, not wrong.)
+    pub fn changes(&self) -> u64 {
+        self.changes.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn changed(&self) {
+        self.changes
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
     fn store<'a>(&self, rows: impl Iterator<Item = (&'a PathBuf, Stamp, &'a Record)>) {
+        self.changed();
         let mut db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(tx) = db.transaction() else { return };
         {
@@ -510,6 +531,22 @@ impl Catalog {
         self.entries("", Vec::new()).unwrap_or_default()
     }
 
+    /// The photos in `folder` (and its subfolders when `subfolders`), as
+    /// [`Catalog::all`] gives them, from one query on the folder column: a
+    /// caller that wants one folder doesn't parse the whole catalogue.
+    pub fn entries_in(&self, folder: &Path, subfolders: bool) -> Vec<Entry> {
+        let (f, prefix) = folder_and_prefix(folder);
+        let found = if subfolders {
+            self.entries(
+                "folder = ?1 OR substr(folder, 1, length(?2)) = ?2",
+                vec![f.into(), prefix.into()],
+            )
+        } else {
+            self.entries("folder = ?1", vec![f.into()])
+        };
+        found.unwrap_or_default()
+    }
+
     /// The photos whose row meets the SQL `condition` (all when empty), in
     /// the order of [`Catalog::all`]; `None` when the query can't run.
     fn entries(&self, condition: &str, args: Vec<rusqlite::types::Value>) -> Option<Vec<Entry>> {
@@ -578,10 +615,8 @@ impl Catalog {
                 ..Default::default()
             });
         }
-        let paths: Vec<PathBuf> = crate::folder::tree_paths(root)?
-            .into_iter()
-            .map(|(p, _)| p)
-            .collect();
+        let (listed, unreadable) = crate::folder::tree_paths_checked(root)?;
+        let paths: Vec<PathBuf> = listed.into_iter().map(|(p, _)| p).collect();
         let mut read = 0;
         progress(0, paths.len());
         for (i, chunk) in paths.chunks(INDEX_CHUNK).enumerate() {
@@ -597,14 +632,19 @@ impl Catalog {
             .into_iter()
             .filter(|p| !seen.contains(p))
             .map(PathBuf::from)
+            // A folder that couldn't be read hasn't lost its photos.
+            .filter(|p| !unreadable.iter().any(|u| p.starts_with(u)))
             .collect();
         self.forget(&gone);
-        self.mark_indexed(root);
+        if unreadable.is_empty() {
+            self.mark_indexed(root);
+        }
         Ok(Indexed {
             photos: paths.len(),
             read,
             forgotten: gone.len(),
             offline: false,
+            unreadable: unreadable.len(),
         })
     }
 
@@ -659,6 +699,7 @@ impl Catalog {
         if photos.is_empty() {
             return;
         }
+        self.changed();
         let mut db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(tx) = db.transaction() else { return };
         for p in photos {
@@ -673,6 +714,7 @@ impl Catalog {
     /// Forget every photo in `folder` and its subfolders.
     pub fn forget_folder(&self, folder: &Path) -> usize {
         self.unmark_indexed(folder);
+        self.changed();
         let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let (f, prefix) = folder_and_prefix(folder);
         if self.fts {

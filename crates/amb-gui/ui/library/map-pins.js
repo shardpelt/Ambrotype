@@ -44,6 +44,8 @@ function pinDragAttach(pin, photos) {
 async function pinDragDrop(d, e) {
   const map = d.pin.closest(".map");
   if (!map) return;
+  // One pin can stand for hundreds of photos: moving all their places needs a yes.
+  if (d.photos.length > 1 && !(await askYes(t("Move the place of {photos} here?", { photos: plural(d.photos.length, "photo") })))) return drawMap();
   const r = map.getBoundingClientRect();
   const [lat, lon] = mapToLatLon(browse.map, e.clientX - r.left, e.clientY - r.top, map.clientWidth, map.clientHeight);
   await placePhotos(d.photos.map((q) => q.path), `${lat.toFixed(6)},${lon.toFixed(6)}`);

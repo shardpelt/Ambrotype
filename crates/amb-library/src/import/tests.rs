@@ -407,6 +407,8 @@ fn leftovers_of_a_cut_off_import_are_cleared_and_not_taken_for_photos() {
     write(&lib.join(".A.CR2.amb-import"), b"raw a");
     write(&lib.join(".B.CR2.amb-import"), b"raw");
     write(&lib.join(".hidden-of-the-user"), b"keep me");
+    old(&lib.join(".A.CR2.amb-import"));
+    old(&lib.join(".B.CR2.amb-import"));
     let options = flat(|_| {});
     let planned = plan(&card, &lib, &options).unwrap();
     assert!(
@@ -471,5 +473,146 @@ fn a_copy_with_a_flipped_byte_is_not_proven_and_its_original_stays() {
     // A true copy passes.
     std::fs::copy(from, to).unwrap();
     assert!(run::verify_copy(from, to).is_ok());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Make a file look two hours old.
+fn old(path: &Path) {
+    let f = std::fs::File::options().write(true).open(path).unwrap();
+    f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(7200))
+        .unwrap();
+}
+
+#[test]
+fn a_read_only_original_imports_and_its_copy_is_writable() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, card, lib) = small_card("readonly");
+    std::fs::set_permissions(card.join("B.CR2"), std::fs::Permissions::from_mode(0o444)).unwrap();
+    let options = flat(|_| {});
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert_eq!((report.imported, report.errors.len()), (2, 0), "{report:?}");
+    // The protect mark is the card's, not the library's.
+    let copy = std::fs::metadata(lib.join("B.CR2")).unwrap();
+    assert!(!copy.permissions().readonly());
+    assert_eq!(std::fs::read(lib.join("B.CR2")).unwrap(), b"raw b!");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_photo_missing_its_sidecar_is_not_taken_for_imported() {
+    let (root, card, lib) = small_card("partial");
+    let options = flat(|_| {});
+    let planned = plan(&card, &lib, &options).unwrap();
+    run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    // The cut-off import: A's raw is there, its sidecar never was.
+    std::fs::remove_file(lib.join("A.xmp")).unwrap();
+    let again = plan(&card, &lib, &options).unwrap();
+    let a = again
+        .iter()
+        .find(|p| p.files[0].0.ends_with("A.CR2"))
+        .unwrap();
+    assert!(a.skip.is_none(), "{again:#?}");
+    let report = run(&again, &options, &NO_STOP, &mut |_, _, _| {});
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert!(lib.join("A.xmp").exists());
+    // Whole now: a third run has nothing left to do.
+    assert!(
+        plan(&card, &lib, &options)
+            .unwrap()
+            .iter()
+            .all(|p| p.skip.is_some())
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_failed_copy_leaves_no_temporary_file() {
+    let (root, card, lib) = small_card("failcopy");
+    std::fs::create_dir_all(&lib).unwrap();
+    // The source is a folder: opening it for reading works, copying fails.
+    let bad = card.join("dir.CR2");
+    std::fs::create_dir_all(&bad).unwrap();
+    assert!(run::copy_file(&bad, &lib.join("dir.CR2")).is_err());
+    assert!(
+        std::fs::read_dir(&lib)
+            .unwrap()
+            .flatten()
+            .all(|e| !is_leftover(&e.file_name().to_string_lossy()))
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_fresh_temporary_file_may_be_another_import_s_and_is_left() {
+    let (root, card, lib) = small_card("fresh-temp");
+    write(&lib.join(".A.CR2.4242.amb-import"), b"half of anot");
+    write(&lib.join(".B.CR2.4243.amb-import"), b"stale");
+    old(&lib.join(".B.CR2.4243.amb-import"));
+    let options = flat(|_| {});
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert_eq!((report.imported, report.cleared), (2, 1), "{report:?}");
+    assert!(lib.join(".A.CR2.4242.amb-import").exists());
+    assert!(!lib.join(".B.CR2.4243.amb-import").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_copy_never_replaces_a_file_that_is_there() {
+    let (root, card, lib) = small_card("no-replace");
+    write(&lib.join("B.CR2"), b"somebody else's");
+    assert!(run::copy_file(&card.join("B.CR2"), &lib.join("B.CR2")).is_err());
+    assert_eq!(
+        std::fs::read(lib.join("B.CR2")).unwrap(),
+        b"somebody else's"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_folder_on_the_card_is_skipped_and_named() {
+    use std::os::unix::fs::PermissionsExt;
+    let (root, card, lib) = small_card("unreadable");
+    let locked = card.join("System Volume Information");
+    write(&locked.join("x.CR2"), b"hidden");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let readable = std::fs::read_dir(&locked).is_ok();
+    let planned = plan_with_unreadable(&card, &lib, &flat(|_| {}));
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if readable {
+        // Running as root: a locked folder opens anyway.
+        let _ = std::fs::remove_dir_all(&root);
+        return;
+    }
+    let planned = planned.unwrap();
+    assert_eq!(planned.photos.len(), 2);
+    assert_eq!(planned.unreadable, [locked]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_link_up_the_tree_does_not_list_photos_again() {
+    let (root, card, lib) = small_card("loop");
+    std::os::unix::fs::symlink(&card, card.join("loop")).unwrap();
+    // A link to a sibling folder, on purpose: its photos are listed once.
+    write(&root.join("elsewhere").join("C.CR2"), b"raw c");
+    std::os::unix::fs::symlink(root.join("elsewhere"), card.join("more")).unwrap();
+    let planned = plan(&card, &lib, &flat(|_| {})).unwrap();
+    let mut names: Vec<String> = planned
+        .iter()
+        .map(|p| {
+            p.files[0]
+                .0
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    assert_eq!(names, ["A.CR2", "B.CR2", "C.CR2"], "{planned:#?}");
     let _ = std::fs::remove_dir_all(&root);
 }

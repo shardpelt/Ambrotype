@@ -16,7 +16,7 @@ use amb_library::duplicates::{self, Kind};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// What one photo looks like, for ranking it among its burst.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -264,6 +264,35 @@ fn sharpest_part(grey: &[f32], w: usize, h: usize) -> f32 {
     tiles[..3].iter().sum::<f32>() / 3.0
 }
 
+/// A burst's photos best first, then (score 0) those whose preview could
+/// not be read: nothing was measured for them, so they are not ranked, and
+/// the note says so rather than "soft".
+fn ranked_with_unseen(g: &[PathBuf], looks: &[Option<Look>]) -> Vec<BurstPhoto> {
+    let seen: Vec<usize> = (0..g.len()).filter(|&i| looks[i].is_some()).collect();
+    let measured: Vec<Look> = seen.iter().filter_map(|&i| looks[i]).collect();
+    let mut out: Vec<BurstPhoto> = rank(&measured)
+        .into_iter()
+        .map(|r| BurstPhoto {
+            path: g[seen[r.index]].clone(),
+            score: r.score,
+            note: r.note,
+        })
+        .collect();
+    out.extend(
+        (0..g.len())
+            .filter(|&i| looks[i].is_none())
+            .map(|i| BurstPhoto {
+                path: g[i].clone(),
+                score: 0.0,
+                note: NOT_LOOKED_AT.into(),
+            }),
+    );
+    out
+}
+
+/// The note of a frame whose preview could not be read.
+pub(crate) const NOT_LOOKED_AT: &str = "not looked at";
+
 /// One photo of a burst, best first: its score and what stands out.
 #[derive(Debug, Clone, Serialize)]
 pub struct BurstPhoto {
@@ -291,48 +320,64 @@ pub fn best_in_bursts(
     thumb: &(dyn Fn(&Path, u32) -> Option<image::RgbImage> + Sync),
     progress: &(dyn Fn(usize, usize) + Sync),
 ) -> Bursts {
+    best_in_bursts_stoppable(catalog, photos, burst_seconds, None, thumb, progress)
+}
+
+/// As [`best_in_bursts`]; once `stop` is set (checked for each photo) the
+/// work ends and nothing is returned.
+pub fn best_in_bursts_stoppable(
+    catalog: &Catalog,
+    photos: &[PathBuf],
+    burst_seconds: f64,
+    stop: Option<&AtomicBool>,
+    thumb: &(dyn Fn(&Path, u32) -> Option<image::RgbImage> + Sync),
+    progress: &(dyn Fn(usize, usize) + Sync),
+) -> Bursts {
+    let stopped = || stop.is_some_and(|s| s.load(Ordering::Relaxed));
     let small = |p: &Path| thumb(p, 256);
     let options = duplicates::Options {
         burst_seconds: burst_seconds.max(0.1),
         max_bits: 0,
+        stop,
     };
     let groups: Vec<Vec<PathBuf>> = duplicates::find(catalog, photos, options, &small, &|_, _| {})
         .into_iter()
         .filter(|g| g.kind == Kind::Burst)
         .map(|g| g.photos)
         .collect();
+    if stopped() {
+        return Bursts {
+            bursts: Vec::new(),
+            faces: false,
+        };
+    }
     let faces = amb_engine::subject::faces(&[0.0; 8 * 8 * 3], 8, 8).is_ok();
     let total: usize = groups.iter().map(Vec::len).sum();
     let done = AtomicUsize::new(0);
     let bursts = groups
         .into_iter()
         .map(|g| {
-            let looks: Vec<Look> = g
+            let looks: Vec<Option<Look>> = g
                 .par_iter()
                 .map(|p| {
-                    let look = thumb(p, 1600).map_or(
-                        Look {
-                            sharp: 0.0,
-                            eyes: None,
-                            faces: 0,
-                        },
-                        |img| look(&img),
-                    );
+                    if stopped() {
+                        return None;
+                    }
+                    let look = thumb(p, 1600).map(|img| look(&img));
                     let n = done.fetch_add(1, Ordering::Relaxed) + 1;
                     progress(n, total);
                     look
                 })
                 .collect();
-            rank(&looks)
-                .into_iter()
-                .map(|r| BurstPhoto {
-                    path: g[r.index].clone(),
-                    score: r.score,
-                    note: r.note,
-                })
-                .collect()
+            ranked_with_unseen(&g, &looks)
         })
         .collect();
+    if stopped() {
+        return Bursts {
+            bursts: Vec::new(),
+            faces: false,
+        };
+    }
     Bursts { bursts, faces }
 }
 
@@ -435,9 +480,41 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_search_gives_nothing() {
+        let catalog = Catalog::in_memory();
+        let stop = AtomicBool::new(true);
+        let got = best_in_bursts_stoppable(
+            &catalog,
+            &[PathBuf::from("/none/a.jpg")],
+            2.0,
+            Some(&stop),
+            &|_, _| panic!("a stopped search looks at no photo"),
+            &|_, _| {},
+        );
+        assert!(got.bursts.is_empty());
+    }
+
+    #[test]
     fn no_photos_no_bursts() {
         let catalog = Catalog::in_memory();
         let got = best_in_bursts(&catalog, &[], 2.0, &|_, _| None, &|_, _| {});
         assert!(got.bursts.is_empty());
+    }
+
+    #[test]
+    fn a_frame_that_was_not_looked_at_is_not_ranked_and_says_so() {
+        let g: Vec<PathBuf> = ["a", "b", "c"].iter().map(PathBuf::from).collect();
+        let look = |sharp| {
+            Some(Look {
+                sharp,
+                eyes: None,
+                faces: 0,
+            })
+        };
+        let out = ranked_with_unseen(&g, &[look(0.2), None, look(0.9)]);
+        let names: Vec<_> = out.iter().map(|p| p.path.to_str().unwrap()).collect();
+        assert_eq!(names, ["c", "a", "b"]);
+        assert_eq!((out[2].score, out[2].note.as_str()), (0.0, NOT_LOOKED_AT));
+        assert!(!out[1].note.contains("not looked"));
     }
 }

@@ -504,3 +504,105 @@ fn a_damaged_catalogue_file_is_moved_aside_and_a_new_one_started() {
     assert!(Catalog::open(&file).unwrap().damaged_copy().is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A folder nobody can list (a dropped network call, a card's system
+/// folder). `None` when this user can list it anyway (root).
+#[cfg(unix)]
+fn lock(dir: &Path) -> Option<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(dir).is_ok() {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        return None;
+    }
+    Some(())
+}
+
+#[cfg(unix)]
+fn unlock(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_subfolder_keeps_its_rows_and_the_folder_is_not_marked_whole() {
+    let dir = temp_dir("unreadable");
+    let wedding = dir.join("2024/Wedding");
+    std::fs::create_dir_all(&wedding).unwrap();
+    let files = [dir.join("a.jpg"), wedding.join("b.jpg")];
+    for p in &files {
+        std::fs::write(p, b"x").unwrap();
+        write(p, &info(3, "k"));
+    }
+    let cat = Catalog::in_memory();
+    let first = cat.index(&dir, &|_, _| {}).unwrap();
+    assert_eq!((first.photos, first.unreadable), (2, 0));
+    assert!(cat.is_indexed(&dir));
+    cat.unmark_indexed(&dir);
+
+    if lock(&wedding).is_none() {
+        let _ = std::fs::remove_dir_all(&dir);
+        return; // running as root: nothing is unreadable
+    }
+    let again = cat.index(&dir, &|_, _| {});
+    unlock(&wedding);
+    let again = again.unwrap();
+    assert_eq!(
+        (again.photos, again.forgotten, again.unreadable),
+        (1, 0, 1),
+        "{again:?}"
+    );
+    // Its photo is still catalogued, and nothing claims the folder is whole.
+    assert_eq!(cat.paths_under(&wedding).len(), 1);
+    assert!(!cat.is_indexed(&dir));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn entries_in_gives_one_folder_with_or_without_its_subfolders() {
+    let dir = temp_dir("entries-in");
+    let (sub, other) = (dir.join("a/sub"), dir.join("ab"));
+    for d in [&sub, &other] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let files = [dir.join("a/1.jpg"), sub.join("2.jpg"), other.join("3.jpg")];
+    for p in &files {
+        std::fs::write(p, b"x").unwrap();
+        write(p, &info(3, "k"));
+    }
+    let cat = Catalog::in_memory();
+    cat.index(&dir, &|_, _| {}).unwrap();
+    let names = |subfolders| -> Vec<String> {
+        let mut v: Vec<String> = cat
+            .entries_in(&dir.join("a"), subfolders)
+            .iter()
+            .map(|e| e.path.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    };
+    // "ab" is not under "a": the prefix match needs the separator.
+    assert_eq!(names(false), ["1.jpg"]);
+    assert_eq!(names(true), ["1.jpg", "2.jpg"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_change_counter_moves_only_when_rows_change() {
+    let dir = temp_dir("changes");
+    let photo = dir.join("a.jpg");
+    std::fs::write(&photo, b"x").unwrap();
+    write(&photo, &info(3, "k"));
+    let cat = Catalog::in_memory();
+    let start = cat.changes();
+    cat.index(&dir, &|_, _| {}).unwrap();
+    let after_index = cat.changes();
+    assert!(after_index > start);
+    // Looking again at unchanged files stores nothing.
+    cat.index(&dir, &|_, _| {}).unwrap();
+    assert_eq!(cat.changes(), after_index);
+    cat.forget(std::slice::from_ref(&photo));
+    assert!(cat.changes() > after_index);
+    let _ = std::fs::remove_dir_all(&dir);
+}

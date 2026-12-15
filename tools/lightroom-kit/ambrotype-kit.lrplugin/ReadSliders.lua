@@ -17,9 +17,14 @@ local LrTasks = import "LrTasks"
 local Kit = require "Kit"
 
 local function read(context)
-  local photo = LrApplication.activeCatalog():getTargetPhoto()
+  local catalog = LrApplication.activeCatalog()
+  local photo = catalog:getTargetPhoto()
   if not photo then
     LrDialogs.message("Select a photo first", "Select one of the kit's raws (a scratch copy is best), then run this again.", "warning")
+    return
+  end
+  local title, text = Kit.confirmText(catalog:getPath(), photo:getFormattedMetadata("fileName"))
+  if LrDialogs.confirm(title, text, "Go on", "Cancel") ~= "ok" then
     return
   end
   local path = LrDialogs.runSavePanel {

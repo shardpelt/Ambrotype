@@ -4,7 +4,8 @@
 //!
 //! A missing file means off. A file that exists but can't be read or parsed
 //! means ON: someone who asked for AI-free photos is trusted over
-//! convenience, so a damaged file never lets a model run.
+//! convenience, so a damaged file never lets a model run. So does having no
+//! settings folder to look in (no `HOME`): the file can't say "off".
 
 use std::path::{Path, PathBuf};
 
@@ -16,12 +17,30 @@ fn path() -> Option<PathBuf> {
 
 /// The saved setting.
 pub fn load() -> bool {
-    path().is_some_and(|p| load_from(&p))
+    load_at(path().as_deref())
 }
+
+/// The setting from `file`; with no place to look, ON.
+fn load_at(file: Option<&Path>) -> bool {
+    file.is_none_or(load_from)
+}
+
+/// Which folder `path` looks in, for a message.
+const FOLDER_TRIED: &str = if cfg!(windows) {
+    "%APPDATA%\\org.ambrotype.editor"
+} else if cfg!(target_os = "macos") {
+    "$HOME/Library/Application Support/org.ambrotype.editor"
+} else {
+    "$XDG_CONFIG_HOME/org.ambrotype.editor or $HOME/.config/org.ambrotype.editor"
+};
 
 /// Save the setting.
 pub fn save(on: bool) -> Result<(), String> {
-    let p = path().ok_or("No settings folder here to save to")?;
+    let p = path().ok_or_else(|| {
+        format!(
+            "No settings folder to save to: looked for {FOLDER_TRIED}, and its variable isn't set"
+        )
+    })?;
     save_to(&p, on)
 }
 
@@ -40,13 +59,26 @@ pub(crate) fn save_to(path: &Path, on: bool) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("Can't save the setting: {e}"))?;
     }
-    std::fs::write(path, serde_json::json!({ "ai_free": on }).to_string())
-        .map_err(|e| format!("Can't save the setting: {e}"))
+    amb_presets::files::write_atomic(
+        path,
+        serde_json::json!({ "ai_free": on }).to_string().as_bytes(),
+    )
+    .map_err(|e| format!("Can't save the setting: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_settings_folder_means_on() {
+        assert!(load_at(None), "nowhere to look is on");
+        let dir = std::env::temp_dir().join(format!("amb-aifree-none-{}", std::process::id()));
+        assert!(
+            !load_at(Some(&dir.join(FILE))),
+            "a folder with no file is off"
+        );
+    }
 
     #[test]
     fn missing_is_off_saved_is_kept_and_damaged_is_on() {

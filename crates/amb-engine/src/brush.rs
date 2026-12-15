@@ -314,4 +314,15 @@ mod tests {
         let a = draw(w, h, &[s, erase], px, w as f64);
         assert!(a[25 * w + 25] < 0.01 && a[25 * w + 75] > 0.99);
     }
+
+    #[test]
+    fn a_stroke_from_a_file_is_capped() {
+        let dabs = (0..MAX_DABS + 50)
+            .map(|_| Value::Text("d 0.5 0.5".into()))
+            .collect();
+        let entry: BTreeMap<String, Value> = [("Dabs".to_string(), Value::Seq(dabs))]
+            .into_iter()
+            .collect();
+        assert_eq!(stroke(&entry, 1.0, false).dabs.len(), MAX_DABS);
+    }
 }

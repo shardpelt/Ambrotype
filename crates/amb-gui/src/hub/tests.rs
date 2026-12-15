@@ -445,3 +445,15 @@ fn submit_link() {
     );
     assert!(submit_url("file:///tmp/index.json", Kind::Theme, &data).is_err());
 }
+
+#[test]
+fn hub_fetches_run_on_their_own_two_threads() {
+    let (threads, name) = on_hub_pool(|| {
+        (
+            rayon::current_num_threads(),
+            std::thread::current().name().unwrap_or("").to_string(),
+        )
+    });
+    assert_eq!(threads, HUB_FETCH_THREADS);
+    assert!(name.starts_with("hub-fetch-"), "{name}");
+}

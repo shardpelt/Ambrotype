@@ -106,3 +106,15 @@ await t.step("the shadows wheel saves Lightroom's split-toning names, with its B
   t.key("Ctrl+Z");
   await t.until("undone", () => !t.setting("SplitToningShadowSaturation") && t.historyLength() === steps);
 });
+
+await t.step("a wheel's sliders take their range from the registry", async () => {
+  const hue = ui.defs.get("ColorGradeMidtoneHue");
+  const was = hue.max;
+  hue.max = 200;
+  try {
+    const host = el("div");
+    AmbWheels.create(host, { onInput() {}, onCommit() {} });
+    const slider = host.querySelector('.amb-wheel[data-region="Midtone"] input[type="range"]');
+    t.expect(slider.max === "200", `the Hue slider's max follows the registry: ${slider.max}`);
+  } finally { hue.max = was; }
+});

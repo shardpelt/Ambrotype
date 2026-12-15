@@ -24,6 +24,7 @@ pub mod retouch;
 pub mod stocks;
 pub mod value;
 pub mod white_balance;
+pub mod xml;
 pub mod xmp;
 pub mod xmp_writer;
 

@@ -19,9 +19,17 @@ here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 kit="${1:?usage: make-kit.sh <KIT-DIR> [SESSION...]}"
 shift
-sessions=("$@")
-[ ${#sessions[@]} -eq 0 ] && sessions=(0-check 1a-synthetic 1b-synthetic-detail 2-real 3-real-detail 4-lens 6-interaction 7-profiles 8-transform 9-masks
+all_sessions=(0-check 1a-synthetic 1b-synthetic-detail 2-real 3-real-detail 4-lens 6-interaction 7-profiles 8-transform 9-masks
   10-tone-colour 11-detail-effects 12-crop-wb 13-masks-spots 14-upright 15-hand)
+sessions=("$@")
+[ ${#sessions[@]} -eq 0 ] && sessions=("${all_sessions[@]}")
+# Check every name before anything is made or deleted: a session's folder is
+# removed and rebuilt, so "raws" or ".." must never get that far.
+for s in "${sessions[@]}"; do
+  ok=
+  for a in "${all_sessions[@]}"; do [ "$s" = "$a" ] && ok=1; done
+  [ -n "$ok" ] || { echo "unknown session '$s' (sessions: ${all_sessions[*]})" >&2; exit 1; }
+done
 
 amb="${AMB:-}"
 [ -z "$amb" ] && command -v amb >/dev/null && amb="$(command -v amb)"

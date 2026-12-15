@@ -378,16 +378,21 @@ impl LensfunDb {
             cal_crop: cal.crop_factor,
             cal_aspect: cal.aspect_ratio,
         };
+        let dist_out = interp::outside_range(cal.distortion.iter().map(|e| e.0), shot.focal_mm);
+        let tca_out = interp::outside_range(cal.tca.iter().map(|e| e.0), shot.focal_mm);
+        let vig_out = interp::outside_range(cal.vignetting.iter().map(|v| v.focal), shot.focal_mm);
         let distortion = cal
             .rectilinear
             .then(|| {
                 let focal = interp::pick_key(cal.distortion.iter().map(|e| e.0), shot.focal_mm)?;
                 interp::interpolate(&cal.distortion, focal, |a, b, t| a.lerp(b, t))
             })
-            .flatten();
+            .flatten()
+            .filter(|_| !dist_out);
         let tca = interp::pick_key(cal.tca.iter().map(|e| e.0), shot.focal_mm)
-            .and_then(|focal| interp::interpolate(&cal.tca, focal, |a, b, t| a.lerp(b, t)));
-        let vignetting = shot.aperture.and_then(|aperture| {
+            .and_then(|focal| interp::interpolate(&cal.tca, focal, |a, b, t| a.lerp(b, t)))
+            .filter(|_| !tca_out);
+        let vignetting = shot.aperture.filter(|_| !vig_out).and_then(|aperture| {
             let points: Vec<VigPoint<Vignetting>> = cal
                 .vignetting
                 .iter()
@@ -409,9 +414,14 @@ impl LensfunDb {
         Correction {
             source: Source::Lensfun,
             description: format!(
-                "lensfun: {} (calibrated at crop {})",
+                "lensfun: {} (calibrated at crop {}){}",
                 m.lens.model(),
-                fmt_crop(cal.crop_factor)
+                fmt_crop(cal.crop_factor),
+                if dist_out || tca_out || vig_out {
+                    "; outside the profile's range"
+                } else {
+                    ""
+                }
             ),
             file: Some(cal.file.display().to_string()),
             distortion: distortion.map(|d| (d, hugin)),

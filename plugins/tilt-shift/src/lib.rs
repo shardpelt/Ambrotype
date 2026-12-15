@@ -43,6 +43,21 @@ fn box_blur(data: &mut [f32], w: usize, h: usize, radius: &dyn Fn(usize) -> usiz
     }
 }
 
+/// The widest blur radius, in pixels, of a photo whose long edge is
+/// `CAP_LONG` px; the two passes of it stay inside the manifest's 96 px
+/// margin.
+const CAP_PX: f32 = 45.0;
+const CAP_LONG: f32 = 6000.0;
+
+/// The widest radius for `blur` (0–1) on a photo with this long edge. The cap
+/// is a share of the long edge (so a small preview is capped like the
+/// export), and never more than `CAP_PX`, whatever the photo.
+fn widest(blur: f32, long: f32) -> f32 {
+    (blur * 0.012 * long)
+        .min(CAP_PX / CAP_LONG * long)
+        .min(CAP_PX)
+}
+
 pub fn tilt(e: &Effect, px: &mut Pixels) -> Result<(), String> {
     let blur = (e.number("blur") / 100.0) as f32;
     if blur <= 0.0 || px.width == 0 || px.height == 0 {
@@ -54,8 +69,7 @@ pub fn tilt(e: &Effect, px: &mut Pixels) -> Result<(), String> {
     let centre = (e.number("position") / 100.0) as f32;
     let half = (e.number("band") / 200.0) as f32;
     let falloff = (e.number("falloff") / 100.0) as f32;
-    // Two passes of up to 45 px each stay inside the 96 px margin.
-    let most = (blur * 0.012 * long).min(45.0);
+    let most = widest(blur, long);
     let radius = |y: usize| {
         let v = (e.y as f32 + y as f32 + 0.5) / fh;
         let away = ((v - centre).abs() - half).max(0.0);
@@ -71,6 +85,17 @@ amb_plugin_sdk::export_effect!(pixels: tilt);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_preview_is_capped_like_the_export() {
+        let share = |long: f32| widest(1.0, long) / long;
+        assert!((share(1500.0) - share(6000.0)).abs() < 1e-6);
+        assert_eq!(widest(1.0, 6000.0), CAP_PX);
+        // Past 6000 px the margin still holds.
+        assert_eq!(widest(1.0, 12000.0), CAP_PX);
+        // Below the cap the blur is its share of the photo, as before.
+        assert!((widest(0.5, 6000.0) - 0.006 * 6000.0).abs() < 1e-3);
+    }
 
     #[test]
     fn the_band_stays_sharp_and_the_top_blurs() {

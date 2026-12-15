@@ -48,6 +48,17 @@ await t.step("again with skip on does nothing new", async () => {
   await t.until("closed", () => !$("batch-dialog").open);
 });
 
+await t.step("Escape does not close the dialog while a run goes on", async () => {
+  $("lib-batch").click();
+  await t.until("open", () => $("batch-dialog").open);
+  batch.running = true;
+  const kept = !$("batch-dialog").dispatchEvent(new Event("cancel", { cancelable: true }));
+  batch.running = false;
+  t.expect(kept, "the cancel was refused");
+  t.click("#batch-close");
+  await t.until("closed", () => !$("batch-dialog").open);
+});
+
 await t.step("search finds it by resize and smaller", async () => {
   const hit = (q) => KEY_ACTIONS.some((a) => a.id === "batch-export" && `${a.label} ${a.hint ?? ""}`.toLowerCase().includes(q));
   t.expect(hit("resize") && hit("smaller"), "the key action's words");

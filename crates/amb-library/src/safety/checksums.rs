@@ -46,6 +46,8 @@ pub struct VerifyReport {
     pub bytes: u64,
     /// Stopped before the end.
     pub stopped: bool,
+    /// Folders that couldn't be read: their photos were not checked.
+    pub unreadable: usize,
 }
 
 /// One photo's change to the table.
@@ -65,9 +67,12 @@ pub fn verify(
     progress: &dyn Fn(usize, usize),
     stop: &AtomicBool,
 ) -> Result<VerifyReport, String> {
-    let files = photo_files(cat, &opts.folders);
+    let (files, unreadable) = photo_files(cat, &opts.folders);
     let total = files.len();
-    let mut report = VerifyReport::default();
+    let mut report = VerifyReport {
+        unreadable,
+        ..VerifyReport::default()
+    };
     let min_age = i64::from(opts.only_older_than_days) * SECONDS_PER_DAY;
     progress(0, total);
     for (b, batch) in files.chunks(BATCH).enumerate() {

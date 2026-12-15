@@ -401,7 +401,8 @@ async function libraryPasteSettings() {
   try {
     const r = await aiAsking((aiOk) => invoke("paste_settings", { source: lib.copied, targets, groups, aiOk }));
     if (!r) return;
-    for (const path of targets) {
+    // A failed photo's error starts with its path: it did not change.
+    for (const path of targets.filter((p) => !r.errors.some((e) => e.startsWith(`${p}:`)))) {
       photoChanged(path, { edited: true });
       refreshThumb(path);
     }

@@ -490,10 +490,13 @@ function wireMap(mapBox) {
     placePhotos(paths, mapPlaceAt(mapBox, e.clientX, e.clientY));
   });
   // Right-click: put the selected photos here.
-  mapBox.addEventListener("contextmenu", (e) => {
+  mapBox.addEventListener("contextmenu", async (e) => {
     e.preventDefault();
     const sel = selectedPhotos();
     if (!sel.length) return status(t("Select photos first, then right-click where they were taken"));
+    // A two-finger tap is a right-click: don't overwrite places without asking.
+    const placed = sel.filter((p) => p.gps).length;
+    if (placed && !(await askYes(t("Place {photos} here? {placed} already have a place.", { photos: plural(sel.length, "photo"), placed })))) return;
     placePhotos(sel.map((p) => p.path), mapPlaceAt(mapBox, e.clientX, e.clientY));
   });
 }

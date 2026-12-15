@@ -267,7 +267,9 @@ version = "0.1.0"
 dependencies = [
  "amb-engine",
  "amb-export",
+ "amb-plugin-auto-tone",
  "amb-plugin-duotone",
+ "amb-plugin-film-recipe",
  "amb-plugin-glitch",
  "amb-plugin-halftone",
  "amb-plugin-heat-camera",
@@ -276,6 +278,7 @@ dependencies = [
  "amb-plugin-kaleidoscope",
  "amb-plugin-light-leak",
  "amb-plugin-paint",
+ "amb-plugin-random-look",
  "amb-plugin-sdk",
  "amb-plugin-tilt-shift",
  "amb-presets",

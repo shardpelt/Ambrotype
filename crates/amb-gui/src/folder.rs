@@ -292,7 +292,12 @@ fn thumbnail_file(path: &Path, edge: u32, cache: Option<&Path>) -> Option<PathBu
 /// grid will find it (the background fill skips these).
 pub fn thumbnail_cached(path: &Path, edge: u32, cache: &Path) -> bool {
     let path = &amb_engine::source_path(path);
-    thumbnail_file(path, edge.clamp(64, 2048), Some(cache)).is_some_and(|f| f.is_file())
+    let edge = edge.clamp(64, 2048);
+    // The plain name first: only a miss reads the sidecar for a turned one.
+    if cache_key(path, edge).is_some_and(|k| cache.join(format!("{k}.jpg")).is_file()) {
+        return true;
+    }
+    thumbnail_file(path, edge, Some(cache)).is_some_and(|f| f.is_file())
 }
 
 /// A JPEG thumbnail of `path`: the embedded preview (cached in `cache`), or

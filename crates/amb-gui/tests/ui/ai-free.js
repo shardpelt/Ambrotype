@@ -84,4 +84,31 @@ await t.step("the key action turns it off again and the controls come back", asy
   t.key("M");
 });
 
+await t.step("a failed switch keeps its error and the switch where it was", async () => {
+  const core = tauri.core;
+  tauri.core = { ...core, invoke: (cmd, args) => (cmd === "ai_free_set" ? Promise.reject("Couldn't save the setting: read-only") : core.invoke(cmd, args)) };
+  try {
+    await aiFreeSet(true);
+  } finally { tauri.core = core; }
+  t.expect($("toast").textContent.includes("read-only") && $("toast").classList.contains("error"), `the error stays: ${$("toast").textContent}`);
+  t.expect(!aiFree.on && !$("ai-free-switch").checked, "the mode is still off");
+});
+
+await t.step("the badge shows the newest answer when an older one arrives last", async () => {
+  const core = tauri.core;
+  const late = { verdict: "ai_in_edit", edit_parts: ["Old"], left_out: [] };
+  let release;
+  const held = new Promise((r) => (release = r));
+  let n = 0;
+  tauri.core = { ...core, invoke: (cmd, args) => (cmd === "ai_label" ? (n++ === 0 ? held.then(() => late) : Promise.resolve({ verdict: "clear", edit_parts: [], left_out: [] })) : core.invoke(cmd, args)) };
+  try {
+    const first = aiFreeNote();
+    await aiFreeNote();
+    release();
+    await first;
+  } finally { tauri.core = core; }
+  t.expect($("ai-free-badge").textContent === "No AI marks", `the older answer was dropped: ${$("ai-free-badge").textContent}`);
+  await aiFreeNote();
+});
+
 window.askYes = askReal;

@@ -186,6 +186,24 @@ pub(crate) struct InfoDone {
     pub(crate) errors: Vec<String>,
 }
 
+/// Run `f` on each of `paths` and carry on past a failure: what worked, with
+/// its photo, and a line for each photo that failed ("path: why"). The one
+/// loop of the bulk commands, so a bad sidecar in the middle never hides the
+/// photos that did change.
+pub(crate) fn each_photo<T>(
+    paths: Vec<String>,
+    mut f: impl FnMut(&str) -> Res<T>,
+) -> (Vec<(String, T)>, Vec<String>) {
+    let (mut done, mut errors) = (Vec::new(), Vec::new());
+    for path in paths {
+        match f(&path) {
+            Ok(v) => done.push((path, v)),
+            Err(e) => errors.push(format!("{path}: {}", e.text())),
+        }
+    }
+    (done, errors)
+}
+
 /// Rate, label or keyword many photos: each sidecar is written at once (the
 /// open photo's through its session, so the editor stays in step).
 #[tauri::command]
@@ -196,17 +214,14 @@ pub(crate) async fn library_set_info(
 ) -> Res<InfoDone> {
     let slot = state.session.clone();
     let done = tauri::async_runtime::spawn_blocking(move || {
-        let mut out = InfoDone {
-            updates: Vec::new(),
-            errors: Vec::new(),
-        };
-        for path in paths {
-            match change_one(&slot, &path, &change) {
-                Ok(info) => out.updates.push(InfoUpdate { path, info }),
-                Err(e) => out.errors.push(format!("{path}: {}", e.text())),
-            }
+        let (done, errors) = each_photo(paths, |path| change_one(&slot, path, &change));
+        InfoDone {
+            updates: done
+                .into_iter()
+                .map(|(path, info)| InfoUpdate { path, info })
+                .collect(),
+            errors,
         }
-        out
     })
     .await?;
     let updates = &done.updates;
@@ -285,4 +300,24 @@ pub(crate) async fn pick_folder(app: tauri::AppHandle, title: String) -> Option<
         .blocking_pick_folder()
         .and_then(|p| p.into_path().ok())
         .map(|p| p.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::CmdError;
+
+    #[test]
+    fn a_failing_photo_in_the_middle_does_not_hide_the_others() {
+        let paths: Vec<String> = ["a", "bad", "c"].map(String::from).to_vec();
+        let (done, errors) = each_photo(paths, |p| {
+            if p == "bad" {
+                Err(CmdError::from("read-only sidecar"))
+            } else {
+                Ok(p.len())
+            }
+        });
+        assert_eq!(done, [("a".to_string(), 1), ("c".to_string(), 1)]);
+        assert_eq!(errors, ["bad: read-only sidecar"]);
+    }
 }

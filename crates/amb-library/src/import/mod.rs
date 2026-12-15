@@ -132,8 +132,8 @@ mod template;
 mod tests;
 
 pub use eject::eject;
-pub use plan::plan;
 use plan::same_file;
+pub use plan::{ImportPlan, plan, plan_with_unreadable};
 pub(crate) use run::copy_file;
 use run::is_leftover;
 pub use run::run;

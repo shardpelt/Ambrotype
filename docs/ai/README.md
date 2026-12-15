@@ -202,10 +202,10 @@ Every command returns a diff: a list of `{name, before, after}` where `null` mea
 | `add_red_eye` | `at`, `size`, `pet`?, `pupil_size`?, `darken`?, `catchlight`? | Corrects a red eye, or with `pet` a pet's glowing one; `size` is the pupil's half-width and half-height. See [Red eye](#red-eye). |
 | `set_red_eye` | `eye`, `values` | `at`, `size`, `pet`, `pupil_size`, `darken`, `catchlight`, `catchlight_at`. |
 | `remove_red_eye` | `eye` | |
-| `save_snapshot` | `name` | Keeps the current settings as a named snapshot, stored with the photo (replaces one of that name). Not an edit: no undo step. Save one before trying a different direction. |
+| `save_snapshot` | `name` | Keeps the current settings as a named snapshot, stored with the photo (replaces one of that name, undoably; at most 50 snapshots). One undo step. Save one before trying a different direction. |
 | `apply_snapshot` | `name` | Sets every setting to the snapshot's, as one undoable step. |
-| `rename_snapshot` | `name`, `to` | |
-| `delete_snapshot` | `name` | |
+| `rename_snapshot` | `name`, `to` | One undo step. |
+| `delete_snapshot` | `name` | One undo step. |
 | `undo`, `redo` | | One step = one command. The history is kept in the sidecar, so `undo` also reaches steps from earlier sessions (unless another app changed the edit since). |
 
 Validation:

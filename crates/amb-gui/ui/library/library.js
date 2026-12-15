@@ -372,14 +372,15 @@ function advancing(change) {
     // Chosen before the change: a filter may hide the photo just rated.
     const order = lib.shown.map((p) => p.path);
     next = order[order.indexOf(lib.focus) + 1] ?? null;
-  }
-  Promise.resolve(change).then(() => {
-    if (next === "editor") stepPhoto(1);
-    else if (next && lib.on) {
+    // At once, not after the write: the change already holds its paths, and a
+    // second key pressed meanwhile must land on this next photo.
+    if (next) {
       select(next, "only");
       revealPhoto(next);
     }
-  });
+    return change;
+  }
+  if (next === "editor") Promise.resolve(change).then(() => stepPhoto(1));
   return change;
 }
 
@@ -489,11 +490,7 @@ function wireLibrary() {
   });
   $("lib-choose").addEventListener("click", chooseLibraryFolder);
   $("lib-choose-empty").addEventListener("click", chooseLibraryFolder);
-  $("lib-reload").addEventListener("click", () => {
-    if (lib.smart) showSmartCollection(lib.smart);
-    else if (lib.collection) showCollection(lib.collection);
-    else if (lib.dir) loadLibrary(lib.dir);
-  });
+  $("lib-reload").addEventListener("click", reloadLibraryView);
   $("lib-import").addEventListener("click", () => importFlow());
   $("lib-lrcat").addEventListener("click", () => lrcatFlow());
   $("lib-add-folder").addEventListener("click", () => addLibraryFolder());

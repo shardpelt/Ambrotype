@@ -41,7 +41,10 @@ pub fn parse(text: &str) -> Result<Track, String> {
                                 .find(|a| a.key.local_name().as_ref() == k)
                                 .and_then(|a| a.unescape_value().ok()?.trim().parse::<f64>().ok())
                         };
-                        at = attr(b"lat").zip(attr(b"lon"));
+                        // Only places on Earth: `NaN`, `inf` and `lat="999"` parse as numbers.
+                        at = attr(b"lat")
+                            .zip(attr(b"lon"))
+                            .filter(|(lat, lon)| lat.abs() <= 90.0 && lon.abs() <= 180.0);
                     }
                     b"time" if at.is_some() => in_time = true,
                     _ => {}
@@ -155,6 +158,79 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
+/// What to do when placing photos from a track ([`place_photos`]).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PlaceOptions {
+    /// Minutes the camera's clock is ahead of UTC.
+    pub offset_minutes: i64,
+    /// Redo photos that already have a place (a sidecar's, or the camera's GPS).
+    pub replace: bool,
+    /// Work out the places, write nothing.
+    pub dry_run: bool,
+}
+
+/// A photo placed from the track.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Placed {
+    pub path: std::path::PathBuf,
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// What [`place_photos`] did.
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct PlaceReport {
+    pub placed: Vec<Placed>,
+    /// Photos that already had a place and were left.
+    pub kept: usize,
+    /// Photos with no capture time, or taken while the track wasn't recording.
+    pub unplaced: usize,
+    /// One line per photo whose sidecar couldn't be written; the rest were.
+    pub errors: Vec<String>,
+}
+
+/// Place `photos` from `track`: each photo's capture time, moved by the
+/// camera's clock offset, looked up on the track, written to its sidecar.
+pub fn place_photos(
+    track: &Track,
+    photos: &[std::path::PathBuf],
+    options: &PlaceOptions,
+) -> PlaceReport {
+    let mut report = PlaceReport::default();
+    for path in photos {
+        let record = crate::catalog::read(path);
+        if !options.replace && record.place().is_some() {
+            report.kept += 1;
+            continue;
+        }
+        let Some((lat, lon)) = record
+            .shot
+            .captured
+            .as_deref()
+            .and_then(|c| track.place(c, options.offset_minutes))
+        else {
+            report.unplaced += 1;
+            continue;
+        };
+        let change = crate::info::InfoChange {
+            gps: Some(format!("{lat:.6},{lon:.6}")),
+            ..Default::default()
+        };
+        if !options.dry_run {
+            if let Err(e) = crate::info::change_info(path, &change) {
+                report.errors.push(format!("{}: {e}", path.display()));
+                continue;
+            }
+        }
+        report.placed.push(Placed {
+            path: path.clone(),
+            lat,
+            lon,
+        });
+    }
+    report
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,6 +253,25 @@ mod tests {
     }
 
     #[test]
+    fn points_that_are_not_on_earth_are_left_out() {
+        let point = |lat: &str, lon: &str| {
+            format!(r#"<trkpt lat="{lat}" lon="{lon}"><time>2026-07-14T10:00:00Z</time></trkpt>"#)
+        };
+        let bad = ["NaN", "inf", "95", "-91"].map(|lat| point(lat, "4.0"));
+        let worse = ["NaN", "181", "-inf"].map(|lon| point("52.0", lon));
+        let text = format!(
+            "<gpx><trk><trkseg>{}{}{}</trkseg></trk></gpx>",
+            bad.concat(),
+            worse.concat(),
+            point("52.5", "4.5")
+        );
+        let t = parse(&text).unwrap();
+        assert_eq!(t.points, [(1_784_023_200, 52.5, 4.5)]);
+        // Only bad points: no track.
+        assert!(parse(&format!("<gpx>{}</gpx>", bad.concat())).is_err());
+    }
+
+    #[test]
     fn places_photos_by_time_with_the_camera_offset() {
         let t = parse(GPX).unwrap();
         // Camera on UTC+2: 12:01 local is 10:01 UTC, halfway along.
@@ -190,5 +285,29 @@ mod tests {
         // An hour-long gap between points, and long before: not placed.
         assert_eq!(t.place("2026-07-14 10:30:00", 0), None);
         assert_eq!(t.place("2026-07-13 10:00:00", 0), None);
+    }
+
+    #[test]
+    fn photos_with_a_place_are_kept_and_the_rest_unplaced() {
+        let dir = std::env::temp_dir().join(format!("amb-gpx-place-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (placed, bare) = (dir.join("a.dng"), dir.join("b.dng"));
+        for p in [&placed, &bare] {
+            std::fs::write(p, b"x").unwrap();
+        }
+        let info = amb_protocol::sidecar::PhotoInfo {
+            gps: Some("1.000000,2.000000".into()),
+            ..Default::default()
+        };
+        crate::info::write_info(&placed, &info).unwrap();
+        let report = place_photos(
+            &parse(GPX).unwrap(),
+            &[placed, bare],
+            &PlaceOptions::default(),
+        );
+        assert_eq!((report.kept, report.unplaced), (1, 1));
+        assert!(report.placed.is_empty() && report.errors.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

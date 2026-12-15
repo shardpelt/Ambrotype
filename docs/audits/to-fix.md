@@ -454,7 +454,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | F17-1 | Should | open | Since the lock guard counts every form (`.lock().map_err(`, `if let Ok(..lock())`), five sites outside the editor remain, all cache or log locks: `crates/amb-engine/src/lut.rs`, `profile.rs`, `flat_field.rs`, `crates/amb-plugin-sdk`, `crates/amb-lens/src/lcp.rs`. Take them with `unwrap_or_else(\|e\| e.into_inner())` and lower `LOCK_LIMIT` (9) | `crates/amb-cli/tests/code_health.rs` | lead |
 | Z1-1 | Must | open | `raw_size` decodes a whole DNG before the size check, so "checked before decoding" is false for DNG | `crates/amb-engine/src/raw/preview.rs:32-49` | R25 |
 | Z1-2 | Must | open | The new preset size cap is bypassed: `from_path` reads the whole file first, with no limit | `crates/amb-presets/src/lib.rs:136-139` | R25 |
-| Z1-3 | Must | fixed 5c85e001 | The mask caps multiply into gigabytes and hours | `crates/amb-presets/src/limits.rs:9-15,22` | R25 |
+| Z1-3 | Must | fixed b34bd0fa | The mask caps multiply into gigabytes and hours | `crates/amb-presets/src/limits.rs:9-15,22` | R25 |
 | Z1-4 | Should | open | The 400-million-pixel decode cap is too high for what the loader then allocates | `crates/amb-engine/src/decode.rs:13-17` | R25 |
 | Z1-5 | Should | open | The guard reader drops production code after a `#[cfg(test)]` item with no `;` and no brace on its first line | `crates/amb-cli/tests/common/mod.rs:113-133` | R25 |
 | Z1-6 | Should | open | `quiet` in JS mode reads a `//` inside a regex as a comment, so a function's length is measured wrongly | `crates/amb-cli/tests/common/mod.rs:50-52` | R25 |

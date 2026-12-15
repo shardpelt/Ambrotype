@@ -1050,7 +1050,9 @@ fn sidecar_keeps_history_and_drops_it_when_another_app_edits() {
     assert!(text.contains("xmp:Rating=\"4\""), "{text}");
 
     let back = DevelopState::load(&sidecar).unwrap();
-    assert!(!back.history_trimmed());
+    // The fixture is a Lightroom edit: History starts at it ("Earlier
+    // edits"), not at the photo's original.
+    assert!(back.history_trimmed());
     let labels = |st: &[amb_protocol::state::HistoryEntry]| -> Vec<String> {
         st.iter().map(|h| h.label.clone()).collect()
     };

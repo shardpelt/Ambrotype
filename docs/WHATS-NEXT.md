@@ -11,6 +11,7 @@ A short running list, kept up to date as work lands. Newest decisions first. Eve
 4. **Your sample raw** to replace the stand-in sample photo, after the release.
 5. **The first language** (2026-11-25): which language comes first, and who checks the draft. Every text is ready to translate, but no language file exists yet (`first-language`).
 6. **The audit and fix run** (2026-11-30, stopped 2026-12-03 at your word after card F32; what is left is in [audits/README.md](audits/README.md)): what it needs from you is listed here as it comes up.
+   - **Your call:** should an export with an AI edit carry an AI mark of our own (see [design/ai-free.md](design/ai-free.md), "Not yet")?
 7. **The Lightroom trial is over** (2026-12-07): everything that needs Lightroom is collected, Lightroom is closed and its catalogue is copied beside the renders. Left for you: uninstall it and cancel the plan. Keep `D:\lr-out`, its copy `E:\lr-out-copy` and `E:\lr-kit` until the fitting is done ([lightroom-trial-plan.md](lightroom-trial-plan.md), Finish as run: what is kept, what each set is for, what was not collected).
 8. **Coming from Lightroom Classic** (2026-12-07): a name for the layout and theme in its manner, whether its keys come with it as one choice, and which of the things it has and we don't go on the roadmap ([research/18](research/18-lightroom-classic-interface.md) §5 and §8).
 

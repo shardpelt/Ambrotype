@@ -20,7 +20,8 @@ Each item in [ROADMAP.md](ROADMAP.md) carries its tier and whether it is ready.
 1. **Brief** (large or top): a task card, below. For a feature, its design doc in `docs/design/` first.
 2. **Build** (the tier on the card): one task, one session, one commit.
 3. **Check:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and the commands the card names. The guard-rail tests ([codestyle.md](codestyle.md)) catch what a review would.
-4. **Review** (one tier above the builder): reads the diff only, against the card and the code style. Not needed for a small task whose checks pass.
+4. **Review** (one tier above the builder, in a fresh chat that didn't build it): writes down what "done" must mean before reading the diff, then tries to break the change: runs the case, checks the other callers, looks for a problem the change added, and checks the test fails on the old code ([audits/README.md](audits/README.md), "How a fix is reviewed"). At most two build and review rounds; what is left after that goes to the owner. Not needed for a small task whose checks pass.
+   A UI change shows a before and after screenshot (Xvfb, [recipes.md](recipes.md)), so it can be checked without running the editor.
 5. **Docs:** the rows the code style lists. Then the next card.
 
 ## A task card

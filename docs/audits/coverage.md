@@ -99,7 +99,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/src/detail/mod.rs` | 415 | E1 | read 2026-11-30 (E1) |
 | `crates/amb-engine/src/detail/noise.rs` | 224 | E1 | read 2026-11-30 (E1) |
 | `crates/amb-engine/src/detail/sharpen.rs` | 231 | E1 | read 2026-11-30 (E1) |
-| `crates/amb-engine/src/detail/tests.rs` | 1209 | E1 | — |
+| `crates/amb-engine/src/detail/tests.rs` | 1209 | E1 | read 2026-11-30 (2026-12-01-Z1) |
 | `crates/amb-engine/src/detail/util.rs` | 338 | E1 | read 2026-11-30 (E1) |
 | `crates/amb-engine/src/dng_opcodes.rs` | 425 | E1 | read 2026-11-30 (E1) |
 | `crates/amb-engine/src/dust.rs` | 971 | E2 | read 2026-11-30 (E2) |
@@ -128,13 +128,13 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `crates/amb-engine/src/mask/mod.rs` | 611 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/mask/polygon.rs` | 75 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/mask/sky.rs` | 123 | E3 | read 2026-11-30 (E3) |
-| `crates/amb-engine/src/mask/tests.rs` | 655 | E3 | — |
+| `crates/amb-engine/src/mask/tests.rs` | 655 | E3 | read 2026-11-30 (2026-12-01-Z1) |
 | `crates/amb-engine/src/matching/auto.rs` | 140 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/matching/explain.rs` | 243 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/matching/mod.rs` | 204 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/matching/solve.rs` | 458 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/matching/stats.rs` | 315 | E3 | read 2026-11-30 (E3) |
-| `crates/amb-engine/src/matching/tests.rs` | 307 | E3 | — |
+| `crates/amb-engine/src/matching/tests.rs` | 307 | E3 | read 2026-11-30 (2026-12-01-Z1) |
 | `crates/amb-engine/src/math.rs` | 91 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/merge.rs` | 677 | E3 | read 2026-11-30 (E3) |
 | `crates/amb-engine/src/negative/analysis.rs` | 319 | E3 | read 2026-11-30 (E3) |
@@ -646,7 +646,7 @@ Every source file, its slice in the plan ([README.md](README.md)), and when an a
 | `tools/lightroom-kit/ambrotype-kit.lrplugin/RunSession.lua` | 225 | S8 | read 2026-11-30 (S8) |
 | `tools/lightroom-kit/test-plugin.lua` | 380 | S8 | read 2026-11-30 (S8) |
 | `tools/sync-hub.py` | 66 | S8 | read 2026-11-30 (S8) |
-| `crates/amb-cli/tests/common/mod.rs` | 136 | new | — (added after the scan began, by a fix or by main) |
-| `crates/amb-engine/src/decode.rs` | 65 | new | — (added after the scan began, by a fix or by main) |
-| `crates/amb-gui/tests/ui/theme-css.js` | 26 | new | — (added after the scan began, by a fix or by main) |
-| `crates/amb-presets/src/limits.rs` | 48 | new | — (added after the scan began, by a fix or by main) |
+| `crates/amb-cli/tests/common/mod.rs` | 136 | new | read 2026-11-30 (2026-12-01-Z1) |
+| `crates/amb-engine/src/decode.rs` | 65 | new | read 2026-11-30 (2026-12-01-Z1) |
+| `crates/amb-gui/tests/ui/theme-css.js` | 26 | new | read 2026-11-30 (2026-12-01-Z1) |
+| `crates/amb-presets/src/limits.rs` | 48 | new | read 2026-11-30 (2026-12-01-Z1) |

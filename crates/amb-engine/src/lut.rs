@@ -370,6 +370,21 @@ mod tests {
     }
 
     #[test]
+    fn a_repeated_size_line_counts_the_last_and_a_shaper_counts_too() {
+        // The second LUT_3D_SIZE wins: 8 entries are not the 27 it needs.
+        let twice = cube(2, |c| c).replacen("LUT_3D_SIZE 2\n", "LUT_3D_SIZE 2\nLUT_3D_SIZE 3\n", 1);
+        let e = CubeLut::parse(&twice).unwrap_err();
+        assert!(e.contains("expected 27"), "{e}");
+        // A 1D shaper and a 3D table: the count is both together.
+        let short = cube(2, |c| c).replacen("LUT_3D_SIZE 2\n", "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n", 1);
+        let e = CubeLut::parse(&short).unwrap_err();
+        assert!(e.contains("8 table entries, expected 10"), "{e}");
+        let whole = short.replacen("LUT_3D_SIZE 2\n", "LUT_3D_SIZE 2\n0 0 0\n1 1 1\n", 1);
+        let lut = CubeLut::parse(&whole).unwrap();
+        assert_eq!((lut.one_d.len(), lut.size_3d), (2, 2));
+    }
+
+    #[test]
     fn loads_and_reloads_when_changed() {
         let dir = std::env::temp_dir().join(format!("amb-lut-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

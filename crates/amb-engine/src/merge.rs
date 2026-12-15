@@ -696,6 +696,35 @@ mod tests {
     }
 
     #[test]
+    fn all_black_frames_merge_by_their_exif_and_stay_black() {
+        let mut frames = brackets([(0.0, 0.0); 3]);
+        frames.iter_mut().for_each(|f| f.rgb.fill(0.0));
+        let m = hdr(&frames, &HdrOptions::default()).unwrap();
+        // No pixels to measure: the ratios are the shutter times'.
+        assert!((m.exposures[0] - 4.0).abs() < 1e-6, "{:?}", m.exposures);
+        assert!((m.exposures[1] - 0.24).abs() < 1e-6, "{:?}", m.exposures);
+        assert!(m.image.rgb.iter().all(|v| *v == 0.0));
+    }
+
+    #[test]
+    fn one_pixel_frames_merge_by_their_exif() {
+        // Too few pixels to measure (`measured_ratio` wants 500): EXIF only.
+        let frames = vec![
+            frame(4.0, (1, 15), (0.0, 0.0), 1, 1),
+            frame(0.25, (1, 250), (0.0, 0.0), 1, 1),
+            frame(1.0, (1, 60), (0.0, 0.0), 1, 1),
+        ];
+        let m = hdr(&frames, &HdrOptions::default()).unwrap();
+        assert_eq!((m.image.width, m.image.height), (1, 1));
+        assert!((m.exposures[0] - 4.0).abs() < 1e-6, "{:?}", m.exposures);
+        assert!(
+            m.image.rgb.iter().all(|v| v.is_finite()),
+            "{:?}",
+            m.image.rgb
+        );
+    }
+
+    #[test]
     fn too_many_frames_are_refused_first() {
         let a = frame(1.0, (1, 60), (0.0, 0.0), 8, 8);
         let many = vec![a; MAX_HDR_FRAMES + 1];

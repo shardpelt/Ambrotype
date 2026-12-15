@@ -316,6 +316,20 @@ mod tests {
     }
 
     #[test]
+    fn a_strip_count_past_the_scan_gives_thin_frames_in_order() {
+        // More frames asked for than the scan has columns of photo.
+        let rgb = scan(80, 40, &[(0.05, 0.95)], &[]);
+        let layout = Layout::Strip { count: Some(100) };
+        let f = find(&rgb, 80, 40, NegativeType::Color, &K, layout).unwrap();
+        assert!(!f.is_empty() && f.len() <= 100, "{}", f.len());
+        for (l, t, r, b) in &f {
+            assert!((0.0..1.0).contains(l) && l < r && *r <= 1.0, "{f:?}");
+            assert!(t < b, "{f:?}");
+        }
+        assert!(f.windows(2).all(|p| p[0].0 <= p[1].0), "{f:?}");
+    }
+
+    #[test]
     fn a_half_frame_gap_off_the_middle_is_found() {
         let spans = [(0.03, 0.52), (0.58, 0.97)];
         let rgb = scan(800, 400, &spans, &[]);

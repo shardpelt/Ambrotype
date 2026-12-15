@@ -485,7 +485,7 @@ fn encode(
         (Format::Jxl, depth) => {
             if w < JXL_MIN_SIDE || h < JXL_MIN_SIDE {
                 return Err(Error::Unsupported(format!(
-                    "JPEG XL needs a picture at least {JXL_MIN_SIDE} pixels on each side, and this one is {w} × {h}. Export it as PNG or TIFF, or add a border."
+                    "JPEG XL needs a picture at least {JXL_MIN_SIDE} pixels on each side, and this one is {w} × {h}. Export it as PNG, TIFF or WebP."
                 )));
             }
             use zune_core::{
@@ -1188,16 +1188,31 @@ mod tests {
         }
     }
 
-    /// The tags in IFD0 of the first little-endian TIFF block in `bytes` (an
-    /// embedded EXIF block, or a TIFF file itself), if there is one.
+    /// The tags in IFD0 of the first TIFF block in `bytes` (an embedded EXIF
+    /// block, or a TIFF file itself), either byte order, if there is one.
     fn ifd0_tags(bytes: &[u8]) -> Option<Vec<u16>> {
-        let u16_at = |at: usize| Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
-        let u32_at = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
         bytes
             .windows(4)
             .enumerate()
-            .filter(|(_, w)| *w == b"II*\0")
-            .find_map(|(start, _)| {
+            .filter(|(_, w)| *w == b"II*\0" || *w == b"MM\0*")
+            .find_map(|(start, w)| {
+                let le = w[0] == b'I';
+                let u16_at = |at: usize| {
+                    let b: [u8; 2] = bytes.get(at..at + 2)?.try_into().ok()?;
+                    Some(if le {
+                        u16::from_le_bytes(b)
+                    } else {
+                        u16::from_be_bytes(b)
+                    })
+                };
+                let u32_at = |at: usize| {
+                    let b: [u8; 4] = bytes.get(at..at + 4)?.try_into().ok()?;
+                    Some(if le {
+                        u32::from_le_bytes(b)
+                    } else {
+                        u32::from_be_bytes(b)
+                    })
+                };
                 let ifd = start + u32_at(start + 4)? as usize;
                 let n = usize::from(u16_at(ifd)?);
                 let tags: Option<Vec<u16>> = (0..n).map(|i| u16_at(ifd + 2 + 12 * i)).collect();
@@ -1226,7 +1241,13 @@ mod tests {
         };
         // -33.8568: 33° 51' 24.48" S.
         let place_seconds = 244_800u32;
-        let rational = |n: u32| [n.to_le_bytes(), 10_000u32.to_le_bytes()].concat();
+        // A seconds value as a rational, in either byte order.
+        let rational = |n: u32| {
+            [
+                [n.to_le_bytes(), 10_000u32.to_le_bytes()].concat(),
+                [n.to_be_bytes(), 10_000u32.to_be_bytes()].concat(),
+            ]
+        };
         let img = Image::from_fn(16, 12, |x, _| [x as f32 / 15.0; 3]);
         let mut cases: Vec<(String, ExportSettings)> = Format::ALL
             .iter()
@@ -1236,37 +1257,53 @@ mod tests {
         master.master = Some(MasterCurve::Linear);
         cases.push(("master.tif".into(), master));
         for (name, base) in cases {
-            for policy in [
+            for (policy, place) in [
                 MetadataPolicy::All,
                 MetadataPolicy::AllExceptLocation,
                 MetadataPolicy::CopyrightOnly,
                 MetadataPolicy::None,
-            ] {
+            ]
+            .into_iter()
+            .flat_map(|p| [(p, true), (p, false)])
+            {
                 let mut s = base.clone();
                 s.avif_speed = 10;
                 s.metadata = policy;
-                s.tags.place = Some((-33.8568, 151.2153));
-                let path = tmp(&format!("gps-{policy:?}.{name}"));
+                // Without a place, the camera's GPS is what is written (or not).
+                s.tags.place = place.then_some((-33.8568, 151.2153));
+                let path = tmp(&format!("gps-{policy:?}-{place}.{name}"));
                 export(&img, &meta, &s, &path).unwrap_or_else(|e| panic!("{name}: {e}"));
                 let bytes = std::fs::read(&path).unwrap();
-                let has = |b: &[u8]| bytes.windows(b.len()).any(|w| w == b);
+                let has = |secs: u32| {
+                    rational(secs)
+                        .iter()
+                        .any(|r| bytes.windows(r.len()).any(|w| w == r.as_slice()))
+                };
                 let tags = ifd0_tags(&bytes);
                 let gps_ifd = tags.as_ref().is_some_and(|t| t.contains(&GPS_IFD));
-                let what = format!("{name} {policy:?}");
+                let what = format!("{name} {policy:?} place {place}");
                 if name == "exr" {
                     // OpenEXR carries no EXIF.
-                    assert!(!gps_ifd && !has(&rational(place_seconds)), "{what}");
+                    assert!(
+                        !gps_ifd && !has(place_seconds) && !has(camera_seconds),
+                        "{what}"
+                    );
                     continue;
                 }
+                let (shown, replaced) = if place {
+                    (place_seconds, camera_seconds)
+                } else {
+                    (camera_seconds, place_seconds)
+                };
                 if policy == MetadataPolicy::All {
                     assert!(gps_ifd, "{what}: no GPS directory");
-                    assert!(has(&rational(place_seconds)), "{what}: no place");
+                    assert!(has(shown), "{what}: no position");
+                    assert!(!has(replaced), "{what}: the replaced position");
                 } else {
                     assert!(!gps_ifd, "{what}: a GPS directory");
-                    for secs in [place_seconds, camera_seconds] {
-                        assert!(!has(&rational(secs)), "{what}: a position");
-                    }
-                    assert!(!has(b"GPSLatitude"), "{what}: a position in the XMP");
+                    assert!(!has(shown) && !has(replaced), "{what}: a position");
+                    let xmp = bytes.windows(11).any(|w| w == b"GPSLatitude");
+                    assert!(!xmp, "{what}: a position in the XMP");
                 }
                 // The rest of the EXIF is still there.
                 let want = match policy {
@@ -1349,6 +1386,11 @@ mod tests {
                             }
                         };
                         assert_eq!(size, (r.width, r.height), "{what}");
+                        if extras == Some(&pixels) {
+                            // 4 px all round: a dropped frame fails. (10% of a
+                            // 1 or 2 px side rounds to no frame at all.)
+                            assert!(size.0 > w && size.1 > h, "{what}: no frame");
+                        }
                         if extras.is_none() {
                             assert_eq!(size, (w, h), "{what}");
                         }

@@ -1079,7 +1079,10 @@ fn sidecar_keeps_history_and_drops_it_when_another_app_edits() {
     let other = DevelopState::from_xmp_str(&edited).unwrap();
     assert_eq!(num(&other, "Exposure2012"), Some(1.2));
     assert!(other.undo_stack().is_empty() && other.redo_stack().is_empty());
-    assert!(other.history_trimmed(), "History starts at the other app's edit");
+    assert!(
+        other.history_trimmed(),
+        "History starts at the other app's edit"
+    );
     // A rating changed elsewhere leaves the settings, and the history, alone.
     let rated = text.replace("xmp:Rating=\"4\"", "xmp:Rating=\"2\"");
     assert_eq!(

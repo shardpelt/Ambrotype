@@ -320,7 +320,11 @@ mod tests {
             let _ = tx.send(Preset::from_path(&fifo).is_err());
         });
         let refused = rx.recv_timeout(std::time::Duration::from_secs(5));
-        assert_eq!(refused, Ok(true), "a pipe as a preset should be refused at once");
+        assert_eq!(
+            refused,
+            Ok(true),
+            "a pipe as a preset should be refused at once"
+        );
     }
 
     use super::*;

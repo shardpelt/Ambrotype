@@ -195,7 +195,8 @@ fn a_forged_history_is_not_trusted() {
 /// say "Original" over a photo that is edited.
 #[test]
 fn an_edit_without_history_does_not_start_at_the_original() {
-    let edited = DevelopState::from_settings([("Exposure2012".to_string(), Value::Number(0.7))].into());
+    let edited =
+        DevelopState::from_settings([("Exposure2012".to_string(), Value::Number(0.7))].into());
     let read = DevelopState::from_xmp_str(&edited.to_xmp()).unwrap();
     assert!(read.history_trimmed());
     // A sidecar with only the process version (no look) is the original.
@@ -230,5 +231,8 @@ fn reset_all_is_one_undoable_step() {
     assert_eq!(s.undo_stack().len(), 1);
     s.execute(&Command::Undo).unwrap();
     assert_eq!(s.settings().len(), 2);
-    assert_eq!(amb_protocol::compact::parse("reset:all").unwrap(), vec![Command::ResetAll]);
+    assert_eq!(
+        amb_protocol::compact::parse("reset:all").unwrap(),
+        vec![Command::ResetAll]
+    );
 }

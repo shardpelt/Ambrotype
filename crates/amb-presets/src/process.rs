@@ -42,10 +42,29 @@ pub fn is_old(settings: &BTreeMap<String, Value>) -> bool {
     }
 }
 
-/// Whether `settings` change the look: anything but bookkeeping
-/// (`ProcessVersion`, `HasSettings`, …).
+/// Whether `settings` change the look: a setting outside the registry's
+/// `metadata` and `process` groups (`RawFileName`, `ProcessVersion`, …),
+/// and not a number at its default (Lightroom writes every slider, at 0,
+/// into the sidecar of a photo nobody touched).
 pub fn changes_look(settings: &BTreeMap<String, Value>) -> bool {
-    settings.keys().any(|k| !BOOKKEEPING.contains(&k.as_str()))
+    let registry = crate::registry::Registry::builtin();
+    settings.iter().any(|(name, v)| {
+        if BOOKKEEPING.contains(&name.as_str()) {
+            return false;
+        }
+        let Some(info) = registry.lookup(name) else {
+            return true;
+        };
+        if ["metadata", "process"].contains(&info.group.as_str()) {
+            return false;
+        }
+        let number = match v {
+            Value::Number(n) => Some(*n),
+            Value::Text(t) => t.trim().trim_start_matches('+').parse().ok(),
+            _ => None,
+        };
+        !matches!((number, registry.numeric_default(name)), (Some(n), Some(d)) if n == d)
+    })
 }
 
 /// `settings` with `ProcessVersion` set to [`CURRENT`], when they name none,

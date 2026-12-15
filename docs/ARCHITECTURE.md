@@ -46,7 +46,7 @@ For the size of the code, run `python3 tools/code-metrics.py`. fmt, clippy and t
 ### `amb-protocol`
 
 - Edit commands:
-  - `set/adjust/reset_param`, `apply_preset`, `set_film_stock` (a stock's id, grain and glow in one step; reads `amb_presets::stocks`).
+  - `set/adjust/reset_param`, `reset_group`, `reset_all`, `apply_preset`, `set_film_stock` (a stock's id, grain and glow in one step; reads `amb_presets::stocks`).
   - Mask commands: `add/set/paint/remove/duplicate/move_mask`, `list_masks`.
   - Spot commands: `add/set/remove_spot`, `list_spots`.
   - Red eye commands (`red_eyes.rs`): `add/set/remove_red_eye`, `list_red_eyes`.

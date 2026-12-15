@@ -136,8 +136,9 @@ pub struct DevelopState {
     undo: Vec<HistoryEntry>,
     redo: Vec<HistoryEntry>,
     snapshots: Vec<Snapshot>,
-    /// The history read from the sidecar left out older steps (to keep the
-    /// sidecar small): its first step isn't the photo's original state.
+    /// The history's first step isn't the photo's original state: older
+    /// steps were left out (to keep the sidecar small), or the edit was read
+    /// with no history of ours (an older version, another app).
     trimmed: bool,
 }
 
@@ -208,7 +209,7 @@ impl DevelopState {
     }
 
     /// The history doesn't reach back to the photo's original state (older
-    /// steps were left out of the sidecar).
+    /// steps were left out of the sidecar, or the edit came without them).
     pub fn history_trimmed(&self) -> bool {
         self.trimmed
     }

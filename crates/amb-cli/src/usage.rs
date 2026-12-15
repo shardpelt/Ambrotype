@@ -51,7 +51,7 @@ USAGE:
                                             first AI part (without it such an edit is refused)
     amb edit <SIDECAR.xmp> --commands <CMDS.json|-> [--out <NEW.xmp|.json>] [--dry-run] [--ai-ok] [--brief] [--json]
                                             Apply protocol commands (set_param, adjust_param, reset_param,
-                                            reset_group, apply_preset, add_mask, set_mask, paint_mask,
+                                            reset_group, reset_all, apply_preset, add_mask, set_mask, paint_mask,
                                             remove_mask, duplicate_mask, move_mask, add_spot, set_spot, remove_spot,
                                             add_red_eye, set_red_eye, remove_red_eye, undo, redo)
                                             as one transaction,

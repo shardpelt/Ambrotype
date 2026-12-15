@@ -187,7 +187,7 @@ function renderHistory() {
   });
   // An edit read without its history (an older version, another app) is
   // still an edit: its row says so, and there's no "No edits yet".
-  if (ui.state.history_trimmed && !done.length) hist.firstChild.title = t("The edit the photo had when it opened. Reset all takes it back to the defaults.");
+  if (ui.state.history_trimmed && !done.length && !undone.length) hist.firstChild.title = t("The edit the photo had when it opened. Reset all takes it back to the defaults.");
   else if (!done.length && !undone.length) emptyTip(hist, t("No edits yet"));
   // Keep the current step in view inside the list only: scrollIntoView would
   // also scroll the column, and the panels above History with it.
@@ -224,7 +224,7 @@ function undoAll() {
 // back): Lightroom's Reset, and the way back for an edit read without its
 // history.
 function historyResetAll() {
-  if (ui.state && Object.keys(ui.settings ?? {}).length) run([{ cmd: "reset_all" }]);
+  if (ui.state && Object.keys(ui.settings ?? {}).length) return run([{ cmd: "reset_all" }]);
 }
 
 // With History focused (clicked, or Tab), the arrows step through it one

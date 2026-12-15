@@ -201,6 +201,18 @@ fn an_edit_without_history_does_not_start_at_the_original() {
     // A sidecar with only the process version (no look) is the original.
     let blank = DevelopState::from_xmp_str(&DevelopState::new().to_xmp()).unwrap();
     assert!(!blank.history_trimmed());
+    // Nor is a photo nobody touched whose sidecar Lightroom wrote: its file
+    // name and every slider at its default.
+    let untouched = DevelopState::from_settings(
+        [
+            ("RawFileName".to_string(), Value::Text("IMG_1.CR3".into())),
+            ("Exposure2012".to_string(), Value::Number(0.0)),
+            ("Contrast2012".to_string(), Value::Number(0.0)),
+        ]
+        .into(),
+    );
+    let read = DevelopState::from_xmp_str(&untouched.to_xmp()).unwrap();
+    assert!(!read.history_trimmed());
 }
 
 /// Reset all: every setting back to its default, as one undo step.

@@ -12,7 +12,7 @@
 //! |---|---|
 //! | `Name=v` | `set_param` (a number, `true`/`false`, or text) |
 //! | `Name+=d`, `Name-=d` | `adjust_param` |
-//! | `reset:Name`, `reset:group` | `reset_param`, `reset_group` |
+//! | `reset:Name`, `reset:group`, `reset:all` | `reset_param`, `reset_group`, `reset_all` |
 //! | `preset:PATH[@amount]` | `apply_preset` |
 //! | `sky:Name=v,Name=v` | `add_mask` sky with those sliders (`sky:exp=-0.5,sat=10`) |
 //! | `subject:Name=v,…` | `add_mask` subject, the same way (`subject:exp=0.3`) |

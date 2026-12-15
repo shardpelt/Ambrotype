@@ -215,7 +215,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-14 | Nice | open | Calibration constants are not checked, and two can divide by zero or loop for ever | `crates/amb-engine/src/lens/ca.rs:116-117` | R11 |
 | E2-15 | Nice | open | A zero-width window underflows the warp grid | `crates/amb-engine/src/lens/warp.rs:149-150` | R11 |
 | E2-16 | Nice | open | `apply_vignette_in` panics if the tile reaches past the frame | `crates/amb-engine/src/effects/vignette.rs` | R11 |
-| E3-1 | Must | partly fixed: Z1-3: the mask caps multiply to about 24 GB | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
+| E3-1 | Must | fixed b34bd0fa (Z1-3); the strokes of one brush part: Z1-18 | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
 | E3-2 | Must | fixed (F3b) | A strip's frame count has no limit | `negative/frames.rs:161-172` | R12 |
 | E3-3 | Should | open | Empty masks still cost a full-frame pass each, and the effect code is written five times | `mask/apply.rs:121-136` | R12 |
 | E3-4 | Should | fixed (F3b) | A LUT file can carry NaN or infinity, and it ends up in the picture | `lut.rs:41-51` | R12 |
@@ -232,7 +232,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E3-15 | Nice | open | Curve masks and the overlay copy their plane | `mask/apply.rs:128-134` | R12 |
 | E5-1 | Must | fixed (F13a) | A raw with a crop or active area outside the picture panics our loader | `crates/amb-engine/src/raw/mod.rs:299-331` | R13 |
 | E5-2 | Must | fixed (F13a) | A panic inside a decoder library is never caught | `raw/mod.rs:88` | R13 |
-| E5-3 | Must | partly fixed: Z1-1: a DNG is still decoded whole before its size check | A picture's size is checked nowhere before it is decoded | `raster.rs:31-50` | R13 |
+| E5-3 | Must | fixed bf4d1fd7 (Z1-1); LJPEG tiles and other raws' reserve: Z1-19, Z1-20 | A picture's size is checked nowhere before it is decoded | `raster.rs:31-50` | R13 |
 | E5-4 | Must | fixed (F13b) | A sidecar with many spots hangs the render; every spot copies the whole photo | `retouch/mod.rs:88-126` | R13 |
 | E5-5 | Should | fixed b85d5af | A white level that is not above the black level gives a NaN or all-black picture | `raw/mod.rs:97-115` | R13 |
 | E5-6 | Should | fixed b85d5af | A damaged camera profile can put NaN or infinity into every pixel | `profile.rs:330` | R13 |
@@ -319,7 +319,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A21-20 | Should | fixed fd5e887 | AI-free mode reads "off" when there is no settings folder | `crates/amb-library/src/ai_free.rs:13-20` | R17 |
 | A22-1 | Must | fixed f8ca91c | `amb edit` and the MCP `edit` tool never save a snapshot-only change | `crates/amb-protocol/src/edit.rs:55-56` | R18 |
 | A22-2 | Must | fixed (F3b) | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
-| A22-3 | Must | partly fixed: Z1-2: `from_path` still reads the file unbounded first | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
+| A22-3 | Must | fixed d458aea7 (Z1-2) | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
 | A22-4 | Should | fixed aa092ee | An AI Remove spot that has a source point is not counted as AI | `crates/amb-presets/src/ai_free.rs:159-160` | R18 |
 | A22-5 | Should | open | A3, worse than written: the editor saves foreign metadata from a stale copy, and nobody checks the file before the write | `crates/amb-gui/src/session/mod.rs:469-476` | R18 |
 | A22-6 | Should | fixed 1a2b690 | The undo history in memory has no cap, and every command copies all of it | `state/mod.rs:67` | R18 |
@@ -453,7 +453,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | F14-4 | Should | fixed c884803 | UI script `photo-switch.js`, step "A is put back", waits for Auto's step on A; but Auto on A followed at once by opening B may be refused (safe) instead of landing on A, and then the step times out. Failed once in three local runs. Reset A whether or not Auto's step landed | `crates/amb-gui/tests/ui/photo-switch.js:38` | L |
 | F17-1 | Should | open | Since the lock guard counts every form (`.lock().map_err(`, `if let Ok(..lock())`), five sites outside the editor remain, all cache or log locks: `crates/amb-engine/src/lut.rs`, `profile.rs`, `flat_field.rs`, `crates/amb-plugin-sdk`, `crates/amb-lens/src/lcp.rs`. Take them with `unwrap_or_else(\|e\| e.into_inner())` and lower `LOCK_LIMIT` (9) | `crates/amb-cli/tests/code_health.rs` | lead |
 | Z1-1 | Must | fixed bf4d1fd7 | `raw_size` decodes a whole DNG before the size check, so "checked before decoding" is false for DNG | `crates/amb-engine/src/raw/preview.rs:32-49` | R25 |
-| Z1-2 | Must | open | The new preset size cap is bypassed: `from_path` reads the whole file first, with no limit | `crates/amb-presets/src/lib.rs:136-139` | R25 |
+| Z1-2 | Must | fixed d458aea7 | The new preset size cap is bypassed: `from_path` reads the whole file first, with no limit | `crates/amb-presets/src/lib.rs:136-139` | R25 |
 | Z1-3 | Must | fixed b34bd0fa | The mask caps multiply into gigabytes and hours | `crates/amb-presets/src/limits.rs:9-15,22` | R25 |
 | Z1-4 | Should | open | The 400-million-pixel decode cap is too high for what the loader then allocates | `crates/amb-engine/src/decode.rs:13-17` | R25 |
 | Z1-5 | Should | open | The guard reader drops production code after a `#[cfg(test)]` item with no `;` and no brace on its first line | `crates/amb-cli/tests/common/mod.rs:113-133` | R25 |

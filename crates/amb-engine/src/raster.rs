@@ -307,6 +307,25 @@ mod tests {
     }
 
     #[test]
+    fn a_one_pixel_wide_png_loads() {
+        for (w, h, name) in [(1, 600, "column.png"), (600, 1, "row.png")] {
+            let path = temp_dir().join(name);
+            image::RgbImage::from_pixel(w, h, image::Rgb([188, 188, 188]))
+                .save(&path)
+                .unwrap();
+            let c = load(&path).unwrap();
+            assert_eq!((c.width, c.height), (w as usize, h as usize));
+            assert_eq!(c.rgb.len(), (w * h * 3) as usize);
+            // Shrunk, the thin side stays one pixel.
+            let q = quick_image(&path, 256).unwrap();
+            assert_eq!(
+                (q.width().min(q.height()), q.width().max(q.height())),
+                (1, 256)
+            );
+        }
+    }
+
+    #[test]
     fn knows_rendered_extensions() {
         assert!(is_raster(Path::new("a/b.JPG")));
         assert!(is_raster(Path::new("scan.tiff")));

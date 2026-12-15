@@ -320,3 +320,52 @@ fn a_sidecar_with_thousands_of_spots_keeps_the_cap() {
     let (spots, _) = Spots::from_settings(&settings(areas));
     assert_eq!(spots.spots.len(), MAX_SPOTS);
 }
+
+#[test]
+fn spots_at_the_edges_leave_a_finite_picture() {
+    let kinds = ["heal", "clone", "heal_patchmatch"];
+    // (centre, radius, donor): radius 0, larger than the picture, a donor
+    // outside the frame, a spot at a corner.
+    let cases = [
+        ((0.30, 0.5), 0.0, Some((0.40, 0.5))),
+        ((0.5, 0.5), 2.0, None),
+        ((0.30, 0.5), 0.05, Some((1.6, -0.7))),
+        ((0.0, 0.0), 0.05, Some((0.4, 0.5))),
+        ((1.0, 1.0), 0.05, None),
+    ];
+    for kind in kinds {
+        for (at, r, donor) in cases {
+            let donor = if kind == "heal_patchmatch" {
+                None
+            } else {
+                donor
+            };
+            let (spots, _) =
+                Spots::from_settings(&settings(vec![area(kind, at.0, at.1, r, donor)]));
+            let mut img = scene();
+            apply(&mut img, &spots, (100, 40), None);
+            assert!(
+                img.rgb.iter().all(|v| v.is_finite()),
+                "{kind} at {at:?} r {r} donor {donor:?}"
+            );
+            if r == 0.0 {
+                assert_eq!(img.rgb, scene().rgb, "{kind}: radius 0 changes nothing");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_spot_on_a_one_pixel_picture() {
+    for kind in ["heal", "clone", "heal_patchmatch"] {
+        let donor = (kind != "heal_patchmatch").then_some((0.9, 0.9));
+        let (spots, _) = Spots::from_settings(&settings(vec![area(kind, 0.5, 0.5, 0.3, donor)]));
+        let mut img = Image::from_fn(1, 1, |_, _| [0.2, 0.3, 0.4]);
+        apply(&mut img, &spots, (1, 1), None);
+        assert!(
+            img.rgb.iter().all(|v| v.is_finite()),
+            "{kind}: {:?}",
+            img.rgb
+        );
+    }
+}

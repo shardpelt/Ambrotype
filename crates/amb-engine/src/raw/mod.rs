@@ -862,6 +862,41 @@ mod tests {
         assert!(check_levels(&WhiteLevel::new(vec![4095, 50, 4095, 4095]), &black).is_err());
     }
 
+    /// A small synthetic DNG with one inline IFD value changed, written to disk.
+    fn patched_dng(name: &str, tag: u16, value: u32) -> std::path::PathBuf {
+        use amb_testkit::dng::{LinearImage, encode};
+        let mut img = LinearImage::new(16, 12);
+        img.data.fill(0.4);
+        let mut bytes = encode(&img, &Default::default());
+        let count = usize::from(u16::from_le_bytes([bytes[8], bytes[9]]));
+        let at = (0..count)
+            .map(|i| 10 + i * 12)
+            .find(|&p| u16::from_le_bytes([bytes[p], bytes[p + 1]]) == tag)
+            .expect("the tag is in the synthetic DNG");
+        // Inline value, little-endian: a SHORT reads the first two bytes.
+        bytes[at + 8..at + 12].copy_from_slice(&value.to_le_bytes());
+        let dir = std::env::temp_dir().join(format!("amb-raw-crafted-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_crafted_dng_is_refused_not_a_panic() {
+        // The unpatched file loads, so the refusals below are the patches'.
+        let fine = patched_dng("fine.dng", 274, 1);
+        assert!(load(&fine).is_ok());
+        for (name, tag, value) in [
+            ("white-is-black.dng", 50717, 0), // WhiteLevel = BlackLevel (0)
+            ("two-samples.dng", 277, 2),      // SamplesPerPixel = 2
+        ] {
+            let path = patched_dng(name, tag, value);
+            assert!(load(&path).is_err(), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(fine.parent().unwrap());
+    }
+
     #[test]
     fn a_very_thin_picture_shrinks_to_something() {
         let img = CameraImage {

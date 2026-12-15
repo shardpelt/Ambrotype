@@ -161,6 +161,31 @@ mod tests {
     }
 
     #[test]
+    fn frames_of_different_sizes_stitch() {
+        // The middle frame is a smaller crop of the same camera (same focal
+        // length in pixels): each frame is placed by its own centre.
+        let f = 420.0;
+        let frames = [
+            photograph(&turn(-35.0, 1.0, 0.5), f, 480, 320),
+            photograph(&turn(0.0, 0.0, 0.0), f, 400, 300),
+            photograph(&turn(34.0, -1.0, -0.5), f, 480, 320),
+        ];
+        let p = stitch(&frames, &PanoOptions::default()).unwrap();
+        let img = &p.image;
+        assert_eq!(img.rgb.len(), img.width * img.height * 3);
+        assert!(img.width > 2 * img.height, "{}x{}", img.width, img.height);
+        assert!(p.field.0 > 100.0 && p.field.0 < 140.0, "{:?}", p.field);
+        assert!(p.rms < 1.5, "rms {}", p.rms);
+        // Placed right, the overlaps agree: no frame needs a brightness gain.
+        assert!(
+            p.gains.iter().all(|g| (g - 1.0).abs() < 0.03),
+            "{:?}",
+            p.gains
+        );
+        assert!(img.rgb.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
     fn refuses_frames_that_do_not_overlap() {
         let f = 560.0;
         let frames = [

@@ -1690,6 +1690,25 @@ fn a_partly_set_group_of_settings_is_reported() {
 }
 
 #[test]
+fn a_lut_or_flat_field_that_is_not_a_file_is_reported_at_once() {
+    let dir = std::env::temp_dir().display().to_string();
+    let mut paths = vec![dir.as_str()];
+    if cfg!(unix) {
+        paths.push("/dev/zero");
+    }
+    for path in paths {
+        for tag in ["amb:LUT", "amb:FlatField"] {
+            let (s, notes) = DevelopSettings::from_settings(&map(&[(tag, path)]));
+            assert!(
+                notes.iter().any(|n| n.starts_with(&format!("{tag} ("))),
+                "{tag}={path}: {notes:?}"
+            );
+            assert!(s.lut.is_none() && s.flat_field.is_none(), "{tag}={path}");
+        }
+    }
+}
+
+#[test]
 fn a_negative_readout_reads_the_flat_fielded_scan() {
     let (img, f) = vignetted_scan(300, 200);
     let mut s = DevelopSettings {

@@ -469,6 +469,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-15 | Nice | open | The 129-point LUT arithmetic in `limits.rs` is wrong, and the cap refuses real cubes | `crates/amb-presets/src/limits.rs:31-33` | R25 |
 | Z1-16 | Nice | open | `theme-css.js` has a dead guard and no precondition | `crates/amb-gui/tests/ui/theme-css.js:20-21` | R25 |
 | Z1-17 | Nice | open | `read_opcodes` has its own `catch_unwind` and drops the panic silently | `crates/amb-engine/src/raw/mod.rs:236-240` | R25 |
+| Z1-18 | Should | open | The strokes in one brush part have no cap: `MAX_DABS` limits dabs per stroke, not strokes per part, so a crafted sidecar can hang a render with one mask of one part. Found by the review of the Z1-3 fix | `crates/amb-engine/src/brush.rs:116`, `crates/amb-presets/src/masks.rs:470` | R25 |
 
 ## Codestyle rules proposed
 

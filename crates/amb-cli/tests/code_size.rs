@@ -118,7 +118,6 @@ const LONG_FUNCTIONS: &[(&str, &str, usize)] = &[
     ),
     ("crates/amb-export/src/exif.rs", "export_dirs", 153),
     // Measured 2026-11-30, when the count stopped skipping code after a #[cfg(test)].
-    ("crates/amb-gui/src/main.rs", "main", 173),
     ("crates/amb-ops/src/object/words.rs", "select_words", 197),
     ("crates/amb-plugin/src/fuji.rs", "parse", 180),
     ("crates/amb-plugin/src/manifest.rs", "validate", 187),

@@ -2,7 +2,9 @@
 // Scripted UI tests (`ambrotype --ui-test SCRIPT.js [PHOTO]`, src/uitest.rs).
 // The script is the body of an async function given `t`, the helpers below;
 // it acts like a person would (clicks, keys, sliders) and checks what the
-// page shows. Any uncaught error or console.error fails the run.
+// page shows. Any uncaught error or console.error fails the run, and so does
+// an error toast inside a step. Step options: `cleanup` (always runs after the
+// step) and `expectError: true` (the step shows an error on purpose).
 "use strict";
 
 function uiTestHelpers(log) {
@@ -87,6 +89,14 @@ async function runUiTest(test) {
   // Steps: `t.step("name", async () => …, { cleanup })` reports each one.
   const t = uiTestHelpers((line) => pending.push(`  ${line}`));
   let now = "(script)";
+  let inStep = false;
+  let expectError = false;
+  // An error the editor shows (showError goes through toast) fails the step.
+  const realToast = window.toast;
+  window.toast = (text, error = false) => {
+    if (error && inStep && !expectError) fail(`error shown: ${text}`);
+    return realToast(text, error);
+  };
   let ran = 0;
   let stepFailed = false;
   // Nobody answers a system question here, and the page would wait for it for
@@ -102,6 +112,8 @@ async function runUiTest(test) {
     ran++;
     const start = performance.now();
     let line;
+    inStep = true;
+    expectError = !!opts.expectError;
     try {
       await fn();
       if (failed) throw new Error(failed);
@@ -111,6 +123,7 @@ async function runUiTest(test) {
       stepFailed = true;
       line = `FAIL ${name}: ${failed}`;
     }
+    inStep = false;
     // Restores run whether the step passed or not; their own error is shown too.
     if (opts.cleanup) {
       try { await opts.cleanup(); } catch (e) {

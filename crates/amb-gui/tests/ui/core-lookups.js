@@ -16,4 +16,4 @@ await t.step("an error text keeps what follows ##", async () => {
   const line = el("p");
   await withBusy(el("button"), line, async () => { throw "Couldn't read /Photos/##Archive/a.nef"; });
   t.expect(line.textContent.includes("##Archive"), `the dialog's line: ${line.textContent}`);
-});
+}, { expectError: true });

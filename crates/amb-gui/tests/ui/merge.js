@@ -18,7 +18,7 @@ await t.step("Focus stack with one photo asks for two and stays closed", async (
   await t.sleep(200);
   t.expect(!$("focus-dialog").open, "focus-dialog stays closed");
   t.expect(!$("toast").hidden && /two or more/i.test($("toast").textContent), "it says to select two or more");
-});
+}, { expectError: true });
 
 await t.step("the dialog names the photos, has Align on and a Merge button", async () => {
   const asked = mergeFocusAsk([{ name: "a.dng" }, { name: "b.dng" }]);

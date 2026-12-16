@@ -231,7 +231,7 @@ await t.step("tabs: Develop has Quick fixes and the Retouch tools, a Colour tab,
   await t.until("the collage maker", () => $("collage-dialog").open && document.body.dataset.task === "collage");
   closeCollage();
   await t.until("back to Develop", () => !$("collage-dialog").open && document.body.dataset.task === "develop");
-});
+}, { expectError: true });
 
 await t.step("tips: a feature to try, skipped once used, with switches in Settings", async () => {
   await loadFeatures();

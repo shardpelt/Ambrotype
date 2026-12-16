@@ -192,7 +192,7 @@ await t.step("Paste settings does not mark a failed photo as changed", async () 
     lib.selected.delete(gone);
   }
   t.expect(changed.includes(copies[0]) && !changed.includes(gone), `changed: ${changed.join(", ")}`);
-});
+}, { expectError: true });
 
 await t.step("Insights fills the advice box drawn again while the answer is on its way", async () => {
   const photos = Array.from({ length: 3 }, (_, i) => ({ path: `/x/${i}.dng`, captured: null }));

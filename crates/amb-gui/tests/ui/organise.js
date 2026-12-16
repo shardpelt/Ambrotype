@@ -74,7 +74,7 @@ await t.step("Trash with a refused path still moves the rest and reloads the gri
   }
   await t.until("the copy gone from the grid", () => !libPhoto(copy));
   t.expect(libPhoto(first), "the test photo stays");
-});
+}, { expectError: true });
 
 await t.step("one photo has no duplicates", async () => {
   t.click("#lib-duplicates");

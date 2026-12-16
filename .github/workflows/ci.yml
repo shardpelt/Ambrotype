@@ -65,6 +65,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # Every crate's failures in one run, not only the first crate's.
       - run: cargo test --workspace --no-fail-fast
+        env:
+          # lavapipe is installed on Linux: a missing GPU there is a failure.
+          AMB_REQUIRE_GPU: ${{ runner.os == 'Linux' && '1' || '' }}
       # The editor itself, driven by a script: open, edit, undo, export
       # (crates/amb-gui/tests/ui, docs/recipes.md).
       - name: Build the editor for the UI test

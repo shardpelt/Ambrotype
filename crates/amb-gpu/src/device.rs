@@ -292,12 +292,22 @@ pub(crate) mod tests {
         }
     }
 
+    /// The environment variable that makes a missing GPU an error (CI sets it
+    /// on Linux, where lavapipe is installed).
+    const REQUIRE_GPU: &str = "AMB_REQUIRE_GPU";
+
     /// A software GPU (lavapipe or llvmpipe) is enough for the tests; with
-    /// none at all, they are skipped with a note.
+    /// none at all, they are skipped with a note, or fail when
+    /// `AMB_REQUIRE_GPU=1`, so a broken install can't pass as skipped.
     pub(crate) fn gpu() -> Option<TestGpu> {
         static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let Some(gpu) = Gpu::new(true) else {
+            if std::env::var(REQUIRE_GPU).as_deref() == Ok("1") {
+                panic!(
+                    "{REQUIRE_GPU}=1 but no GPU adapter was found (install mesa-vulkan-drivers for lavapipe)"
+                );
+            }
             eprintln!("no GPU adapter (install mesa-vulkan-drivers for lavapipe): skipped");
             return None;
         };

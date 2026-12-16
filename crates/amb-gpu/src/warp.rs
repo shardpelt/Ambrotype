@@ -129,6 +129,16 @@ mod tests {
     ]);
 
     fn warp_plan(rgb: &[f32], w: usize, h: usize, window: Option<Rect>) -> Box<WarpPlan> {
+        warp_plan_with(rgb, w, h, window, &PERSPECTIVE)
+    }
+
+    fn warp_plan_with(
+        rgb: &[f32],
+        w: usize,
+        h: usize,
+        window: Option<Rect>,
+        warp: &Homography,
+    ) -> Box<WarpPlan> {
         let lc = lens();
         let input = CameraInput {
             rgb,
@@ -138,7 +148,7 @@ mod tests {
             lc: &lc,
             k: &DEFAULT_STRENGTHS,
             crop: None,
-            warp: Some(&PERSPECTIVE),
+            warp: Some(warp),
             window,
         };
         match plan_camera(&input) {
@@ -209,5 +219,67 @@ mod tests {
         assert!(max < 1e-6, "max {max}");
         let cpu = plan.apply_cpu();
         assert_eq!(plan.blank, cpu.blank);
+    }
+
+    /// A perspective so strong that the right part of the photo is beyond
+    /// the horizon (w <= 0): its grid nodes are not finite, and the shader
+    /// paints black where the CPU does.
+    #[test]
+    fn beyond_the_horizon_matches_the_cpu() {
+        let Some(gpu) = gpu() else { return };
+        let (w, h) = (300, 200);
+        let rgb = texture(w, h);
+        let strong = Homography([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-0.004, 0.0, 1.0]]);
+        let plan = warp_plan_with(&rgb, w, h, None, &strong);
+        let beyond = plan
+            .grid
+            .nodes
+            .chunks_exact(2)
+            .filter(|p| p[0].abs() >= amb_engine::lens::NOT_FINITE)
+            .count();
+        assert!(beyond > 0, "the test needs nodes beyond the horizon");
+        let cpu = plan.apply_cpu();
+        let ours = on_gpu(&gpu, &plan);
+        // The preview's black band is wider than the export's by up to two
+        // grid cells, the grid's reach: the CPU resamples the exact map, the
+        // GPU the grid, black where any of a cell's 4 x 4 nodes is not
+        // finite. Known, not a bug.
+        let black = |v: &[f32]| -> Vec<bool> {
+            v.chunks_exact(3)
+                .map(|p| p.iter().all(|&c| c == 0.0))
+                .collect()
+        };
+        let (gb, cb) = (black(&ours), black(&cpu.rgb));
+        let off_grid: Vec<bool> = (0..plan.width * plan.height)
+            .map(|i| plan.grid.at(i % plan.width, i / plan.width).is_none())
+            .collect();
+        assert_eq!(gb, off_grid, "GPU black is exactly where the grid leaves");
+        let missed = cb.iter().zip(&gb).filter(|(c, g)| **c && !**g).count();
+        assert_eq!(missed, 0, "CPU-black pixels the GPU draws");
+        let gpu_only = gb.iter().zip(&cb).filter(|(g, c)| **g && !**c).count();
+        // Seen: 400 of 60000 (CPU 10000 black).
+        eprintln!("horizon: {beyond} nodes, {gpu_only} black only on GPU");
+        assert!(
+            cb.iter().any(|&b| b),
+            "the CPU paints black beyond the horizon"
+        );
+        let (mut max, mut sum, mut n) = (0.0f32, 0.0f64, 0usize);
+        for (i, (o, c)) in ours
+            .chunks_exact(3)
+            .zip(cpu.rgb.chunks_exact(3))
+            .enumerate()
+        {
+            if gb[i] {
+                continue;
+            }
+            for k in 0..3 {
+                let d = (o[k] - c[k]).abs();
+                max = max.max(d);
+                sum += d as f64;
+                n += 1;
+            }
+        }
+        let mean = sum / n.max(1) as f64;
+        assert!(max < TOLERANCE && mean < 1e-4, "max {max}, mean {mean}");
     }
 }

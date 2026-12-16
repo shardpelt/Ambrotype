@@ -887,12 +887,20 @@ mod tests {
         // The unpatched file loads, so the refusals below are the patches'.
         let fine = patched_dng("fine.dng", 274, 1);
         assert!(load(&fine).is_ok());
-        for (name, tag, value) in [
-            ("white-is-black.dng", 50717, 0), // WhiteLevel = BlackLevel (0)
-            ("two-samples.dng", 277, 2),      // SamplesPerPixel = 2
+        for (name, tag, value, says) in [
+            // WhiteLevel = BlackLevel (0).
+            (
+                "white-is-black.dng",
+                50717,
+                0,
+                "white level is not above its black level",
+            ),
+            // SamplesPerPixel = 2: the decoder panics, and the panic is caught.
+            ("two-samples.dng", 277, 2, "the file looks damaged"),
         ] {
             let path = patched_dng(name, tag, value);
-            assert!(load(&path).is_err(), "{name}");
+            let e = load(&path).err().expect(name).to_string();
+            assert!(e.contains(says), "{name}: {e}");
         }
         let _ = std::fs::remove_dir_all(fine.parent().unwrap());
     }

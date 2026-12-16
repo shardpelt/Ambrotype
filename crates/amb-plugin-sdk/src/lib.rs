@@ -375,7 +375,8 @@ static LOG: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 /// go back with the output, so a plugin needs nothing from the host.
 pub fn log(text: &str) {
     #[cfg(target_arch = "wasm32")]
-    if let Ok(mut log) = LOG.lock() {
+    {
+        let mut log = LOG.lock().unwrap_or_else(|e| e.into_inner());
         if log.len() < 200 {
             log.push(text.chars().take(1000).collect());
         }
@@ -386,9 +387,7 @@ pub fn log(text: &str) {
 
 /// The lines logged since the last call.
 fn take_log() -> Vec<String> {
-    LOG.lock()
-        .map(|mut l| std::mem::take(&mut *l))
-        .unwrap_or_default()
+    std::mem::take(&mut *LOG.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// The WebAssembly glue `export_plugin!` expands to. Not for direct use.

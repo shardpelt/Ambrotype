@@ -247,7 +247,12 @@ pub fn load(path: &Path) -> Result<Arc<FlatField>, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let stamp = (meta.modified().unwrap_or(std::time::UNIX_EPOCH), meta.len());
     let cache = CACHE.get_or_init(Default::default);
-    if let Some((t, len, f)) = cache.lock().ok().and_then(|c| c.get(path).cloned()) {
+    let cached = cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(path)
+        .cloned();
+    if let Some((t, len, f)) = cached {
         if (t, len) == stamp {
             return Ok(f);
         }
@@ -255,9 +260,10 @@ pub fn load(path: &Path) -> Result<Arc<FlatField>, String> {
     let bytes = amb_presets::files::read_limited(path, MAX_FILE).map_err(|e| e.to_string())?;
     let text = String::from_utf8(bytes).map_err(|_| format!("{}: not text", path.display()))?;
     let f = Arc::new(FlatField::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?);
-    if let Ok(mut c) = cache.lock() {
-        c.insert(path.to_path_buf(), (stamp.0, stamp.1, f.clone()));
-    }
+    cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(path.to_path_buf(), (stamp.0, stamp.1, f.clone()));
     Ok(f)
 }
 

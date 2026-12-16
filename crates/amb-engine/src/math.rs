@@ -66,6 +66,12 @@ pub(crate) fn srgb_encode(v: f32) -> f32 {
     }
 }
 
+/// Weighted sum of a pixel's three channels (luminance with `w` its weights).
+#[inline]
+pub(crate) fn dot(w: [f32; 3], p: &[f32]) -> f32 {
+    w[0] * p[0] + w[1] * p[1] + w[2] * p[2]
+}
+
 /// The sRGB transfer curve back to linear light.
 #[inline]
 pub(crate) fn srgb_decode(v: f32) -> f32 {

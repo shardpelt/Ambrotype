@@ -94,7 +94,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::buffer::{Image, luminance_weights};
-use crate::filters::{gaussian_by, gaussian_reach};
+use crate::filters::{MAX_LINEAR, gaussian_by, gaussian_reach};
 use crate::math::points;
 
 mod color_nr;
@@ -295,12 +295,6 @@ const MIN_SCALE_Y: f32 = 1e-6;
 /// Encoded luminance is centred on this value inside the guided filters, which
 /// keeps their running sums small and their variances accurate in `f32`.
 const CENTRE: f32 = 0.5;
-
-/// Linear luminance is clamped to ±this before it is encoded (and so are the
-/// channels averaged by the colour-NR downscale): an extreme highlight then
-/// acts like a bright point instead of swamping the running sums of the box
-/// filters. Non-finite pixels are left as they are and skipped by the filters.
-const MAX_LINEAR: f32 = 1e3;
 
 /// Upper bounds on pixel quantities derived from [`DetailStrengths`], so a
 /// runaway calibration value can neither exhaust memory nor stall a render.

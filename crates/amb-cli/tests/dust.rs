@@ -33,6 +33,22 @@ fn finds_dust_and_heals_it_once() {
     );
     assert_eq!(found["hairs"], 1, "{found}");
     assert!(found["written"].is_null(), "only shown without --apply");
+    // The hair is curved all along: its stroke rises and falls about 16 px.
+    let hair = found["spots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["points"].is_array())
+        .expect("the hair's stroke");
+    let ys: Vec<f64> = hair["points"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p[1].as_f64().unwrap() * 800.0)
+        .collect();
+    let span =
+        ys.iter().cloned().fold(f64::MIN, f64::max) - ys.iter().cloned().fold(f64::MAX, f64::min);
+    assert!(span > 12.0, "the hair's stroke spans {span} px: {hair}");
     // No spot lies on the wire.
     for spot in found["spots"].as_array().unwrap() {
         let y = spot["at"][1].as_f64().unwrap() * 800.0;

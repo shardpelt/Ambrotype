@@ -877,3 +877,54 @@ fn a_failed_model_still_takes_its_place_in_the_map_list() {
     assert!(targets.sky_measured[0].data.iter().all(|v| *v == 0.0));
     assert_eq!(targets.notes.len(), 1, "{:?}", targets.notes);
 }
+
+#[test]
+fn a_polygon_of_one_point_or_outside_the_frame_selects_nothing() {
+    let (w, h) = (40, 30);
+    let alpha = |points: &str, feather: &str| {
+        let a = alpha_of(
+            &settings(vec![correction(vec![polygon(points, feather)])]),
+            w,
+            h,
+        );
+        assert_eq!(a.len(), w * h);
+        a
+    };
+    for points in ["1.5 1.5 2.5 1.5 2.5 2.5 1.5 2.5", "-2 -2 -1 -2 -1 -1"] {
+        for feather in ["0", "0.2"] {
+            let a = alpha(points, feather);
+            assert!(a.iter().all(|v| *v == 0.0), "{points} feather {feather}");
+        }
+    }
+    // All points equal: a hard outline has no inside; a soft one is the
+    // soft edge round a point, never more than half.
+    let point = "0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5";
+    assert!(alpha(point, "0").iter().all(|v| *v == 0.0));
+    assert!(alpha(point, "0.2").iter().all(|v| (0.0..=0.5).contains(v)));
+}
+
+#[test]
+fn masks_on_a_one_pixel_picture_stay_finite() {
+    let parts = [linear("0.55", "0.45"), polygon("0 0 1 0 1 1 0 1", "0.1")];
+    for part in parts {
+        let s = settings(vec![correction(vec![part])]);
+        let a = alpha_of(&s, 1, 1);
+        assert_eq!(a.len(), 1);
+        assert!((0.0..=1.0).contains(&a[0]), "{a:?}");
+        let (m, _) = Masks::from_settings(&s);
+        let mut img = Image::from_fn(1, 1, |_, _| [0.2, 0.2, 0.2]);
+        let drawn = draw(&m, &img, (1, 1), None, |v| v, &MaskStrengths::default());
+        drawn.apply_light(&mut img, &MaskStrengths::default());
+        assert!(
+            img.get(0, 0).iter().all(|v| v.is_finite()),
+            "{:?}",
+            img.get(0, 0)
+        );
+    }
+}
+
+#[test]
+fn an_empty_list_of_corrections_is_no_masks() {
+    let (m, notes) = Masks::from_settings(&settings(Vec::new()));
+    assert!(m.is_empty() && notes.is_empty(), "{notes:?}");
+}

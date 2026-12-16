@@ -246,7 +246,12 @@ pub fn load(path: &Path) -> Result<Arc<CubeLut>, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let stamp = (meta.modified().unwrap_or(std::time::UNIX_EPOCH), meta.len());
     let cache = CACHE.get_or_init(Default::default);
-    if let Some((t, len, lut)) = cache.lock().ok().and_then(|c| c.get(path).cloned()) {
+    let cached = cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(path)
+        .cloned();
+    if let Some((t, len, lut)) = cached {
         if (t, len) == stamp {
             return Ok(lut);
         }
@@ -255,9 +260,10 @@ pub fn load(path: &Path) -> Result<Arc<CubeLut>, String> {
         .map_err(|e| e.to_string())?;
     let text = String::from_utf8(bytes).map_err(|_| format!("{}: not text", path.display()))?;
     let lut = Arc::new(CubeLut::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?);
-    if let Ok(mut c) = cache.lock() {
-        c.insert(path.to_path_buf(), (stamp.0, stamp.1, lut.clone()));
-    }
+    cache
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(path.to_path_buf(), (stamp.0, stamp.1, lut.clone()));
     Ok(lut)
 }
 
@@ -361,6 +367,21 @@ mod tests {
                 .unwrap_err()
                 .contains("line 2")
         );
+    }
+
+    #[test]
+    fn a_repeated_size_line_counts_the_last_and_a_shaper_counts_too() {
+        // The second LUT_3D_SIZE wins: 8 entries are not the 27 it needs.
+        let twice = cube(2, |c| c).replacen("LUT_3D_SIZE 2\n", "LUT_3D_SIZE 2\nLUT_3D_SIZE 3\n", 1);
+        let e = CubeLut::parse(&twice).unwrap_err();
+        assert!(e.contains("expected 27"), "{e}");
+        // A 1D shaper and a 3D table: the count is both together.
+        let short = cube(2, |c| c).replacen("LUT_3D_SIZE 2\n", "LUT_1D_SIZE 2\nLUT_3D_SIZE 2\n", 1);
+        let e = CubeLut::parse(&short).unwrap_err();
+        assert!(e.contains("8 table entries, expected 10"), "{e}");
+        let whole = short.replacen("LUT_3D_SIZE 2\n", "LUT_3D_SIZE 2\n0 0 0\n1 1 1\n", 1);
+        let lut = CubeLut::parse(&whole).unwrap();
+        assert_eq!((lut.one_d.len(), lut.size_3d), (2, 2));
     }
 
     #[test]

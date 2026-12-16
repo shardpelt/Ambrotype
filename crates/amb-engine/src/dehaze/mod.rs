@@ -127,6 +127,9 @@ const MAX_FOG_GAIN: f64 = 6.9;
 /// How the share of the darkest channel kept falls with the amount a:
 /// 1 / (1 + (1/shadow_keep − 1)·a^1.5).
 const SHADOW_KEEP_POWER: f32 = 1.5;
+/// Smallest regularisation of the haze map's guided filter, so a flat guide
+/// (variance 0) cannot divide by zero.
+const MIN_REFINE_EPS: f32 = 1e-6;
 
 pub fn apply(img: &mut Image, amount: f64, k: &DehazeStrengths) {
     if amount == 0.0 || !amount.is_finite() || img.width == 0 || img.height == 0 {
@@ -315,8 +318,17 @@ impl Estimate {
             .par_chunks_exact(3)
             .map(|p| guide_value([p[0], p[1], p[2]], lum, inv_airlight_y))
             .collect();
-        let (coef_a, coef_b) =
-            guided_coefficients(&guide, &haze, sw, sh, refine, k.refine_eps as f32);
+        let eps = (k.refine_eps as f32).max(MIN_REFINE_EPS);
+        let (coef_a, coef_b) = guided_coefficients(
+            &guide,
+            std::slice::from_ref(&haze),
+            sw,
+            sh,
+            refine as f32,
+            eps,
+            f32::INFINITY,
+        )
+        .swap_remove(0);
         Estimate {
             factor,
             sw,
@@ -495,8 +507,9 @@ impl Recovery {
     }
 }
 
+/// [`crate::math::dot`] of a pixel held as an array.
 fn dot(w: [f32; 3], p: [f32; 3]) -> f32 {
-    w[0] * p[0] + w[1] * p[1] + w[2] * p[2]
+    crate::math::dot(w, &p)
 }
 
 /// Guide for the haze map: luminance relative to the airlight, square-root
@@ -565,10 +578,11 @@ fn cap_channels(small: &[f32], quantile: f64) -> Vec<f32> {
     out
 }
 
+use crate::filters::{downscale, guided_coefficients};
 use crate::math::lerp_position;
 
 mod filters;
 #[cfg(test)]
 mod tests;
 
-use filters::{deterministic_mean, downscale, guided_coefficients, min_filter, resample};
+use filters::{deterministic_mean, min_filter, resample};

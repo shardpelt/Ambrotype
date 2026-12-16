@@ -12,6 +12,11 @@ const inputs = new Map();
 let pending = null;
 // This photo's own defaults (as-shot white balance and the like).
 let defaults = {};
+// The open photo and its latest state (what the sliders snap back to on a refusal).
+let openPath = null;
+let lastState = null;
+// Edits wait for the one before: answers could otherwise arrive out of order.
+let chain = Promise.resolve();
 
 async function buildSliders() {
   const panels = await invoke("editor_schema");
@@ -65,11 +70,20 @@ async function render() {
   if (again) render();
 }
 
-async function edit(commands) {
+function edit(commands) {
+  chain = chain.then(() => editNow(commands));
+  return chain;
+}
+
+async function editNow(commands) {
   try {
-    showState((await invoke("execute", { commands })).state);
+    const r = await invoke("execute", { commands, path: openPath });
+    lastState = r.state;
+    showState(r.state);
+    $("status").textContent = r.notes.join(" ");
     render();
   } catch (e) {
+    if (lastState) showState(lastState);
     $("status").textContent = String(e);
   }
 }
@@ -79,6 +93,8 @@ async function open(path) {
   try {
     const opened = await invoke("open_photo", { path });
     $("empty").hidden = true;
+    openPath = path;
+    lastState = opened.state;
     defaults = { Temperature: opened.info.as_shot_temperature, Tint: opened.info.as_shot_tint, ...opened.info.defaults };
     document.title = `${opened.info.name} — Ambrotype`;
     showState(opened.state);

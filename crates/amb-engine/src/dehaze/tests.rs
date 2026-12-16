@@ -1,4 +1,4 @@
-use super::filters::min_filter;
+use super::filters::{min_filter, resample};
 use super::*;
 use crate::buffer::{Image, luminance_weights};
 
@@ -630,6 +630,26 @@ fn downscale_averages_blocks() {
     // Top-left block: x ∈ {0,1}, y ∈ {0,1}; bottom-right partial block: x = 4, y = 2.
     assert_eq!(&small[..3], &[0.5, 0.5, 1.0]);
     assert_eq!(&small[small.len() - 3..], &[4.0, 2.0, 1.0]);
+}
+
+#[test]
+fn a_very_bright_pixel_is_clamped_alike_on_both_estimate_paths() {
+    // An HDR merge or a float TIFF can hold values past MAX_LINEAR: the
+    // full-size path (downscale) and the smaller-render path (resample)
+    // must see the same copy, as the GPU's downscale does.
+    let mut img = Image::from_fn(8, 6, |x, y| [0.1 * x as f32, 0.05 * y as f32, 0.3]);
+    let k = (3 * 8 + 5) * 3;
+    img.rgb[k..k + 3].copy_from_slice(&[5e4, -5e4, 2e3]);
+    let (small, sw, sh) = downscale(&img, 2);
+    let resampled = resample(&img, sw, sh);
+    for (a, b) in small.iter().zip(&resampled) {
+        assert!(
+            (a - b).abs() <= 1e-4 * a.abs().max(1.0),
+            "{small:?} vs {resampled:?}"
+        );
+    }
+    let limit = crate::filters::MAX_LINEAR;
+    assert!(small.iter().all(|v| v.abs() <= limit), "{small:?}");
 }
 
 #[test]

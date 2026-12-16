@@ -37,8 +37,12 @@ fn sanitise(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroup
     }
 }
 
+// Channels are clamped to ± this before they are averaged:
+// amb_engine::filters::MAX_LINEAR, which the CPU's downscale uses.
+const MAX_LINEAR: f32 = 1e3;
+
 // Box-average f × f blocks (partial blocks at the right and bottom average
-// what they cover), summing in the CPU's order.
+// what they cover), summing in the CPU's order. Run at f = 1 too, for the clamp.
 @compute @workgroup_size(256)
 fn downscale(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgroups) g: vec3<u32>) {
     let i = pixel_index(id, g);
@@ -54,7 +58,7 @@ fn downscale(@builtin(global_invocation_id) id: vec3<u32>, @builtin(num_workgrou
     for (var y = y0; y < y1; y++) {
         for (var x = x0; x < x1; x++) {
             let j = (y * dp.w + x) * 3u;
-            acc += vec3<f32>(img[j], img[j + 1u], img[j + 2u]);
+            acc += clamp(vec3<f32>(img[j], img[j + 1u], img[j + 2u]), vec3<f32>(-MAX_LINEAR), vec3<f32>(MAX_LINEAR));
         }
     }
     let cover = f32((y1 - y0) * (x1 - x0));

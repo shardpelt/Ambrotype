@@ -3,11 +3,12 @@
 //! Downscaling and the guided filter's coefficients are shared, in `crate::filters`.
 
 use crate::buffer::Image;
-use crate::filters::transpose;
+use crate::filters::{MAX_LINEAR, transpose};
 use rayon::prelude::*;
 
 /// `img` area-averaged (or, where it is smaller, bilinearly sampled) to
-/// `sw × sh`, pixel areas aligned.
+/// `sw × sh`, pixel areas aligned. Channels are clamped to ±[`MAX_LINEAR`]
+/// first, as `filters::downscale` (the full-size path) clamps them.
 pub(super) fn resample(img: &Image, sw: usize, sh: usize) -> Vec<f32> {
     let (w, h) = (img.width, img.height);
     let (fx, fy) = (w as f64 / sw as f64, h as f64 / sh as f64);
@@ -43,7 +44,7 @@ pub(super) fn resample(img: &Image, sw: usize, sh: usize) -> Vec<f32> {
                 for &(x, wx) in taps {
                     let p = &src[x * 3..x * 3 + 3];
                     for c in 0..3 {
-                        acc[c] += wy * wx * p[c];
+                        acc[c] += wy * wx * p[c].clamp(-MAX_LINEAR, MAX_LINEAR);
                     }
                 }
             }

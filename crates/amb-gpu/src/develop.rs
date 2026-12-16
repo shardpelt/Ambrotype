@@ -302,16 +302,14 @@ impl Gpu {
                     let (u1, u2) = (self.buffer(1), self.buffer(1));
                     let bindings = [&img, &small, &u1, &u2, &params];
                     k.sanitise.dispatch(self, &mut enc, &bindings, pixels * 3);
-                    if f > 1 {
-                        k.dehaze_downscale
-                            .dispatch(self, &mut enc, &bindings, sw * sh);
-                    }
+                    k.dehaze_downscale
+                        .dispatch(self, &mut enc, &bindings, sw * sh);
                     let done = std::mem::replace(
                         &mut enc,
                         self.device.create_command_encoder(&Default::default()),
                     );
                     self.queue.submit([done.finish()]);
-                    let copy = self.download(if f > 1 { &small } else { &img }, sw * sh * 3);
+                    let copy = self.download(&small, sw * sh * 3);
                     let est = amb_engine::dehaze::Estimate::from_small(copy, sw, sh, f, dk);
                     let a = amb_engine::dehaze::apply_numbers(*amount, &est, dk);
                     p.omega = a.omega;
@@ -1307,6 +1305,35 @@ pub(crate) mod tests {
             &pixel_stages(&[("Dehaze", n(35.0)), ("Exposure2012", n(0.5))]),
             (1703, 611),
         );
+    }
+
+    #[test]
+    fn dehaze_with_pixels_past_the_clamp() {
+        // An HDR merge or float TIFF: the estimate clamps channels to
+        // amb_engine::filters::MAX_LINEAR on both sides, at f = 1 and f > 1.
+        let Some(gpu) = gpu() else { return };
+        for (w, h) in [(160, 120), (1703, 611)] {
+            // A 16 x 16 block of sun, far past the clamp.
+            let mut img = photo(w, h);
+            for y in h / 2..h / 2 + 16 {
+                let k = (y * w + w / 3) * 3;
+                for px in img.rgb[k..k + 16 * 3].chunks_exact_mut(3) {
+                    px.copy_from_slice(&[5e4, 4e4, 3e4]);
+                }
+            }
+            let s = settings(&pixel_stages(&[("Dehaze", n(45.0))]));
+            let plan = amb_engine::plan::plan(&img, &s).unwrap();
+            let ours = gpu.render(&plan);
+            let cpu = pipeline::render(&img, &s);
+            let worst = ours
+                .rgb
+                .iter()
+                .zip(&cpu.rgb)
+                .map(|(a, b)| (a - b).abs() / b.abs().max(1.0))
+                .fold(0.0f32, f32::max);
+            eprintln!("dehaze, bright block {w}x{h}: worst {worst:.2e}");
+            assert!(worst < 2e-3, "{w}x{h}: {worst}");
+        }
     }
 
     #[test]

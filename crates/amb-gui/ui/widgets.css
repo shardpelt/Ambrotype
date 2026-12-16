@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Styles for the point-curve (curve.js) and colour-grading (wheels.js) widgets.
    Everything is scoped to .amb-curve / .amb-wheels and uses the app's CSS
-   variables (style.css), with fallbacks so the widgets also work standalone. */
+   variables (style.css); the sliders take the app's own rules. */
 
 .amb-curve, .amb-wheels {
   display: flex; flex-direction: column; gap: 6px;
@@ -64,11 +64,3 @@
 .amb-wheel-row { display: grid; grid-template-columns: 72px 1fr 34px; align-items: center; gap: 6px; }
 .amb-wheel-row > span { color: var(--text, #e6e6e8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .amb-wheel-row output { text-align: right; color: var(--muted, #9a9ca3); font-variant-numeric: tabular-nums; }
-
-/* Range sliders: the same look as the app's (style.css), repeated so the widgets stand alone. */
-.amb-wheels input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: transparent; margin: 0; }
-.amb-wheels input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--track, #4a4d55); }
-.amb-wheels input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4.5px; border-radius: 50%; background: var(--thumb, #d8d9dc); border: 0; }
-.amb-wheels input[type=range]:hover::-webkit-slider-thumb { background: var(--text, #fff); }
-.amb-wheels input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; background: var(--track, #4a4d55); }
-.amb-wheels input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--thumb, #d8d9dc); border: 0; }

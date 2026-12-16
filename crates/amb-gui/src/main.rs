@@ -91,9 +91,9 @@ fn to_value(v: &serde_json::Value) -> Option<Value> {
     })
 }
 
-fn main() {
+/// `--check-look` and `--check-hub` run, print and exit.
+fn check_flags(args: &[String]) {
     // `ambrotype --check-look FILE...` validates layout/theme files and exits.
-    let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--check-look") {
         std::process::exit(if looks::check_files(&args[2..]) { 0 } else { 1 });
     }
@@ -110,6 +110,10 @@ fn main() {
             1
         });
     }
+}
+
+/// `--ui-test` and `--slideshow`, taken out of the arguments; what is left.
+fn take_startup_args(args: &[String]) -> Vec<String> {
     // `ambrotype --ui-test SCRIPT.js [PHOTO]` runs a scripted UI test (uitest.rs).
     let mut rest: Vec<String> = args.iter().skip(1).cloned().collect();
     if let Some(i) = rest.iter().position(|a| a == "--ui-test") {
@@ -127,6 +131,11 @@ fn main() {
     if let Some(show) = slideshow::take(&mut rest) {
         *slideshow::PENDING.lock().expect("fresh mutex") = Some(show);
     }
+    rest
+}
+
+/// The state, with the lens profiles and the GPU loading in the background.
+fn start_state(rest: Vec<String>) -> AppState {
     let state = AppState::default();
     *state.preset_dirs.lock().expect("fresh mutex") = preset_files::default_preset_dirs();
     // Lens profile sources can take a moment (thousands of files): load them in
@@ -148,6 +157,101 @@ fn main() {
     });
     *state.initial_path.lock().expect("fresh mutex") =
         rest.into_iter().find(|a| !a.starts_with("--"));
+    state
+}
+
+/// The editor's start, once the window system is up.
+fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    // AI-free mode first, before anything else can run a model: once
+    // it is on, none does. Read whether or not there is a config folder.
+    amb_presets::ai_free::set(amb_library::ai_free::load());
+    // Lightroom catalogues opened in place: their photos' edits are
+    // read from them from the start.
+    if let Ok(dir) = app.path().app_config_dir() {
+        commands::catalog::lightroom_at(&dir);
+    }
+    // Load saved settings (added preset folders) from the config folder.
+    if let Ok(dir) = app.path().app_config_dir() {
+        let path = dir.join("settings.json");
+        let (config, notice) = config::read_config(&path);
+        notice.iter().for_each(|t| warn_person(app.handle(), t));
+        let state = app.state::<AppState>();
+        let interface = config::apply_config(&state, config);
+        // A custom interface, unless this run keeps to the built-in one.
+        if let Some(dir) = interface {
+            if !interface::builtin_forced() {
+                let _ = commands::settings::show_interface(app.handle(), Some(dir));
+            }
+        }
+        // Select Subject: the model in the models folder, fetched on first use.
+        if let Some(models) = path.parent().map(|d| d.join("models")) {
+            amb_ai::hooks::install(&models);
+            // Fetched in the background at the first start, so the
+            // first subject mask doesn't wait for it.
+            std::thread::spawn(move || {
+                if let Err(e) = amb_ai::ensure_model(&models) {
+                    eprintln!("{e}");
+                }
+            });
+        }
+        // Effect plugins render from the plugins folder next to the settings.
+        let plugins = path.parent().map(|d| d.join("plugins"));
+        amb_engine::plugin_effects::set_resolver(amb_plugin::effect::resolver(move |id| {
+            amb_plugin::find(plugins.as_deref(), id)
+        }));
+        *locked(&state.config_path) = Some(path);
+        // "Let AI agents drive the editor" was left on.
+        if state.prefs(|p| p.agent_control).unwrap_or(false) {
+            if let Err(e) = state.agent.start(app.handle()) {
+                eprintln!("agent control: {e}");
+            }
+        } else {
+            // A run that crashed with it on left the file behind.
+            agent_control::forget_file();
+        }
+        background::start(app.handle().clone());
+        // The thumbnail cache kept within its size, out of the way of the start.
+        if let Ok(cache) = app.path().app_cache_dir() {
+            std::thread::spawn(move || {
+                let (n, bytes) =
+                    folder::prune_cache(&cache.join("thumbnails"), folder::THUMB_CACHE_BYTES);
+                if n > 0 {
+                    eprintln!("thumbnail cache: let {n} go ({} MB)", bytes >> 20);
+                }
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Quitting and monitor changes.
+fn on_run(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    // Quitting (closing the window, Cmd+Q) writes the open photo's
+    // unsaved edits, and their history, to its sidecar.
+    if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
+        app.state::<AppState>().agent.stop();
+    }
+    if let tauri::RunEvent::ExitRequested { api, .. } = &event {
+        save_before_quit(app, api);
+    }
+    // Moved to another monitor: show the preview in its colours.
+    if let tauri::RunEvent::WindowEvent {
+        event: tauri::WindowEvent::Moved(_),
+        ..
+    } = event
+    {
+        use tauri::Emitter;
+        let (status, changed) = commands::settings::recheck_monitor(app);
+        if changed {
+            let _ = app.emit("monitor-changed", status);
+        }
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    check_flags(&args);
+    let state = start_state(take_startup_args(&args));
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -171,95 +275,11 @@ fn main() {
             }
             let _ = app.emit("menu", event.id().as_ref());
         })
-        .setup(|app| {
-            // AI-free mode first, before anything else can run a model: once
-            // it is on, none does. Read whether or not there is a config folder.
-            amb_presets::ai_free::set(amb_library::ai_free::load());
-            // Lightroom catalogues opened in place: their photos' edits are
-            // read from them from the start.
-            if let Ok(dir) = app.path().app_config_dir() {
-                commands::catalog::lightroom_at(&dir);
-            }
-            // Load saved settings (added preset folders) from the config folder.
-            if let Ok(dir) = app.path().app_config_dir() {
-                let path = dir.join("settings.json");
-                let (config, notice) = config::read_config(&path);
-                notice.iter().for_each(|t| warn_person(app.handle(), t));
-                let state = app.state::<AppState>();
-                let interface = config::apply_config(&state, config);
-                // A custom interface, unless this run keeps to the built-in one.
-                if let Some(dir) = interface {
-                    if !interface::builtin_forced() {
-                        let _ = commands::settings::show_interface(app.handle(), Some(dir));
-                    }
-                }
-                // Select Subject: the model in the models folder, fetched on first use.
-                if let Some(models) = path.parent().map(|d| d.join("models")) {
-                    amb_ai::hooks::install(&models);
-                    // Fetched in the background at the first start, so the
-                    // first subject mask doesn't wait for it.
-                    std::thread::spawn(move || {
-                        if let Err(e) = amb_ai::ensure_model(&models) {
-                            eprintln!("{e}");
-                        }
-                    });
-                }
-                // Effect plugins render from the plugins folder next to the settings.
-                let plugins = path.parent().map(|d| d.join("plugins"));
-                amb_engine::plugin_effects::set_resolver(amb_plugin::effect::resolver(move |id| {
-                    amb_plugin::find(plugins.as_deref(), id)
-                }));
-                *locked(&state.config_path) = Some(path);
-                // "Let AI agents drive the editor" was left on.
-                if state.prefs(|p| p.agent_control).unwrap_or(false) {
-                    if let Err(e) = state.agent.start(app.handle()) {
-                        eprintln!("agent control: {e}");
-                    }
-                } else {
-                    // A run that crashed with it on left the file behind.
-                    agent_control::forget_file();
-                }
-                background::start(app.handle().clone());
-                // The thumbnail cache kept within its size, out of the way of the start.
-                if let Ok(cache) = app.path().app_cache_dir() {
-                    std::thread::spawn(move || {
-                        let (n, bytes) = folder::prune_cache(
-                            &cache.join("thumbnails"),
-                            folder::THUMB_CACHE_BYTES,
-                        );
-                        if n > 0 {
-                            eprintln!("thumbnail cache: let {n} go ({} MB)", bytes >> 20);
-                        }
-                    });
-                }
-            }
-            Ok(())
-        })
+        .setup(setup_app)
         .invoke_handler(commands::handler())
         .build(tauri::generate_context!())
         .expect("error while starting Ambrotype")
-        .run(|app, event| {
-            // Quitting (closing the window, Cmd+Q) writes the open photo's
-            // unsaved edits, and their history, to its sidecar.
-            if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
-                app.state::<AppState>().agent.stop();
-            }
-            if let tauri::RunEvent::ExitRequested { api, .. } = &event {
-                save_before_quit(app, api);
-            }
-            // Moved to another monitor: show the preview in its colours.
-            if let tauri::RunEvent::WindowEvent {
-                event: tauri::WindowEvent::Moved(_),
-                ..
-            } = event
-            {
-                use tauri::Emitter;
-                let (status, changed) = commands::settings::recheck_monitor(app);
-                if changed {
-                    let _ = app.emit("monitor-changed", status);
-                }
-            }
-        });
+        .run(on_run);
 }
 
 /// A native message the person reads once (no answer needed).

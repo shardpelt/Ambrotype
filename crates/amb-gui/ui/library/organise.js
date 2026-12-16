@@ -154,6 +154,7 @@ function orgCollectionErrors(errors) {
 
 async function applyFiles(plan, undo = false) {
   try {
+    await previewSettled();
     const r = await invoke("files_apply", { plan });
     if (r.errors.length) toast(t("{n} couldn't be moved: {error}", { n: r.errors.length, error: r.errors[0] }), true);
     orgCollectionErrors(r.collection_errors);
@@ -210,6 +211,7 @@ async function trashPhotos(paths) {
   if (!(await askYes(ask))) return false;
   let ok = true;
   try {
+    await previewSettled();
     const [files, closed, refused] = await invoke("files_trash", { paths });
     if (refused.length) {
       toast(t("{files} not moved to the trash: {why}", { files: plural(refused.length, "file"), why: refused[0] }), true);

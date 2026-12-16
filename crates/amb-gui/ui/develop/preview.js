@@ -46,6 +46,12 @@ function requestPreview(draft) {
   if (!ui.preview.inFlight) renderLoop();
 }
 
+// Wait for the render in flight: a command that closes the open photo (a move,
+// the trash) would otherwise fail it with "no photo open".
+async function previewSettled() {
+  while (ui.preview.inFlight) await new Promise((r) => setTimeout(r, 20));
+}
+
 async function renderLoop() {
   ui.preview.inFlight = true;
   $("busy").hidden = false;

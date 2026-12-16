@@ -795,7 +795,9 @@ await t.step("a preset can be duplicated, and the copy edited; others offer Dupl
   t.expect(!box("Contrast2012") || box("Contrast2012").closest("label").hidden, "the photo's settings wait for its values");
   $("preset-edit-photo").checked = true;
   $("preset-edit-photo").dispatchEvent(new Event("change"));
-  t.expect(box("Contrast2012") && !box("Contrast2012").checked, "now offered, unticked");
+  // The photo's values come back from the editor, so wait for its box to show.
+  await t.until("the photo's Contrast offered", () => box("Contrast2012") && !box("Contrast2012").closest("label").hidden);
+  t.expect(!box("Contrast2012").checked, "now offered, unticked");
   box("Contrast2012").checked = true;
   box("Exposure2012").checked = false;
   $("preset-edit-name").value = "Edited look";

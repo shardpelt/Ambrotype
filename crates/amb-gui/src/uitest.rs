@@ -67,7 +67,16 @@ pub(crate) fn ui_test(webview: tauri::Webview) -> Result<Option<UiTest>, String>
     Ok(Some(test.clone()))
 }
 
-/// The page reports the result: each step's line, then the exit.
+/// The page sends each step's line as the step ends, so a run that hangs has
+/// still shown the steps before it.
+#[tauri::command]
+pub(crate) fn ui_test_log(line: String) {
+    if current().is_some() {
+        eprintln!("{line}");
+    }
+}
+
+/// The page reports the result: the lines not sent yet, then the exit.
 #[tauri::command]
 pub(crate) fn ui_test_done(passed: bool, report: Vec<String>) {
     if current().is_none() {

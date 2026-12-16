@@ -80,6 +80,11 @@ await t.step("Meter area: a drag stores the box (one step); Alt-click meters the
   t.expect(!ui.picking && t.setting("amb:NegativeMeterLeft") == null, "a plain click cancels");
   t.key("Ctrl+Z");
   t.key("Ctrl+Z");
-  t.key("Ctrl+Z");
   await t.until("the photo as it was", () => !t.setting("amb:NegativeConvert"));
+});
+
+await t.step("Ctrl+Z with nothing left to undo does nothing, with no error shown", async () => {
+  await t.until("no history", () => t.historyLength() === 0 && !ui.state.can_undo);
+  t.key("Ctrl+Z");
+  await t.sleep(500); // an error would come back from the editor by now
 });

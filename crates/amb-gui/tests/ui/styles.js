@@ -43,7 +43,8 @@ await t.step("Apply to this photo finds its own Exposure, as one undo step", asy
 
 await t.step("Delete removes the style", async () => {
   const real = askYes;
-  askYes = async () => true;
+  const asked = [];
+  askYes = async (m) => (asked.push(m), true);
   try {
     KEY_ACTIONS.find((a) => a.id === "styles").run();
     await t.until("the dialog", () => t.visible("#styles-dialog"));
@@ -52,6 +53,7 @@ await t.step("Delete removes the style", async () => {
   } finally {
     askYes = real;
   }
+  t.expect(asked.length === 1, `Delete asked first: ${asked.length} question(s)`);
   t.expect(!$("styles-empty").hidden, "the empty-list text comes back");
   t.click($("styles-close"));
   await invoke("save_sidecar");

@@ -12,7 +12,7 @@ await t.step("the library shows the photo", async () => {
   select(first, "only");
 });
 
-await t.step("Rename shows the new name, then renames and reopens it", async () => {
+await t.step("Rename shows the new name and reopens the photo, Undo puts the name back", async () => {
   t.click("#lib-organise-menu summary");
   t.click("#lib-rename");
   await t.until("the dialog", () => $("files-dialog").open);
@@ -21,11 +21,16 @@ await t.step("Rename shows the new name, then renames and reopens it", async () 
   t.expect(org.plan.length === 1 && org.plan[0].to.endsWith("renamed-0001.dng"), "the new name in the plan");
   t.click("#files-go");
   await t.until("the open photo renamed", () => ui.info?.path.endsWith("renamed-0001.dng"));
-});
-
-await t.step("Undo puts the name back", async () => {
   await undoMove();
   await t.until("the old name", () => ui.info?.path === first);
+}, {
+  // A failure between rename and undo must not leave the next steps on the new name.
+  cleanup: async () => {
+    if (ui.info?.path.endsWith("renamed-0001.dng")) {
+      await undoMove();
+      await t.until("the old name back", () => ui.info?.path === first);
+    }
+  },
 });
 
 await t.step("dragging a photo onto a folder moves it, Undo brings it back", async () => {

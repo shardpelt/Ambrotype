@@ -66,6 +66,8 @@ await t.step("Trippy, a task plugin: its tools put effects on and take them off"
   await switchTask("develop");
 });
 
+let trippyAsk = null; // askYes while the step stubs it
+let trippyAsked = [];
 await t.step("Save as preset keeps the trip's effects, in the Trippy group", async () => {
   await switchTask("trippy");
   await t.until("its tools", () => t.visible("#block-tools") && $("tools-title").textContent === "Trippy tools");
@@ -73,8 +75,9 @@ await t.step("Save as preset keeps the trip's effects, in the Trippy group", asy
   t.click(tile("Acid"));
   await t.until("Acid", () => effectsOf(currentValue("amb:Effects")).some((e) => e.plugin === "hue-trip"));
   // The share question is the system's dialog: answered No here.
-  const ask = askYes;
-  askYes = async () => false;
+  trippyAsk = askYes;
+  trippyAsked = [];
+  askYes = async (m) => (trippyAsked.push(m), false);
   t.click(tile("Save as preset"));
   const dlg = $("save-preset-dialog");
   await t.until("the save dialog", () => dlg.open);
@@ -82,9 +85,15 @@ await t.step("Save as preset keeps the trip's effects, in the Trippy group", asy
   dlg.querySelector("form").preset_name.value = "UI test trip";
   dlg.close("ok");
   await t.until("the preset", () => ui.presets.some((p) => p.name === "UI test trip" && p.group === "Trippy"));
-  askYes = ask;
-  const p = ui.presets.find((x) => x.name === "UI test trip");
-  await t.invoke("delete_preset", { path: p.path });
-  while (ui.state.can_undo) await run([{ cmd: "undo" }]);
-  await switchTask("develop");
+  askYes = trippyAsk;
+  trippyAsk = null;
+  t.expect(trippyAsked.length === 1, `the share question was asked once: ${trippyAsked.length}`);
+}, {
+  cleanup: async () => {
+    if (trippyAsk) askYes = trippyAsk;
+    const p = ui.presets.find((x) => x.name === "UI test trip");
+    if (p) await t.invoke("delete_preset", { path: p.path });
+    while (ui.state.can_undo) await run([{ cmd: "undo" }]);
+    await switchTask("develop");
+  },
 });

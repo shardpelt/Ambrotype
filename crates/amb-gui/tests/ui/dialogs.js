@@ -7,11 +7,13 @@ const first = await t.until("the photo", () => ui.info?.path, 60000);
 // Opens with `open()` (a flow that may wait for the dialog to close), checks
 // the main button is there, closes it, and checks it closed.
 const opens = async (id, open, button) => t.step(`${id} opens and closes`, async () => {
-  const p = open();
+  const p = Promise.resolve(open());
   await t.until(id, () => $(id).open, 10000);
   if (button) t.expect(document.querySelector(button) && !document.querySelector(button).hidden, `${button} is there`);
+  t.expect($(id).open, `${id} still open before it is closed`);
   $(id).close();
-  await Promise.race([p, t.sleep(1000)]);
+  const settled = await Promise.race([p.then(() => true), t.sleep(1000).then(() => false)]);
+  t.expect(settled, `${id}'s flow ended when the dialog closed`);
   t.expect(!$(id).open, `${id} closed`);
 });
 
@@ -60,9 +62,11 @@ await opens("import-dialog", () => importFlow());
 for (const [id, merge] of [["hdr-dialog", libraryMergeHdr], ["pano-dialog", libraryMergePano]]) {
   await t.step(`${id}: one photo selected, it asks for two and stays closed`, async () => {
     select(first, "only");
+    $("toast").hidden = true;
+    $("toast").textContent = "";
     await merge();
     t.expect(!$(id).open, `${id} stays closed`);
-    t.expect(/two or more/i.test($("toast")?.textContent ?? document.body.textContent), "it says to select two or more");
+    t.expect(!$("toast").hidden && /two or more/i.test($("toast").textContent), "it says to select two or more");
   });
 }
 

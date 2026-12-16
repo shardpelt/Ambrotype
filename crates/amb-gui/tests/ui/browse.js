@@ -30,7 +30,15 @@ await t.step("Timeline opens", async () => {
   t.log(document.querySelector(".tl-head b")?.textContent ?? "no dates");
 });
 
+// Insights needs two photos for its split: the second folder is shown too, and hidden again after.
+let moreShown = false;
+const moreToggle = async () => {
+  await toggleTreeFolder(`${lib.dir}${lib.dir.includes("\\") ? "\\" : "/"}more`);
+  moreShown = !moreShown;
+};
 await t.step("Insights counts the photos shown; a bar shows just those", async () => {
+  await moreToggle();
+  await t.until("both folders", () => lib.shown.length >= 2);
   t.click('#lib-views [data-view="insights"]');
   await t.until("the charts", () => document.querySelector(".in-charts"));
   const n = (lib.beforePick ?? lib.shown).length;
@@ -44,7 +52,10 @@ await t.step("Insights counts the photos shown; a bar shows just those", async (
   t.expect(notes.summary?.text.includes("everyday life") && Array.isArray(notes.gear), "the summary and gear: " + JSON.stringify(notes.summary));
   // Split by: two groups side by side (two made-up years).
   const ps = lib.beforePick ?? lib.shown;
-  if (ps.length >= 2) {
+  t.expect(ps.length >= 2, `two photos shown (${ps.length}): the suite makes two folders`);
+  // The test photos have no exposure info: a made-up aperture draws a bar to click.
+  for (const p of ps) p.aperture ??= 2.8;
+  {
     const was = ps.map((p) => p.captured);
     ps[0].captured = "2024-05-04 12:00:00";
     ps[1].captured = "2025-05-04 12:00:00";
@@ -57,7 +68,8 @@ await t.step("Insights counts the photos shown; a bar shows just those", async (
   }
   const bar = document.querySelector(".in-bar:not(:disabled)");
   t.log(document.querySelector(".in-usual")?.textContent ?? "no usual settings");
-  if (bar) {
+  t.expect(bar, "a bar to click");
+  {
     bar.click();
     await t.until("the grid with the bar's photos", () => cull.view === "grid" && t.visible("#lib-pick"));
     t.expect(lib.shown.length >= 1 && lib.shown.length <= n, "a part of them");
@@ -69,6 +81,11 @@ await t.step("Insights counts the photos shown; a bar shows just those", async (
     t.click("#lib-pick");
     await t.until("all again", () => !lib.pick && $("lib-pick").hidden);
   }
+}, {
+  cleanup: async () => {
+    if (moreShown) await moreToggle();
+    await t.until("one folder again", () => lib.shown.length === 1);
+  },
 });
 
 await t.step("a photo dropped on the map gets a place", async () => {
@@ -298,13 +315,8 @@ await t.step("a Lightroom catalogue opens in place: its folder and collection, w
   t.expect(t.visible("#tree-lr-add"), "the Lightroom + in the Folders panel");
   // Left open by a run that stopped: closed first.
   for (const c of await invoke("lightroom_catalogues")) await invoke("lightroom_close", { path: c.catalogue });
-  let opened = null;
-  try {
-    opened = await invoke("lightroom_open", { path: catalogue });
-  } catch (e) {
-    t.log(`no sample catalogue (amb lrcat sample ${catalogue} …): ${e}`);
-    return;
-  }
+  // tools/ui-tests.sh makes it (amb lrcat sample): a missing one fails.
+  const opened = await invoke("lightroom_open", { path: catalogue });
   t.expect(opened.photos === 1 && opened.collections.length === 1, `${opened.photos} photo, ${opened.collections.length} collection`);
   await loadLightroom();
   const rows = [...$("tree-lr-list").querySelectorAll(".tree-row")];
@@ -479,6 +491,16 @@ await t.step("Smart search without a search model says where to get one; the gri
   t.expect(lib.shown.length === before, "the same photos shown");
 });
 
+// Takes the applied preset off again: later steps and scripts use the same photos.
+// The open photo with the editor's own undo; the others in their files.
+let presetPaths = null;
+const presetTakeOff = async () => {
+  const paths = presetPaths;
+  presetPaths = null;
+  const others = paths.filter((p) => p !== ui.info.path);
+  if (others.length) await t.invoke("apply_to_photos", { paths: others, label: "undo", commands: [{ cmd: "undo" }] });
+  if (paths.includes(ui.info.path)) await run([{ cmd: "undo" }]);
+};
 await t.step("right-click in the library: a preset onto the selected photos, one step each", async () => {
   lib.selected = new Set(lib.shown.map((p) => p.path));
   const paths = [...lib.selected];
@@ -496,15 +518,16 @@ await t.step("right-click in the library: a preset onto the selected photos, one
   const first = $("preset-pick-list").querySelector("button");
   t.expect(first, "presets to pick from");
   first.click();
+  presetPaths = paths;
   await flow;
   t.expect($("toast").textContent.includes("applied to"), `the note: ${$("toast").textContent}`);
-  // Take it off again: later steps and scripts use the same photos.
-  // The open photo with the editor's own undo; the others in their files.
-  const others = paths.filter((p) => p !== ui.info.path);
-  if (others.length) await t.invoke("apply_to_photos", { paths: others, label: "undo", commands: [{ cmd: "undo" }] });
-  if (paths.includes(ui.info.path)) await run([{ cmd: "undo" }]);
+  await presetTakeOff();
   t.expect(!ui.settings.Exposure2012, `the photo as it was: ${ui.settings.Exposure2012}`);
-  lib.selected.clear();
+}, {
+  cleanup: async () => {
+    if (presetPaths) await presetTakeOff();
+    lib.selected.clear();
+  },
 });
 
 await t.step("Convert raws: Like … picks which edited photo to match", async () => {

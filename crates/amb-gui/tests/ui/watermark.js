@@ -61,7 +61,8 @@ await t.step("Export's Saved list has it and fills the fields", async () => {
 
 await t.step("Delete removes it", async () => {
   const real = askYes;
-  askYes = async () => true;
+  const asked = [];
+  askYes = async (m) => (asked.push(m), true);
   try {
     KEY_ACTIONS.find((a) => a.id === "watermark-maker").run();
     await t.until("the dialog", () => t.visible("#wmk-dialog"));
@@ -72,6 +73,7 @@ await t.step("Delete removes it", async () => {
   } finally {
     askYes = real;
   }
+  t.expect(asked.length === 1, `Delete asked first: ${asked.length} question(s)`);
   t.expect((await invoke("watermarks")).every((w) => w.name !== "UI test mark"), "gone from disk");
   t.click($("wmk-close"));
 });

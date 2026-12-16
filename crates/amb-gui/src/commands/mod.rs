@@ -52,6 +52,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         crate::slideshow::take_slideshow,
         crate::uitest::ui_test,
         crate::uitest::ui_test_done,
+        crate::uitest::ui_test_log,
         menu::set_menu,
         language::language_list,
         language::language_texts,

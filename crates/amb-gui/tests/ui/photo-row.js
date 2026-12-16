@@ -31,9 +31,10 @@ const drag = async (list, cell, dx) => {
   await t.sleep(50);
 };
 
+let was = null; // what the filmstrip step changes, put back in its cleanup
 await t.step("filmstrip: the wheel and a drag scroll sideways, a click opens", async () => {
   const list = $("filmstrip-list");
-  const was = [strip.photos, openPath];
+  was = [strip.photos, openPath];
   const second = { path: `${ui.info.path}#2`, name: "second" };
   strip.photos = [...strip.photos, second];
   renderStrip();
@@ -57,10 +58,14 @@ await t.step("filmstrip: the wheel and a drag scroll sideways, a click opens", a
   strip.cells.get(second.path).dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await t.sleep(20);
   t.expect(opened === second.path, `a plain click opens: ${opened}`);
-  openPath = was[1];
-  list.removeAttribute("style");
-  strip.photos = was[0];
-  renderStrip();
+}, {
+  cleanup: async () => {
+    if (!was) return;
+    openPath = was[1];
+    $("filmstrip-list").removeAttribute("style");
+    strip.photos = was[0];
+    renderStrip();
+  },
 });
 
 await t.step("Map tray: the wheel and a drag scroll, a click selects, a drag up still drags out", async () => {

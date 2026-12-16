@@ -53,9 +53,11 @@ await t.step("Esc in the grid takes the filter off, and a second Esc leaves", as
 });
 
 await t.step("a date filter from Timeline undoes with Back too", async () => {
+  // The test photo has no date: give it a made-up one, as aBar does for the aperture.
+  for (const p of lib.photos) p.captured ??= "2026-05-04 12:00:00";
   await showView("timeline", ".tl-months, .browse-empty");
   const day = document.querySelector(".tl-day.has");
-  if (!day) return t.log("no dated photo, skipped");
+  t.expect(day, "a day with a photo");
   day.click();
   await t.until("the grid with the date", () => cull.view === "grid" && lib.date);
   t.expect(t.visible("#lib-date") && $("lib-date").textContent.includes("Show all"), "the chip says how");

@@ -24,8 +24,11 @@ await t.step("Clean up finds a rejected photo; K keeps it, D lets it go", async 
   t.expect($("clean-count").textContent.startsWith("0 of 1") && $("clean-trash").disabled, "K keeps it");
   $("clean-dialog").dispatchEvent(new KeyboardEvent("keydown", { key: "d", bubbles: true }));
   t.expect($("clean-count").textContent.startsWith("1 of 1"), "D lets it go again");
-  $("clean-dialog").close();
-  await setInfo([first], { flag: "" });
+}, {
+  cleanup: async () => {
+    $("clean-dialog").close();
+    await setInfo([first], { flag: "" });
+  },
 });
 
 await t.step("Stop is for the jobs that can stop, and a stop with nothing running is harmless", async () => {

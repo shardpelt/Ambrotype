@@ -12,10 +12,12 @@ await t.step("the library shows the photo", async () => {
 });
 
 await t.step("Focus stack with one photo asks for two and stays closed", async () => {
+  $("toast").hidden = true;
+  $("toast").textContent = "";
   KEY_ACTIONS.find((a) => a.id === "merge-focus").run();
   await t.sleep(200);
   t.expect(!$("focus-dialog").open, "focus-dialog stays closed");
-  t.expect(/two or more/i.test($("toast")?.textContent ?? document.body.textContent), "it says to select two or more");
+  t.expect(!$("toast").hidden && /two or more/i.test($("toast").textContent), "it says to select two or more");
 });
 
 await t.step("the dialog names the photos, has Align on and a Merge button", async () => {

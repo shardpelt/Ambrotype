@@ -63,7 +63,7 @@ await t.step("zoom: a wheel or pinch zooms at the pointer, Ctrl − and 0; F is 
   t.expect(!t.visible("#col-left") && t.visible("#viewer"), "the panels gone, the photo there");
   t.key("Escape");
   await t.until("back", () => !document.body.classList.contains("photo-only"));
-  await t.until("the preview again", () => !ui.busy, 20000).catch(() => {});
+  await t.until("the preview again", () => !ui.preview.inFlight, 20000);
 });
 
 await t.step("search: the Search button opens it; a setting's name and a number sets it", async () => {
@@ -560,15 +560,16 @@ await t.step("the crop tool opened while zoomed in starts from the view", async 
   t.expect(!ui.zoom.on && $("zoom-under").hidden, "back to the whole photo");
 });
 
+const smokeRealOpenPath = openPath;
+let smokeSpacer = null;
 await t.step("dragging the filmstrip moves along it and doesn't open a photo", async () => {
   const list = $("filmstrip-list");
-  const spacer = Object.assign(document.createElement("div"), { style: "flex: none; width: 3000px" });
+  const spacer = smokeSpacer = Object.assign(document.createElement("div"), { style: "flex: none; width: 3000px" });
   list.append(spacer);
   list.scrollLeft = 0;
   const cell = list.querySelector(".film-cell") ?? list.firstElementChild;
   const at = cell.getBoundingClientRect();
   let opened = false;
-  const real = openPath;
   openPath = async () => (opened = true);
   const ev = (type, x) => cell.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: at.top + 10, pointerId: 7, button: 0, pointerType: "mouse" }));
   ev("pointerdown", at.left + 40);
@@ -577,10 +578,13 @@ await t.step("dragging the filmstrip moves along it and doesn't open a photo", a
   ev("pointerup", at.left - 160);
   cell.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 50));
-  openPath = real;
-  spacer.remove();
   t.expect(list.scrollLeft > 100 || list.scrollWidth <= list.clientWidth, `moved along: ${list.scrollLeft}`);
   t.expect(!opened, "no photo opened");
+}, {
+  cleanup: async () => {
+    openPath = smokeRealOpenPath;
+    smokeSpacer?.remove();
+  },
 });
 
 await t.step("turning in the crop tool snaps to the photo's straight lines", async () => {

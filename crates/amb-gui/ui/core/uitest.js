@@ -11,11 +11,12 @@ function uiTestHelpers(log) {
     // Wait until `cond()` is truthy (and return it), or fail after `ms`.
     async until(what, cond, ms = 20000) {
       const end = Date.now() + ms;
+      let last = null;
       for (;;) {
         let v;
-        try { v = await cond(); } catch { v = null; }
+        try { v = await cond(); } catch (e) { v = null; last = e; }
         if (v) return v;
-        if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+        if (Date.now() > end) throw new Error(`timed out waiting for ${what}${last ? ` (last error: ${last?.message ?? last})` : ""}`);
         await t.sleep(50);
       }
     },
@@ -73,43 +74,63 @@ function uiTestHelpers(log) {
 }
 
 async function runUiTest(test) {
-  const report = [];
+  // Lines wait here until a step ends, then go to Rust one by one, so a run
+  // that hangs (src/uitest.rs's limit) has still shown the steps before it.
+  const pending = [];
+  const flush = async () => { while (pending.length) await invoke("ui_test_log", { line: pending.shift() }); };
   let failed = null;
   const fail = (what) => { failed ??= what; };
   const consoleError = console.error;
   console.error = (...a) => { fail(`console.error: ${a.join(" ")}`); consoleError(...a); };
   window.addEventListener("error", (e) => fail(`uncaught: ${e.message}`));
   window.addEventListener("unhandledrejection", (e) => fail(`unhandled: ${e.reason}`));
-  // Steps: `t.step("name", async () => …)` reports each one.
-  const t = uiTestHelpers((line) => report.push(`  ${line}`));
+  // Steps: `t.step("name", async () => …, { cleanup })` reports each one.
+  const t = uiTestHelpers((line) => pending.push(`  ${line}`));
   let now = "(script)";
+  let ran = 0;
+  let stepFailed = false;
   // Nobody answers a system question here, and the page would wait for it for
   // ever: say what asked, and end the run.
   window.__TAURI__.dialog.ask = async (message) => {
-    report.push(`FAIL ${now}: a question nobody answers: ${message}`);
-    await invoke("ui_test_done", { passed: false, report });
+    pending.push(`FAIL ${now}: a question nobody answers: ${message}`);
+    await invoke("ui_test_done", { passed: false, report: pending });
     return false;
   };
-  t.step = async (name, fn) => {
-    if (failed) return;
+  t.step = async (name, fn, opts = {}) => {
+    if (failed) { pending.push(`SKIP ${name}`); return flush(); }
     now = name;
+    ran++;
     const start = performance.now();
+    let line;
     try {
       await fn();
       if (failed) throw new Error(failed);
-      report.push(`ok   ${name} (${Math.round(performance.now() - start)} ms)`);
+      line = `ok   ${name} (${Math.round(performance.now() - start)} ms)`;
     } catch (e) {
       fail(String(e?.message ?? e));
-      report.push(`FAIL ${name}: ${failed}`);
+      stepFailed = true;
+      line = `FAIL ${name}: ${failed}`;
     }
+    // Restores run whether the step passed or not; their own error is shown too.
+    if (opts.cleanup) {
+      try { await opts.cleanup(); } catch (e) {
+        stepFailed = true;
+        fail(`cleanup of ${name}: ${e?.message ?? e}`);
+        line += `\nFAIL ${name} cleanup: ${e?.message ?? e}`;
+      }
+    }
+    pending.push(line);
+    await flush();
   };
   try {
     // Put in by src/uitest.rs (the page may not eval).
     const body = await t.until("the test script", () => window.__ambUiTest, 10000);
     await body(t);
+    if (!ran) fail("no step ran");
   } catch (e) {
     fail(String(e?.message ?? e));
-    report.push(`FAIL (script): ${failed}`);
   }
-  await invoke("ui_test_done", { passed: !failed, report });
+  // A failure no step line shows (the script itself, a late error).
+  if (failed && !stepFailed) pending.push(`FAIL (script): ${failed}`);
+  await invoke("ui_test_done", { passed: !failed, report: pending });
 }

@@ -359,7 +359,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-5 | Should | fixed b2b461b | A slow folder list can replace a newer one in the filmstrip | `ui/develop/filmstrip.js:124-136` | R20 |
 | U2-6 | Should | open | Filmstrip pictures are never freed | `ui/develop/filmstrip.js:252` | R20 |
 | U2-7 | Should | fixed f33ea32 | `run()` never reports failure, so callers announce success | `ui/core/app.js:171-187` | R20 |
-| U2-8 | Should | fixed 2e20c46 (a, b, d; c in progress) | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
+| U2-8 | Should | fixed 2e20c46, d2db970 | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
 | U2-9 | Should | fixed 60a89d1 | The AI-free badge and note can show an older answer | `ui/dialogs/ai-free.js:93-100` | R20 |
 | U2-10 | Should | fixed b2b461b (wheels; fx.js, touch.js and the log name test left as decided) | Settings' ranges and names are typed into scripts | `ui/develop/wheels.js:252-254` | R20 |
 | U2-11 | Should | fixed b2b461b, cedfb52 | Preset library pictures stay from the first photo | `ui/develop/presetlib.js:20` | R20 |
@@ -475,6 +475,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-21 | Nice | open | A polygon mask whose points are all the same, with feather on, gives a soft dot up to 0.5 instead of nothing; a test pins today's behaviour. Found while fixing F34 (E3-9) | `crates/amb-engine/src/mask/` (polygon) | R25 |
 | Z1-22 | Nice | open | The engine's own dust test draws its hair with the same cast bug E7-9 fixed in the testkit, so it is half straight | `crates/amb-engine/src/dust.rs:858` | R25 |
 | Z1-23 | Nice | open | After a strong Transform the editor's preview shows a black band past the horizon up to two grid cells wider than the export's: the GPU warp interpolates the map's grid and goes black when any of a cell's 4 × 4 nodes is past the horizon, the CPU resamples the exact map. Known; `beyond_the_horizon_matches_the_cpu` pins it. Found while fixing E7-8 | `crates/amb-gpu/src/shaders/warp.wgsl`, `crates/amb-engine/src/lens/warp.rs` | R16 |
+| Z1-24 | Should | fixed 546cdec | Renaming, moving or trashing the open photo showed a red "no photo open": the move closes the photo while a preview is still on its way. Found while fixing U2-8 (organise.js) | `crates/amb-gui/ui/library/organise.js` (`applyFiles`, `trashPhotos`) | R20 |
+| Z1-25 | Should | fixed a11d7b2 | Ctrl+Z (or Redo) with nothing to undo showed "command 0 (undo): nothing to undo" as an error. Found while fixing U2-8 (negative.js) | `crates/amb-gui/ui/core/keys.js` (`undo`, `redo`) | R20 |
 
 ## Codestyle rules proposed
 

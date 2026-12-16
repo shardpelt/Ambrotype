@@ -148,7 +148,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S6-14 | Should | fixed d56267d (the full table guard of the report is not written: only the changed commands are run) | `--json` output differs from the text, and the guard doesn't see it | `crates/amb-cli/src/library.rs:201-217` | R7 |
 | S6-15 | Should | fixed 2026-11-30 (common::production_lines) | The size and "may only fall" guards stop reading at the first `#[cfg(test)]`, so big files pass | `crates/amb-cli/tests/code_size.rs:56-67` | R7 |
 | S6-15b | Should | fixed 2026-12-12 (effects/vignette.rs) | Split `crates/amb-engine/src/effects.rs`: about 984 production lines, past 800, hidden by the old count (on `OVER_BUDGET`) | `crates/amb-engine/src/effects/` | R7 |
-| S6-15c | Should | open | `main` in `crates/amb-gui/src/main.rs` is 173 lines, past 150, hidden by the old count (on `LONG_FUNCTIONS`): split it into helpers | `crates/amb-gui/src/main.rs` | R7 |
+| S6-15c | Should | fixed 483a195 | `main` in `crates/amb-gui/src/main.rs` is 173 lines, past 150, hidden by the old count (on `LONG_FUNCTIONS`): split it into helpers | `crates/amb-gui/src/main.rs` | R7 |
 | S6-16 | Should | fixed a20bbab, 1cfd6ed | Missing tests on the paths an agent can reach | `crates/amb-cli/tests/mcp.rs` | R7 |
 | S6-17 | Should | partly fixed 36a87b1 (GPX match in amb-library; collage move left for later; denoise/replay/sample stay in main.rs, not near budget) | Logic that lives in the CLI but belongs in a library | `crates/amb-cli/src/library.rs:9-131` | R7 |
 | S6-18 | Should | fixed 165d089 | `amb plugin build` runs the plugin's own code, outside the sandbox | `crates/amb-cli/src/plugin.rs:155-180` | R7 |
@@ -261,7 +261,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E6-4 | Should | fixed 7c93c5d | One NaN or infinite pixel disables the GPU for the whole session | `crates/amb-gpu/src/full.rs:96-100` | R15 |
 | E6-5 | Should | fixed a1430ef | GPU smoothstep differs from the CPU's when the edges meet or cross | `crates/amb-gpu/src/shaders/common.wgsl:9-12` | R15 |
 | E6-6 | Should | fixed 5aba11f | Two of the engine tests write the same file at the same time | `crates/amb-engine/tests/synthetic_roundtrip.rs:9-20` | R15 |
-| E6-7 | Should | open | The GPU tests pass when there is no GPU | `crates/amb-gpu/src/device.rs:297-305` | R15 |
+| E6-7 | Should | fixed b9797eb | The GPU tests pass when there is no GPU | `crates/amb-gpu/src/device.rs:297-305` | R15 |
 | E6-8 | Should | open: needs noise tables measured on the small copy and passed into both noise stages (engine detail, plan, GPU kernels); its own card | Tiled exports measure the noise per tile | `crates/amb-gpu/src/full.rs:143-154` | R15 |
 | E6-9 | Should | fixed ed1e574 | Some AI layers give wrong answers silently | `crates/amb-gpu/src/shaders/nn.wgsl:84,121,517-519` | R15 |
 | E6-10 | Nice | open | X-Trans: negative remainders in the first tile | `crates/amb-engine/src/xtrans.rs:259` | R15 |
@@ -278,7 +278,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E7-5 | Should | open | Every photo can re-read the whole Adobe profile folder | `crates/amb-lens/src/lcp.rs:641-650` | R16 |
 | E7-6 | Should | open: needs the camera body's full sensor size in pixels, which neither the raw metadata nor lensfun gives | The crop factor is the camera's, not the picture's | `crates/amb-lens/src/lensfun.rs:299-303` | R16 |
 | E7-7 | Should | fixed db2f327 | A zoom outside its calibrated range gets the nearest entry, at any distance | `crates/amb-lens/src/interp.rs:292-297` | R16 |
-| E7-8 | Should | open | The GPU warp's "beyond the horizon" branch is never compared with the CPU, and the GPU tests can pass without a GPU | `crates/amb-gpu/src/warp.rs:396-526` | R16 |
+| E7-8 | Should | fixed b9797eb | The GPU warp's "beyond the horizon" branch is never compared with the CPU, and the GPU tests can pass without a GPU | `crates/amb-gpu/src/warp.rs:396-526` | R16 |
 | E7-9 | Should | fixed cab1aff | The synthetic dust "curved hair" is half straight | `crates/amb-testkit/src/patterns.rs:286` | R16 |
 | E7-10 | Nice | open | A named profile that is broken silently falls back to another | `crates/amb-lens/src/lib.rs:88-96` | R16 |
 | E7-11 | Nice | open | A symlink loop can fan out | `crates/amb-lens/src/lcp.rs:667-687` | R16 |
@@ -286,9 +286,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E7-13 | Nice | open | Stale text and names in the testkit | `crates/amb-testkit/src/lib.rs:32` | R16 |
 | E7-14 | Nice | open | The DNG writer clips quietly | `crates/amb-testkit/src/dng.rs:159-163` | R16 |
 | E7-15 | Nice | open | Dead and pass-through code | `crates/amb-lens/src/lib.rs:65-68` | R16 |
-| L3 | Should | open | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |
-| L4 | Should | open | `darkroom.js` fails about half its runs on `main` (3 of 4 on 9029f06, 1 of 4 with F19–F23): a render that lands while a resting pointer's probe is out bumps `darkroom.seq` in `darkroomRefresh`, so the probe's answer is dropped and the zone and density never show until the pointer moves again. Also a real fault for people: after an edit, the line under a still pointer goes blank. Fix: keep the resting point (`darkroom.at`) and let `darkroomRefresh` read with it | `crates/amb-gui/ui/develop/darkroom.js:63-77`, `:127-143` | L |
-| L5 | Should | open | `retouch.js` fails on `main` (9029f06) every run: a click with Remove chosen makes no spot within 30 s ("timed out waiting for the Remove spot"). Also `glitch.js` and `trippy.js` stopped without a result in a full suite run under a 300 s limit, and passed alone | `crates/amb-gui/tests/ui/retouch.js:74-80` | L |
+| L3 | Should | fixed 2e239536: each script on an unedited photo; no 300 s hangs. CI run 49182328026: the UI step took 6 min 18 s | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |
+| L4 | Should | fixed 2e239536 | `darkroom.js` fails about half its runs on `main` (3 of 4 on 9029f06, 1 of 4 with F19–F23): a render that lands while a resting pointer's probe is out bumps `darkroom.seq` in `darkroomRefresh`, so the probe's answer is dropped and the zone and density never show until the pointer moves again. Also a real fault for people: after an edit, the line under a still pointer goes blank. Fix: keep the resting point (`darkroom.at`) and let `darkroomRefresh` read with it | `crates/amb-gui/ui/develop/darkroom.js:63-77`, `:127-143` | L |
+| L5 | Should | fixed 2e239536 | `retouch.js` fails on `main` (9029f06) every run: a click with Remove chosen makes no spot within 30 s ("timed out waiting for the Remove spot"). Also `glitch.js` and `trippy.js` stopped without a result in a full suite run under a 300 s limit, and passed alone | `crates/amb-gui/tests/ui/retouch.js:74-80` | L |
 | L6 | Should | open | A damaged catalogue is moved aside without a word by every `amb` command but `amb library` (F19 prints `Catalog::damaged_notice()` only there and in the editor): `amb search`, `amb places`, `amb organise` and the catalogue reads in `library.rs` don't say it | `crates/amb-cli/src/search.rs:44`, `places.rs:104`, `organise.rs:64`, `library.rs:711` | L |
 | L7 | Should | open | Tests from F19–F23 never run against the old code (new function or new signature): F19 list files (roots, Lightroom list, collections), damaged catalogue, import Move hash check; F20 flat-field sizes and gains, GPU preview refusal (`FAILED` set by hand, the panic path not reached); F21 `frames_fit`, focus holding two frames, `MAX_FRAMES`; F22 `f22.js` path lookup, Map and reset-look steps, and the theme CSS test; F23 `child.rs` tests | the tests named | L |
 | L8 | Should | open | F20's lens check `sane()` covers distortion samples only, not TCA or vignetting ones, and takes a 3:2 frame for an ACM profile's corner radius | `crates/amb-lens/src/model.rs` (`sane`) | L |
@@ -337,14 +337,14 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U1-3 | Must | fixed 882bbf8 | CI stops at the first failing UI script, so 19 scripts never run | `.github/workflows/ci.yml:82-84` | R19 |
 | U1-4 | Should | fixed cedfb52 | Opening Settings again adds more "Save shortcuts" and "Load shortcuts" handlers | `ui/core/keys.js:563-564` | R19 |
 | U1-5 | Should | fixed 882bbf8 (with L2; checked still green) | Cause of L2: `master.js` fails because Resize is switched back on | `ui/dialogs/export.js:128` | R19 |
-| U1-6 | Should | open | Where the 15 minutes go (L3): not proven, here is what the code shows | `crates/amb-gpu/src/device.rs:29-31` | R19 |
+| U1-6 | Should | fixed 2e239536 (see L3): 6 min 18 s on CI; the engine crates were already at opt-level 3 | Where the 15 minutes go (L3): not proven, here is what the code shows | `crates/amb-gpu/src/device.rs:29-31` | R19 |
 | U1-7 | Should | fixed 124336d | "Bring to front" can move a photo to the wrong frame in a free collage | `ui/collage/collage-free.js:166-177` | R19 |
 | U1-8 | Should | open | The collage never frees its picture memory, and Batch looks at every photo first | `ui/collage/collage-canvas.js:53-54` | R19 |
 | U1-9 | Should | open | A photo row builds a cell for every photo | `ui/core/photo-row.js:154-184` | R19 |
-| U1-10 | Should | open | UI tests that cannot fail | `tests/ui/dialogs.js:14-15` | R19 |
-| U1-11 | Should | open | UI tests that skip quietly | `tests/ui/browse.js:47` | R19 |
-| U1-12 | Should | open | The test harness passes a script that checked nothing, and hides why a wait failed | `ui/core/uitest.js:16` | R19 |
-| U1-13 | Should | open | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
+| U1-10 | Should | fixed 7192b8e | UI tests that cannot fail | `tests/ui/dialogs.js:14-15` | R19 |
+| U1-11 | Should | fixed 7192b8e | UI tests that skip quietly | `tests/ui/browse.js:47` | R19 |
+| U1-12 | Should | fixed 2e20c46 | The test harness passes a script that checked nothing, and hides why a wait failed | `ui/core/uitest.js:16` | R19 |
+| U1-13 | Should | fixed 7192b8e | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
 | U1-14 | Should | fixed 60a89d1 | A failed AI-free switch is reported as a success | `ui/dialogs/ai-free.js:104-114` | R19 |
 | U1-15 | Should | fixed cedfb52 | The "changed outside Ambrotype" note is never shown | `ui/core/app.js:91` | R19 |
 | U1-16 | Should | fixed cedfb52 (core), 60a89d1 (hub), b2b461b (strip) | A hub layout can break the Browse list | `ui/dialogs/hub.js:46-56` | R19 |
@@ -359,7 +359,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-5 | Should | fixed b2b461b | A slow folder list can replace a newer one in the filmstrip | `ui/develop/filmstrip.js:124-136` | R20 |
 | U2-6 | Should | open | Filmstrip pictures are never freed | `ui/develop/filmstrip.js:252` | R20 |
 | U2-7 | Should | fixed f33ea32 | `run()` never reports failure, so callers announce success | `ui/core/app.js:171-187` | R20 |
-| U2-8 | Should | open | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
+| U2-8 | Should | fixed 2e20c46 (a, b, d; c in progress) | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
 | U2-9 | Should | fixed 60a89d1 | The AI-free badge and note can show an older answer | `ui/dialogs/ai-free.js:93-100` | R20 |
 | U2-10 | Should | fixed b2b461b (wheels; fx.js, touch.js and the log name test left as decided) | Settings' ranges and names are typed into scripts | `ui/develop/wheels.js:252-254` | R20 |
 | U2-11 | Should | fixed b2b461b, cedfb52 | Preset library pictures stay from the first photo | `ui/develop/presetlib.js:20` | R20 |
@@ -415,8 +415,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U5-8 | Should | fixed 0029714 | Double-click "reset" in the mask panel does nothing for most sliders | `ui/tools/mask-panel.js:31-36` | R23 |
 | U5-9 | Should | fixed 0029714 | "Add brush part" can paint into an old part | `ui/tools/masks.js:375` | R23 |
 | U5-10 | Should | fixed 55f3441 | A click is dropped without a word while the tool is busy | `ui/tools/spots.js:338-340` | R23 |
-| U5-11 | Should | open | The widgets demo page is broken, and the style it carries is a copy | `ui/widgets-demo.html:56-58` | R23 |
-| U5-12 | Should | open | The example interface teaches an edit loop that goes out of order and hides refusals | `examples/interfaces/minimal/app.js:28-29` | R23 |
+| U5-11 | Should | fixed a9c2002 | The widgets demo page is broken, and the style it carries is a copy | `ui/widgets-demo.html:56-58` | R23 |
+| U5-12 | Should | fixed 4ec8085 | The example interface teaches an edit loop that goes out of order and hides refusals | `examples/interfaces/minimal/app.js:28-29` | R23 |
 | U5-13 | Nice | open | The second window keeps an old photo under an error, and an old error under "no photo" | `ui/viewer/viewer.js:52-76` | R23 |
 | U5-14 | Nice | open | Strokes keep every pointer sample | `ui/tools/masks.js:282` | R23 |
 | U5-15 | Nice | open | Visualise Spots computes on the main thread on every slider tick, and keeps the picture | `ui/tools/spots.js:154-185` | R23 |
@@ -474,6 +474,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-20 | Should | open | `raw_size` for non-DNG raws still calls `raw_image(dummy=true)`, which reserves `w*h` (`Vec::with_capacity`) from the header before `check_size`: a 100000² header reserves 20 GB, which aborts on Windows or with strict overcommit. Found by the review of the Z1-1 fix | `crates/amb-engine/src/raw/preview.rs:75`; rawler `pixarray.rs:77,662` | R25 |
 | Z1-21 | Nice | open | A polygon mask whose points are all the same, with feather on, gives a soft dot up to 0.5 instead of nothing; a test pins today's behaviour. Found while fixing F34 (E3-9) | `crates/amb-engine/src/mask/` (polygon) | R25 |
 | Z1-22 | Nice | open | The engine's own dust test draws its hair with the same cast bug E7-9 fixed in the testkit, so it is half straight | `crates/amb-engine/src/dust.rs:858` | R25 |
+| Z1-23 | Nice | open | After a strong Transform the editor's preview shows a black band past the horizon up to two grid cells wider than the export's: the GPU warp interpolates the map's grid and goes black when any of a cell's 4 × 4 nodes is past the horizon, the CPU resamples the exact map. Known; `beyond_the_horizon_matches_the_cpu` pins it. Found while fixing E7-8 | `crates/amb-gpu/src/shaders/warp.wgsl`, `crates/amb-engine/src/lens/warp.rs` | R16 |
 
 ## Codestyle rules proposed
 

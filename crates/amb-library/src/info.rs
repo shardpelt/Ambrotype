@@ -226,18 +226,15 @@ pub fn change_info(photo: &Path, change: &InfoChange) -> Result<PhotoInfo, Strin
 /// A stack id from the time in milliseconds, never the same twice in one
 /// process (two stacks made within a millisecond would otherwise join).
 fn new_stack_id() -> String {
-    static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    // A lock, not an atomic's fetch_update: that is deprecated on new Rust,
+    // and its replacement is newer than the crate's rust-version.
+    static LAST: std::sync::Mutex<u64> = std::sync::Mutex::new(0);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64);
-    let prev = LAST
-        .fetch_update(
-            std::sync::atomic::Ordering::SeqCst,
-            std::sync::atomic::Ordering::SeqCst,
-            |last| Some(now.max(last + 1)),
-        )
-        .unwrap_or(0);
-    format!("s{:x}", now.max(prev + 1))
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    *last = now.max(*last + 1);
+    format!("s{:x}", *last)
 }
 
 /// Put `other` in the stack `original` is in (top of a new one when it is in

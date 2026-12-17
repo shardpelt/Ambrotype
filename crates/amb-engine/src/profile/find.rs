@@ -112,7 +112,11 @@ impl ProfileLibrary {
         let mut index = self.index.lock().unwrap_or_else(|e| e.into_inner());
         index
             .entry(path.to_path_buf())
-            .or_insert_with(|| Dcp::read(path).ok().map(|d| (d.camera, d.name)))
+            .or_insert_with(|| {
+                std::fs::read(path)
+                    .ok()
+                    .and_then(|b| Dcp::read_header(&b).ok())
+            })
             .clone()
     }
 

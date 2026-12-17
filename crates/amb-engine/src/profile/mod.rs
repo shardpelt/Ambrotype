@@ -73,6 +73,8 @@ pub struct ToneCurve {
 /// Largest baseline exposure offset taken from a profile, in stops (either way).
 const MAX_EXPOSURE_OFFSET: f64 = 10.0;
 
+/// Most entries an IFD may claim; a real profile has about thirty.
+const MAX_IFD_ENTRIES: usize = 1024;
 const UNIQUE_CAMERA_MODEL: u16 = 50708;
 const COLOR_MATRIX_1: u16 = 50721;
 const COLOR_MATRIX_2: u16 = 50722;
@@ -130,6 +132,17 @@ impl Reader<'_> {
         } else {
             u64::from_be_bytes(s)
         })
+    }
+
+    /// Where the IFD starts and how many entries it has; a count past
+    /// `MAX_IFD_ENTRIES` is refused.
+    fn ifd(&self) -> Result<(usize, usize), String> {
+        let ifd = self.u32(4).ok_or("truncated")? as usize;
+        let n = self.u16(ifd).ok_or("truncated")? as usize;
+        if n > MAX_IFD_ENTRIES {
+            return Err("too many entries in the profile".into());
+        }
+        Ok((ifd, n))
     }
 
     /// The IFD entry at `at`: its tag and values.
@@ -275,8 +288,7 @@ impl Dcp {
             _ => return Err("not a camera profile (.dcp)".into()),
         };
         let r = Reader { b, le };
-        let ifd = r.u32(4).ok_or("truncated")? as usize;
-        let n = r.u16(ifd).ok_or("truncated")? as usize;
+        let (ifd, n) = r.ifd()?;
         let mut f: HashMap<u16, Field> = HashMap::new();
         for i in 0..n {
             if let Some((tag, field)) = r.entry(ifd + 2 + i * 12) {
@@ -342,6 +354,34 @@ impl Dcp {
                 .map_or(0.0, |v| v.clamp(-MAX_EXPOSURE_OFFSET, MAX_EXPOSURE_OFFSET)),
             copyright: text(PROFILE_COPYRIGHT),
         })
+    }
+
+    /// The camera and profile name of a `.dcp`'s bytes, decoding only those
+    /// two text tags (not the tables), for indexing a folder of profiles.
+    pub fn read_header(b: &[u8]) -> Result<(String, String), String> {
+        let le = match b.get(..4) {
+            Some(b"IIRC" | b"II*\0") => true,
+            Some(b"MMCR" | b"MM\0*") => false,
+            _ => return Err("not a camera profile (.dcp)".into()),
+        };
+        let r = Reader { b, le };
+        let (ifd, n) = r.ifd()?;
+        let (mut camera, mut name) = (String::new(), String::new());
+        for i in 0..n {
+            let at = ifd + 2 + i * 12;
+            let tag = r.u16(at);
+            if tag != Some(UNIQUE_CAMERA_MODEL) && tag != Some(PROFILE_NAME) {
+                continue;
+            }
+            if let Some((t, Field::Text(s))) = r.entry(at) {
+                if t == PROFILE_NAME {
+                    name = s
+                } else {
+                    camera = s
+                }
+            }
+        }
+        Ok((camera, name))
     }
 
     pub fn read(path: &Path) -> Result<Dcp, String> {
@@ -733,6 +773,44 @@ pub(crate) mod tests {
             "{out:?}"
         );
         assert!(ToneCurve::from_points(&[0.5, 0.0, 0.2, 1.0]).is_none());
+    }
+
+    #[test]
+    fn header_matches_full_parse_and_ifd_cap_is_refused() {
+        let b = sample(vec![]);
+        let full = Dcp::parse(&b).unwrap();
+        assert_eq!(Dcp::read_header(&b).unwrap(), (full.camera, full.name));
+        let mut big = b.clone();
+        let ifd = u32::from_le_bytes(big[4..8].try_into().unwrap()) as usize;
+        big[ifd..ifd + 2].copy_from_slice(&u16::MAX.to_le_bytes());
+        assert!(Dcp::read_header(&big).is_err());
+        assert!(Dcp::parse(&big).is_err());
+    }
+
+    #[test]
+    #[ignore = "timing"]
+    fn time_index_headers() {
+        let dir = std::env::temp_dir().join(format!("amb-dcp-time-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = sample(vec![(HUE_SAT_MAP_DATA_1, 11, vec![1.0; 200_000], None)]);
+        let files: Vec<_> = (0..200)
+            .map(|i| {
+                let p = dir.join(format!("{i}.dcp"));
+                std::fs::write(&p, &big).unwrap();
+                p
+            })
+            .collect();
+        let t = std::time::Instant::now();
+        for p in &files {
+            let _ = Dcp::read(p).map(|d| (d.camera, d.name));
+        }
+        eprintln!("full {:?}", t.elapsed());
+        let t = std::time::Instant::now();
+        for p in &files {
+            let _ = Dcp::read_header(&std::fs::read(p).unwrap());
+        }
+        eprintln!("header {:?}", t.elapsed());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

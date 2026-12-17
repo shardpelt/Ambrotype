@@ -180,6 +180,10 @@ async function runNow(commands, group, { quiet = false, path }) {
   if (!ui.info || ui.info.path !== path) return false;
   try {
     const list = commands?.then ? await commands : commands;
+    // A spare Undo or Redo is no error. Decided here, after the edits before it
+    // have answered, so `ui.state` is current (a key press can't know).
+    const only = list?.length === 1 ? list[0].cmd : null;
+    if ((only === "undo" && !ui.state?.can_undo) || (only === "redo" && !ui.state?.can_redo)) return false;
     // The first AI part in a clean photo asks once (aiAsking).
     const r = await aiAsking((aiOk) => invoke("execute", { commands: list, group, path, aiOk }));
     if (!r) { ui.overrides = {}; syncControls(); return false; }

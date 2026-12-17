@@ -52,6 +52,21 @@ function toast(text, error = false) {
   toast.timer = setTimeout(() => (t.hidden = true), error ? 6000 : 3000);
 }
 
+// Show `url` in `img` and free the object URL it showed before (a picture's memory
+// is held until its URL is revoked).
+function setPicture(img, url) {
+  const old = img.src;
+  img.src = url;
+  if (old && old !== url && old.startsWith("blob:")) URL.revokeObjectURL(old);
+}
+
+// Free `img`'s object URL and empty it.
+function dropPicture(img) {
+  const old = img.src;
+  img.removeAttribute("src");
+  if (old?.startsWith("blob:")) URL.revokeObjectURL(old);
+}
+
 // An error from a command, as a red toast.
 function showError(e) {
   toast(tError(String(e)), true);

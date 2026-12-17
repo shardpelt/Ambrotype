@@ -44,13 +44,14 @@ function applyView() {
     edited: $("lib-filter-edited").value,
     text: $("lib-search").value.trim().toLowerCase(),
   };
+  const aliasNames = f.text ? kwtAliasNames(f.text) : new Set();
   let shown = photosOfFileKind($("lib-filter-file").value, $("lib-prefer-jpeg").checked).filter((p) => {
     if (f.rating === "unrated" ? p.rating : (p.rating ?? 0) < Number(f.rating)) return false;
     if (f.label === "none" ? p.label : f.label !== "all" && p.label !== f.label) return false;
     if (f.flag === "unflagged" ? p.flag : f.flag === "kept" ? p.flag === "reject" : f.flag !== "all" && p.flag !== f.flag) return false;
     if (f.edited === "edited" && !p.edited) return false;
     if (f.edited === "unedited" && p.edited) return false;
-    if (f.text && !lib.found && !kwtMatches(p, f.text)) return false;
+    if (f.text && !lib.found && !kwtMatches(p, f.text, aliasNames)) return false;
     return true;
   });
   // A smart search shows its finds, best first.
@@ -491,15 +492,24 @@ function libDrainEdited() {
   for (const path of lib.waiting.splice(0)) lib.editedQueue.add(path);
 }
 
+// Let go of a photo's pictures (matching `which`), freeing their memory.
+function forgetThumbs(path, which) {
+  for (const [key, url] of [...lib.urls]) {
+    if (!key.startsWith(`${path}|`) || !which(key)) continue;
+    URL.revokeObjectURL(url);
+    lib.urls.delete(key);
+  }
+}
+
 // A photo was turned: its camera preview and its render both turn.
 function turnedThumb(path) {
-  for (const key of [...lib.urls.keys()]) if (key.startsWith(`${path}|`)) lib.urls.delete(key);
+  forgetThumbs(path, () => true);
   if (lib.cells.has(path)) lib.queue.front([path]);
 }
 
 // A photo's edit changed: show the new render when it comes.
 function refreshThumb(path) {
-  for (const key of [...lib.urls.keys()]) if (key.startsWith(`${path}|`) && key.endsWith("|true")) lib.urls.delete(key);
+  forgetThumbs(path, (key) => key.endsWith("|true"));
   lib.waiting.push(path);
   if (lib.queue.idle()) libDrainEdited();
 }

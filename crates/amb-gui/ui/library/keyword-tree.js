@@ -20,11 +20,17 @@ async function kwtOpen() {
   await kwtRender();
 }
 
+// Read the catalogue's tree (after a change), then draw it.
 async function kwtRender() {
-  const list = $("keywords-list");
+  $("keywords-list").replaceChildren(el("p", { class: "hint" }, t("Reading the catalogue…")));
   const ticked = new Set(kwtChecked());
-  list.replaceChildren(el("p", { class: "hint" }, t("Reading the catalogue…")));
   kwt.tree = await invoke("keywords_tree").catch((e) => (showError(e), []));
+  kwtDraw(ticked);
+}
+
+// Draw the cached tree (typing in the filter, folding): no catalogue read.
+function kwtDraw(ticked = new Set(kwtChecked())) {
+  const list = $("keywords-list");
   const filter = $("keywords-filter").value.trim().toLowerCase();
   const rows = [];
   const walk = (nodes, depth) => {
@@ -55,7 +61,7 @@ function kwtRow(n, depth, checked, filtering) {
     ev.preventDefault();
     if (kwt.folded.has(n.path)) kwt.folded.delete(n.path);
     else kwt.folded.add(n.path);
-    kwtRender();
+    kwtDraw();
   });
   const box = el("input", { type: "checkbox", value: n.path });
   box.checked = checked;
@@ -165,22 +171,28 @@ async function kwtLoadAliases() {
   kwt.aliases = new Map(Object.entries(all));
 }
 
+// The lower-case names of the keywords `text` is a synonym of: worked out once per
+// search text (by `applyView`), not once per photo.
+function kwtAliasNames(text) {
+  const names = new Set();
+  for (const [path, words] of kwt.aliases) {
+    if (words.some((w) => w.toLowerCase().includes(text))) names.add(path.split("|").pop().toLowerCase());
+  }
+  return names;
+}
+
 // Whether the library search box's `text` (lower case) finds the photo: in
 // its name, keywords, text, place, camera or lens, or a keyword it is a
-// synonym of.
-function kwtMatches(p, text) {
+// synonym of (`aliasNames`, from `kwtAliasNames(text)`).
+function kwtMatches(p, text, aliasNames = kwtAliasNames(text)) {
   const fields = [p.name, ...p.keywords, p.title, p.caption, p.city, p.state, p.country, p.camera, p.lens];
   if (fields.some((f) => f?.toLowerCase().includes(text))) return true;
-  const names = [];
-  for (const [path, words] of kwt.aliases) {
-    if (words.some((w) => w.toLowerCase().includes(text))) names.push(path.split("|").pop().toLowerCase());
-  }
-  return names.some((n) => p.keywords.some((k) => k.toLowerCase() === n));
+  return aliasNames.size > 0 && p.keywords.some((k) => aliasNames.has(k.toLowerCase()));
 }
 
 function wireKeywordTree() {
   $("lib-keyword-list").addEventListener("click", kwtOpen);
-  $("keywords-filter").addEventListener("input", kwtRender);
+  $("keywords-filter").addEventListener("input", () => kwtDraw());
   $("keywords-rename").addEventListener("click", kwtRename);
   $("keywords-move").addEventListener("click", kwtMove);
   $("keywords-synonyms").addEventListener("click", kwtSynonyms);

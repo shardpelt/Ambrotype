@@ -274,13 +274,15 @@ fn hidden(p: &Path) -> bool {
 /// The virtual copies in `dir` of the photos `photos` (sidecars named
 /// `<photo>.copy-N.xmp`), each with the photo it belongs to.
 fn copies_in(dir: &Path, photos: &[PathBuf]) -> Vec<(PathBuf, PathBuf, u32)> {
+    let raws = amb_engine::raw_names(dir);
+    let photos: std::collections::HashSet<&PathBuf> = photos.iter().collect();
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path())
         .filter_map(|p| {
-            let (photo, n) = amb_engine::virtual_copy_of(&p)?;
+            let (photo, n) = amb_engine::virtual_copy_in(&p, &raws)?;
             photos.contains(&photo).then_some((p, photo, n))
         })
         .collect()
@@ -388,6 +390,52 @@ mod tests {
         assert_eq!(skipped.is_empty(), readable);
         // The plain list is the same photos.
         assert_eq!(plain.unwrap().len(), want.len());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn folder_with_copies(tag: &str, raws: usize) -> (PathBuf, Vec<PathBuf>) {
+        let dir = std::env::temp_dir().join(format!("amb-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut photos = Vec::new();
+        for i in 0..raws {
+            let raw = dir.join(format!("IMG_{i}.NEF"));
+            std::fs::write(&raw, b"x").unwrap();
+            for n in [2, 3] {
+                std::fs::write(dir.join(format!("IMG_{i}.copy-{n}.xmp")), b"x").unwrap();
+            }
+            photos.push(raw);
+        }
+        (dir, photos)
+    }
+
+    #[test]
+    fn copies_of_a_folder_match_one_by_one() {
+        let (dir, photos) = folder_with_copies("copies-in", 3);
+        let mut got = copies_in(&dir, &photos);
+        got.sort();
+        let mut want: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                let (photo, n) = amb_engine::virtual_copy_of(&p)?;
+                Some((p, photo, n))
+            })
+            .collect();
+        want.sort();
+        assert_eq!(got.len(), 6);
+        assert_eq!(got, want);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[ignore = "timing"]
+    fn time_copies_in() {
+        let (dir, photos) = folder_with_copies("copies-time", 2000);
+        let t = std::time::Instant::now();
+        assert_eq!(copies_in(&dir, &photos).len(), 4000);
+        eprintln!("copies_in {:?}", t.elapsed());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -120,33 +120,61 @@ pub fn sidecar_stamp(photo: &std::path::Path) -> Option<(i64, i64)> {
 /// copies. Returns the photo the copy belongs to and the copy's number, or
 /// `None` when `path` isn't a copy (no such photo next to it).
 pub fn virtual_copy_of(path: &std::path::Path) -> Option<(std::path::PathBuf, u32)> {
+    let (dir, base, n) = copy_parts(path)?;
+    // A rendered image needs no listing.
+    if let Some(direct) = raster_base(dir, base) {
+        return Some((direct, n));
+    }
+    virtual_copy_in(path, &raw_names(dir))
+}
+
+/// [`virtual_copy_of`] for many sidecars of one folder: `raws` is that
+/// folder's one listing ([`raw_names`]), so it is read once, not per copy.
+pub fn virtual_copy_in(
+    path: &std::path::Path,
+    raws: &std::collections::HashMap<String, std::path::PathBuf>,
+) -> Option<(std::path::PathBuf, u32)> {
+    let (dir, base, n) = copy_parts(path)?;
+    raster_base(dir, base)
+        .or_else(|| raws.get(base).cloned())
+        .map(|p| (p, n))
+}
+
+/// The raws of `dir` by file stem. The raw's name is read from the folder,
+/// not guessed: on a case-insensitive disk (macOS, Windows) `IMG.nef` would
+/// also "exist" for `IMG.NEF`.
+pub fn raw_names(dir: &std::path::Path) -> std::collections::HashMap<String, std::path::PathBuf> {
+    let mut out = std::collections::HashMap::new();
+    for p in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = p.path();
+        let is_raw = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| raw::RAW_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+        if let Some(stem) = p.file_stem().and_then(|s| s.to_str()).filter(|_| is_raw) {
+            if p.is_file() {
+                out.entry(stem.to_string()).or_insert(p);
+            }
+        }
+    }
+    out
+}
+
+/// The folder, base name and number of a `<base>.copy-N.xmp` path.
+fn copy_parts(path: &std::path::Path) -> Option<(&std::path::Path, &str, u32)> {
     let name = path.file_name()?.to_str()?;
     let stem = name
         .strip_suffix(".xmp")
         .or_else(|| name.strip_suffix(".XMP"))?;
     let (base, n) = stem.rsplit_once(".copy-")?;
     let n: u32 = n.parse().ok().filter(|n| *n >= 2)?;
-    let dir = path.parent()?;
-    // A rendered image keeps its extension in the base name.
+    Some((path.parent()?, base, n))
+}
+
+/// A rendered image keeps its extension in the base name.
+fn raster_base(dir: &std::path::Path, base: &str) -> Option<std::path::PathBuf> {
     let direct = dir.join(base);
-    if raster::is_raster(&direct) && direct.is_file() {
-        return Some((direct, n));
-    }
-    // The raw's name as it is on disk: on a case-insensitive disk (macOS,
-    // Windows) `IMG.nef` would also "exist" for `IMG.NEF`, so names are read
-    // from the folder rather than guessed.
-    std::fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .find(|p| {
-            p.file_stem().and_then(|s| s.to_str()) == Some(base)
-                && p.extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| raw::RAW_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-                && p.is_file()
-        })
-        .map(|p| (p, n))
+    (raster::is_raster(&direct) && direct.is_file()).then_some(direct)
 }
 
 /// The image file to decode for `photo`: the photo itself, or for a

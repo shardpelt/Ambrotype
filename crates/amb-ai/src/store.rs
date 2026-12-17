@@ -47,6 +47,10 @@ pub(crate) fn file_of(dir: &Path, id: &str) -> PathBuf {
     dir.join(format!("{id}.onnx"))
 }
 
+/// Installed means the file is there with the size the list says. The hash is
+/// checked when downloading; a file of the right size with other content (a
+/// bad copy, a replacement of the user's) counts as installed, and
+/// `amb models install` again replaces it.
 pub(crate) fn is_installed(dir: &Path, spec: &ModelSpec) -> bool {
     let there = |path: PathBuf, bytes: u64| {
         std::fs::metadata(path).is_ok_and(|m| m.is_file() && (bytes == 0 || m.len() == bytes))
@@ -241,6 +245,14 @@ pub fn install(dir: &Path, id: &str, progress: &dyn Fn(u64, u64)) -> Result<Mode
     Ok(spec)
 }
 
+/// The temp file a download is written to: named by this process, so the
+/// editor and `amb models install` at once don't write the same file.
+pub(crate) fn part_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.part", std::process::id()));
+    path.with_file_name(name)
+}
+
 /// Fetch one file from the first of `urls` that gives the expected one
 /// (`bytes` long, with this sha256) into `path`.
 pub(super) fn download(
@@ -252,7 +264,7 @@ pub(super) fn download(
     progress: &dyn Fn(u64),
 ) -> Result<(), String> {
     amb_presets::ai_free::check_use(model_use)?;
-    let part = path.with_extension("part");
+    let part = part_path(path);
     let mut problems = Vec::new();
     for url in urls {
         let agent = ureq::AgentBuilder::new()

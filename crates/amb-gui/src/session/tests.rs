@@ -407,6 +407,31 @@ fn rating_and_keywords_are_written_at_once_without_unsaved_edits() {
 }
 
 #[test]
+fn saving_keeps_a_rating_another_program_wrote_after_open() {
+    use amb_protocol::sidecar::{self, PhotoInfo};
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    let set = |v: f64| Command::SetParam {
+        name: "Exposure2012".into(),
+        value: serde_json::json!(v),
+    };
+    s.execute(&[set(1.0)], None).unwrap();
+    s.save_sidecar().unwrap();
+    // `amb tag --rating 5` while the photo is open.
+    let on_disk = std::fs::read_to_string(&s.sidecar).ok();
+    let info = PhotoInfo {
+        rating: Some(5),
+        ..Default::default()
+    };
+    let text = sidecar::with_info(on_disk.as_deref(), &info).unwrap();
+    sidecar::write_atomic(&s.sidecar, &text).unwrap();
+    // One more slider move, saved: the rating stays.
+    s.execute(&[set(2.0)], None).unwrap();
+    s.save_sidecar().unwrap();
+    assert_eq!(Session::open(&path).unwrap().info.rating, Some(5));
+}
+
+#[test]
 fn a_turn_written_by_another_app_turns_the_open_photo() {
     use amb_protocol::sidecar::{self, PhotoInfo};
     let path = synthetic("ramp");

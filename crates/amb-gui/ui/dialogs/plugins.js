@@ -295,7 +295,7 @@ async function runSelectedPlugin() {
       $("plugin-approve").hidden = false;
       $("plugin-approve").scrollIntoView({ block: "nearest" });
     } else {
-      $("plugin-result").textContent = String(e);
+      lineError($("plugin-result"), e);
     }
   } finally {
     $("plugin-run").disabled = false;
@@ -371,7 +371,7 @@ async function sendShare(browser) {
     toast(browser ? t("GitHub's upload page is open in your browser") : t("Pull request opened"));
     $("share-how").textContent = browser ? t("Opened {url}", { url }) : t("Pull request: {url}", { url });
   } catch (e) {
-    $("share-how").textContent = String(e);
+    lineError($("share-how"), e);
   }
 }
 

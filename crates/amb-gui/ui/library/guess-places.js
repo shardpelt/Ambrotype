@@ -25,7 +25,7 @@ async function guessPlacesFlow() {
     try {
       guesses = await guessFor(targets.map((p) => p.path), Number($("guess-within").value) || 30, (Number($("guess-clock").value) || 0) * 60);
     } catch (e) {
-      $("guess-count").textContent = String(e);
+      lineError($("guess-count"), e);
       return;
     }
     const without = targets.filter((p) => !(p.gps || p.camera_gps)).length;

@@ -179,7 +179,7 @@ async function runPlan() {
     $("import-pick").hidden = !plan.some((p) => !p.skip);
     importSummary();
   } catch (e) {
-    if (seq === imp.seq) $("import-summary").textContent = String(e);
+    if (seq === imp.seq) lineError($("import-summary"), e);
   }
 }
 

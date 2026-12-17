@@ -178,6 +178,7 @@ const TOAST_STRING_LIMIT: usize = 0;
 const LOCAL_STORAGE_LIMIT: usize = 0;
 const CREATE_ELEMENT_LIMIT: usize = 0;
 const RETURN_VALUE_LIMIT: usize = 0;
+const LINE_ERROR_LIMIT: usize = 0;
 
 #[test]
 fn old_idioms_may_only_fall() {
@@ -242,6 +243,13 @@ fn old_idioms_may_only_fall() {
             count(".returnValue", "core/core.js"),
             RETURN_VALUE_LIMIT,
             "`askDialog`, which resets it on every open",
+        ),
+        (
+            ".textContent = String(e) / tError(String(e)) outside core/core.js",
+            count(".textContent = String(", "core/core.js")
+                + count(".textContent = tError(", "core/core.js"),
+            LINE_ERROR_LIMIT,
+            "`lineError`",
         ),
     ];
     let mut problems = Vec::new();

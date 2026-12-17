@@ -51,7 +51,7 @@ async function batchCount() {
     batch.planned = n;
   } catch (e) {
     if (n !== batch.plan) return;
-    $("batch-count").textContent = String(e);
+    lineError($("batch-count"), e);
     batch.planned = n;
   }
 }
@@ -111,7 +111,7 @@ async function batchStart() {
     batchDone(r);
   } catch (e) {
     batchShow("setup");
-    $("batch-count").textContent = String(e);
+    lineError($("batch-count"), e);
   } finally {
     batch.running = false;
     $("batch-close").disabled = false;

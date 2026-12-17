@@ -73,7 +73,7 @@ async function runLrcatPlan() {
     go.disabled = work === 0;
     go.textContent = c.write ? t("Write {sidecars}", { sidecars: plural(c.write, "sidecar") }) : t("Move");
   } catch (e) {
-    if (seq === lrc.seq) $("lrcat-summary").textContent = String(e);
+    if (seq === lrc.seq) lineError($("lrcat-summary"), e);
   }
 }
 

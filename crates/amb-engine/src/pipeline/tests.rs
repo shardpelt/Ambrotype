@@ -1800,3 +1800,81 @@ fn odd_white_balance_and_curve_numbers_render_finite() {
     let out = render(&busy(64, 48), &s);
     assert!(out.rgb.iter().all(|v| v.is_finite()));
 }
+
+#[test]
+fn colour_probes_on_a_flat_fielded_scan_read_the_corrected_pixels() {
+    // The probes must see the same pixels whether the flat field is applied
+    // by each of them or once before: measure on a scan corrected by hand.
+    let (mut img, f) = vignetted_scan(320, 240);
+    for (i, v) in img.rgb.iter_mut().enumerate() {
+        *v *= 0.9 + 0.1 * (((i / 3) % 17) as f32 / 17.0);
+    }
+    let text = |v: &str| Value::Text(v.into());
+    let st = |pairs: &[(&str, Value)]| {
+        Value::Struct(
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
+        )
+    };
+    let mask = st(&[
+        ("What", text("Correction")),
+        ("CorrectionAmount", text("1")),
+        ("CorrectionActive", text("true")),
+        ("LocalExposure2012", text("0.3")),
+        (
+            "CorrectionMasks",
+            Value::Seq(vec![st(&[
+                ("What", text("Mask/RangeMask")),
+                ("MaskBlendMode", text("0")),
+                ("MaskValue", text("1")),
+                (
+                    "CorrectionRangeMask",
+                    st(&[
+                        ("Version", text("3")),
+                        ("Type", text("1")),
+                        ("ColorAmount", text("0.6")),
+                        ("amb:ColorSamples", Value::Seq(vec![text("0.2 0.8")])),
+                    ]),
+                ),
+            ])]),
+        ),
+    ]);
+    let s = edit(
+        &[],
+        &[("MaskGroupBasedCorrections", Value::Seq(vec![mask]))],
+    );
+    assert!(s.masks.has_colour_range());
+    let with_flat = DevelopSettings {
+        flat_field: Some(f.clone()),
+        ..s.clone()
+    };
+    let mut fixed = img.clone();
+    f.apply(&mut fixed.rgb, img.width, img.height);
+    let a = measure_globals(&img, &img, &with_flat);
+    let b = measure_globals(&fixed, &fixed, &s);
+    assert!(a.colour_targets.iter().flatten().count() > 0);
+    assert_eq!(
+        format!("{:?}", a.colour_targets),
+        format!("{:?}", b.colour_targets)
+    );
+}
+
+/// Time a flat-fielded render and a colour-range measure on a 24 MP scan:
+/// `cargo test --release -p amb-engine flat_field_24mp_timing -- --ignored
+/// --nocapture`.
+#[test]
+#[ignore]
+fn flat_field_24mp_timing() {
+    let (w, h) = (6000, 4000);
+    let (img, f) = vignetted_scan(w, h);
+    let s = DevelopSettings {
+        flat_field: Some(f),
+        ..Default::default()
+    };
+    let t = std::time::Instant::now();
+    let stage = camera_stage(&img, &s, &Pass::default());
+    eprintln!("flat-field camera_stage 24MP: {:?}", t.elapsed());
+    drop(stage);
+}

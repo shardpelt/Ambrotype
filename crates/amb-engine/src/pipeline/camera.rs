@@ -232,7 +232,7 @@ pub(super) fn flat_fielded(img: &CameraImage, s: &DevelopSettings) -> Option<Cam
     s.flat_field.as_ref().map(|f| {
         let mut rgb = img.rgb.clone();
         f.apply(&mut rgb, img.width, img.height);
-        CameraImage { rgb, ..img.clone() }
+        img.with_pixels(rgb, img.width, img.height)
     })
 }
 

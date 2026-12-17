@@ -177,6 +177,13 @@ pub fn measure_globals(img: &CameraImage, small: &CameraImage, s: &DevelopSettin
             colour_targets: Vec::new(),
             ..globals.clone()
         };
+        // The flat field is applied once here, not again by every probe.
+        let flat = camera::flat_fielded(img, &s);
+        let probe_img = flat.as_ref().unwrap_or(img);
+        let probe_s = DevelopSettings {
+            flat_field: None,
+            ..s.clone()
+        };
         let crop = s.crop.rendered(img.width, img.height);
         let points = s
             .masks
@@ -193,12 +200,12 @@ pub fn measure_globals(img: &CameraImage, small: &CameraImage, s: &DevelopSettin
                     height: (y + 3).min(full.1) - y0,
                 };
                 let pass = Pass {
-                    window: Some(plan(img, &s, window, early_reach(&s, full))),
+                    window: Some(plan(probe_img, &probe_s, window, early_reach(&s, full))),
                     given: Some(&probe_given),
                     measure_only: true,
                     ..Pass::default()
                 };
-                let probe = develop(img, &s, pass).1;
+                let probe = develop(probe_img, &probe_s, pass).1;
                 let measured = probe.colour_targets.get(i).and_then(|t| t.get(j));
                 if let (Some(slot), Some(t)) = (
                     globals.colour_targets.get_mut(i).and_then(|t| t.get_mut(j)),

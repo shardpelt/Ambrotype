@@ -43,6 +43,16 @@ pub fn save(dir: &Path, name: &str, mark: &Watermark) -> Result<PathBuf, String>
     mark.validate()?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let slug = slug(name);
+    // Two names can slug alike; the second must not overwrite the first.
+    let path = dir.join(format!("{slug}.json"));
+    if let Ok(held) = load(&path) {
+        if held.name != name {
+            return Err(format!(
+                "the name “{name}” is too close to “{}”, which is saved; pick another name",
+                held.name
+            ));
+        }
+    }
     let mut stored = mark.clone();
     if let Some(image) = &mark.image {
         let from = if image.is_relative() && dir.join(image).is_file() {
@@ -66,7 +76,6 @@ pub fn save(dir: &Path, name: &str, mark: &Watermark) -> Result<PathBuf, String>
         name: name.into(),
         mark: stored,
     };
-    let path = dir.join(format!("{slug}.json"));
     let text = serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?;
     amb_presets::files::write_atomic(&path, text.as_bytes())
         .map_err(|e| format!("{}: {e}", path.display()))?;
@@ -126,7 +135,8 @@ pub fn find(dir: &Path, name_or_path: &str) -> Result<(PathBuf, SavedWatermark),
 pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
     let (path, saved) = find(dir, name)?;
     std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if let Some(image) = saved.mark.image.filter(|i| i.starts_with(dir)) {
+    // Only a logo directly in the folder: the stored path may point anywhere.
+    if let Some(image) = saved.mark.image.filter(|i| i.parent() == Some(dir)) {
         let _ = std::fs::remove_file(image);
     }
     Ok(())
@@ -203,6 +213,43 @@ mod tests {
         assert!(delete(&dir, "Gone").is_err());
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&src);
+    }
+
+    #[test]
+    fn a_name_with_the_same_slug_is_refused() {
+        let dir = temp("slug");
+        let path = save(&dir, "My Mark", &Watermark::text("one")).unwrap();
+        let err = save(&dir, "my-mark", &Watermark::text("two")).unwrap_err();
+        assert!(err.contains("My Mark"), "{err}");
+        assert_eq!(load(&path).unwrap().mark, Watermark::text("one"));
+        save(&dir, "My Mark", &Watermark::text("three")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_leaves_a_logo_outside_the_folder() {
+        for escape in ["../outside.png", "ABS"] {
+            let dir = temp("escape");
+            let outside = dir
+                .parent()
+                .unwrap()
+                .join(format!("outside-{}.png", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(&outside, b"x").unwrap();
+            let image = if escape == "ABS" {
+                outside.display().to_string()
+            } else {
+                format!("../{}", outside.file_name().unwrap().to_string_lossy())
+            };
+            let json =
+                format!(r#"{{"format":"{FORMAT}","name":"Sneaky","mark":{{"image":{image:?}}}}}"#);
+            std::fs::write(dir.join("sneaky.json"), json).unwrap();
+            delete(&dir, "Sneaky").unwrap();
+            assert!(!dir.join("sneaky.json").exists());
+            assert!(outside.exists(), "{escape}");
+            let _ = std::fs::remove_file(&outside);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

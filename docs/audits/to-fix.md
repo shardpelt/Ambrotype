@@ -48,14 +48,14 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S1-2 | Must | fixed (F3b) | One agent call can make a photo that hangs the editor every time it opens | `crates/amb-protocol/src/masks/fields.rs:515-529` | R2 |
 | S1-3 | Must | fixed 6e554c8 | Deleting 100 photos or more fails on Windows, and may "succeed" with files left | `crates/amb-library/src/files.rs:376-394` | R2 |
 | S1-4 | Should | open | Reading a catalogue of 100k photos holds several GB in memory | `crates/amb-library/src/lrcat.rs:173-205` | R2 |
-| S1-5 | Should | open | Flat and near-flat photos are all "similar", and chains join unrelated photos | `crates/amb-library/src/duplicates.rs:278-288` | R2 |
-| S1-6 | Should | open | Bursts are broken when two cameras shoot together | `crates/amb-library/src/duplicates.rs:196-207` | R2 |
-| S1-7 | Should | open | Grouping 100k photos is quadratic in two places | `crates/amb-library/src/duplicates.rs:213-227` | R2 |
-| S1-8 | Should | open | Hashing reads the whole library when raws have a fixed size | `crates/amb-library/src/duplicates.rs:83-91` | R2 |
+| S1-5 | Should | fixed e510342 | Flat and near-flat photos are all "similar", and chains join unrelated photos | `crates/amb-library/src/duplicates.rs:278-288` | R2 |
+| S1-6 | Should | fixed acf10da | Bursts are broken when two cameras shoot together | `crates/amb-library/src/duplicates.rs:196-207` | R2 |
+| S1-7 | Should | fixed a186a00 (100k photos: 357 → 101 ms) | Grouping 100k photos is quadratic in two places | `crates/amb-library/src/duplicates.rs:213-227` | R2 |
+| S1-8 | Should | fixed d6ed239 (2000 same-size files: 1.2 → 0.26 GB read) | Hashing reads the whole library when raws have a fixed size | `crates/amb-library/src/duplicates.rs:83-91` | R2 |
 | S1-9 | Should | fixed aa0b18c | Eject may try to unmount a disk that is not removable | `crates/amb-library/src/import/eject.rs:88-91` | R2 |
 | S1-10 | Should | fixed aa0b18c | Windows eject reports success when nothing was ejected | `crates/amb-library/src/import/eject.rs:36-43` | R2 |
 | S1-11 | Should | fixed 25795c5 | Migration keeps an old sidecar and drops the catalogue's newer edits without saying which | `crates/amb-library/src/lrcat.rs:456-462` | R2 |
-| S1-12 | Should | open | "Guess by look" compares every unplaced photo with every placed one | `crates/amb-library/src/places.rs:104-110` | R2 |
+| S1-12 | Should | fixed 28ef3ac (20k photos: 9.7 → 2.8 s) | "Guess by look" compares every unplaced photo with every placed one | `crates/amb-library/src/places.rs:104-110` | R2 |
 | S1-13 | Should | fixed (F1) | Writing place names can replace a sidecar that could not be read | `crates/amb-library/src/places.rs:424-437` | R2 |
 | S1-14 | Should | fixed 4d8dc25 | One unreadable photo cancels the whole contact sheet | `crates/amb-library/src/contact.rs:83-91` | R2 |
 | S1-15 | Should | partly fixed (F1): the write; the name clash and delete path stay open | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
@@ -206,7 +206,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-5 | Must | fixed (F3a) | Lens and Defringe numbers from a sidecar are not clamped, so one number can hang a render or fill it with infinity | `crates/amb-engine/src/lens/defringe.rs:7-17` | R11 |
 | E2-6 | Should | fixed 727babc | Highlight rebuild gives up quietly when a ring pixel has a channel at or below zero | `crates/amb-engine/src/highlights.rs:94-96` | R11 |
 | E2-7 | Should | fixed b8e941d | Two copies made at the same moment get the same file name | `crates/amb-engine/src/lib.rs:154-157` | R11 |
-| E2-8 | Should | open | Finding the virtual copies of a folder reads the folder again for each copy | `crates/amb-engine/src/lib.rs:100-128` | R11 |
+| E2-8 | Should | fixed c764adf (2000 raws: 3.93 s → 8 ms) | Finding the virtual copies of a folder reads the folder again for each copy | `crates/amb-engine/src/lib.rs:100-128` | R11 |
 | E2-9 | Should | open | The dust search keeps about 44 bytes of working data per pixel alive | `crates/amb-engine/src/dust.rs:149-176` | R11 |
 | E2-10 | Nice | open | Tests missing for the edge cases above. | `dust::line` | R11 |
 | E2-11 | Nice | open | One non-finite pixel spoils a whole block after any blur | `crates/amb-engine/src/filters.rs:38-45` | R11 |
@@ -236,7 +236,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E5-4 | Must | fixed (F13b) | A sidecar with many spots hangs the render; every spot copies the whole photo | `retouch/mod.rs:88-126` | R13 |
 | E5-5 | Should | fixed b85d5af | A white level that is not above the black level gives a NaN or all-black picture | `raw/mod.rs:97-115` | R13 |
 | E5-6 | Should | fixed b85d5af | A damaged camera profile can put NaN or infinity into every pixel | `profile.rs:330` | R13 |
-| E5-7 | Should | open | The first profile lookup reads and parses every `.dcp` under a lock | `profile.rs:719-726` | R13 |
+| E5-7 | Should | fixed d5baaba (200 profiles: 121 → 28 ms; the files are still read whole, only the parse is cut) | The first profile lookup reads and parses every `.dcp` under a lock | `profile.rs:719-726` | R13 |
 | E5-8 | Should | open | Effect plugins allocate for every pixel and run on one thread | `plugin_effects.rs:236-279` | R13 |
 | E5-9 | Should | fixed b85d5af (cap already existed as MAX_EFFECTS = 64; unknown `where` now a note) | The effects list has no cap, and a misspelt `where` quietly applies the effect everywhere | `plugin_effects.rs:115-120` | R13 |
 | E5-10 | Should | fixed b85d5af | A very thin picture gives a zero-size copy or a panic, and the code exists twice | `raw/mod.rs:373-398` | R13 |
@@ -275,7 +275,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E7-2 | Must | fixed (F13b) | Profile files have no size or count limit | `crates/amb-lens/src/lcp.rs:141` | R16 |
 | E7-3 | Must | fixed 7bd99df, 57129db | A profile can hold numbers that blank, mirror or fold the photo, and nothing checks them | `crates/amb-lens/src/lcp.rs:105-129` | R16 |
 | E7-4 | Should | fixed db2f327 | A different generation of a lens gets the old one's profile | `crates/amb-lens/src/names.rs:552-575` | R16 |
-| E7-5 | Should | open | Every photo can re-read the whole Adobe profile folder | `crates/amb-lens/src/lcp.rs:641-650` | R16 |
+| E7-5 | Should | fixed 403d3d2 (1000 lookups: 2.57 s → 18 ms) | Every photo can re-read the whole Adobe profile folder | `crates/amb-lens/src/lcp.rs:641-650` | R16 |
 | E7-6 | Should | open: needs the camera body's full sensor size in pixels, which neither the raw metadata nor lensfun gives | The crop factor is the camera's, not the picture's | `crates/amb-lens/src/lensfun.rs:299-303` | R16 |
 | E7-7 | Should | fixed db2f327 | A zoom outside its calibrated range gets the nearest entry, at any distance | `crates/amb-lens/src/interp.rs:292-297` | R16 |
 | E7-8 | Should | fixed b9797eb | The GPU warp's "beyond the horizon" branch is never compared with the CPU, and the GPU tests can pass without a GPU | `crates/amb-gpu/src/warp.rs:396-526` | R16 |
@@ -485,6 +485,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-31 | Nice | fixed 27e77da | `until`'s "last error" can be from an earlier try that has since stopped throwing. Found by review 2 | `crates/amb-gui/ui/core/uitest.js` | R25 |
 | Z1-32 | Nice | open | `previewSettled` has no time limit and shows nothing while it waits. Found by review 2 | `crates/amb-gui/ui/develop/preview.js` | R25 |
 | Z1-33 | Should | open | A model archive's files are written with `std::fs::write` to a shared `<file>.part` and renamed: two installs at once share it (S7-8's race), and the write isn't synced. Use `write_atomic`; the test `unpack_checks_before_it_keeps_a_file` checks the old `.part` name and needs to change with it. Found while fixing S7-8 | `crates/amb-ai/src/archive.rs:32-34` | R25 |
+| Z1-34 | Nice | open | The lens-profile cache (E7-5) keeps "no profile" for a lens, so an `.lcp` added while the editor runs is found only after a restart. Found while fixing E7-5 | `crates/amb-lens/src/lcp.rs` (`LcpLibrary::find`) | R25 |
 
 ## Codestyle rules proposed
 

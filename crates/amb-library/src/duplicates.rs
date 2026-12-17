@@ -202,16 +202,26 @@ fn group(
         }
     }
     if options.burst_seconds > 0.0 {
-        for w in order.windows(2) {
-            let (a, b) = (w[0], w[1]);
-            let (Some(ta), Some(tb)) = (time(a), time(b)) else {
-                continue;
-            };
-            let same_camera = records[a].shot.camera == records[b].shot.camera;
-            if same_camera && (tb - ta) as f64 <= options.burst_seconds {
-                sets.join(a, b);
-                burst_edge[a] = true;
-                burst_edge[b] = true;
+        // Each camera on its own, so a second body shooting between two
+        // frames doesn't split the first one's burst.
+        let mut by_camera: HashMap<&Option<String>, Vec<usize>> = HashMap::new();
+        for &i in order.iter().filter(|&&i| time(i).is_some()) {
+            by_camera
+                .entry(&records[i].shot.camera)
+                .or_default()
+                .push(i);
+        }
+        for list in by_camera.values() {
+            for w in list.windows(2) {
+                let (a, b) = (w[0], w[1]);
+                let (Some(ta), Some(tb)) = (time(a), time(b)) else {
+                    continue;
+                };
+                if (tb - ta) as f64 <= options.burst_seconds {
+                    sets.join(a, b);
+                    burst_edge[a] = true;
+                    burst_edge[b] = true;
+                }
             }
         }
     }
@@ -469,6 +479,34 @@ mod tests {
             },
         );
         assert_eq!(strict.len(), 1);
+    }
+
+    #[test]
+    fn two_cameras_shooting_together_make_two_bursts() {
+        let photos: Vec<PathBuf> = ["a1", "b1", "a2", "b2"].iter().map(PathBuf::from).collect();
+        let mut records = vec![
+            record("2026-07-01 10:00:00", 0),
+            record("2026-07-01 10:00:01", 0),
+            record("2026-07-01 10:00:02", 0),
+            record("2026-07-01 10:00:03", 0),
+        ];
+        for i in [1, 3] {
+            records[i].shot.camera = Some("Z 8".into());
+        }
+        let prints: Vec<Print> = (0..4)
+            .map(|i| print(None, 0x1111_u64 << (i * 16), 0.5))
+            .collect();
+        let groups = group(&photos, &records, &prints, &[1; 4], Options::default());
+        let mut names: Vec<Vec<String>> = groups
+            .iter()
+            .map(|g| {
+                let mut v: Vec<String> = g.photos.iter().map(|p| p.display().to_string()).collect();
+                v.sort();
+                v
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, [["a1", "a2"], ["b1", "b2"]], "{groups:?}");
     }
 
     #[test]

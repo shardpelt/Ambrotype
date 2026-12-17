@@ -175,20 +175,17 @@ fn catalogue_backup_is_made_once_a_week_and_five_are_kept() {
     cat.scan(std::slice::from_ref(&dir)).unwrap();
     drop(cat);
     let cat = Catalog::open(&file).unwrap();
-    let made: Vec<_> = std::fs::read_dir(dir.join("backups"))
-        .unwrap()
-        .flatten()
-        .collect();
+    let made = backup::backups(&dir.join("backups"));
     assert_eq!(made.len(), 1, "made on opening");
     drop(cat);
     Catalog::open(&file).unwrap();
     assert_eq!(
-        std::fs::read_dir(dir.join("backups")).unwrap().count(),
+        backup::backups(&dir.join("backups")).len(),
         1,
         "not again within a week"
     );
     // The copy is a catalogue with the photo in it.
-    let copy = made[0].path();
+    let copy = made[0].clone();
     let n: i64 = rusqlite::Connection::open(&copy)
         .unwrap()
         .query_row("SELECT COUNT(*) FROM photos", [], |r| r.get(0))
@@ -200,7 +197,7 @@ fn catalogue_backup_is_made_once_a_week_and_five_are_kept() {
         std::fs::write(backups.join(format!("catalog-2020-01-0{d}.db")), b"old").unwrap();
     }
     backup::prune(&backups, 5);
-    let left = std::fs::read_dir(&backups).unwrap().count();
+    let left = backup::backups(&backups).len();
     assert_eq!(left, 5);
     assert!(backups.join("catalog-2020-01-08.db").exists());
     assert!(!backups.join("catalog-2020-01-01.db").exists());
@@ -217,6 +214,101 @@ fn backup_catalogue_by_hand_makes_a_dated_file() {
         "{name}"
     );
     assert!(backup_catalogue(&Catalog::in_memory()).is_err());
+}
+
+fn today() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let (y, m, d) = backup::civil_from_days((secs / 86_400) as i64);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+#[test]
+fn a_backup_leaves_another_programs_partial_alone() {
+    let dir = temp_dir("partial");
+    let cat = Catalog::open(&dir.join("catalog.sqlite")).unwrap();
+    let backups = dir.join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let theirs = backups.join("catalog-1.partial");
+    std::fs::write(&theirs, b"half").unwrap();
+    let copy = backup_catalogue(&cat).unwrap();
+    assert_eq!(std::fs::read(&theirs).unwrap(), b"half");
+    assert_ne!(std::fs::read(&copy).unwrap(), b"half");
+    assert!(
+        !backups
+            .join(format!("catalog-{}.partial", std::process::id()))
+            .exists()
+    );
+}
+
+#[test]
+fn a_failed_rename_keeps_what_was_there_and_leaves_no_partial() {
+    let dir = temp_dir("rename");
+    let cat = Catalog::open(&dir.join("catalog.sqlite")).unwrap();
+    // A non-empty folder where today's file goes: the rename can't succeed.
+    let target = dir.join("backups").join(format!("catalog-{}.db", today()));
+    std::fs::create_dir_all(&target).unwrap();
+    std::fs::write(target.join("keep"), b"x").unwrap();
+    assert!(backup_catalogue(&cat).is_err());
+    assert!(target.join("keep").exists());
+    let partial = format!("catalog-{}.partial", std::process::id());
+    assert!(!dir.join("backups").join(partial).exists());
+    assert!(dir.join("backups/last-error").exists());
+}
+
+#[test]
+fn auto_waits_a_day_after_a_failure() {
+    let dir = temp_dir("retry");
+    let cat = Catalog::open(&dir.join("catalog.sqlite")).unwrap();
+    let photos = dir.join("photos");
+    std::fs::create_dir_all(&photos).unwrap();
+    std::fs::write(photos.join("a.jpg"), b"a").unwrap();
+    cat.scan(std::slice::from_ref(&photos)).unwrap();
+    let backups = dir.join("backups");
+    std::fs::create_dir_all(&backups).unwrap();
+    let marker = backups.join("last-error");
+    std::fs::write(&marker, b"disk full").unwrap();
+    backup::auto(&cat);
+    assert!(backup::backups(&backups).is_empty(), "skipped");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
+    std::fs::File::options()
+        .write(true)
+        .open(&marker)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    backup::auto(&cat);
+    assert_eq!(backup::backups(&backups).len(), 1, "ran");
+    assert!(!marker.exists(), "a good backup clears the error");
+}
+
+#[test]
+fn the_backup_copies_the_users_own_files_within_caps() {
+    let dir = temp_dir("config");
+    let cat = Catalog::open(&dir.join("catalog.sqlite")).unwrap();
+    std::fs::create_dir_all(dir.join("collections")).unwrap();
+    std::fs::write(dir.join("collections/x.json"), b"{}").unwrap();
+    std::fs::write(dir.join("keywords.json"), b"[]").unwrap();
+    std::fs::write(dir.join("notes.txt"), b"no").unwrap();
+    backup_catalogue(&cat).unwrap();
+    let cfg = dir.join("backups").join(format!("config-{}", today()));
+    assert!(cfg.join("collections/x.json").exists());
+    assert!(cfg.join("keywords.json").exists());
+    assert!(!cfg.join("notes.txt").exists());
+    // A file past the cap is skipped.
+    std::fs::write(dir.join("big.json"), vec![b' '; 100]).unwrap();
+    backup::copy_config(&dir, &dir.join("backups"), "2020-01-01", 100, 50).unwrap();
+    let small = dir.join("backups/config-2020-01-01");
+    assert!(small.join("keywords.json").exists());
+    assert!(!small.join("big.json").exists());
+    // And the number of files is capped.
+    backup::copy_config(&dir, &dir.join("backups"), "2020-01-02", 1, 50).unwrap();
+    let n = std::fs::read_dir(dir.join("backups/config-2020-01-02"))
+        .unwrap()
+        .count();
+    assert_eq!(n, 1);
 }
 
 #[test]

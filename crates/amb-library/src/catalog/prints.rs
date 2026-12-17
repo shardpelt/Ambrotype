@@ -21,6 +21,10 @@ pub struct Print {
     /// photos of one scene).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharpness: Option<f32>,
+    /// The spread of the picture's grey values (0 to 1): near 0 is a blank
+    /// frame, which looks "alike" to every other blank frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variance: Option<f32>,
 }
 
 impl Catalog {

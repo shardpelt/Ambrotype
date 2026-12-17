@@ -7,7 +7,8 @@
 //! - **Similar:** pictures whose difference hashes (a 64-bit fingerprint of
 //!   a small greyscale copy, from the camera's embedded preview) differ in
 //!   at most `Options::max_bits` bits: the same shot resized or re-saved, or
-//!   frames of one scene.
+//!   frames of one scene. Blank frames (almost no contrast) are left out,
+//!   and two photos must be a day apart at most or in one folder.
 //! - **Burst:** photos from one camera each taken within
 //!   `Options::burst_seconds` of the one before.
 //!
@@ -67,6 +68,14 @@ pub type Thumb<'a> = &'a (dyn Fn(&Path) -> Option<image::RgbImage> + Sync);
 /// neighbours in time, not across every pair.
 const ALL_PAIRS: usize = 20_000;
 const NEIGHBOURS: usize = 200;
+/// A picture whose grey values spread (variance, 0 to 1) less than this is
+/// blank (lens cap, white wall, blown sky): its fingerprint says nothing,
+/// so it is never "similar". About 6 of 255 grey levels of standard
+/// deviation; the ColorChecker test chart is around 0.05, flat grey 0.
+const MIN_SIMILAR_VARIANCE: f32 = 0.0005;
+/// Alike pictures further apart in time than this (seconds) must be in the
+/// same folder to be grouped.
+const SIMILAR_WITHIN: i64 = 24 * 3600;
 
 /// The groups among `photos`, in time order. `progress(done, total)` is
 /// called as files are measured.
@@ -99,7 +108,11 @@ pub fn find(
         .map(Option::unwrap_or_default)
         .collect();
     let todo: Vec<usize> = (0..photos.len())
-        .filter(|&i| prints[i].dhash.is_none() || (need_sha[i] && prints[i].sha256.is_none()))
+        .filter(|&i| {
+            prints[i].dhash.is_none()
+                || prints[i].variance.is_none()
+                || (need_sha[i] && prints[i].sha256.is_none())
+        })
         .collect();
     let done = AtomicUsize::new(0);
     progress(0, todo.len());
@@ -110,11 +123,12 @@ pub fn find(
             if options.stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
                 return (i, p);
             }
-            if p.dhash.is_none() {
+            if p.dhash.is_none() || p.variance.is_none() {
                 if let Some(img) = thumb(&photos[i]) {
                     let grey = image::imageops::grayscale(&img);
                     p.dhash = Some(dhash(&grey));
                     p.sharpness = Some(sharpness(&grey));
+                    p.variance = Some(grey_variance(&grey));
                 }
             }
             if need_sha[i] && p.sha256.is_none() {
@@ -175,13 +189,18 @@ fn group(
             .as_deref()
             .and_then(crate::gpx::local_seconds)
     };
+    // Close in time, or shot into one folder.
+    let near = |a: usize, b: usize| match (time(a), time(b)) {
+        (Some(ta), Some(tb)) if (tb - ta).abs() <= SIMILAR_WITHIN => true,
+        _ => photos[a].parent() == photos[b].parent(),
+    };
     let mut order: Vec<usize> = (0..n).filter(|&i| !copy[i]).collect();
     order.sort_by_cached_key(|&i| (time(i).unwrap_or(i64::MAX), photos[i].clone()));
     if options.max_bits > 0 {
         let hashed: Vec<usize> = order
             .iter()
             .copied()
-            .filter(|&i| prints[i].dhash.is_some())
+            .filter(|&i| prints[i].dhash.is_some() && !blank(&prints[i]))
             .collect();
         let reach = if hashed.len() <= ALL_PAIRS {
             hashed.len()
@@ -193,7 +212,7 @@ fn group(
                 let (Some(x), Some(y)) = (prints[a].dhash, prints[b].dhash) else {
                     continue;
                 };
-                if (x ^ y).count_ones() <= options.max_bits {
+                if (x ^ y).count_ones() <= options.max_bits && near(a, b) {
                     sets.join(a, b);
                     similar_edge[a] = true;
                     similar_edge[b] = true;
@@ -340,6 +359,27 @@ pub fn sharpness(grey: &image::GrayImage) -> f32 {
     (sum2 / n - (sum / n).powi(2)) as f32
 }
 
+/// The variance of the grey values, 0 to 1 (0 for a flat picture).
+pub(crate) fn grey_variance(grey: &image::GrayImage) -> f32 {
+    let n = f64::from(grey.width()) * f64::from(grey.height());
+    if n == 0.0 {
+        return 0.0;
+    }
+    let (mut sum, mut sum2) = (0.0f64, 0.0f64);
+    for p in grey.pixels() {
+        let v = f64::from(p[0]) / 255.0;
+        sum += v;
+        sum2 += v * v;
+    }
+    (sum2 / n - (sum / n).powi(2)).max(0.0) as f32
+}
+
+/// Measured, and too flat for its fingerprint to mean anything. Unknown
+/// (kept from before this was measured) counts as not blank.
+fn blank(p: &Print) -> bool {
+    p.variance.is_some_and(|v| v < MIN_SIMILAR_VARIANCE)
+}
+
 /// A JPEG (such as a cached thumbnail) as a picture.
 pub fn decode_jpeg(bytes: &[u8]) -> Option<image::RgbImage> {
     image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
@@ -416,6 +456,7 @@ mod tests {
             sha256: sha.map(str::to_string),
             dhash: Some(dhash),
             sharpness: Some(sharp),
+            variance: Some(0.05),
         }
     }
 
@@ -507,6 +548,64 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, [["a1", "a2"], ["b1", "b2"]], "{groups:?}");
+    }
+
+    #[test]
+    fn blank_frames_and_far_apart_photos_are_not_similar() {
+        let photos: Vec<PathBuf> = ["x/flat1", "y/flat2", "x/a", "y/b", "x/c", "x/d"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        let mut records = vec![
+            record("2026-05-01 10:00:00", 0),
+            record("2026-06-01 10:00:00", 0),
+            record("2025-07-01 10:00:00", 0),
+            record("2026-07-01 10:00:00", 0),
+            record("2025-07-01 10:00:00", 0),
+            record("2026-07-03 10:00:00", 0),
+        ];
+        // c and d: a year apart but in one folder; a and b: other folders.
+        records[4].shot.camera = Some("other".into());
+        let mut prints: Vec<Print> = (0..6).map(|_| print(None, 0xf0f0, 0.5)).collect();
+        prints[0] = Print {
+            variance: Some(0.0),
+            ..print(None, 0, 0.0)
+        };
+        prints[1] = Print {
+            variance: Some(0.0),
+            ..print(None, 0, 0.0)
+        };
+        let groups = group(&photos, &records, &prints, &[1; 6], Options::default());
+        let names: Vec<Vec<String>> = groups
+            .iter()
+            .map(|g| g.photos.iter().map(|p| p.display().to_string()).collect())
+            .collect();
+        // The flat pair is no group; a/b a year and a folder apart aren't
+        // either; c/d are (one folder), and so is a with c and d.
+        assert!(
+            !names.iter().any(|g| g.iter().any(|n| n.contains("flat"))),
+            "{names:?}"
+        );
+        assert!(
+            !names.iter().any(|g| g.contains(&"y/b".to_string())),
+            "{names:?}"
+        );
+        assert_eq!(names.len(), 1, "{names:?}");
+    }
+
+    #[test]
+    fn variance_tells_blank_from_a_chart() {
+        let flat = image::GrayImage::from_pixel(64, 64, image::Luma([128]));
+        assert!(grey_variance(&flat) < MIN_SIMILAR_VARIANCE);
+        let chart = image::GrayImage::from_fn(60, 40, |x, y| {
+            let c = amb_testkit::patterns::COLORCHECKER_SRGB8[((y / 10) * 6 + x / 10) as usize];
+            image::Luma([((u32::from(c[0]) + u32::from(c[1]) + u32::from(c[2])) / 3) as u8])
+        });
+        assert!(
+            grey_variance(&chart) > 10.0 * MIN_SIMILAR_VARIANCE,
+            "{}",
+            grey_variance(&chart)
+        );
     }
 
     #[test]

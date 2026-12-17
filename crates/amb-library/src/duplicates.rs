@@ -3,7 +3,9 @@
 //! best can be stacked or rejected.
 //!
 //! - **Same:** files with identical bytes (a copy imported twice). Only
-//!   files of equal size are read whole and hashed (SHA-256).
+//!   files of equal size are looked at, by a quick hash of their first and
+//!   last 64 KiB; only those that still match are read whole and hashed
+//!   (SHA-256).
 //! - **Similar:** pictures whose difference hashes (a 64-bit fingerprint of
 //!   a small greyscale copy, from the camera's embedded preview) differ in
 //!   at most `Options::max_bits` bits: the same shot resized or re-saved, or
@@ -100,8 +102,8 @@ pub fn find(
     for &s in sizes.iter().filter(|&&s| s > 0) {
         *by_size.entry(s).or_default() += 1;
     }
-    let need_sha: Vec<bool> = sizes.iter().map(|s| by_size.get(s) > Some(&1)).collect();
-    // Measure what isn't kept yet.
+    let need_quick: Vec<bool> = sizes.iter().map(|s| by_size.get(s) > Some(&1)).collect();
+    // Measure what isn't kept yet: the picture and quick hash first.
     let mut prints: Vec<Print> = catalog
         .prints(&photos)
         .into_iter()
@@ -109,44 +111,68 @@ pub fn find(
         .collect();
     let todo: Vec<usize> = (0..photos.len())
         .filter(|&i| {
-            prints[i].dhash.is_none()
-                || prints[i].variance.is_none()
-                || (need_sha[i] && prints[i].sha256.is_none())
+            let p = &prints[i];
+            p.dhash.is_none() || p.variance.is_none() || (need_quick[i] && p.quick.is_none())
         })
         .collect();
-    let done = AtomicUsize::new(0);
-    progress(0, todo.len());
-    let measured: Vec<(usize, Print)> = todo
-        .par_iter()
-        .map(|&i| {
-            let mut p = prints[i].clone();
-            if options.stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
-                return (i, p);
+    let stopped = || options.stop.is_some_and(|s| s.load(Ordering::Relaxed));
+    let measure =
+        |todo: &[usize], prints: &mut Vec<Print>, one: &(dyn Fn(usize, &mut Print) + Sync)| {
+            let done = AtomicUsize::new(0);
+            progress(0, todo.len());
+            let measured: Vec<(usize, Print)> = todo
+                .par_iter()
+                .map(|&i| {
+                    let mut p = prints[i].clone();
+                    if !stopped() {
+                        one(i, &mut p);
+                    }
+                    progress(done.fetch_add(1, Ordering::Relaxed) + 1, todo.len());
+                    (i, p)
+                })
+                .collect();
+            catalog.store_prints(
+                &measured
+                    .iter()
+                    .map(|(i, p)| (photos[*i].clone(), p.clone()))
+                    .collect::<Vec<_>>(),
+            );
+            for (i, p) in measured {
+                prints[i] = p;
             }
-            if p.dhash.is_none() || p.variance.is_none() {
-                if let Some(img) = thumb(&photos[i]) {
-                    let grey = image::imageops::grayscale(&img);
-                    p.dhash = Some(dhash(&grey));
-                    p.sharpness = Some(sharpness(&grey));
-                    p.variance = Some(grey_variance(&grey));
-                }
+        };
+    measure(&todo, &mut prints, &|i, p| {
+        if p.dhash.is_none() || p.variance.is_none() {
+            if let Some(img) = thumb(&photos[i]) {
+                let grey = image::imageops::grayscale(&img);
+                p.dhash = Some(dhash(&grey));
+                p.sharpness = Some(sharpness(&grey));
+                p.variance = Some(grey_variance(&grey));
             }
-            if need_sha[i] && p.sha256.is_none() {
-                p.sha256 = file_sha256(&amb_engine::source_path(&photos[i]));
-            }
-            progress(done.fetch_add(1, Ordering::Relaxed) + 1, todo.len());
-            (i, p)
-        })
-        .collect();
-    catalog.store_prints(
-        &measured
-            .iter()
-            .map(|(i, p)| (photos[*i].clone(), p.clone()))
-            .collect::<Vec<_>>(),
-    );
-    for (i, p) in measured {
-        prints[i] = p;
+        }
+        if need_quick[i] && p.quick.is_none() {
+            p.quick = quick_hash(&amb_engine::source_path(&photos[i]));
+        }
+    });
+    // Same size and same ends: only those can be the same file.
+    let mut by_quick: HashMap<(u64, &str), usize> = HashMap::new();
+    for (i, p) in prints.iter().enumerate() {
+        if let Some(q) = p.quick.as_deref().filter(|_| need_quick[i]) {
+            *by_quick.entry((sizes[i], q)).or_default() += 1;
+        }
     }
+    let todo: Vec<usize> = (0..photos.len())
+        .filter(|&i| {
+            let p = &prints[i];
+            p.sha256.is_none()
+                && p.quick
+                    .as_deref()
+                    .is_some_and(|q| by_quick.get(&(sizes[i], q)) > Some(&1))
+        })
+        .collect();
+    measure(&todo, &mut prints, &|i, p| {
+        p.sha256 = file_sha256(&amb_engine::source_path(&photos[i]));
+    });
     if options.stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
         return Vec::new();
     }
@@ -387,6 +413,39 @@ pub fn decode_jpeg(bytes: &[u8]) -> Option<image::RgbImage> {
         .map(|i| i.to_rgb8())
 }
 
+/// Bytes read from each end of a file for its quick hash.
+const QUICK_HASH_BYTES: u64 = 64 * 1024;
+
+/// SHA-256 of a file's first and last `QUICK_HASH_BYTES`: enough to tell
+/// raws of one size apart without reading them whole.
+fn quick_hash(path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let mut hasher = Sha256::new();
+    let mut buf = Vec::new();
+    f.by_ref()
+        .take(QUICK_HASH_BYTES)
+        .read_to_end(&mut buf)
+        .ok()?;
+    hasher.update(&buf);
+    if len > QUICK_HASH_BYTES {
+        buf.clear();
+        f.seek(SeekFrom::Start(
+            (len - QUICK_HASH_BYTES).max(QUICK_HASH_BYTES),
+        ))
+        .ok()?;
+        f.read_to_end(&mut buf).ok()?;
+        hasher.update(&buf);
+    }
+    Some(hex(&hasher.finalize()))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn file_sha256(path: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
@@ -400,13 +459,7 @@ fn file_sha256(path: &Path) -> Option<String> {
         }
         hasher.update(&buf[..n]);
     }
-    Some(
-        hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect(),
-    )
+    Some(hex(&hasher.finalize()))
 }
 
 /// Disjoint sets (union-find).
@@ -457,6 +510,7 @@ mod tests {
             dhash: Some(dhash),
             sharpness: Some(sharp),
             variance: Some(0.05),
+            quick: None,
         }
     }
 
@@ -606,6 +660,31 @@ mod tests {
             "{}",
             grey_variance(&chart)
         );
+    }
+
+    #[test]
+    fn same_size_files_with_different_ends_are_not_read_whole() {
+        let dir = std::env::temp_dir().join(format!("amb-dup-quick-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |name: &str, tail: u8| {
+            let mut bytes = vec![7u8; 300 * 1024];
+            *bytes.last_mut().unwrap() = tail;
+            let p = dir.join(name);
+            std::fs::write(&p, bytes).unwrap();
+            p
+        };
+        let photos = vec![make("a.nef", 1), make("b.nef", 2), make("c.nef", 1)];
+        let catalog = Catalog::in_memory();
+        let groups = find(&catalog, &photos, Options::default(), &|_| None, &|_, _| {});
+        let prints = catalog.prints(&photos);
+        let _ = std::fs::remove_dir_all(&dir);
+        let prints: Vec<Print> = prints.into_iter().map(Option::unwrap).collect();
+        assert!(prints.iter().all(|p| p.quick.is_some()));
+        assert!(prints[1].sha256.is_none(), "b has no twin: not read whole");
+        assert!(prints[0].sha256.is_some() && prints[0].sha256 == prints[2].sha256);
+        let same: Vec<&Group> = groups.iter().filter(|g| g.kind == Kind::Same).collect();
+        assert_eq!(same.len(), 1);
+        assert_eq!(same[0].photos.len(), 2);
     }
 
     #[test]

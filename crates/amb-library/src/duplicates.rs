@@ -480,4 +480,80 @@ mod tests {
         let blurred = image::imageops::blur(&img, 3.0);
         assert!(sharpness(&img) > sharpness(&blurred));
     }
+
+    /// `cargo test -p amb-library bench_ -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing, not a check"]
+    fn bench_group_100k() {
+        let n: usize = std::env::var("AMB_BENCH_N")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(100_000);
+        let photos: Vec<PathBuf> = (0..n)
+            .map(|i| PathBuf::from(format!("d{}/img{i}.nef", i / 500)))
+            .collect();
+        // Bursts of five, a second apart, then half a minute.
+        let records: Vec<Record> = (0..n)
+            .map(|i| {
+                let s = (i / 5) * 35 + (i % 5);
+                record(
+                    &format!(
+                        "2026-01-{:02} {:02}:{:02}:{:02}",
+                        1 + s / 86_400 % 28,
+                        s / 3600 % 24,
+                        s / 60 % 60,
+                        s % 60
+                    ),
+                    0,
+                )
+            })
+            .collect();
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let prints: Vec<Print> = (0..n)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                Print {
+                    dhash: Some(x),
+                    sharpness: Some(0.5),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let sizes = vec![10; n];
+        let t = std::time::Instant::now();
+        let groups = group(&photos, &records, &prints, &sizes, Options::default());
+        eprintln!(
+            "group {n} photos: {:?}, {} groups",
+            t.elapsed(),
+            groups.len()
+        );
+    }
+
+    #[test]
+    #[ignore = "timing, not a check"]
+    fn bench_find_2000_same_size_files() {
+        let dir = std::env::temp_dir().join(format!("amb-bench-hash-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photos: Vec<PathBuf> = (0..2000)
+            .map(|i| {
+                let mut bytes = vec![7u8; 600 * 1024];
+                let tail = bytes.len() - 8;
+                bytes[tail..].copy_from_slice(&(i as u64).to_le_bytes());
+                let p = dir.join(format!("img{i}.nef"));
+                std::fs::write(&p, bytes).unwrap();
+                p
+            })
+            .collect();
+        let catalog = Catalog::in_memory();
+        let t = std::time::Instant::now();
+        let groups = find(&catalog, &photos, Options::default(), &|_| None, &|_, _| {});
+        eprintln!(
+            "find 2000 same-size files: {:?}, {} groups",
+            t.elapsed(),
+            groups.len()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

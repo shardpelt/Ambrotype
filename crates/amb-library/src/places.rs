@@ -609,4 +609,48 @@ mod tests {
         assert_eq!((report.named, report.failed.len()), (0, 1));
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    /// `cargo test -p amb-library bench_ -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing, not a check"]
+    fn bench_guess_by_look() {
+        let n: usize = std::env::var("AMB_BENCH_N")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(100_000);
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rnd = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % 2000) as f32 / 1000.0 - 1.0
+        };
+        // Half placed, half not; one photo a minute from day 1 on, so no time guess.
+        let photos: Vec<_> = (0..n)
+            .map(|i| {
+                let s = i * 60 + if i % 2 == 0 { 0 } else { 30 };
+                let time = format!(
+                    "2026-{:02}-{:02} {:02}:{:02}:{:02}",
+                    1 + s / 86_400 / 28 % 12,
+                    1 + s / 86_400 % 28,
+                    s / 3600 % 24,
+                    s / 60 % 60,
+                    s % 60
+                );
+                photo(
+                    &format!("p{i}.nef"),
+                    &time,
+                    (i % 2 == 0).then_some([48.0, 2.0]),
+                    Some((0..64).map(|_| rnd()).collect()),
+                )
+            })
+            .collect();
+        let t = std::time::Instant::now();
+        let guesses = guess(&photos, 0.0, 0.0);
+        eprintln!(
+            "guess {n} photos: {:?}, {} guesses",
+            t.elapsed(),
+            guesses.len()
+        );
+    }
 }

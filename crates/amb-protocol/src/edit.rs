@@ -72,14 +72,46 @@ pub fn run_inside(
     } else {
         parse_commands(req.commands)?
     };
-    apply(req, &commands, inside)
+    apply(req, &commands, inside, &|| {})
 }
+
+/// How often an edit replays its commands on a sidecar another writer
+/// changed under it, before giving up. Two or three writers at once is the
+/// realistic case (an agent, the library, the editor); more is a loop.
+const MAX_REPLAYS: usize = 3;
 
 fn apply(
     req: &EditRequest,
     commands: &[crate::Command],
     inside: &dyn Fn() -> Option<String>,
+    before_write: &dyn Fn(),
 ) -> Result<EditReport, Error> {
+    for _ in 0..MAX_REPLAYS {
+        if let Some(report) = attempt(req, commands, inside, before_write)? {
+            return Ok(report);
+        }
+    }
+    Err(Error::Io(format!(
+        "{}: the sidecar kept changing while this edit ran (another program is writing it); nothing was written, try again",
+        req.sidecar.display()
+    )))
+}
+
+/// One load, execute and write. `None`: the sidecar changed between the
+/// load and the write, so nothing was written and the caller replays.
+fn attempt(
+    req: &EditRequest,
+    commands: &[crate::Command],
+    inside: &dyn Fn() -> Option<String>,
+    before_write: &dyn Fn(),
+) -> Result<Option<EditReport>, Error> {
+    let io = |e: std::io::Error| Error::Io(format!("{}: {e}", req.sidecar.display()));
+    let own = !req.dry_run && req.out.is_none_or(|o| o == req.sidecar);
+    let seen = if own {
+        amb_presets::files::read_existing(req.sidecar).map_err(io)?
+    } else {
+        None
+    };
     let created = !req.sidecar.exists();
     let (mut state, inside) = DevelopState::load_or_inside(req.sidecar, inside)?;
     // A packet may hold no edit: only a rating, or settings that are in the
@@ -110,17 +142,22 @@ fn apply(
             // A new sidecar keeps what the photo's own packet holds.
             inside.clone()
         };
+        before_write();
+        // shortcut: this check and the rename are not one step, so a writer landing between them still loses; use a file lock (std::fs::File::lock, Rust 1.89) when rust-version allows.
+        if own && amb_presets::files::read_existing(req.sidecar).map_err(io)? != seen {
+            return Ok(None);
+        }
         state.save_merged(dest, base.as_deref())?;
         Some(dest.to_path_buf())
     };
-    Ok(EditReport {
+    Ok(Some(EditReport {
         sidecar: req.sidecar.to_path_buf(),
         created,
         from_photo,
         results,
         written,
         dry_run: req.dry_run,
-    })
+    }))
 }
 
 /// A value for [`EditReport::to_brief`]: an unset number shows its default.
@@ -270,4 +307,84 @@ pub fn run_queries_inside(
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(serde_json::Value::Array(answers))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    const CMD: &str = r#"{"cmd": "set_param", "name": "Exposure2012", "value": 0.5}"#;
+
+    fn sidecar(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("amb-edit-race-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.xmp");
+        let mut s = DevelopState::new();
+        s.execute_all(&parse_commands(CMD).unwrap()).unwrap();
+        s.save(&path).unwrap();
+        path
+    }
+
+    /// Another writer: sets Contrast2012 and a rating.
+    fn other_writer(path: &Path, contrast: i32) {
+        let mut s = DevelopState::load(path).unwrap();
+        let c = format!(r#"{{"cmd": "set_param", "name": "Contrast2012", "value": {contrast}}}"#);
+        s.execute_all(&parse_commands(&c).unwrap()).unwrap();
+        s.save(path).unwrap();
+        let info = crate::sidecar::PhotoInfo {
+            rating: Some(5),
+            ..Default::default()
+        };
+        let text = std::fs::read_to_string(path).unwrap();
+        let both = crate::sidecar::with_info(Some(&text), &info).unwrap();
+        crate::sidecar::write_atomic(path, &both).unwrap();
+    }
+
+    fn req(path: &Path) -> EditRequest<'_> {
+        EditRequest {
+            sidecar: path,
+            commands: r#"{"cmd": "set_param", "name": "Shadows2012", "value": 30}"#,
+            out: None,
+            dry_run: false,
+            ai_ok: true,
+        }
+    }
+
+    #[test]
+    fn an_edit_that_loses_a_race_replays_on_the_new_file() {
+        let path = sidecar("replay");
+        let first = Cell::new(true);
+        let r = req(&path);
+        let cmds = parse_commands(r.commands).unwrap();
+        apply(&r, &cmds, &|| None, &|| {
+            if first.replace(false) {
+                other_writer(&path, 20);
+            }
+        })
+        .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("Contrast2012"), "{text}");
+        assert!(text.contains("Shadows2012"), "{text}");
+        assert_eq!(crate::sidecar::read_info(&text).rating, Some(5));
+    }
+
+    #[test]
+    fn an_edit_that_keeps_losing_writes_nothing() {
+        let path = sidecar("giveup");
+        let n = Cell::new(0);
+        let r = req(&path);
+        let cmds = parse_commands(r.commands).unwrap();
+        let err = apply(&r, &cmds, &|| None, &|| {
+            n.set(n.get() + 1);
+            // A different value each time, so the file always differs.
+            other_writer(&path, 10 + n.get());
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("kept changing"), "{err}");
+        assert_eq!(n.get() as usize, MAX_REPLAYS);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("Shadows2012"), "{text}");
+        assert!(text.contains("13"), "{text}");
+    }
 }

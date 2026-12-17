@@ -724,6 +724,7 @@ dialog input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px so
 .photo-row { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain; cursor: grab; }
 .photo-row[hidden] { display: none; }
 .photo-row.dragging { cursor: grabbing; scroll-behavior: auto; user-select: none; }
+.photo-row-more { flex: none; align-self: center; padding: 6px 10px; }
 .filmstrip-list { padding: 4px 8px 8px; scroll-behavior: smooth; }
 .film-cell { flex: none; position: relative; width: 112px; height: 84px; padding: 0; border: 2px solid transparent; border-radius: 5px; background: var(--bg-deep); overflow: hidden; display: block; }
 .film-cell:hover:not(:disabled) { background: var(--bg-deep); border-color: var(--faint); }

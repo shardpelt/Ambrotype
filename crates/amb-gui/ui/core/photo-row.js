@@ -72,7 +72,11 @@ function dragToScroll(list, axis = "x", when = () => true, native = () => false,
   list.addEventListener("pointercancel", end);
 }
 
-// photoRow(list, options) -> { set(photos), cells, mark(), reveal(path), destroy() }
+// A row builds at most this many cells (a folder can hold 100,000 photos); the
+// rest are behind a "+N more" cell at the cut end that moves the window.
+const PHOTO_ROW_MAX_CELLS = 2000;
+
+// photoRow(list, options) -> { set(photos), window(start), cells, mark(), reveal(path), destroy() }
 // `list` is the element that scrolls sideways. Options, all optional:
 //   cell(p) -> Element       builds one cell (the row sets data-path on it)
 //   thumb(p, cell)           once, when the cell first comes near the view
@@ -90,6 +94,8 @@ function dragToScroll(list, axis = "x", when = () => true, native = () => false,
 //                            doesn't scroll for that press and ignores the
 //                            click that ends it. For touch the caller's
 //                            cells need `touch-action: pan-x`.
+//   max                      most cells built (default PHOTO_ROW_MAX_CELLS): a
+//                            window around the open or first selected photo
 //   before(p, prev) -> Element | null   an element put before p's cell, not
 //                            a cell (a group head); prev is the photo
 //                            before p, or null.
@@ -99,6 +105,9 @@ function photoRow(list, o = {}) {
   const byPath = new Map(); // path -> photo
   const extras = []; // what before(p, prev) put between the cells
   let observer = null;
+  const max = o.max ?? PHOTO_ROW_MAX_CELLS;
+  let all = []; // every photo; `cells` holds the window [from, from + max)
+  let from = 0;
   let pressed = null; // where the pointer went down, for dragstart
   const photoOf = (e) => {
     const cell = e.target.closest?.("[data-path]");
@@ -152,6 +161,14 @@ function photoRow(list, o = {}) {
   const row = {
     cells,
     set(photos) {
+      all = photos;
+      const at = all.findIndex((p) => o.isCurrent?.(p));
+      const sel = at >= 0 ? at : all.findIndex((p) => o.isSelected?.(p));
+      row.window(sel < 0 ? 0 : sel - Math.floor(max / 2));
+    },
+    // Build the cells of the window starting near photo `start`.
+    window(start) {
+      from = Math.max(0, Math.min(start, all.length - max));
       observer?.stop();
       observer = null;
       for (const cell of cells.values()) cell.remove();
@@ -164,8 +181,17 @@ function photoRow(list, o = {}) {
           if (p) o.thumb(p, cell);
         });
       }
+      const to = Math.min(all.length, from + max);
+      const more = (n, start) => {
+        const b = el("button", { type: "button", class: "photo-row-more" }, t("+{n} more", { n }));
+        b.addEventListener("click", () => row.window(start));
+        extras.push(b);
+        list.append(b);
+      };
+      if (from > 0) more(from, from - Math.floor(max / 2));
       let prev = null;
-      for (const p of photos) {
+      for (let i = from; i < to; i++) {
+        const p = all[i];
         const head = o.before?.(p, prev);
         if (head) {
           extras.push(head);
@@ -180,6 +206,7 @@ function photoRow(list, o = {}) {
         list.append(cell);
         observer?.watch(cell);
       }
+      if (to < all.length) more(all.length - to, to - Math.floor(max / 2));
       row.mark();
     },
     mark() {
@@ -193,6 +220,10 @@ function photoRow(list, o = {}) {
       }
     },
     reveal(path) {
+      if (!cells.has(path)) {
+        const i = all.findIndex((p) => p.path === path);
+        if (i >= 0) row.window(i - Math.floor(max / 2));
+      }
       cells.get(path)?.scrollIntoView({ block: "nearest", inline: "nearest" });
     },
     destroy() {
@@ -200,6 +231,7 @@ function photoRow(list, o = {}) {
       observer = null;
       cells.clear();
       byPath.clear();
+      all = [];
       list.classList.remove("photo-row");
     },
   };

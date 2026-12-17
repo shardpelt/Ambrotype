@@ -187,3 +187,27 @@ await t.step("Collage of every photo shown: the library's photos fill the tray, 
   setTray([]);
   closeCollage();
 });
+
+await t.step("a long row builds a window around the open photo, with +N more cells that move it", async () => {
+  const host = el("div");
+  document.body.append(host);
+  const photos = Array.from({ length: 30 }, (_, i) => ({ path: `/x/${i}.dng`, name: `p${i}` }));
+  let current = "/x/15.dng";
+  const row = photoRow(host, { max: 10, isCurrent: (p) => p.path === current });
+  try {
+    row.set(photos);
+    t.expect(row.cells.size === 10 && row.cells.has("/x/15.dng"), `ten cells, the open photo inside: ${row.cells.size}`);
+    const more = [...host.querySelectorAll(".photo-row-more")].map((b) => b.textContent);
+    t.expect(more.length === 2 && more[0].includes("10") && more[1].includes("10"), `a "+N more" at each end: ${more}`);
+    host.querySelector(".photo-row-more:last-child").click();
+    t.expect(row.cells.has("/x/24.dng") && !row.cells.has("/x/10.dng") && row.cells.size === 10, "the end cell moves the window on");
+    current = "/x/0.dng";
+    row.set(photos);
+    t.expect(row.cells.has("/x/0.dng") && !host.querySelector(".photo-row-more:first-child"), "the first photo: no cut at the start");
+    row.reveal("/x/25.dng");
+    t.expect(row.cells.has("/x/25.dng"), "reveal moves the window to a photo outside it");
+  } finally {
+    row.destroy();
+    host.remove();
+  }
+});

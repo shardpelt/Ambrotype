@@ -9,6 +9,9 @@
 // converts them all, or runs a plugin on them.
 "use strict";
 
+// Edited previews kept (about 20 KB each); the oldest are let go.
+const STRIP_EDITED_KEPT = 200;
+
 const strip = {
   dir: null,
   photos: [],          // [{ path, name, rating, edited }]
@@ -124,9 +127,16 @@ function wirePreferJpeg() {
 
 document.addEventListener("DOMContentLoaded", wirePreferJpeg);
 
+// Selected photos that are no longer in the folder (the row shows only a window of it).
+function stripPruneSelected() {
+  const known = new Set(strip.photos.map((p) => p.path));
+  for (const path of strip.selected) if (!known.has(path)) strip.selected.delete(path);
+}
+
 async function loadFolder(path, force = false) {
   const dir = dirOf(path);
   if (!force && dir === strip.dir && strip.photos.some((p) => p.path === path)) return markCurrent();
+  if (dir !== strip.dir) strip.edited.clear();
   strip.dir = dir;
   const seq = ++strip.loading;
   try {
@@ -230,9 +240,10 @@ function renderStrip() {
   strip.queue.clear();
   strip.editedQueue.clear();
   strip.waiting = [];
+  for (const cell of strip.cells.values()) dropPicture(cell.querySelector("img"));
   strip.row.set(strip.photos);
   // A new folder starts with nothing selected.
-  for (const path of strip.selected) if (!strip.cells.has(path)) strip.selected.delete(path);
+  stripPruneSelected();
   markSelected();
   markCurrent();
 }
@@ -256,7 +267,7 @@ function stripLoadThumb(path) {
     .then((buf) => {
       const img = cell.querySelector("img");
       if (strip.edited.has(path)) return;
-      img.src = URL.createObjectURL(new Blob([new Uint8Array(buf)], { type: "image/jpeg" }));
+      setPicture(img, URL.createObjectURL(new Blob([new Uint8Array(buf)], { type: "image/jpeg" })));
       if (stripPhoto(path)?.edited) strip.waiting.push(path);
     })
     .catch(() => cell.classList.add("no-thumb"));
@@ -268,7 +279,7 @@ function stripLoadEdited(path) {
   if (!cell || strip.edited.has(path) || path === ui.info?.path) return;
   return invoke("thumbnail", { path, edited: true })
     .then((buf) => {
-      if (!strip.edited.has(path)) cell.querySelector("img").src = URL.createObjectURL(new Blob([new Uint8Array(buf)], { type: "image/jpeg" }));
+      if (!strip.edited.has(path)) setPicture(cell.querySelector("img"), URL.createObjectURL(new Blob([new Uint8Array(buf)], { type: "image/jpeg" })));
     });
 }
 
@@ -305,8 +316,10 @@ function stripShowPreview(img) {
   c.height = Math.max(1, Math.round(img.naturalHeight * k));
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
   const url = c.toDataURL("image/jpeg", 0.8);
+  strip.edited.delete(path);
   strip.edited.set(path, url);
-  cell.querySelector("img").src = url;
+  if (strip.edited.size > STRIP_EDITED_KEPT) strip.edited.delete(strip.edited.keys().next().value);
+  setPicture(cell.querySelector("img"), url);
 }
 
 // The strip's copy of a photo and its cell's marks, after a change (the

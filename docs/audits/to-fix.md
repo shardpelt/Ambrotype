@@ -344,7 +344,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U1-10 | Should | reviewed 7192b8e (2026-12-17-review-2.md) | UI tests that cannot fail | `tests/ui/dialogs.js:14-15` | R19 |
 | U1-11 | Should | reviewed 7192b8e (2026-12-17-review-2.md) | UI tests that skip quietly | `tests/ui/browse.js:47` | R19 |
 | U1-12 | Should | reviewed 2e20c46 (2026-12-17-review-2.md) | The test harness passes a script that checked nothing, and hides why a wait failed | `ui/core/uitest.js:16` | R19 |
-| U1-13 | Should | reopened 1: organise.js's drag step restores nothing on failure (2026-12-17-review-2.md); round 2 in progress | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
+| U1-13 | Should | reopened 1 (2026-12-17-review-2.md); round 2 fixed f0c5f54 | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
 | U1-14 | Should | fixed 60a89d1 | A failed AI-free switch is reported as a success | `ui/dialogs/ai-free.js:104-114` | R19 |
 | U1-15 | Should | fixed cedfb52 | The "changed outside Ambrotype" note is never shown | `ui/core/app.js:91` | R19 |
 | U1-16 | Should | fixed cedfb52 (core), 60a89d1 (hub), b2b461b (strip) | A hub layout can break the Browse list | `ui/dialogs/hub.js:46-56` | R19 |
@@ -359,7 +359,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-5 | Should | fixed b2b461b | A slow folder list can replace a newer one in the filmstrip | `ui/develop/filmstrip.js:124-136` | R20 |
 | U2-6 | Should | open | Filmstrip pictures are never freed | `ui/develop/filmstrip.js:252` | R20 |
 | U2-7 | Should | fixed f33ea32 | `run()` never reports failure, so callers announce success | `ui/core/app.js:171-187` | R20 |
-| U2-8 | Should | reopened 1: an error toast outside a step passes, and `expectError` hides any error (2026-12-17-review-2.md); round 2 in progress | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
+| U2-8 | Should | reopened 1 (2026-12-17-review-2.md); round 2 fixed 27e77da | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
 | U2-9 | Should | fixed 60a89d1 | The AI-free badge and note can show an older answer | `ui/dialogs/ai-free.js:93-100` | R20 |
 | U2-10 | Should | fixed b2b461b (wheels; fx.js, touch.js and the log name test left as decided) | Settings' ranges and names are typed into scripts | `ui/develop/wheels.js:252-254` | R20 |
 | U2-11 | Should | fixed b2b461b, cedfb52 | Preset library pictures stay from the first photo | `ui/develop/presetlib.js:20` | R20 |
@@ -478,11 +478,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-24 | Should | reviewed 546cdec (2026-12-17-review-2.md) | Renaming, moving or trashing the open photo showed a red "no photo open": the move closes the photo while a preview is still on its way. Found while fixing U2-8 (organise.js) | `crates/amb-gui/ui/library/organise.js` (`applyFiles`, `trashPhotos`) | R20 |
 | Z1-25 | Should | fixed a11d7b2 | Ctrl+Z (or Redo) with nothing to undo showed "command 0 (undo): nothing to undo" as an error. Found while fixing U2-8 (negative.js) | `crates/amb-gui/ui/core/keys.js` (`undo`, `redo`) | R20 |
 | Z1-26 | Must | fixed 937d56a | `a_read_only_original_imports_and_its_copy_is_writable` used `std::os::unix` without `#[cfg(unix)]`, so Windows didn't build (hidden behind the deprecation that stopped every OS). Found by review 2 | `crates/amb-library/src/import/tests.rs:486` | R25 |
-| Z1-27 | Should | open (round 2 of U2-8, item 3) | An error shown in a dialog's own line (`withBusy`, `withStop`, about 15 sites) doesn't fail a UI step. Found by review 2 | `crates/amb-gui/ui/core/core.js`, `ui/core/uitest.js` | R25 |
+| Z1-27 | Should | open: no shared helper; `withBusy`, `withStop` (`core.js:68`, `:90`) and 11 other sites write the error line themselves. Fix: one `lineError(line, e)` in `core.js`, used by all, wrapped by the harness | An error shown in a dialog's own line (`withBusy`, `withStop`, about 15 sites) doesn't fail a UI step. Found by review 2 | `crates/amb-gui/ui/core/core.js`, `ui/core/uitest.js` | R25 |
 | Z1-28 | Should | fixed 83ff21d | smoke.js "a preset can be duplicated" failed on a slower machine every run: the dialog opened before the step's own Contrast change landed (90e34a4 waited at the wrong place). Found by review 2 | `crates/amb-gui/tests/ui/smoke.js:789-799` | R25 |
-| Z1-29 | Should | open | language.js failed once in a full UI suite and passed alone. Found by review 2 | `crates/amb-gui/tests/ui/language.js` | R25 |
-| Z1-30 | Nice | open (round 2 of U2-8, item 6) | A step that hangs isn't named when the 300 s limit ends the run. Found by review 2 | `crates/amb-gui/ui/core/uitest.js`, `src/uitest.rs` | R25 |
-| Z1-31 | Nice | open (round 2 of U2-8, item 6) | `until`'s "last error" can be from an earlier try that has since stopped throwing. Found by review 2 | `crates/amb-gui/ui/core/uitest.js` | R25 |
+| Z1-29 | Should | open: failed 1 of 2 alone on 2026-12-17 ("English again: the markup too: expected no marked text left on screen") | language.js failed once in a full UI suite and passed alone. Found by review 2 | `crates/amb-gui/tests/ui/language.js` | R25 |
+| Z1-30 | Nice | fixed 27e77da | A step that hangs isn't named when the 300 s limit ends the run. Found by review 2 | `crates/amb-gui/ui/core/uitest.js`, `src/uitest.rs` | R25 |
+| Z1-31 | Nice | fixed 27e77da | `until`'s "last error" can be from an earlier try that has since stopped throwing. Found by review 2 | `crates/amb-gui/ui/core/uitest.js` | R25 |
 | Z1-32 | Nice | open | `previewSettled` has no time limit and shows nothing while it waits. Found by review 2 | `crates/amb-gui/ui/develop/preview.js` | R25 |
 | Z1-33 | Should | open | A model archive's files are written with `std::fs::write` to a shared `<file>.part` and renamed: two installs at once share it (S7-8's race), and the write isn't synced. Use `write_atomic`; the test `unpack_checks_before_it_keeps_a_file` checks the old `.part` name and needs to change with it. Found while fixing S7-8 | `crates/amb-ai/src/archive.rs:32-34` | R25 |
 

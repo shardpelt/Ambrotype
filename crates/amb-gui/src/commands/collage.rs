@@ -290,12 +290,12 @@ pub(crate) async fn export_collage_batch(
             &dir,
             &s,
             lens,
-            &mut |page, pages, done, total| {
+            &|done, total| {
                 let _ = app.emit(
                     "collage-progress",
                     CollageProgress {
-                        page,
-                        pages,
+                        page: 1,
+                        pages: 1,
                         done,
                         total,
                     },

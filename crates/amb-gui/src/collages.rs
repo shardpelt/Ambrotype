@@ -293,8 +293,9 @@ pub struct BatchPages {
 
 /// Many photos as pages of one layout: `dir/<layout name>-001.<ext>`, ...
 /// Photos are matched to cells by shape (`photos` are path and width/height
-/// of the upright photo), each placed with the default fit.
-/// `progress(page, pages, done, total)` is called after each photo.
+/// of the upright photo), each placed with the default fit; the pages are
+/// made by `amb_ops::collage::run`, as `amb collage` does.
+/// `progress(done, total)` is called after each photo, over all pages.
 /// `groups` (indexes into `photos`): one page per group instead of the
 /// photos in order (`amb_export::collage::group_pages`).
 pub fn render_batch(
@@ -304,20 +305,8 @@ pub fn render_batch(
     dir: &Path,
     settings: &amb_export::ExportSettings,
     lens: &crate::LensSources,
-    progress: &mut dyn FnMut(usize, usize, usize, usize),
+    progress: &dyn Fn(usize, usize),
 ) -> Result<BatchPages, String> {
-    template.validate()?;
-    let aspects: Vec<f64> = photos
-        .iter()
-        .map(|(_, a)| if a.is_finite() && *a > 0.0 { *a } else { 1.5 })
-        .collect();
-    let pages = match groups {
-        Some(g) => amb_export::collage::group_pages(template, &aspects, g),
-        None => amb_export::collage::pages(template, &aspects),
-    };
-    if pages.is_empty() {
-        return Err("no group has enough photos for this layout".into());
-    }
     let stem: String = template
         .name
         .chars()
@@ -325,34 +314,30 @@ pub fn render_batch(
         .collect();
     let stem = stem.trim_matches('-');
     let stem = if stem.is_empty() { "collage" } else { stem };
-    let mut out = BatchPages::default();
-    for (i, page) in pages.iter().enumerate() {
-        let cells: Vec<CellPhoto> = page
-            .iter()
-            .map(|slot| CellPhoto {
-                path: slot.map(|n| photos[n].0.clone()),
-                placement: Placement::default(),
-            })
-            .collect();
-        let file = dir.join(format!(
-            "{stem}-{:03}.{}",
-            i + 1,
-            settings.format.extension()
-        ));
-        let result = render(
-            template,
-            &cells,
-            &file,
-            settings,
-            lens,
-            &mut |done, total| progress(i + 1, pages.len(), done, total),
-        );
-        match result {
-            Ok(_) => out.written.push(file),
-            Err(e) => out.errors.push(e),
-        }
-    }
-    Ok(out)
+    let mut export = settings.clone();
+    export.resize = amb_export::Resize::None;
+    export.border = None;
+    let develop = |path: &str| -> Result<amb_engine::buffer::Image, String> {
+        Ok(crate::session::Session::open(Path::new(path))?.render_upright(lens))
+    };
+    let report = amb_ops::collage::run(
+        &amb_ops::collage::Options {
+            template: template.clone(),
+            photos: photos.iter().map(|(p, _)| p.clone()).collect(),
+            aspects: photos.iter().map(|(_, a)| *a).collect(),
+            groups: groups.map(<[_]>::to_vec),
+            export,
+            out: dir.join(format!("{stem}.{}", settings.format.extension())),
+            always_number: true,
+            develop: Some(&develop),
+            ..Default::default()
+        },
+        progress,
+    )?;
+    Ok(BatchPages {
+        written: report.pages.into_iter().map(|p| p.file).collect(),
+        errors: report.errors,
+    })
 }
 
 #[cfg(test)]
@@ -409,7 +394,7 @@ mod tests {
             &dir,
             &amb_export::ExportSettings::new(amb_export::Format::Png),
             &crate::LensSources::default(),
-            &mut |_, _, _, _| {},
+            &|_, _| {},
         )
         .unwrap();
         assert_eq!(r.errors.len(), 1, "{:?}", r.errors);
@@ -466,7 +451,7 @@ mod tests {
         t.name = "Side by side".into();
         let photos: Vec<(String, f64)> =
             (0..3).map(|_| (photo.display().to_string(), 1.5)).collect();
-        let mut seen = Vec::new();
+        let seen = std::cell::RefCell::new(Vec::new());
         let pages = render_batch(
             &t,
             &photos,
@@ -474,7 +459,7 @@ mod tests {
             &dir,
             &amb_export::ExportSettings::new(amb_export::Format::Png),
             &crate::LensSources::default(),
-            &mut |p, n, d, total| seen.push((p, n, d, total)),
+            &|d, total| seen.borrow_mut().push((d, total)),
         )
         .unwrap();
         let names: Vec<_> = pages
@@ -483,7 +468,7 @@ mod tests {
             .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
             .collect();
         assert_eq!(names, ["Side-by-side-001.png", "Side-by-side-002.png"]);
-        assert_eq!(seen, [(1, 2, 1, 2), (1, 2, 2, 2), (2, 2, 1, 1)]);
+        assert_eq!(*seen.borrow(), [(1, 3), (2, 3), (3, 3)]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

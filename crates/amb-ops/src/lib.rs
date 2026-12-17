@@ -4,6 +4,7 @@
 pub mod ai_label;
 pub mod burst;
 pub mod cleanup;
+pub mod collage;
 pub mod convert;
 pub mod darkroom;
 pub mod denoise;

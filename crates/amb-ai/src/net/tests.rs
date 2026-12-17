@@ -3,10 +3,21 @@
 
 use super::*;
 
-/// A GPU for tests: a software one (lavapipe) is enough.
+/// The environment variable that makes a missing GPU an error (CI sets it
+/// on Linux, where lavapipe is installed), as in `amb-gpu`'s tests.
+const REQUIRE_GPU: &str = "AMB_REQUIRE_GPU";
+
+/// A GPU for tests: a software one (lavapipe) is enough. With none, the
+/// tests skip, or fail when `AMB_REQUIRE_GPU=1`.
 fn gpu() -> Option<&'static Gpu> {
     static GPU: OnceLock<Option<Gpu>> = OnceLock::new();
-    GPU.get_or_init(|| Gpu::new(true)).as_ref()
+    let gpu = GPU.get_or_init(|| Gpu::new(true)).as_ref();
+    if gpu.is_none() && std::env::var(REQUIRE_GPU).as_deref() == Ok("1") {
+        panic!(
+            "{REQUIRE_GPU}=1 but no GPU adapter was found (install mesa-vulkan-drivers for lavapipe)"
+        );
+    }
+    gpu
 }
 
 /// Small pseudo-random values.

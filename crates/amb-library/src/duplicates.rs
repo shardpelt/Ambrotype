@@ -176,7 +176,7 @@ fn group(
             .and_then(crate::gpx::local_seconds)
     };
     let mut order: Vec<usize> = (0..n).filter(|&i| !copy[i]).collect();
-    order.sort_by_key(|&i| (time(i).unwrap_or(i64::MAX), photos[i].clone()));
+    order.sort_by_cached_key(|&i| (time(i).unwrap_or(i64::MAX), photos[i].clone()));
     if options.max_bits > 0 {
         let hashed: Vec<usize> = order
             .iter()
@@ -219,7 +219,12 @@ fn group(
     for &i in &order {
         members.entry(sets.root(i)).or_default().push(i);
     }
-    let place = |i: usize| order.iter().position(|&j| j == i).unwrap_or(usize::MAX);
+    // Where each photo sits in time order (copies of another file: nowhere).
+    let mut pos = vec![usize::MAX; n];
+    for (k, &i) in order.iter().enumerate() {
+        pos[i] = k;
+    }
+    let place = |i: usize| pos[i];
     let mut groups: Vec<(usize, Group)> = same
         .into_iter()
         .map(|g| {

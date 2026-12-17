@@ -87,4 +87,29 @@ await t.step("Ctrl+Z with nothing left to undo does nothing, with no error shown
   await t.until("no history", () => t.historyLength() === 0 && !ui.state.can_undo);
   t.key("Ctrl+Z");
   await t.sleep(500); // an error would come back from the editor by now
+  t.expect(t.historyLength() === 0, "still no history");
+});
+
+await t.step("Ctrl+Z right after a change, before its answer, undoes it", async () => {
+  const done = run([{ cmd: "set_param", name: "Exposure2012", value: 1 }]);
+  t.key("Ctrl+Z");
+  await done;
+  await t.sleep(1000);
+  t.expect(!t.setting("Exposure2012"), `Exposure back to 0 (is ${t.setting("Exposure2012")})`);
+});
+
+await t.step("Ctrl+Z then Redo at once: redone", async () => {
+  await run([{ cmd: "set_param", name: "Exposure2012", value: 1 }]);
+  t.key("Ctrl+Z");
+  t.key("Ctrl+Shift+Z");
+  await t.sleep(1500);
+  t.expect(t.setting("Exposure2012") === 1, `Exposure 1 again (is ${t.setting("Exposure2012")})`);
+});
+
+await t.step("Ctrl+Z three times fast on one step shows no error", async () => {
+  t.key("Ctrl+Z");
+  t.key("Ctrl+Z");
+  t.key("Ctrl+Z");
+  await t.sleep(1500);
+  t.expect(!t.setting("Exposure2012"), "undone once, the rest ignored");
 });

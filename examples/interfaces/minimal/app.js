@@ -80,16 +80,23 @@ async function editNow(commands) {
     const r = await invoke("execute", { commands, path: openPath });
     lastState = r.state;
     showState(r.state);
-    $("status").textContent = r.notes.join(" ");
+    $("notes").textContent = r.notes.join(" ");
     render();
   } catch (e) {
     if (lastState) showState(lastState);
-    $("status").textContent = String(e);
+    $("notes").textContent = String(e);
   }
 }
 
-async function open(path) {
+// Opens in turn with the edits, so a late answer can't land on the next photo.
+function open(path) {
   if (!path) return;
+  chain = chain.then(() => openNow(path));
+  return chain;
+}
+
+async function openNow(path) {
+  $("notes").textContent = "";
   try {
     const opened = await invoke("open_photo", { path });
     $("empty").hidden = true;

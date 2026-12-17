@@ -483,6 +483,7 @@ fn old(path: &Path) {
         .unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn a_read_only_original_imports_and_its_copy_is_writable() {
     use std::os::unix::fs::PermissionsExt;

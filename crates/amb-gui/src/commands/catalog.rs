@@ -441,7 +441,7 @@ pub(crate) async fn library_folders(app: tauri::AppHandle) -> Res<LibraryFolders
 #[tauri::command]
 pub(crate) fn add_library_folder(app: tauri::AppHandle, path: String) -> Res<()> {
     amb_library::roots::add(&roots_file(&app)?, Path::new(&path))?;
-    index_library(app)?;
+    index_library(app, None)?;
     Ok(())
 }
 
@@ -458,15 +458,17 @@ pub(crate) fn remove_library_folder(app: tauri::AppHandle, path: String, forget:
 
 /// Bring every library folder up to date in the background: progress as
 /// `index-progress`, each folder's result as `index-done`, and
-/// `index-finished` at the end. False when a run is already going.
+/// `index-finished` at the end. False when a run is already going. `quiet`
+/// marks the run as the background's (the page shows it as a quiet line, as
+/// for the loop in `background.rs`), for a re-index nobody asked for.
 #[tauri::command]
-pub(crate) fn index_library(app: tauri::AppHandle) -> Res<bool> {
+pub(crate) fn index_library(app: tauri::AppHandle, quiet: Option<bool>) -> Res<bool> {
     let file = roots_file(&app)?;
     let roots = amb_library::roots::load(&file)?;
     let Some(claim) = background::try_claim() else {
         return Ok(false);
     };
-    std::thread::spawn(move || background::run_index(&app, roots, false, claim));
+    std::thread::spawn(move || background::run_index(&app, roots, quiet.unwrap_or(false), claim));
     Ok(true)
 }
 

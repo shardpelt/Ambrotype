@@ -6,9 +6,13 @@
 //! catalogue only remembers what was read from them and from the raw's
 //! header (capture time, camera, lens, exposure), keyed by path and checked
 //! against the file sizes and modified times of the photo and its sidecar:
-//! anything changed, by us or by another app, is read again. So it can't go
-//! out of date, and deleting it loses nothing; it is rebuilt as folders are
-//! shown, and the library folders (`roots`) are indexed in the background.
+//! anything changed, by us or by another app, is read again when a folder is
+//! shown or indexed (`records`). Search, smart collections and `all` answer
+//! from the rows as last indexed, without looking at the files, so they can
+//! lag a change made elsewhere until the next index (the editor re-indexes
+//! the library folders when its window gets focus). Deleting the catalogue
+//! loses nothing; it is rebuilt as folders are shown, and the library
+//! folders (`roots`) are indexed in the background.
 //! Photos on a drive that isn't plugged in stay listed, marked offline.
 //!
 //! One SQLite file in the editor's config folder (`catalog.sqlite`).
@@ -32,6 +36,8 @@ pub use prints::Print;
 pub use query::{Entry, Query};
 
 /// Bumped when what is stored changes; an older catalogue is emptied.
+/// `Record`, `Shot` or `PhotoInfo` changed shape? Raise this and update
+/// `RECORD_GOLDEN` in `tests.rs` (a test fails until you do).
 const VERSION: i64 = 4;
 
 /// What the raw's header says about the shot.
@@ -550,6 +556,18 @@ impl Catalog {
     /// The photos whose row meets the SQL `condition` (all when empty), in
     /// the order of [`Catalog::all`]; `None` when the query can't run.
     fn entries(&self, condition: &str, args: Vec<rusqlite::types::Value>) -> Option<Vec<Entry>> {
+        self.entries_counted(condition, args).map(|(e, _)| e)
+    }
+
+    /// As [`Catalog::entries`], and how many rows were left out because
+    /// their record doesn't parse (a row from an older shape that `VERSION`
+    /// wasn't raised for): a blank record would show as an unrated,
+    /// keyword-less photo, which is worse than a missing one.
+    pub(crate) fn entries_counted(
+        &self,
+        condition: &str,
+        args: Vec<rusqlite::types::Value>,
+    ) -> Option<(Vec<Entry>, usize)> {
         let rows: Vec<(String, String, String)> = {
             let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
             let filter = if condition.is_empty() {
@@ -570,15 +588,19 @@ impl Catalog {
             .ok()?
         };
         let reachable = reachable(rows.iter().map(|r| r.1.as_str()));
-        Some(
-            rows.into_par_iter()
-                .map(|(path, folder, json)| Entry {
+        let total = rows.len();
+        let entries: Vec<Entry> = rows
+            .into_par_iter()
+            .filter_map(|(path, folder, json)| {
+                Some(Entry {
                     path: PathBuf::from(path),
-                    record: serde_json::from_str(&json).unwrap_or_default(),
+                    record: serde_json::from_str(&json).ok()?,
                     offline: !reachable.contains(&folder),
                 })
-                .collect(),
-        )
+            })
+            .collect();
+        let skipped = total - entries.len();
+        Some((entries, skipped))
     }
 
     /// The folders with photos, each with how many, sorted by path.

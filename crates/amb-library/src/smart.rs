@@ -238,8 +238,9 @@ impl SmartCollection {
     }
 }
 
-/// The collection's photos from the catalogue, without looking at the disk:
-/// `None` unless every folder it covers was indexed whole
+/// The collection's photos from the catalogue, without looking at the disk,
+/// so as the rows were last indexed (a change made elsewhere shows after the
+/// next index; the editor indexes on focus): `None` unless every folder it covers was indexed whole
 /// ([`crate::catalog::Catalog::is_indexed`]), when the caller walks the
 /// folders instead. Each photo once, the first folder's first; names start
 /// with the path below the folder, as a folder listing names them.

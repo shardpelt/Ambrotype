@@ -3,6 +3,7 @@
 
 use super::{Catalog, key};
 use amb_presets::linked::file_stamp;
+use rayon::prelude::*;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -33,9 +34,25 @@ pub struct Print {
     pub variance: Option<f32>,
 }
 
+/// The size and modified time of each photo's file, read in parallel and
+/// before the catalogue lock is taken: on a slow drive a stat costs
+/// milliseconds, and the editor's other catalogue calls wait for the lock.
+fn stamps(photos: &[PathBuf]) -> Vec<Option<(i64, i64)>> {
+    stamps_of(photos.iter())
+}
+
+fn stamps_of<'a>(photos: impl Iterator<Item = &'a PathBuf>) -> Vec<Option<(i64, i64)>> {
+    let photos: Vec<&PathBuf> = photos.collect();
+    photos
+        .par_iter()
+        .map(|p| file_stamp(&amb_engine::source_path(p)))
+        .collect()
+}
+
 impl Catalog {
     /// The prints kept for `photos` (`None` where none is, or the file changed).
     pub fn prints(&self, photos: &[PathBuf]) -> Vec<Option<Print>> {
+        let stamps = stamps(photos);
         let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(mut q) =
             db.prepare_cached("SELECT size, modified, print FROM prints WHERE path = ?1")
@@ -44,8 +61,9 @@ impl Catalog {
         };
         photos
             .iter()
-            .map(|p| {
-                let (size, modified) = file_stamp(&amb_engine::source_path(p))?;
+            .zip(stamps)
+            .map(|(p, stamp)| {
+                let (size, modified) = stamp?;
                 let (s, m, json) = q
                     .query_row([key(p)], |r| {
                         Ok((
@@ -65,6 +83,7 @@ impl Catalog {
 
     /// Keep `prints` for their photos' files as they are now.
     pub(crate) fn store_prints(&self, prints: &[(PathBuf, Print)]) {
+        let stamps = stamps_of(prints.iter().map(|(p, _)| p));
         let mut db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(tx) = db.transaction() else { return };
         {
@@ -73,8 +92,8 @@ impl Catalog {
             ) else {
                 return;
             };
-            for (p, print) in prints {
-                let Some((size, modified)) = file_stamp(&amb_engine::source_path(p)) else {
+            for ((p, print), stamp) in prints.iter().zip(stamps) {
+                let Some((size, modified)) = stamp else {
                     continue;
                 };
                 if let Ok(json) = serde_json::to_string(print) {
@@ -90,6 +109,7 @@ impl Catalog {
     /// The smart search vectors of `photos` from search model `model`
     /// (`None` where there is none yet, or the file changed).
     pub fn vectors(&self, model: &str, photos: &[PathBuf]) -> Vec<Option<Vec<f32>>> {
+        let stamps = stamps(photos);
         let db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(mut q) = db.prepare_cached(
             "SELECT size, modified, vector FROM vectors WHERE path = ?1 AND model = ?2",
@@ -98,8 +118,9 @@ impl Catalog {
         };
         photos
             .iter()
-            .map(|p| {
-                let (size, modified) = file_stamp(&amb_engine::source_path(p))?;
+            .zip(stamps)
+            .map(|(p, stamp)| {
+                let (size, modified) = stamp?;
                 let (s, m, blob) = q
                     .query_row(params![key(p), model], |r| {
                         Ok((
@@ -121,6 +142,7 @@ impl Catalog {
 
     /// Keep the vectors of photos from search model `model`.
     pub(crate) fn store_vectors(&self, model: &str, vectors: &[(PathBuf, Vec<f32>)]) {
+        let stamps = stamps_of(vectors.iter().map(|(p, _)| p));
         let mut db = self.db.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(tx) = db.transaction() else { return };
         {
@@ -129,8 +151,8 @@ impl Catalog {
             ) else {
                 return;
             };
-            for (p, v) in vectors {
-                let Some((size, modified)) = file_stamp(&amb_engine::source_path(p)) else {
+            for ((p, v), stamp) in vectors.iter().zip(stamps) {
+                let Some((size, modified)) = stamp else {
                     continue;
                 };
                 let blob: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();

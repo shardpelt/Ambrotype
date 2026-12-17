@@ -606,3 +606,132 @@ fn the_change_counter_moves_only_when_rows_change() {
     assert!(cat.changes() > after_index);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A `Record` with every field filled, as the catalogue stores it. Change
+/// the shape of `Record`, `Shot` or `PhotoInfo` and this fails: raise
+/// `VERSION`, then paste the new text into `RECORD_GOLDEN`.
+fn full_record() -> Record {
+    Record {
+        info: PhotoInfo {
+            rating: Some(4),
+            keywords: vec!["a".into()],
+            keyword_paths: vec!["x|a".into()],
+            label: Some("Red".into()),
+            flag: Some(amb_protocol::sidecar::Flag::Pick),
+            title: Some("t".into()),
+            caption: Some("c".into()),
+            creator: Some("cr".into()),
+            copyright: Some("co".into()),
+            stack: Some(amb_protocol::sidecar::StackRef {
+                id: "s".into(),
+                top: true,
+            }),
+            gps: Some("1,2".into()),
+            orientation: Some(6),
+            city: Some("ci".into()),
+            state: Some("st".into()),
+            country: Some("cn".into()),
+            country_code: Some("CN".into()),
+        },
+        edited: true,
+        shot: Shot {
+            captured: Some("2026-01-02 03:04:05".into()),
+            camera: Some("cam".into()),
+            lens: Some("len".into()),
+            iso: Some(100),
+            aperture: Some(2.8),
+            shutter: Some(0.5),
+            focal: Some(35.0),
+            camera_gps: Some([1.0, 2.0]),
+        },
+    }
+}
+
+const RECORD_GOLDEN: &str = r#"{"info":{"rating":4,"keywords":["a"],"keyword_paths":["x|a"],"label":"Red","flag":"pick","title":"t","caption":"c","creator":"cr","copyright":"co","stack":{"id":"s","top":true},"gps":"1,2","orientation":6,"city":"ci","state":"st","country":"cn","country_code":"CN"},"edited":true,"shot":{"captured":"2026-01-02 03:04:05","camera":"cam","lens":"len","iso":100,"aperture":2.8,"shutter":0.5,"focal":35.0,"camera_gps":[1.0,2.0]}}"#;
+
+#[test]
+fn the_stored_record_shape_matches_its_version() {
+    assert_eq!(
+        serde_json::to_string(&full_record()).unwrap(),
+        RECORD_GOLDEN,
+        "the stored record changed shape: raise VERSION (now {VERSION}) and update RECORD_GOLDEN"
+    );
+    assert_eq!(
+        VERSION, 4,
+        "VERSION was raised: update this and RECORD_GOLDEN together"
+    );
+}
+
+#[test]
+fn a_row_that_does_not_parse_is_skipped_not_blanked() {
+    let dir = temp_dir("badrow");
+    let (a, b) = (dir.join("a.jpg"), dir.join("b.jpg"));
+    for p in [&a, &b] {
+        std::fs::write(p, b"x").unwrap();
+        write(p, &info(5, "kept"));
+    }
+    let cat = Catalog::open(&dir.join("c.sqlite")).unwrap();
+    cat.records(&[a.clone(), b.clone()]);
+    assert_eq!(cat.all().len(), 2);
+    cat.db
+        .lock()
+        .unwrap()
+        .execute(
+            "UPDATE photos SET record = '{\"info\":{}}' WHERE path = ?1",
+            [key(&b)],
+        )
+        .unwrap();
+    let (found, skipped) = cat.entries_counted("", Vec::new()).unwrap();
+    assert_eq!((found.len(), skipped), (1, 1));
+    assert_eq!(found[0].path, a);
+    assert_eq!(found[0].record.info.rating, Some(5));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn prints_and_vectors_come_back_until_the_file_changes() {
+    let dir = temp_dir("prints");
+    let (a, b) = (dir.join("a.jpg"), dir.join("b.jpg"));
+    std::fs::write(&a, b"x").unwrap();
+    let cat = Catalog::open(&dir.join("c.sqlite")).unwrap();
+    let print = Print {
+        dhash: Some(7),
+        ..Default::default()
+    };
+    // b.jpg doesn't exist: nothing is kept for it.
+    cat.store_prints(&[(a.clone(), print.clone()), (b.clone(), print.clone())]);
+    cat.store_vectors("m", &[(a.clone(), vec![1.0, 2.0]), (b.clone(), vec![3.0])]);
+    assert_eq!(cat.prints(&[a.clone(), b.clone()]), [Some(print), None]);
+    assert_eq!(
+        cat.vectors("m", &[a.clone(), b.clone()]),
+        [Some(vec![1.0, 2.0]), None]
+    );
+    assert_eq!(cat.vectors("other", std::slice::from_ref(&a)), [None]);
+    std::fs::write(&a, b"longer").unwrap();
+    assert_eq!(cat.prints(std::slice::from_ref(&a)), [None]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `cargo test -p amb-library --lib -- --ignored --nocapture prints_20k`
+#[test]
+#[ignore = "timing"]
+fn prints_20k() {
+    let dir = temp_dir("prints20k");
+    let photos: Vec<PathBuf> = (0..20_000).map(|i| dir.join(format!("{i}.jpg"))).collect();
+    for p in &photos {
+        std::fs::write(p, b"x").unwrap();
+    }
+    let cat = Catalog::open(&dir.join("c.sqlite")).unwrap();
+    let rows: Vec<(PathBuf, Print)> = photos
+        .iter()
+        .map(|p| (p.clone(), Print::default()))
+        .collect();
+    let t = std::time::Instant::now();
+    cat.store_prints(&rows);
+    let stored = t.elapsed();
+    let t = std::time::Instant::now();
+    let got = cat.prints(&photos);
+    eprintln!("store 20k prints {stored:?}; read {:?}", t.elapsed());
+    assert!(got.iter().all(Option::is_some));
+    let _ = std::fs::remove_dir_all(&dir);
+}

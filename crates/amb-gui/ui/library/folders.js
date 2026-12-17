@@ -12,6 +12,11 @@ const tree = { roots: [], folders: [], open: new Set(), offline: new Set(), load
 const DRIVE_CHECK_MS = 30000;
 // How long photos dragged over a closed folder wait before it opens.
 const DROP_OPEN_MS = 800;
+// Search and smart collections answer from what was last indexed, so a photo
+// changed by another program (or `amb`) shows up only after an index. When
+// the window gets focus the library folders are indexed again (a stat per
+// photo, no reads when nothing changed), at most this often.
+const REINDEX_MIN_SECONDS = 60;
 
 async function loadFolderTree() {
   try {
@@ -261,6 +266,17 @@ function wireFolderTree() {
     loadFolderTree();
     // A folder shown while its drive was away: show it from the drive now.
     if (libraryOn() && lib.dir && !lib.collection && lib.photos.some((p) => p.offline)) loadLibrary(lib.dir);
+  });
+  let lastReindex = 0;
+  window.addEventListener("focus", async () => {
+    if (!tree.autoIndex || Date.now() - lastReindex < REINDEX_MIN_SECONDS * 1000) return;
+    lastReindex = Date.now();
+    try {
+      // False when a run is already going: that one brings them up to date.
+      await invoke("index_library", { quiet: true });
+    } catch (e) {
+      console.warn("re-index on focus:", e);
+    }
   });
   loadFolderTree();
   // Indexed in the background a little after start (src/background.rs), so

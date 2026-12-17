@@ -202,8 +202,10 @@ pub fn add(dir: &Path, name: &str, photos: &[PathBuf]) -> Result<Collection, Str
     let name = check_name(name)?;
     let (path, mut c) =
         find(dir, name)?.unwrap_or_else(|| (new_file(dir, name), Collection::new(name)));
+    // A set, so adding n photos to n is linear, not n squared.
+    let mut have: std::collections::HashSet<PathBuf> = c.photos.iter().cloned().collect();
     for p in photos {
-        if !c.photos.contains(p) {
+        if have.insert(p.clone()) {
             c.photos.push(p.clone());
         }
     }
@@ -214,7 +216,8 @@ pub fn add(dir: &Path, name: &str, photos: &[PathBuf]) -> Result<Collection, Str
 /// Take `photos` out of the collection `name`.
 pub fn remove(dir: &Path, name: &str, photos: &[PathBuf]) -> Result<Collection, String> {
     let (path, mut c) = find(dir, name)?.ok_or_else(|| format!("no collection {name:?}"))?;
-    c.photos.retain(|p| !photos.contains(p));
+    let gone: std::collections::HashSet<&PathBuf> = photos.iter().collect();
+    c.photos.retain(|p| !gone.contains(p));
     write(&path, &c)?;
     Ok(c)
 }
@@ -288,6 +291,57 @@ pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn photos(range: std::ops::Range<usize>) -> Vec<PathBuf> {
+        range
+            .map(|i| PathBuf::from(format!("/p/{i}.nef")))
+            .collect()
+    }
+
+    #[test]
+    fn add_and_remove_keep_order_and_drop_duplicates() {
+        let dir = temp("order");
+        add(&dir, "Big", &photos(0..1000)).unwrap();
+        // Half old, half new, one repeated inside the new ones.
+        let mut more = photos(500..1500);
+        more.push(PathBuf::from("/p/1400.nef"));
+        let c = add(&dir, "Big", &more).unwrap();
+        assert_eq!(c.photos, photos(0..1500));
+        let c = remove(
+            &dir,
+            "Big",
+            &photos(0..1500).into_iter().step_by(2).collect::<Vec<_>>(),
+        )
+        .unwrap();
+        assert_eq!(
+            c.photos,
+            photos(0..1500)
+                .into_iter()
+                .skip(1)
+                .step_by(2)
+                .collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `cargo test -p amb-library -- --ignored --nocapture add_100k`
+    #[test]
+    #[ignore = "timing"]
+    fn add_100k_to_100k() {
+        let dir = temp("100k");
+        add(&dir, "Big", &photos(0..100_000)).unwrap();
+        let t = std::time::Instant::now();
+        let c = add(&dir, "Big", &photos(50_000..150_000)).unwrap();
+        let added = t.elapsed();
+        let t = std::time::Instant::now();
+        let c = remove(&dir, "Big", &photos(0..100_000)).unwrap_or(c);
+        eprintln!(
+            "add 100k to 100k: {added:?}; remove 100k: {:?}",
+            t.elapsed()
+        );
+        assert_eq!(c.photos.len(), 50_000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn sets_group_collections() {

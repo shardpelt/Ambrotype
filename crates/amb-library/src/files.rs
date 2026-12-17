@@ -676,6 +676,38 @@ mod tests {
     }
 
     #[test]
+    fn a_photo_that_cannot_move_whole_is_put_back() {
+        let d = folder("rollback");
+        touch(&d, &["IMG_1.NEF", "IMG_1.JPG", "IMG_1.xmp"]);
+        let to = d.join("sorted");
+        std::fs::create_dir_all(&to).unwrap();
+        // The last companion's place is taken: the two before it have moved by then.
+        std::fs::write(to.join("IMG_1.xmp"), b"theirs").unwrap();
+        let files = ["IMG_1.NEF", "IMG_1.JPG", "IMG_1.xmp"]
+            .map(|n| (d.join(n), to.join(n)))
+            .to_vec();
+        let planned = [Planned {
+            photo: d.join("IMG_1.NEF"),
+            to: to.join("IMG_1.NEF"),
+            files,
+        }];
+        let done = apply(&planned);
+        assert_eq!((done.photos, done.files), (0, 0));
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        assert!(
+            done.errors[0].contains("already exists"),
+            "{:?}",
+            done.errors
+        );
+        assert!(done.moves.is_empty());
+        assert_eq!(names(&d), ["IMG_1.JPG", "IMG_1.NEF", "IMG_1.xmp", "sorted"]);
+        assert_eq!(names(&to), ["IMG_1.xmp"]);
+        assert_eq!(std::fs::read(to.join("IMG_1.xmp")).unwrap(), b"theirs");
+        assert_eq!(std::fs::read(d.join("IMG_1.NEF")).unwrap(), b"IMG_1.NEF");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn a_photo_moves_with_its_sidecar_jpeg_and_copies() {
         let d = folder("move");
         touch(

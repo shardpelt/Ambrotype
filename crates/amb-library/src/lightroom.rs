@@ -111,15 +111,31 @@ pub struct Opened {
     /// The catalogue file's modified time (nanoseconds) when read.
     #[serde(skip)]
     modified: i64,
-    /// Each photo's sidecar text and the time (nanoseconds) the catalogue's
+    /// Each photo's record (without its texts, which are read from the
+    /// catalogue when asked for) and the time (nanoseconds) the catalogue's
     /// copy is from, by its sidecar's path: the photo's own `touchTime`, or
     /// the catalogue file's when it has none.
     #[serde(skip)]
-    sidecars: HashMap<PathBuf, (String, i64)>,
+    sidecars: HashMap<PathBuf, (crate::lrcat::Photo, i64)>,
+    /// One read-only connection the texts are read through, so a sidecar
+    /// read doesn't open the catalogue (about 70 times slower). It goes
+    /// with this state: a reopen makes a new one.
+    #[serde(skip)]
+    db: Option<Arc<Db>>,
+}
+
+struct Db(Mutex<rusqlite::Connection>);
+
+impl std::fmt::Debug for Db {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Db")
+    }
 }
 
 /// Read `catalogue` for showing in place.
 pub fn open(catalogue: &Path) -> Result<Opened, String> {
+    #[cfg(test)]
+    slow::hook(catalogue);
     let modified = amb_presets::linked::file_stamp(catalogue)
         .ok_or_else(|| format!("{}: no such file", catalogue.display()))?
         .1;
@@ -140,7 +156,7 @@ pub fn open(catalogue: &Path) -> Result<Opened, String> {
         if let Some(dir) = p.photo.parent() {
             *folders.entry(dir.to_path_buf()).or_default() += 1;
         }
-        sidecars.insert(p.sidecar, (p.text, p.touched.unwrap_or(modified)));
+        sidecars.insert(p.sidecar, (p.source, p.touched.unwrap_or(modified)));
     }
     let name = catalogue
         .file_stem()
@@ -169,6 +185,9 @@ pub fn open(catalogue: &Path) -> Result<Opened, String> {
         warnings: plan.warnings,
         modified,
         sidecars,
+        db: crate::lrcat::open_db(catalogue)
+            .ok()
+            .map(|c| Arc::new(Db(Mutex::new(c)))),
     })
 }
 
@@ -177,6 +196,12 @@ const LOOK: Duration = Duration::from_secs(2);
 
 struct Kept {
     looked: Instant,
+    /// How long to wait before looking again: [`LOOK`], or as long as the
+    /// last reopen took when that was longer, so a big catalogue that
+    /// Lightroom keeps writing isn't read again all the time.
+    wait: Duration,
+    /// Another thread is reading it again; the old state is still served.
+    reopening: bool,
     opened: Result<Arc<Opened>, String>,
 }
 
@@ -185,6 +210,7 @@ struct Kept {
 pub struct Catalogues {
     file: PathBuf,
     kept: Mutex<HashMap<PathBuf, Kept>>,
+    look: Duration,
     /// The list, as last read from `file`.
     list: Mutex<(Option<Instant>, Vec<PathBuf>)>,
 }
@@ -195,6 +221,7 @@ impl Catalogues {
         Arc::new(Catalogues {
             file,
             kept: Mutex::new(HashMap::new()),
+            look: LOOK,
             list: Mutex::new((None, Vec::new())),
         })
     }
@@ -214,6 +241,8 @@ impl Catalogues {
             catalogue,
             Kept {
                 looked: Instant::now(),
+                wait: self.look,
+                reopening: false,
                 opened: Ok(opened.clone()),
             },
         );
@@ -257,24 +286,31 @@ impl Catalogues {
             .collect()
     }
 
-    /// One catalogue, read again if its file changed.
+    /// One catalogue, read again if its file changed. The reading is done
+    /// without the lock, so sidecar reads meanwhile get the old state.
     pub fn get(&self, catalogue: &Path) -> Result<Arc<Opened>, String> {
-        let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(k) = kept.get_mut(catalogue) {
-            if k.looked.elapsed() < LOOK {
-                return k.opened.clone();
-            }
-            k.looked = Instant::now();
-            let now = amb_presets::linked::file_stamp(catalogue).map(|s| s.1);
-            if matches!((&k.opened, now), (Ok(o), Some(t)) if o.modified == t) {
-                return k.opened.clone();
+        {
+            let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(k) = kept.get_mut(catalogue) {
+                if k.reopening || k.looked.elapsed() < k.wait {
+                    return k.opened.clone();
+                }
+                k.looked = Instant::now();
+                let now = amb_presets::linked::file_stamp(catalogue).map(|s| s.1);
+                if matches!((&k.opened, now), (Ok(o), Some(t)) if o.modified == t) {
+                    return k.opened.clone();
+                }
+                k.reopening = true;
             }
         }
+        let started = Instant::now();
         let opened = open(catalogue).map(Arc::new);
-        kept.insert(
+        self.kept.lock().unwrap_or_else(|e| e.into_inner()).insert(
             catalogue.to_path_buf(),
             Kept {
                 looked: Instant::now(),
+                wait: self.look.max(started.elapsed()),
+                reopening: false,
                 opened: opened.clone(),
             },
         );
@@ -285,9 +321,19 @@ impl Catalogues {
     pub fn lookup(&self, sidecar: &Path) -> Option<amb_presets::linked::Linked> {
         for (_, opened) in self.all() {
             let Ok(o) = opened else { continue };
-            if let Some((xmp, modified)) = o.sidecars.get(sidecar) {
+            if let Some((photo, modified)) = o.sidecars.get(sidecar) {
+                let xmp = match &o.db {
+                    Some(db) => {
+                        let db = db.0.lock().unwrap_or_else(|e| e.into_inner());
+                        crate::lrcat::photo_text(&db, photo).0
+                    }
+                    None => {
+                        crate::lrcat::photo_text(&crate::lrcat::open_db(&o.catalogue).ok()?, photo)
+                            .0
+                    }
+                };
                 return Some(amb_presets::linked::Linked {
-                    xmp: xmp.clone(),
+                    xmp,
                     modified: *modified,
                 });
             }
@@ -303,9 +349,104 @@ impl Catalogues {
     }
 }
 
+/// Makes a reopen slow, and counts them, for the tests.
+#[cfg(test)]
+mod slow {
+    use super::*;
+    pub(super) static HOOKS: Mutex<Vec<(PathBuf, u64, usize)>> = Mutex::new(Vec::new());
+
+    pub(super) fn hook(catalogue: &Path) {
+        let ms = {
+            let mut h = HOOKS.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(e) = h.iter_mut().find(|e| e.0 == catalogue) else {
+                return;
+            };
+            e.2 += 1;
+            e.1
+        };
+        std::thread::sleep(Duration::from_millis(ms));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn touch_file(catalog: &Path, secs: u64) {
+        let file = std::fs::File::options().write(true).open(catalog).unwrap();
+        file.set_modified(std::time::SystemTime::now() + Duration::from_secs(secs))
+            .unwrap();
+    }
+
+    /// `cargo test --release -p amb-library --lib -- --ignored --nocapture lookups`
+    #[test]
+    #[ignore = "measures: builds a 100k-photo catalogue (about 3 GB on disk)"]
+    fn lookups_are_fast_in_a_big_catalogue() {
+        let dir = crate::lrcat::tests::temp("lookups");
+        let catalog = crate::lrcat::tests::big_catalogue(&dir);
+        let folder = crate::lrcat::full_path(&dir.join("photos/2024")).unwrap();
+        for id in 2..=5001 {
+            std::fs::write(folder.join(format!("p{id}.dng")), b"x").unwrap();
+        }
+        let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+        list.add(&catalog).unwrap();
+        let t = Instant::now();
+        for id in 2..=5001 {
+            let sidecar = amb_engine::sidecar_path(&folder.join(format!("p{id}.dng")));
+            assert!(list.lookup(&sidecar).is_some());
+        }
+        let each = t.elapsed() / 5000;
+        eprintln!("lookup: {each:?} each");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_slow_reopen_doesnt_block_reads_and_backs_off() {
+        let dir = std::env::temp_dir().join(format!("amb-lightroom-slow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let photos = dir.join("photos");
+        std::fs::create_dir_all(photos.join("2024")).unwrap();
+        for f in ["IMG_0001.NEF", "beach.jpg", "old.NEF"] {
+            std::fs::write(photos.join("2024").join(f), b"x").unwrap();
+        }
+        let catalog = crate::lrcat::tests::catalogue(&dir, &photos);
+        let list = Arc::new(Catalogues {
+            file: dir.join("lightroom-catalogues.json"),
+            kept: Mutex::new(HashMap::new()),
+            look: Duration::from_millis(50),
+            list: Mutex::new((None, Vec::new())),
+        });
+        let first = list.add(&catalog).unwrap();
+        let opens = || {
+            let h = slow::HOOKS.lock().unwrap();
+            h.iter().find(|e| e.0 == catalog).map_or(0, |e| e.2)
+        };
+        slow::HOOKS.lock().unwrap().push((catalog.clone(), 600, 0));
+
+        // The file changed: the next look reopens it, slowly, in a thread.
+        touch_file(&catalog, 10);
+        std::thread::sleep(Duration::from_millis(80));
+        let l = list.clone();
+        let c = catalog.clone();
+        let reopen = std::thread::spawn(move || l.get(&c).unwrap());
+        std::thread::sleep(Duration::from_millis(150));
+        let t = Instant::now();
+        let during = list.get(&catalog).unwrap();
+        assert!(t.elapsed() < Duration::from_millis(200), "a read waited");
+        assert!(Arc::ptr_eq(&during, &first), "the old state is served");
+        let second = reopen.join().unwrap();
+        assert!(!Arc::ptr_eq(&second, &first));
+        assert_eq!(opens(), 1);
+
+        // The reopen took 600 ms, far past the 50 ms look: the file changes
+        // again, and a look 100 ms later does not reopen it.
+        touch_file(&catalog, 20);
+        std::thread::sleep(Duration::from_millis(100));
+        list.get(&catalog).unwrap();
+        assert_eq!(opens(), 1, "backed off");
+        slow::HOOKS.lock().unwrap().retain(|e| e.0 != catalog);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_catalogue_opened_in_place_shows_its_edits_until_one_is_made_here() {

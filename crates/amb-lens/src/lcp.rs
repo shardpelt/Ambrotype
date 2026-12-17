@@ -517,7 +517,16 @@ pub struct LcpMatch {
 pub struct LcpLibrary {
     pub files: Vec<PathBuf>,
     cache: Mutex<HashMap<PathBuf, Arc<LcpFile>>>,
+    /// `find`'s answers, so each photo of a shoot doesn't scan the folder.
+    found: Mutex<HashMap<FindKey, Option<LcpMatch>>>,
 }
+
+/// What `LcpFile::score` reads of a shot: the answer of `find` for equal
+/// keys is equal.
+type FindKey = (Option<String>, Option<String>, String, String, Option<u64>);
+
+/// Most remembered `find` answers; the map is cleared when it is full.
+const MAX_FOUND_CACHE: usize = 1024;
 
 impl LcpLibrary {
     /// `AMB_LCP_DIRS` (OS path-list syntax), then Adobe's profile folders.
@@ -564,6 +573,7 @@ impl LcpLibrary {
         LcpLibrary {
             files,
             cache: Mutex::default(),
+            found: Mutex::default(),
         }
     }
 
@@ -615,6 +625,27 @@ impl LcpLibrary {
     /// cheaply — by file name, else by file text — on the lens name's
     /// distinctive tokens (its focal length), then parsed and scored.
     pub fn find(&self, shot: &ShotInfo) -> Option<LcpMatch> {
+        let key = (
+            shot.lens_make.clone(),
+            shot.lens_model.clone(),
+            shot.camera_make.clone(),
+            shot.camera_model.clone(),
+            shot.crop_factor.map(f64::to_bits),
+        );
+        let lock = || self.found.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(hit) = lock().get(&key) {
+            return hit.clone();
+        }
+        let found = self.find_uncached(shot);
+        let mut map = lock();
+        if map.len() >= MAX_FOUND_CACHE {
+            map.clear();
+        }
+        map.insert(key, found.clone());
+        found
+    }
+
+    fn find_uncached(&self, shot: &ShotInfo) -> Option<LcpMatch> {
         let lens_model = shot.lens_model.as_deref()?;
         let makers = names::maker_words(
             shot.lens_make

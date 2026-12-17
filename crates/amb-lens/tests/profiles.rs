@@ -695,3 +695,46 @@ fn lcp_drops_a_sample_with_no_focal_length() {
     let c = blank.correction(&s);
     assert!(c.is_none_or(|c| c.distortion.is_none()));
 }
+
+/// Copies of the fixture profile under names that say nothing of the lens, so
+/// a lookup has to read every file's text.
+fn lcp_copies(tag: &str, n: usize) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("amb-lcp-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for i in 0..n {
+        std::fs::copy(
+            fixtures().join("lcp").join(ZOOMAR_LCP),
+            dir.join(format!("p{i}.lcp")),
+        )
+        .unwrap();
+    }
+    dir
+}
+
+#[test]
+fn a_second_lookup_of_the_same_lens_does_not_scan_the_folder() {
+    let dir = lcp_copies("again", 3);
+    let lib = LcpLibrary::scan([&dir]);
+    let first = lib.find(&zoomar("FF-1", 35.0)).unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    // The files are gone: only a remembered answer can match now.
+    let second = lib.find(&zoomar("FF-1", 50.0)).unwrap();
+    assert_eq!(first.score, second.score);
+}
+
+#[test]
+#[ignore = "timing"]
+fn time_lookups() {
+    let dir = lcp_copies("time", 200);
+    let lib = LcpLibrary::scan([&dir]);
+    let t = std::time::Instant::now();
+    for i in 0..1000 {
+        assert!(
+            lib.find(&zoomar("FF-1", 24.0 + f64::from(i % 40)))
+                .is_some()
+        );
+    }
+    eprintln!("1000 lookups {:?}", t.elapsed());
+    let _ = std::fs::remove_dir_all(&dir);
+}

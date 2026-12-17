@@ -706,9 +706,9 @@ fn prints_and_vectors_come_back_until_the_file_changes() {
         cat.vectors("m", &[a.clone(), b.clone()]),
         [Some(vec![1.0, 2.0]), None]
     );
-    assert_eq!(cat.vectors("other", &[a.clone()]), [None]);
+    assert_eq!(cat.vectors("other", std::slice::from_ref(&a)), [None]);
     std::fs::write(&a, b"longer").unwrap();
-    assert_eq!(cat.prints(&[a.clone()]), [None]);
+    assert_eq!(cat.prints(std::slice::from_ref(&a)), [None]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

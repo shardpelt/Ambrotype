@@ -64,7 +64,9 @@ fn contains_pattern(needle: &str) -> String {
 }
 
 impl Catalog {
-    /// The photos in the catalogue that match `query`, newest first. SQL
+    /// The photos in the catalogue that match `query`, newest first, from
+    /// the rows as last indexed: files aren't looked at, so a photo changed
+    /// since then is judged by its old row. SQL
     /// picks the candidates (rating, camera, dates, the text table);
     /// [`Query::matches`] then decides, so SQL only ever narrows.
     pub fn find(&self, query: &Query) -> Vec<Entry> {

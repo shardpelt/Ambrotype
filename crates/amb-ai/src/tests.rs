@@ -1,6 +1,6 @@
 use super::model::{fingerprint, try_model};
 use super::spec::catalogue;
-use super::store::{choose, chosen, file_of, is_installed, known_task, list, remove};
+use super::store::{choose, chosen, file_of, is_installed, known_task, list, part_path, remove};
 use super::*;
 use std::path::PathBuf;
 
@@ -274,4 +274,12 @@ fn a_file_one_byte_short_is_not_installed() {
     f.set_len(spec.bytes).unwrap();
     assert!(is_installed(&dir, &spec));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_download_s_temp_file_belongs_to_its_process() {
+    let part = part_path(&PathBuf::from("/m/yolo.onnx"));
+    // Another process has another pid, so another file: they never share one.
+    let name = format!("yolo.onnx.{}.part", std::process::id());
+    assert_eq!(part, PathBuf::from("/m").join(name));
 }

@@ -11,7 +11,13 @@ use std::path::PathBuf;
 /// kept while the file's size and modified time stay the same.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Print {
-    /// The file's SHA-256, hex; measured only when another file is as big.
+    /// SHA-256 of the file's first and last `QUICK_HASH_BYTES` (hex); measured
+    /// only when another file is as big. Only files whose size and quick
+    /// hash both match another's are hashed in full.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick: Option<String>,
+    /// The file's SHA-256, hex; measured only when another file is as big
+    /// and has the same quick hash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
     /// A 64-bit difference hash of the picture: alike pictures differ in few bits.
@@ -21,6 +27,10 @@ pub struct Print {
     /// photos of one scene).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharpness: Option<f32>,
+    /// The spread of the picture's grey values (0 to 1): near 0 is a blank
+    /// frame, which looks "alike" to every other blank frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variance: Option<f32>,
 }
 
 impl Catalog {

@@ -8,7 +8,8 @@
 //!   goes on the line between them by time, as a GPS track would; the
 //!   nearer one alone when only one is close.
 //! - **By look:** otherwise, a placed photo that looks the same (the search
-//!   model's likeness, for photos already indexed) lends its place.
+//!   model's likeness, for photos already indexed) lends its place; only
+//!   photos within `GUESS_WITHIN_DAYS` of it are compared.
 //!
 //! Nothing is written here: the guesses are shown to confirm first. Clocks
 //! of different cameras can be apart (time zones); `offset` minutes are
@@ -42,6 +43,11 @@ pub struct Guess {
 /// Likeness from which a placed photo lends its place by look (cosine of
 /// the search model's vectors; the same scene is usually above 0.9).
 pub(crate) const LOOK_ALIKE: f32 = 0.9;
+/// A photo with a time is compared by look only with placed photos taken
+/// this many days (either way) from it: a trip, not the whole library.
+const GUESS_WITHIN_DAYS: i64 = 3;
+/// A photo with no time is compared with at most this many placed photos.
+const MAX_GUESS_CANDIDATES: usize = 5000;
 
 fn name(p: &std::path::Path) -> String {
     p.file_name()
@@ -86,6 +92,7 @@ pub fn guess(
     }
     placed.sort_by_key(|p| p.0);
     let window = (within_minutes * 60.0).round() as i64;
+    let look_window = GUESS_WITHIN_DAYS * 86_400;
     let mut out = Vec::new();
     for (path, r, vector) in photos {
         if r.place().is_some() {
@@ -102,10 +109,25 @@ pub fn guess(
             continue;
         }
         if let Some(v) = vector {
-            let best = photos
-                .iter()
-                .filter(|(_, q, _)| q.place().is_some())
-                .filter_map(|(qp, q, qv)| Some((qp, q.place()?, cosine(v, qv.as_deref()?))))
+            // By time only the photos within a few days; without a time,
+            // the first few thousand.
+            let near: Box<dyn Iterator<Item = usize>> = match time {
+                Some(t) => {
+                    let lo = placed.partition_point(|p| p.0 < t - look_window);
+                    let hi = placed.partition_point(|p| p.0 <= t + look_window);
+                    Box::new(placed[lo..hi].iter().map(|p| p.1))
+                }
+                None => Box::new(
+                    (0..photos.len())
+                        .filter(|&j| photos[j].1.place().is_some())
+                        .take(MAX_GUESS_CANDIDATES),
+                ),
+            };
+            let best = near
+                .filter_map(|j| {
+                    let (qp, q, qv) = &photos[j];
+                    Some((qp, q.place()?, cosine(v, qv.as_deref()?)))
+                })
                 .max_by(|a, b| a.2.total_cmp(&b.2));
             if let Some((qp, at, like)) = best.filter(|b| b.2 >= LOOK_ALIKE) {
                 out.push(Guess {
@@ -608,5 +630,78 @@ mod tests {
         let report = add_names_with(&paths[3..4], &again, &|_, _| {}, &record, &mut fail).unwrap();
         assert_eq!((report.named, report.failed.len()), (0, 1));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn by_look_compares_only_photos_within_days() {
+        let v = vec![1.0, 0.0];
+        let photos = vec![
+            photo(
+                "far.nef",
+                "2025-01-01 10:00:00",
+                Some([1.0, 1.0]),
+                Some(v.clone()),
+            ),
+            photo(
+                "near.nef",
+                "2026-07-02 10:00:00",
+                Some([2.0, 2.0]),
+                Some(vec![0.99, 0.1]),
+            ),
+            photo("new.nef", "2026-07-01 10:00:00", None, Some(v.clone())),
+        ];
+        let g = guess(&photos, 0.0, 0.0);
+        assert_eq!(g.len(), 1);
+        assert_eq!(
+            g[0].from,
+            PathBuf::from("near.nef"),
+            "the year-old twin isn't a candidate"
+        );
+        let only_far = vec![photos[0].clone(), photos[2].clone()];
+        assert!(guess(&only_far, 0.0, 0.0).is_empty());
+    }
+
+    /// `cargo test -p amb-library bench_ -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing, not a check"]
+    fn bench_guess_by_look() {
+        let n: usize = std::env::var("AMB_BENCH_N")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(100_000);
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rnd = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % 2000) as f32 / 1000.0 - 1.0
+        };
+        // Half placed, half not; one photo a minute from day 1 on, so no time guess.
+        let photos: Vec<_> = (0..n)
+            .map(|i| {
+                let s = i * 60 + if i % 2 == 0 { 0 } else { 30 };
+                let time = format!(
+                    "2026-{:02}-{:02} {:02}:{:02}:{:02}",
+                    1 + s / 86_400 / 28 % 12,
+                    1 + s / 86_400 % 28,
+                    s / 3600 % 24,
+                    s / 60 % 60,
+                    s % 60
+                );
+                photo(
+                    &format!("p{i}.nef"),
+                    &time,
+                    (i % 2 == 0).then_some([48.0, 2.0]),
+                    Some((0..64).map(|_| rnd()).collect()),
+                )
+            })
+            .collect();
+        let t = std::time::Instant::now();
+        let guesses = guess(&photos, 0.0, 0.0);
+        eprintln!(
+            "guess {n} photos: {:?}, {} guesses",
+            t.elapsed(),
+            guesses.len()
+        );
     }
 }

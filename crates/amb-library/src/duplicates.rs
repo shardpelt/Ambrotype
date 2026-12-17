@@ -3,11 +3,14 @@
 //! best can be stacked or rejected.
 //!
 //! - **Same:** files with identical bytes (a copy imported twice). Only
-//!   files of equal size are read whole and hashed (SHA-256).
+//!   files of equal size are looked at, by a quick hash of their first and
+//!   last 64 KiB; only those that still match are read whole and hashed
+//!   (SHA-256).
 //! - **Similar:** pictures whose difference hashes (a 64-bit fingerprint of
 //!   a small greyscale copy, from the camera's embedded preview) differ in
 //!   at most `Options::max_bits` bits: the same shot resized or re-saved, or
-//!   frames of one scene.
+//!   frames of one scene. Blank frames (almost no contrast) are left out,
+//!   and two photos must be a day apart at most or in one folder.
 //! - **Burst:** photos from one camera each taken within
 //!   `Options::burst_seconds` of the one before.
 //!
@@ -67,6 +70,14 @@ pub type Thumb<'a> = &'a (dyn Fn(&Path) -> Option<image::RgbImage> + Sync);
 /// neighbours in time, not across every pair.
 const ALL_PAIRS: usize = 20_000;
 const NEIGHBOURS: usize = 200;
+/// A picture whose grey values spread (variance, 0 to 1) less than this is
+/// blank (lens cap, white wall, blown sky): its fingerprint says nothing,
+/// so it is never "similar". About 6 of 255 grey levels of standard
+/// deviation; the ColorChecker test chart is around 0.05, flat grey 0.
+const MIN_SIMILAR_VARIANCE: f32 = 0.0005;
+/// Alike pictures further apart in time than this (seconds) must be in the
+/// same folder to be grouped.
+const SIMILAR_WITHIN: i64 = 24 * 3600;
 
 /// The groups among `photos`, in time order. `progress(done, total)` is
 /// called as files are measured.
@@ -91,48 +102,77 @@ pub fn find(
     for &s in sizes.iter().filter(|&&s| s > 0) {
         *by_size.entry(s).or_default() += 1;
     }
-    let need_sha: Vec<bool> = sizes.iter().map(|s| by_size.get(s) > Some(&1)).collect();
-    // Measure what isn't kept yet.
+    let need_quick: Vec<bool> = sizes.iter().map(|s| by_size.get(s) > Some(&1)).collect();
+    // Measure what isn't kept yet: the picture and quick hash first.
     let mut prints: Vec<Print> = catalog
         .prints(&photos)
         .into_iter()
         .map(Option::unwrap_or_default)
         .collect();
     let todo: Vec<usize> = (0..photos.len())
-        .filter(|&i| prints[i].dhash.is_none() || (need_sha[i] && prints[i].sha256.is_none()))
-        .collect();
-    let done = AtomicUsize::new(0);
-    progress(0, todo.len());
-    let measured: Vec<(usize, Print)> = todo
-        .par_iter()
-        .map(|&i| {
-            let mut p = prints[i].clone();
-            if options.stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
-                return (i, p);
-            }
-            if p.dhash.is_none() {
-                if let Some(img) = thumb(&photos[i]) {
-                    let grey = image::imageops::grayscale(&img);
-                    p.dhash = Some(dhash(&grey));
-                    p.sharpness = Some(sharpness(&grey));
-                }
-            }
-            if need_sha[i] && p.sha256.is_none() {
-                p.sha256 = file_sha256(&amb_engine::source_path(&photos[i]));
-            }
-            progress(done.fetch_add(1, Ordering::Relaxed) + 1, todo.len());
-            (i, p)
+        .filter(|&i| {
+            let p = &prints[i];
+            p.dhash.is_none() || p.variance.is_none() || (need_quick[i] && p.quick.is_none())
         })
         .collect();
-    catalog.store_prints(
-        &measured
-            .iter()
-            .map(|(i, p)| (photos[*i].clone(), p.clone()))
-            .collect::<Vec<_>>(),
-    );
-    for (i, p) in measured {
-        prints[i] = p;
+    let stopped = || options.stop.is_some_and(|s| s.load(Ordering::Relaxed));
+    let measure =
+        |todo: &[usize], prints: &mut Vec<Print>, one: &(dyn Fn(usize, &mut Print) + Sync)| {
+            let done = AtomicUsize::new(0);
+            progress(0, todo.len());
+            let measured: Vec<(usize, Print)> = todo
+                .par_iter()
+                .map(|&i| {
+                    let mut p = prints[i].clone();
+                    if !stopped() {
+                        one(i, &mut p);
+                    }
+                    progress(done.fetch_add(1, Ordering::Relaxed) + 1, todo.len());
+                    (i, p)
+                })
+                .collect();
+            catalog.store_prints(
+                &measured
+                    .iter()
+                    .map(|(i, p)| (photos[*i].clone(), p.clone()))
+                    .collect::<Vec<_>>(),
+            );
+            for (i, p) in measured {
+                prints[i] = p;
+            }
+        };
+    measure(&todo, &mut prints, &|i, p| {
+        if p.dhash.is_none() || p.variance.is_none() {
+            if let Some(img) = thumb(&photos[i]) {
+                let grey = image::imageops::grayscale(&img);
+                p.dhash = Some(dhash(&grey));
+                p.sharpness = Some(sharpness(&grey));
+                p.variance = Some(grey_variance(&grey));
+            }
+        }
+        if need_quick[i] && p.quick.is_none() {
+            p.quick = quick_hash(&amb_engine::source_path(&photos[i]));
+        }
+    });
+    // Same size and same ends: only those can be the same file.
+    let mut by_quick: HashMap<(u64, &str), usize> = HashMap::new();
+    for (i, p) in prints.iter().enumerate() {
+        if let Some(q) = p.quick.as_deref().filter(|_| need_quick[i]) {
+            *by_quick.entry((sizes[i], q)).or_default() += 1;
+        }
     }
+    let todo: Vec<usize> = (0..photos.len())
+        .filter(|&i| {
+            let p = &prints[i];
+            p.sha256.is_none()
+                && p.quick
+                    .as_deref()
+                    .is_some_and(|q| by_quick.get(&(sizes[i], q)) > Some(&1))
+        })
+        .collect();
+    measure(&todo, &mut prints, &|i, p| {
+        p.sha256 = file_sha256(&amb_engine::source_path(&photos[i]));
+    });
     if options.stop.is_some_and(|s| s.load(Ordering::Relaxed)) {
         return Vec::new();
     }
@@ -175,13 +215,18 @@ fn group(
             .as_deref()
             .and_then(crate::gpx::local_seconds)
     };
+    // Close in time, or shot into one folder.
+    let near = |a: usize, b: usize| match (time(a), time(b)) {
+        (Some(ta), Some(tb)) if (tb - ta).abs() <= SIMILAR_WITHIN => true,
+        _ => photos[a].parent() == photos[b].parent(),
+    };
     let mut order: Vec<usize> = (0..n).filter(|&i| !copy[i]).collect();
-    order.sort_by_key(|&i| (time(i).unwrap_or(i64::MAX), photos[i].clone()));
+    order.sort_by_cached_key(|&i| (time(i).unwrap_or(i64::MAX), photos[i].clone()));
     if options.max_bits > 0 {
         let hashed: Vec<usize> = order
             .iter()
             .copied()
-            .filter(|&i| prints[i].dhash.is_some())
+            .filter(|&i| prints[i].dhash.is_some() && !blank(&prints[i]))
             .collect();
         let reach = if hashed.len() <= ALL_PAIRS {
             hashed.len()
@@ -193,7 +238,7 @@ fn group(
                 let (Some(x), Some(y)) = (prints[a].dhash, prints[b].dhash) else {
                     continue;
                 };
-                if (x ^ y).count_ones() <= options.max_bits {
+                if (x ^ y).count_ones() <= options.max_bits && near(a, b) {
                     sets.join(a, b);
                     similar_edge[a] = true;
                     similar_edge[b] = true;
@@ -202,16 +247,26 @@ fn group(
         }
     }
     if options.burst_seconds > 0.0 {
-        for w in order.windows(2) {
-            let (a, b) = (w[0], w[1]);
-            let (Some(ta), Some(tb)) = (time(a), time(b)) else {
-                continue;
-            };
-            let same_camera = records[a].shot.camera == records[b].shot.camera;
-            if same_camera && (tb - ta) as f64 <= options.burst_seconds {
-                sets.join(a, b);
-                burst_edge[a] = true;
-                burst_edge[b] = true;
+        // Each camera on its own, so a second body shooting between two
+        // frames doesn't split the first one's burst.
+        let mut by_camera: HashMap<&Option<String>, Vec<usize>> = HashMap::new();
+        for &i in order.iter().filter(|&&i| time(i).is_some()) {
+            by_camera
+                .entry(&records[i].shot.camera)
+                .or_default()
+                .push(i);
+        }
+        for list in by_camera.values() {
+            for w in list.windows(2) {
+                let (a, b) = (w[0], w[1]);
+                let (Some(ta), Some(tb)) = (time(a), time(b)) else {
+                    continue;
+                };
+                if (tb - ta) as f64 <= options.burst_seconds {
+                    sets.join(a, b);
+                    burst_edge[a] = true;
+                    burst_edge[b] = true;
+                }
             }
         }
     }
@@ -219,7 +274,12 @@ fn group(
     for &i in &order {
         members.entry(sets.root(i)).or_default().push(i);
     }
-    let place = |i: usize| order.iter().position(|&j| j == i).unwrap_or(usize::MAX);
+    // Where each photo sits in time order (copies of another file: nowhere).
+    let mut pos = vec![usize::MAX; n];
+    for (k, &i) in order.iter().enumerate() {
+        pos[i] = k;
+    }
+    let place = |i: usize| pos[i];
     let mut groups: Vec<(usize, Group)> = same
         .into_iter()
         .map(|g| {
@@ -325,11 +385,65 @@ pub fn sharpness(grey: &image::GrayImage) -> f32 {
     (sum2 / n - (sum / n).powi(2)) as f32
 }
 
+/// The variance of the grey values, 0 to 1 (0 for a flat picture).
+pub(crate) fn grey_variance(grey: &image::GrayImage) -> f32 {
+    let n = f64::from(grey.width()) * f64::from(grey.height());
+    if n == 0.0 {
+        return 0.0;
+    }
+    let (mut sum, mut sum2) = (0.0f64, 0.0f64);
+    for p in grey.pixels() {
+        let v = f64::from(p[0]) / 255.0;
+        sum += v;
+        sum2 += v * v;
+    }
+    (sum2 / n - (sum / n).powi(2)).max(0.0) as f32
+}
+
+/// Measured, and too flat for its fingerprint to mean anything. Unknown
+/// (kept from before this was measured) counts as not blank.
+fn blank(p: &Print) -> bool {
+    p.variance.is_some_and(|v| v < MIN_SIMILAR_VARIANCE)
+}
+
 /// A JPEG (such as a cached thumbnail) as a picture.
 pub fn decode_jpeg(bytes: &[u8]) -> Option<image::RgbImage> {
     image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
         .ok()
         .map(|i| i.to_rgb8())
+}
+
+/// Bytes read from each end of a file for its quick hash.
+const QUICK_HASH_BYTES: u64 = 64 * 1024;
+
+/// SHA-256 of a file's first and last `QUICK_HASH_BYTES`: enough to tell
+/// raws of one size apart without reading them whole.
+fn quick_hash(path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let mut hasher = Sha256::new();
+    let mut buf = Vec::new();
+    f.by_ref()
+        .take(QUICK_HASH_BYTES)
+        .read_to_end(&mut buf)
+        .ok()?;
+    hasher.update(&buf);
+    if len > QUICK_HASH_BYTES {
+        buf.clear();
+        f.seek(SeekFrom::Start(
+            (len - QUICK_HASH_BYTES).max(QUICK_HASH_BYTES),
+        ))
+        .ok()?;
+        f.read_to_end(&mut buf).ok()?;
+        hasher.update(&buf);
+    }
+    Some(hex(&hasher.finalize()))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn file_sha256(path: &Path) -> Option<String> {
@@ -345,13 +459,7 @@ fn file_sha256(path: &Path) -> Option<String> {
         }
         hasher.update(&buf[..n]);
     }
-    Some(
-        hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect(),
-    )
+    Some(hex(&hasher.finalize()))
 }
 
 /// Disjoint sets (union-find).
@@ -401,6 +509,8 @@ mod tests {
             sha256: sha.map(str::to_string),
             dhash: Some(dhash),
             sharpness: Some(sharp),
+            variance: Some(0.05),
+            quick: None,
         }
     }
 
@@ -467,6 +577,117 @@ mod tests {
     }
 
     #[test]
+    fn two_cameras_shooting_together_make_two_bursts() {
+        let photos: Vec<PathBuf> = ["a1", "b1", "a2", "b2"].iter().map(PathBuf::from).collect();
+        let mut records = vec![
+            record("2026-07-01 10:00:00", 0),
+            record("2026-07-01 10:00:01", 0),
+            record("2026-07-01 10:00:02", 0),
+            record("2026-07-01 10:00:03", 0),
+        ];
+        for i in [1, 3] {
+            records[i].shot.camera = Some("Z 8".into());
+        }
+        let prints: Vec<Print> = (0..4)
+            .map(|i| print(None, 0x1111_u64 << (i * 16), 0.5))
+            .collect();
+        let groups = group(&photos, &records, &prints, &[1; 4], Options::default());
+        let mut names: Vec<Vec<String>> = groups
+            .iter()
+            .map(|g| {
+                let mut v: Vec<String> = g.photos.iter().map(|p| p.display().to_string()).collect();
+                v.sort();
+                v
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, [["a1", "a2"], ["b1", "b2"]], "{groups:?}");
+    }
+
+    #[test]
+    fn blank_frames_and_far_apart_photos_are_not_similar() {
+        let photos: Vec<PathBuf> = ["x/flat1", "y/flat2", "x/a", "y/b", "x/c", "x/d"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        let mut records = vec![
+            record("2026-05-01 10:00:00", 0),
+            record("2026-06-01 10:00:00", 0),
+            record("2025-07-01 10:00:00", 0),
+            record("2026-07-01 10:00:00", 0),
+            record("2025-07-01 10:00:00", 0),
+            record("2026-07-03 10:00:00", 0),
+        ];
+        // c and d: a year apart but in one folder; a and b: other folders.
+        records[4].shot.camera = Some("other".into());
+        let mut prints: Vec<Print> = (0..6).map(|_| print(None, 0xf0f0, 0.5)).collect();
+        prints[0] = Print {
+            variance: Some(0.0),
+            ..print(None, 0, 0.0)
+        };
+        prints[1] = Print {
+            variance: Some(0.0),
+            ..print(None, 0, 0.0)
+        };
+        let groups = group(&photos, &records, &prints, &[1; 6], Options::default());
+        let names: Vec<Vec<String>> = groups
+            .iter()
+            .map(|g| g.photos.iter().map(|p| p.display().to_string()).collect())
+            .collect();
+        // The flat pair is no group; a/b a year and a folder apart aren't
+        // either; c/d are (one folder), and so is a with c and d.
+        assert!(
+            !names.iter().any(|g| g.iter().any(|n| n.contains("flat"))),
+            "{names:?}"
+        );
+        assert!(
+            !names.iter().any(|g| g.contains(&"y/b".to_string())),
+            "{names:?}"
+        );
+        assert_eq!(names.len(), 1, "{names:?}");
+    }
+
+    #[test]
+    fn variance_tells_blank_from_a_chart() {
+        let flat = image::GrayImage::from_pixel(64, 64, image::Luma([128]));
+        assert!(grey_variance(&flat) < MIN_SIMILAR_VARIANCE);
+        let chart = image::GrayImage::from_fn(60, 40, |x, y| {
+            let c = amb_testkit::patterns::COLORCHECKER_SRGB8[((y / 10) * 6 + x / 10) as usize];
+            image::Luma([((u32::from(c[0]) + u32::from(c[1]) + u32::from(c[2])) / 3) as u8])
+        });
+        assert!(
+            grey_variance(&chart) > 10.0 * MIN_SIMILAR_VARIANCE,
+            "{}",
+            grey_variance(&chart)
+        );
+    }
+
+    #[test]
+    fn same_size_files_with_different_ends_are_not_read_whole() {
+        let dir = std::env::temp_dir().join(format!("amb-dup-quick-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |name: &str, tail: u8| {
+            let mut bytes = vec![7u8; 300 * 1024];
+            *bytes.last_mut().unwrap() = tail;
+            let p = dir.join(name);
+            std::fs::write(&p, bytes).unwrap();
+            p
+        };
+        let photos = vec![make("a.nef", 1), make("b.nef", 2), make("c.nef", 1)];
+        let catalog = Catalog::in_memory();
+        let groups = find(&catalog, &photos, Options::default(), &|_| None, &|_, _| {});
+        let prints = catalog.prints(&photos);
+        let _ = std::fs::remove_dir_all(&dir);
+        let prints: Vec<Print> = prints.into_iter().map(Option::unwrap).collect();
+        assert!(prints.iter().all(|p| p.quick.is_some()));
+        assert!(prints[1].sha256.is_none(), "b has no twin: not read whole");
+        assert!(prints[0].sha256.is_some() && prints[0].sha256 == prints[2].sha256);
+        let same: Vec<&Group> = groups.iter().filter(|g| g.kind == Kind::Same).collect();
+        assert_eq!(same.len(), 1);
+        assert_eq!(same[0].photos.len(), 2);
+    }
+
+    #[test]
     fn fingerprints_see_alike_pictures() {
         let img = image::GrayImage::from_fn(200, 150, |x, y| {
             image::Luma([((x * 7 + y * 3) % 256) as u8])
@@ -479,5 +700,81 @@ mod tests {
         assert!((dhash(&img) ^ dhash(&other)).count_ones() > 12);
         let blurred = image::imageops::blur(&img, 3.0);
         assert!(sharpness(&img) > sharpness(&blurred));
+    }
+
+    /// `cargo test -p amb-library bench_ -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing, not a check"]
+    fn bench_group_100k() {
+        let n: usize = std::env::var("AMB_BENCH_N")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(100_000);
+        let photos: Vec<PathBuf> = (0..n)
+            .map(|i| PathBuf::from(format!("d{}/img{i}.nef", i / 500)))
+            .collect();
+        // Bursts of five, a second apart, then half a minute.
+        let records: Vec<Record> = (0..n)
+            .map(|i| {
+                let s = (i / 5) * 35 + (i % 5);
+                record(
+                    &format!(
+                        "2026-01-{:02} {:02}:{:02}:{:02}",
+                        1 + s / 86_400 % 28,
+                        s / 3600 % 24,
+                        s / 60 % 60,
+                        s % 60
+                    ),
+                    0,
+                )
+            })
+            .collect();
+        let mut x = 0x9e37_79b9_7f4a_7c15u64;
+        let prints: Vec<Print> = (0..n)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                Print {
+                    dhash: Some(x),
+                    sharpness: Some(0.5),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        let sizes = vec![10; n];
+        let t = std::time::Instant::now();
+        let groups = group(&photos, &records, &prints, &sizes, Options::default());
+        eprintln!(
+            "group {n} photos: {:?}, {} groups",
+            t.elapsed(),
+            groups.len()
+        );
+    }
+
+    #[test]
+    #[ignore = "timing, not a check"]
+    fn bench_find_2000_same_size_files() {
+        let dir = std::env::temp_dir().join(format!("amb-bench-hash-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photos: Vec<PathBuf> = (0..2000)
+            .map(|i| {
+                let mut bytes = vec![7u8; 600 * 1024];
+                let tail = bytes.len() - 8;
+                bytes[tail..].copy_from_slice(&(i as u64).to_le_bytes());
+                let p = dir.join(format!("img{i}.nef"));
+                std::fs::write(&p, bytes).unwrap();
+                p
+            })
+            .collect();
+        let catalog = Catalog::in_memory();
+        let t = std::time::Instant::now();
+        let groups = find(&catalog, &photos, Options::default(), &|_| None, &|_, _| {});
+        eprintln!(
+            "find 2000 same-size files: {:?}, {} groups",
+            t.elapsed(),
+            groups.len()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

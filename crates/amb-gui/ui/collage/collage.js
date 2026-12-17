@@ -108,7 +108,7 @@ async function exportBatch() {
       while (queue.length) {
         const [p, i] = queue.shift();
         try {
-          const r = await smallImage(p.path);
+          const r = await smallSize(p.path);
           shapes[i] = r.w / r.h;
         } catch {
           shapes[i] = 1.5;
@@ -333,7 +333,7 @@ async function collageFlow() {
     // Edits made since the canvas last showed a photo.
     for (const path of [ui.info?.path, collage.editing]) {
       if (!path) continue;
-      collage.big.delete(path);
+      collageForgetBig(path);
       const p = trayPhoto(path);
       if (p && path === collage.editing) p.edited = true;
     }

@@ -54,13 +54,38 @@ function blobUrl(buf) {
   return URL.createObjectURL(new Blob([new Uint8Array(buf)], { type: "image/jpeg" }));
 }
 
-function measure(url) {
+// The picture's size. With `keep` false the caller needs only the size, so the URL is freed.
+function measure(url, keep = true) {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => resolve({ url, w: img.naturalWidth, h: img.naturalHeight });
-    img.onerror = () => reject(new Error("not an image"));
+    img.onload = () => {
+      if (!keep) URL.revokeObjectURL(url);
+      resolve({ url, w: img.naturalWidth, h: img.naturalHeight });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("not an image"));
+    };
     img.src = url;
   });
+}
+
+// Free a picture entry's URL (a `collage.big` promise or a `collage.small` value).
+function collageFree(entry) {
+  Promise.resolve(entry).then((r) => r?.url && URL.revokeObjectURL(r.url), () => {});
+}
+
+// Forget a photo's canvas picture and free its memory.
+function collageForgetBig(path) {
+  collageFree(collage.big.get(path));
+  collage.big.delete(path);
+}
+
+// The size of a tray photo's thumbnail, without keeping the picture (Batch looks at every photo).
+async function smallSize(path) {
+  const known = collage.small.get(path);
+  if (known) return known;
+  return measure(blobUrl(await invoke("thumbnail", { path, edge: COLLAGE_THUMB })), false);
 }
 
 function trayPhoto(path) {
@@ -73,7 +98,7 @@ function collageImage(path) {
     const edited = path === ui.info?.path || trayPhoto(path)?.edited;
     const p = invoke(edited ? "edited_thumbnail" : "thumbnail", { path, edge: COLLAGE_BIG })
       .then((buf) => measure(blobUrl(buf)));
-    p.catch(() => collage.big.delete(path));
+    p.catch(() => collage.big.delete(path)); // measure() freed the URL
     collage.big.set(path, p);
   }
   return collage.big.get(path);

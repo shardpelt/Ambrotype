@@ -220,6 +220,10 @@ function syncExportForm() {
 // ---------------------------------------------------------------- tray
 
 function setTray(photos, append = false) {
+  if (!append) {
+    for (const small of collage.small.values()) collageFree(small);
+    collage.small.clear();
+  }
   const seen = new Set(append ? collage.tray.map((p) => p.path) : []);
   const add = photos.filter((p) => !seen.has(p.path) && seen.add(p.path));
   collage.tray = append ? [...collage.tray, ...add] : add;

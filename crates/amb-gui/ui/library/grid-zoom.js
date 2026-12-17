@@ -11,9 +11,16 @@ const LIB_ZOOM_STEP = 1.25;       // Ctrl + / −: one step
 const libGridShowing = () => lib.on && cull.view === "grid";
 
 // A photo's place in the grid's cells (folder tiles come first), or -1.
+// One step, not a scan: the Map of `lib.shown` is rebuilt when the list is replaced or changes length.
+const shownIndex = {};
 function libGridIndex(path) {
-  const i = lib.shown.findIndex((p) => p.path === path);
-  return i < 0 ? -1 : i + (lib.dirs ?? []).length;
+  if (shownIndex.of !== lib.shown || shownIndex.n !== lib.shown.length) {
+    shownIndex.of = lib.shown;
+    shownIndex.n = lib.shown.length;
+    shownIndex.map = new Map(lib.shown.map((p, i) => [p.path, i]));
+  }
+  const i = shownIndex.map.get(path);
+  return i === undefined ? -1 : i + (lib.dirs ?? []).length;
 }
 
 // How far below the grid's top edge a photo's cell starts, or null.

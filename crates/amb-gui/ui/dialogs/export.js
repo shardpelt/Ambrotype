@@ -481,7 +481,7 @@ async function exportFlow(batch = null, master = "") {
   } catch (e) {
     // A toast is gone in 6 seconds and the export dialog is closed: the reason stays until OK.
     $("busy").hidden = true;
-    $("export-error-text").textContent = tError(String(e));
+    lineError($("export-error-text"), e);
     await askDialog($("export-error-dialog"));
   } finally {
     $("busy").hidden = true;

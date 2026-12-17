@@ -108,7 +108,7 @@ async function planFiles() {
   } catch (e) {
     if (seq !== org.seq) return;
     org.plan = [];
-    $("files-summary").textContent = String(e);
+    lineError($("files-summary"), e);
     $("files-list").replaceChildren();
     return;
   }
@@ -256,7 +256,7 @@ async function missingFlow() {
     $("missing-list").replaceChildren(...missing.slice(0, 300).map((p) => el("div", { class: "files-row", translate: "no" }, p)));
     $("missing-look").disabled = !missing.length;
   } catch (e) {
-    $("missing-status").textContent = String(e);
+    lineError($("missing-status"), e);
   }
 }
 

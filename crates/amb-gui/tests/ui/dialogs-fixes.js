@@ -136,4 +136,4 @@ await t.step("a failed export keeps its reason in a dialog until OK", async () =
     $("export-error-dialog").close("ok");
     await flow;
   } finally { restore(); }
-});
+}, { expectError: /disk full/ });

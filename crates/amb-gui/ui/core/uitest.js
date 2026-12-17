@@ -97,15 +97,22 @@ async function runUiTest(test) {
   let outside = null;
   // An error the editor shows (showError goes through toast) fails the run.
   const realToast = window.toast;
+  const seeError = (text) => {
+    if (phase === "cleanup") { cleanupError ??= text; fail(`error shown in a cleanup: ${text}`); }
+    else if (phase === "outside") { outside ??= text; fail(`error shown: ${text}`); }
+    else if (!expectError) fail(`error shown: ${text}`);
+    else if (expectError.test(text)) matched++;
+    else fail(`unexpected error shown: ${text}`);
+  };
   window.toast = (text, error = false) => {
-    if (error) {
-      if (phase === "cleanup") { cleanupError ??= text; fail(`error shown in a cleanup: ${text}`); }
-      else if (phase === "outside") { outside ??= text; fail(`error shown: ${text}`); }
-      else if (!expectError) fail(`error shown: ${text}`);
-      else if (expectError.test(text)) matched++;
-      else fail(`unexpected error shown: ${text}`);
-    }
+    if (error) seeError(text);
     return realToast(text, error);
+  };
+  // An error in a dialog's own line (lineError) counts the same.
+  const realLineError = window.lineError;
+  window.lineError = (line, e) => {
+    seeError(tError(String(e)));
+    return realLineError(line, e);
   };
   let ran = 0;
   let stepFailed = false;

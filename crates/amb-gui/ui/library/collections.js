@@ -353,7 +353,7 @@ async function editSmartCollection(name) {
       await loadCollections();
       await showSmartCollection(collection.name);
     } catch (err) {
-      $("smart-error").textContent = String(err);
+      lineError($("smart-error"), err);
     }
   };
   dlg.showModal();

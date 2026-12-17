@@ -72,6 +72,12 @@ function showError(e) {
   toast(tError(String(e)), true);
 }
 
+// An error from a command, in a dialog's own status line. The one way an error reaches
+// a line, so the UI tests see it like a toast.
+function lineError(line, e) {
+  line.textContent = tError(String(e));
+}
+
 // Run `fn` with `button` disabled; an error shows in `line` (the dialog's status line).
 // Gives true when `fn` finished, false when it threw.
 async function withBusy(button, line, fn) {
@@ -80,7 +86,7 @@ async function withBusy(button, line, fn) {
     await fn();
     return true;
   } catch (e) {
-    line.textContent = tError(String(e));
+    lineError(line, e);
     return false;
   } finally {
     button.disabled = false;
@@ -101,7 +107,7 @@ async function withStop(button, line, kind, fn) {
     await fn();
     return true;
   } catch (e) {
-    line.textContent = tError(String(e));
+    lineError(line, e);
     return false;
   } finally {
     button.removeEventListener("click", stop, true);

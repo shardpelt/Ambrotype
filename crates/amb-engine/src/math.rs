@@ -169,3 +169,57 @@ pub(crate) fn points(table: &[(f64, f64)], x: f64) -> f64 {
         None => last.1,
     }
 }
+
+/// Sums over rectangles, for box means.
+pub(crate) struct Integral {
+    w: usize,
+    h: usize,
+    s: Vec<f64>,
+}
+
+impl Integral {
+    pub(crate) fn new(f: &[f32], w: usize, h: usize) -> Integral {
+        let mut s = vec![0.0f64; (w + 1) * (h + 1)];
+        for y in 0..h {
+            let mut row = 0.0;
+            for x in 0..w {
+                row += f[y * w + x] as f64;
+                s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1] + row;
+            }
+        }
+        Integral { w, h, s }
+    }
+
+    /// The sum and count over the square of half-side `r` around (x, y),
+    /// cut at the edges.
+    pub(crate) fn square(&self, x: usize, y: usize, r: usize) -> (f64, f64) {
+        let (x0, y0) = (x.saturating_sub(r), y.saturating_sub(r));
+        let (x1, y1) = ((x + r + 1).min(self.w), (y + r + 1).min(self.h));
+        let at = |x: usize, y: usize| self.s[y * (self.w + 1) + x];
+        (
+            at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0),
+            ((x1 - x0) * (y1 - y0)) as f64,
+        )
+    }
+
+    pub(crate) fn ring_mean(&self, x: usize, y: usize, outer: usize, inner: usize) -> f64 {
+        let (so, no) = self.square(x, y, outer);
+        let (si, ni) = self.square(x, y, inner);
+        (so - si) / (no - ni).max(1.0)
+    }
+}
+
+#[cfg(test)]
+mod integral_tests {
+    use super::Integral;
+
+    #[test]
+    fn ring_mean_of_a_flat_plane_is_the_plane_and_edges_are_cut() {
+        let plane = vec![0.25f32; 20 * 10];
+        let t = Integral::new(&plane, 20, 10);
+        for (x, y) in [(0, 0), (10, 5), (19, 9)] {
+            assert!((t.ring_mean(x, y, 4, 1) - 0.25).abs() < 1e-12);
+        }
+        assert_eq!(t.square(0, 0, 2), (0.25 * 9.0, 9.0));
+    }
+}

@@ -46,11 +46,14 @@ pub struct Photo {
     /// For a virtual copy, the photo it is a copy of.
     pub master: Option<i64>,
     pub info: PhotoInfo,
-    /// The catalogue's XMP for the photo (metadata, and an older copy of
-    /// the develop settings).
-    pub xmp: Option<String>,
-    /// The develop settings, as a Lua table (`s = { Exposure2012 = 0.5, … }`).
-    pub develop: Option<String>,
+    /// The row of `Adobe_AdditionalMetadata` holding the catalogue's XMP for
+    /// the photo (metadata, and an older copy of the develop settings). Only
+    /// the row is kept: the text, 10 to 50 KB a photo, is read by [`texts`]
+    /// when it is needed.
+    pub xmp_row: Option<i64>,
+    /// The row of `Adobe_imageDevelopSettings` holding the develop settings,
+    /// as a Lua table (`s = { Exposure2012 = 0.5, … }`).
+    pub develop_row: Option<i64>,
     /// When Lightroom last changed the photo (`touchTime`, seconds since
     /// 2001-01-01); none when the catalogue has no such column.
     pub touched: Option<f64>,
@@ -83,11 +86,7 @@ pub fn read(catalog: &Path) -> Result<Contents, String> {
     if !catalog.is_file() {
         return Err(format!("{}: no such file", catalog.display()));
     }
-    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
-        | OpenFlags::SQLITE_OPEN_URI
-        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let db = Connection::open_with_flags(uri(catalog), flags)
-        .map_err(|e| format!("{}: {e}", catalog.display()))?;
+    let db = open_db(catalog)?;
     let not_lr = |e: rusqlite::Error| {
         format!(
             "{}: not a Lightroom Classic catalogue we can read ({e})",
@@ -194,13 +193,14 @@ pub fn read(catalog: &Path) -> Result<Contents, String> {
             }
         }
     };
+    // Rows, not texts: a blank text is no row (see `texts`).
     each(
-        "SELECT image, xmp FROM Adobe_AdditionalMetadata",
-        &mut |p, row| p.xmp = text(&row[0]).filter(|x| !x.trim().is_empty()),
+        "SELECT image, id_local FROM Adobe_AdditionalMetadata WHERE trim(xmp) <> ''",
+        &mut |p, row| p.xmp_row = integer(&row[0]),
     );
     each(
-        "SELECT image, text FROM Adobe_imageDevelopSettings",
-        &mut |p, row| p.develop = text(&row[0]).filter(|x| !x.trim().is_empty()),
+        "SELECT image, id_local FROM Adobe_imageDevelopSettings WHERE trim(text) <> ''",
+        &mut |p, row| p.develop_row = integer(&row[0]),
     );
     each(
         "SELECT ki.image, k.name FROM AgLibraryKeywordImage ki
@@ -402,8 +402,9 @@ pub struct PlannedPhoto {
     /// when the catalogue doesn't say.
     #[serde(skip)]
     pub(crate) touched: Option<i64>,
+    /// The catalogue's own record of the photo, without its texts.
     #[serde(skip)]
-    pub(crate) text: String,
+    pub(crate) source: Photo,
 }
 
 /// A collection to make (or add to).
@@ -423,6 +424,9 @@ pub struct Plan {
     pub collections: Vec<PlannedCollection>,
     pub smart_collections: Vec<String>,
     pub warnings: Vec<String>,
+    /// The catalogue the photos' texts are read from, one at a time.
+    #[serde(skip)]
+    catalog: PathBuf,
 }
 
 impl Plan {
@@ -433,10 +437,43 @@ impl Plan {
 
 /// Read `catalog` and work out what to write.
 pub fn plan(catalog: &Path, options: &Options) -> Result<Plan, String> {
-    Ok(plan_contents(read(catalog)?, options))
+    plan_contents(catalog, read(catalog)?, options)
 }
 
-pub(crate) fn plan_contents(contents: Contents, options: &Options) -> Plan {
+/// Open `catalog` read-only, as [`read`] does.
+pub(crate) fn open_db(catalog: &Path) -> Result<Connection, String> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
+        | OpenFlags::SQLITE_OPEN_URI
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    Connection::open_with_flags(uri(catalog), flags)
+        .map_err(|e| format!("{}: {e}", catalog.display()))
+}
+
+/// The sidecar text for `photo` (and what went wrong reading a part of it),
+/// read from the catalogue now: one photo's two texts at a time, by row.
+pub(crate) fn photo_text(db: &Connection, photo: &Photo) -> (String, Option<String>) {
+    let get = |sql: &str, row: Option<i64>| -> Option<String> {
+        let row = row?;
+        db.query_row(sql, [row, photo.id], |r| r.get::<_, Sql>(0))
+            .ok()
+            .and_then(|v| text(&v))
+            .filter(|x| !x.trim().is_empty())
+    };
+    // The `image` check keeps a catalogue rewritten since it was read from
+    // giving another photo's text.
+    let xmp = get(
+        "SELECT xmp FROM Adobe_AdditionalMetadata WHERE id_local = ?1 AND image = ?2",
+        photo.xmp_row,
+    );
+    let develop = get(
+        "SELECT text FROM Adobe_imageDevelopSettings WHERE id_local = ?1 AND image = ?2",
+        photo.develop_row,
+    );
+    sidecar_text(&photo.info, xmp.as_deref(), develop.as_deref())
+}
+
+fn plan_contents(catalog: &Path, contents: Contents, options: &Options) -> Result<Plan, String> {
+    let db = open_db(catalog)?;
     let remap = |p: &str| -> PathBuf {
         for (from, to) in &options.remap {
             if let Some(rest) = p.strip_prefix(from.as_str()) {
@@ -476,7 +513,6 @@ pub(crate) fn plan_contents(contents: Contents, options: &Options) -> Plan {
                 file.clone()
             },
         );
-        let (text, problem) = sidecar_text(p);
         let action = if !file.is_file() {
             "missing"
         } else if sidecar.exists() {
@@ -484,6 +520,8 @@ pub(crate) fn plan_contents(contents: Contents, options: &Options) -> Plan {
         } else {
             "write"
         };
+        // The texts are read to find a problem and to compare, then dropped.
+        let (text, problem) = photo_text(&db, p);
         let differs = action == "keep" && settings_differ(&sidecar, &text);
         photos.push(PlannedPhoto {
             photo: file,
@@ -492,7 +530,7 @@ pub(crate) fn plan_contents(contents: Contents, options: &Options) -> Plan {
             problem,
             differs,
             touched: p.touched.and_then(touch_nanos),
-            text,
+            source: p.clone(),
         });
     }
 
@@ -523,13 +561,14 @@ pub(crate) fn plan_contents(contents: Contents, options: &Options) -> Plan {
             }
         })
         .collect();
-    Plan {
+    Ok(Plan {
         version: contents.version,
         photos,
         collections,
         smart_collections: contents.smart_collections,
         warnings: contents.warnings,
-    }
+        catalog: catalog.to_path_buf(),
+    })
 }
 
 /// Whether the develop settings in the sidecar `path` are not those of
@@ -556,28 +595,29 @@ fn copy_path(photo: &Path, n: u32) -> PathBuf {
 
 /// The sidecar for a photo: the catalogue's XMP (for its metadata), with
 /// the develop settings and library state from the catalogue's tables.
-fn sidecar_text(p: &Photo) -> (String, Option<String>) {
-    let base = p.xmp.as_deref().unwrap_or("");
+fn sidecar_text(
+    info: &PhotoInfo,
+    xmp: Option<&str>,
+    develop: Option<&str>,
+) -> (String, Option<String>) {
+    let base = xmp.unwrap_or("");
     let mut problem = None;
-    let mut settings = p
-        .develop
-        .as_deref()
-        .and_then(|lua| match develop_settings(lua) {
-            Ok(s) => Some(s),
-            Err(e) => {
-                problem = Some(format!("develop settings: {e}"));
-                None
-            }
-        });
+    let mut settings = develop.and_then(|lua| match develop_settings(lua) {
+        Ok(s) => Some(s),
+        Err(e) => {
+            problem = Some(format!("develop settings: {e}"));
+            None
+        }
+    });
     if settings.is_none() && !base.trim().is_empty() {
         settings = amb_presets::xmp::parse_crs(base).ok();
     }
     let settings = settings.unwrap_or_default();
-    match sidecar::merge_with_info(base, &settings, Some(&p.info)) {
+    match sidecar::merge_with_info(base, &settings, Some(info)) {
         Ok(text) => (text, problem),
         // The catalogue's XMP is damaged: the settings and state alone.
         Err(e) => (
-            sidecar::merge_with_info("", &settings, Some(&p.info)).unwrap_or_default(),
+            sidecar::merge_with_info("", &settings, Some(info)).unwrap_or_default(),
             Some(format!("catalogue XMP: {e}")),
         ),
     }
@@ -613,13 +653,22 @@ pub struct Report {
 /// A sidecar that has appeared since the plan is kept.
 pub fn apply(plan: &Plan, collections_dir: &Path) -> Report {
     let mut report = Report::default();
+    let db = open_db(&plan.catalog);
     for p in &plan.photos {
         match p.action {
             "missing" => report.missing += 1,
-            "write" if !p.sidecar.exists() => match sidecar::write_atomic(&p.sidecar, &p.text) {
-                Ok(()) => report.written += 1,
-                Err(e) => report.errors.push(e.to_string()),
-            },
+            "write" if !p.sidecar.exists() => {
+                // Built and written here, one photo at a time.
+                let written = match &db {
+                    Ok(db) => sidecar::write_atomic(&p.sidecar, &photo_text(db, &p.source).0)
+                        .map_err(|e| e.to_string()),
+                    Err(e) => Err(e.clone()),
+                };
+                match written {
+                    Ok(()) => report.written += 1,
+                    Err(e) => report.errors.push(e),
+                }
+            }
             _ => {
                 report.kept += 1;
                 if p.differs {
@@ -896,6 +945,96 @@ pub(crate) mod tests {
         assert!(write_sample(&catalog, &[]).is_err(), "never over a file");
     }
 
+    /// Peak resident memory of this process (kB), from /proc.
+    fn peak_kb() -> u64 {
+        std::fs::read_to_string("/proc/self/status")
+            .unwrap()
+            .lines()
+            .find_map(|l| l.strip_prefix("VmHWM:"))
+            .and_then(|v| v.trim().trim_end_matches("kB").trim().parse().ok())
+            .unwrap()
+    }
+
+    /// `cargo test -p amb-library --lib -- --ignored --nocapture a_big_catalogue`:
+    /// peak memory of reading and planning 100k photos with 30 KB of text each.
+    #[test]
+    #[ignore = "measures: builds a 100k-photo catalogue (about 3 GB on disk)"]
+    fn a_big_catalogue_is_read_in_little_memory() {
+        let dir = temp("big");
+        let photo = dir.join("photos/2024/a.dng");
+        std::fs::write(&photo, b"x").unwrap();
+        let catalog = dir.join("Big.lrcat");
+        write_sample(&catalog, std::slice::from_ref(&photo)).unwrap();
+        let db = Connection::open(&catalog).unwrap();
+        let xmp = format!(
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\" crs:Exposure2012=\"+1.00\" crs:Pad=\"{}\"/></rdf:RDF></x:xmpmeta>",
+            "x".repeat(20_000)
+        );
+        let develop = format!(
+            "s = {{ Exposure2012 = 1, Pad = \"{}\", }}",
+            "y".repeat(10_000)
+        );
+        db.execute_batch("BEGIN").unwrap();
+        for id in 2..=100_000i64 {
+            db.execute(
+                "INSERT INTO AgLibraryFile (id_local, baseName, extension, folder, idx_filename) VALUES (?1, ?2, 'dng', 1, ?2)",
+                rusqlite::params![id, format!("p{id}")],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO Adobe_images (id_local, rating, rootFile) VALUES (?1, 3.0, ?1)",
+                [id],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO Adobe_AdditionalMetadata (image, xmp) VALUES (?1, ?2)",
+                rusqlite::params![id, xmp],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO Adobe_imageDevelopSettings (image, text) VALUES (?1, ?2)",
+                rusqlite::params![id, develop],
+            )
+            .unwrap();
+        }
+        db.execute_batch("COMMIT").unwrap();
+        drop(db);
+        let start = peak_kb();
+        let t = std::time::Instant::now();
+        let n = read(&catalog).unwrap().photos.len();
+        eprintln!(
+            "read: {n} photos, peak {} MB above start, {:?}",
+            (peak_kb() - start) / 1024,
+            t.elapsed()
+        );
+        let t = std::time::Instant::now();
+        let planned = plan(&catalog, &Options::default()).unwrap().photos.len();
+        eprintln!(
+            "plan: {} photos, peak {} MB above start, {:?}",
+            planned,
+            (peak_kb() - start) / 1024,
+            t.elapsed()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A plan holds ids, rows, paths and small info, never a photo's text:
+    /// `Photo` has no text field, and this fails to compile if one is added.
+    #[test]
+    fn a_plan_holds_no_xmp_text() {
+        let Photo {
+            id: _,
+            path: _,
+            master: _,
+            info: _,
+            xmp_row: _,
+            develop_row: _,
+            touched: _,
+        } = Photo::default();
+        let planned: Option<PlannedPhoto> = None;
+        let _: Option<Photo> = planned.map(|p| p.source);
+    }
+
     #[test]
     fn a_kept_sidecar_with_older_settings_is_listed() {
         let dir = temp("differs");
@@ -906,13 +1045,12 @@ pub(crate) mod tests {
         let catalog = catalogue(&dir, &photos);
         let first = plan(&catalog, &Options::default()).unwrap();
         let text_of = |name: &str| {
-            first
+            let p = first
                 .photos
                 .iter()
                 .find(|p| p.sidecar.ends_with(name))
-                .unwrap()
-                .text
-                .clone()
+                .unwrap();
+            photo_text(&open_db(&catalog).unwrap(), &p.source).0
         };
         // One sidecar is the catalogue's, one an older edit, one has none.
         std::fs::write(

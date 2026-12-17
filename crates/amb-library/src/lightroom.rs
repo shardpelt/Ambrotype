@@ -111,11 +111,12 @@ pub struct Opened {
     /// The catalogue file's modified time (nanoseconds) when read.
     #[serde(skip)]
     modified: i64,
-    /// Each photo's sidecar text and the time (nanoseconds) the catalogue's
+    /// Each photo's record (without its texts, which are read from the
+    /// catalogue when asked for) and the time (nanoseconds) the catalogue's
     /// copy is from, by its sidecar's path: the photo's own `touchTime`, or
     /// the catalogue file's when it has none.
     #[serde(skip)]
-    sidecars: HashMap<PathBuf, (String, i64)>,
+    sidecars: HashMap<PathBuf, (crate::lrcat::Photo, i64)>,
 }
 
 /// Read `catalogue` for showing in place.
@@ -140,7 +141,7 @@ pub fn open(catalogue: &Path) -> Result<Opened, String> {
         if let Some(dir) = p.photo.parent() {
             *folders.entry(dir.to_path_buf()).or_default() += 1;
         }
-        sidecars.insert(p.sidecar, (p.text, p.touched.unwrap_or(modified)));
+        sidecars.insert(p.sidecar, (p.source, p.touched.unwrap_or(modified)));
     }
     let name = catalogue
         .file_stem()
@@ -285,9 +286,10 @@ impl Catalogues {
     pub fn lookup(&self, sidecar: &Path) -> Option<amb_presets::linked::Linked> {
         for (_, opened) in self.all() {
             let Ok(o) = opened else { continue };
-            if let Some((xmp, modified)) = o.sidecars.get(sidecar) {
+            if let Some((photo, modified)) = o.sidecars.get(sidecar) {
+                let db = crate::lrcat::open_db(&o.catalogue).ok()?;
                 return Some(amb_presets::linked::Linked {
-                    xmp: xmp.clone(),
+                    xmp: crate::lrcat::photo_text(&db, photo).0,
                     modified: *modified,
                 });
             }

@@ -550,8 +550,16 @@ impl Session {
     /// Write the develop settings to the photo's XMP sidecar (keeping the
     /// sidecar's other metadata, like Lightroom's "Save Metadata to File").
     pub fn save_sidecar(&mut self) -> Result<String, String> {
+        // The copy read at open is only for a first sidecar (the photo's own
+        // packet must reach it); once the file exists its rating and keywords
+        // are read from disk, so another writer's change isn't undone.
+        let base = if self.sidecar.exists() {
+            None
+        } else {
+            self.base_xmp.as_deref()
+        };
         self.state
-            .save_merged(&self.sidecar, self.base_xmp.as_deref())
+            .save_merged(&self.sidecar, base)
             .map_err(|e| e.to_string())?;
         self.base_xmp = std::fs::read_to_string(&self.sidecar).ok();
         self.saved = self.state.settings().clone();

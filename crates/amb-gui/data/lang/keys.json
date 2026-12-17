@@ -29,6 +29,7 @@
   "index.html"
  ],
  "+{n} more": [
+  "core/photo-row.js",
   "dialogs/hub.js"
  ],
  "+{stops}": [
@@ -6825,6 +6826,12 @@
  ],
  "Show it the photo": [
   "index.html"
+ ],
+ "Show more ({n} more groups)": [
+  "library/duplicates.js"
+ ],
+ "Show more ({n} more guesses)": [
+  "library/guess-places.js"
  ],
  "Show only the first folder": [
   "index.html"

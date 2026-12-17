@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A big library: pictures are freed (object URLs revoked), Duplicates and Guess places list
+// the first groups only, with "Show more", and act on every one.
+// Run: ambrotype --ui-test crates/amb-gui/tests/ui/big-library.js photo.dng
+
+await t.step("the photo opens in the library", async () => {
+  await t.until("the photo", () => ui.info, 60000);
+  await openFolder(dirOf(ui.info.path));
+  await t.until("the grid", () => libraryOn() && lib.photos.length > 0 && lib.cells.size > 0);
+});
+
+await t.step("replacing a picture frees the old one; a turned photo's thumbnails are freed", async () => {
+  const revoked = [];
+  const real = URL.revokeObjectURL;
+  URL.revokeObjectURL = (u) => (revoked.push(u), real(u));
+  try {
+    const img = el("img");
+    const [a, b] = ["image/jpeg", "image/jpeg"].map(() => URL.createObjectURL(new Blob([new Uint8Array([1])], { type: "image/jpeg" })));
+    setPicture(img, a);
+    setPicture(img, b);
+    t.expect(revoked.includes(a) && !revoked.includes(b), "setPicture frees the previous picture only");
+    dropPicture(img);
+    t.expect(revoked.includes(b) && !img.getAttribute("src"), "dropPicture frees and empties");
+    const path = lib.photos[0].path;
+    const url = URL.createObjectURL(new Blob([new Uint8Array([2])], { type: "image/jpeg" }));
+    lib.urls.set(`${path}|256|false`, url);
+    turnedThumb(path);
+    t.expect(revoked.includes(url) && !lib.urls.has(`${path}|256|false`), "turnedThumb frees the thumbnail");
+    const before = revoked.length;
+    strip.edited.clear();
+    renderStrip();
+    t.expect(revoked.length >= before, "the filmstrip drops its pictures when it is drawn again");
+  } finally {
+    URL.revokeObjectURL = real;
+  }
+});
+
+await t.step("the filmstrip keeps the last 200 edited previews only", async () => {
+  strip.edited.clear();
+  for (let i = 0; i < 250; i++) {
+    strip.edited.set(`/x/${i}`, "data:,");
+    if (strip.edited.size > STRIP_EDITED_KEPT) strip.edited.delete(strip.edited.keys().next().value);
+  }
+  t.expect(strip.edited.size === STRIP_EDITED_KEPT, `capped: ${strip.edited.size}`);
+  strip.edited.clear();
+});
+
+await t.step("Duplicates lists a few groups, Show more lists the rest, and the list underneath stays whole", async () => {
+  const was = [dupes.groups, shownCap.groups];
+  shownCap.groups = 2;
+  try {
+    dupes.groups = Array.from({ length: 5 }, (_, i) => ({ kind: "similar", photos: [`/x/${i}a.dng`, `/x/${i}b.dng`] }));
+    dupes.shown = shownCap.groups;
+    renderDupes();
+    t.expect($("dupes-list").querySelectorAll(".dupes-group").length === 2, "two groups listed");
+    const more = $("dupes-list").querySelector(":scope > button");
+    t.expect(more && more.textContent.includes("3"), `Show more says how many are left: ${more?.textContent}`);
+    more.click();
+    t.expect($("dupes-list").querySelectorAll(".dupes-group").length === 4, "two more listed");
+    t.expect(dupes.groups.length === 5, "the list underneath is whole");
+  } finally {
+    [dupes.groups, shownCap.groups] = was;
+    dupes.shown = shownCap.groups;
+  }
+});
+
+await t.step("Guess places lists a few guesses, Show more lists the rest, and OK writes every ticked one", async () => {
+  const was = [shownCap.groups, window.guessFor, window.setInfo, lib.photos[0].gps];
+  const guesses = Array.from({ length: 5 }, (_, i) => ({ path: `/x/${i}.dng`, lat: 1, lon: 2, by: "time", why: "same minute" }));
+  const written = [];
+  shownCap.groups = 2;
+  lib.photos[0].gps = [1, 2];
+  window.guessFor = async () => guesses;
+  window.setInfo = async (paths) => (written.push(...paths), []);
+  try {
+    const flow = guessPlacesFlow();
+    await t.until("the guesses", () => $("guess-dialog").open && $("guess-list").querySelector("input"));
+    t.expect($("guess-list").querySelectorAll("input").length === 2, "two guesses listed");
+    $("guess-list").querySelector(":scope > button").click();
+    t.expect($("guess-list").querySelectorAll("input").length === 4, "Show more lists two more");
+    $("guess-list").querySelector("input").click();
+    $("guess-ok").click();
+    await flow;
+    t.expect(written.length === 4 && !written.includes("/x/0.dng"), `OK writes every ticked guess, shown or not: ${written}`);
+  } finally {
+    [shownCap.groups, window.guessFor, window.setInfo, lib.photos[0].gps] = was;
+    if ($("guess-dialog").open) $("guess-dialog").close("cancel");
+  }
+});

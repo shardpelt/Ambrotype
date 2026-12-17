@@ -6,7 +6,12 @@
 // photo kept can be changed by clicking another.
 "use strict";
 
-const dupes = { groups: [], scope: [] };
+// Groups (and, in Guess places, guesses) listed at first; "Show more" lists
+// the next ones. Actions still act on the whole list. A UI test lowers `groups`.
+const SHOWN_GROUPS = 200;
+const shownCap = { groups: SHOWN_GROUPS };
+
+const dupes = { groups: [], scope: [], shown: SHOWN_GROUPS };
 const DUPE_KINDS = { same: tKey("Same file"), similar: tKey("Alike"), burst: tKey("Burst") };
 
 function dupesScope() {
@@ -41,12 +46,13 @@ async function findDuplicates() {
       ? t("{groups}: {photos} you may not need", { groups: plural(dupes.groups.length, "group"), photos: plural(n, "photo") })
       : t("Nothing alike found.");
   });
+  dupes.shown = shownCap.groups;
   renderDupes();
 }
 
 function renderDupes() {
   const list = $("dupes-list");
-  list.replaceChildren(...dupes.groups.map((g, gi) => {
+  list.replaceChildren(...dupes.groups.slice(0, dupes.shown).map((g, gi) => {
     const row = el("div", { class: "dupes-group" });
     const head = el("div", { class: "dupes-head" });
     head.append(
@@ -101,6 +107,15 @@ function renderDupes() {
     row.append(head, strip);
     return row;
   }));
+  const hidden = dupes.groups.length - dupes.shown;
+  if (hidden > 0) {
+    const more = el("button", { type: "button", class: "small" }, t("Show more ({n} more groups)", { n: hidden }));
+    more.addEventListener("click", () => {
+      dupes.shown += shownCap.groups;
+      renderDupes();
+    });
+    list.append(more);
+  }
   $("dupes-stack-all").disabled = $("dupes-reject-all").disabled = !dupes.groups.length;
 }
 

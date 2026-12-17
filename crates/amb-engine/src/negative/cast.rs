@@ -26,14 +26,6 @@ pub(super) fn remove_cast(
     k: &NegativeStrengths,
 ) -> Analysis {
     let normal = normalise(samples, a);
-    const BIN: f64 = 0.02;
-    let key = |v: &[f64; 3]| {
-        (
-            ((v[0] - v[1]) / BIN).round() as i32,
-            ((v[2] - v[1]) / BIN).round() as i32,
-        )
-    };
-    let near = |a: (i32, i32), b: (i32, i32)| (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1;
     // Candidates: (green level, red offset, blue offset, pixels).
     let mut candidates: Vec<(f64, f64, f64, f64)> = Vec::new();
     for &at in &k.cast_at {
@@ -44,22 +36,12 @@ pub(super) fn remove_cast(
         if level.len() < 64 {
             continue;
         }
-        let mut counts = std::collections::BTreeMap::new();
-        for v in &level {
-            *counts.entry(key(v)).or_insert(0usize) += 1;
-        }
-        let around = |at: (i32, i32)| -> usize {
-            counts
-                .iter()
-                .filter(|(k, _)| near(**k, at))
-                .map(|(_, n)| n)
-                .sum()
-        };
+        let counts = colour_bins(&level);
         let enough = ((level.len() as f64 * k.cast_share).ceil() as usize).max(16);
         // Each colour shared widely enough, strongest first, one per patch.
         let mut bins: Vec<((i32, i32), usize)> = counts
             .keys()
-            .map(|b| (*b, around(*b)))
+            .map(|b| (*b, around(&counts, *b)))
             .filter(|(_, n)| *n >= enough)
             .collect();
         bins.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
@@ -72,7 +54,7 @@ pub(super) fn remove_cast(
                 continue;
             }
             taken.push(b);
-            let members: Vec<&&[f64; 3]> = level.iter().filter(|v| near(key(v), b)).collect();
+            let members: Vec<&&[f64; 3]> = level.iter().filter(|v| near(bin_key(v), b)).collect();
             let mut r: Vec<f64> = members.iter().map(|v| v[0] - v[1]).collect();
             let mut bl: Vec<f64> = members.iter().map(|v| v[2] - v[1]).collect();
             candidates.push((
@@ -158,14 +140,6 @@ pub(super) fn remove_cast(
 /// enough of them is left alone.
 pub(super) fn crossover(samples: &[[f64; 3]], a: &Analysis, k: &NegativeStrengths) -> Crossover {
     let normal = normalise(samples, a);
-    const BIN: f64 = 0.02;
-    let key = |v: &[f64; 3]| {
-        (
-            ((v[0] - v[1]) / BIN).round() as i32,
-            ((v[2] - v[1]) / BIN).round() as i32,
-        )
-    };
-    let near = |a: (i32, i32), b: (i32, i32)| (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1;
     let mut out = NO_CROSSOVER;
     for (j, &at) in k.crossover_at.iter().enumerate() {
         let level: Vec<&[f64; 3]> = normal
@@ -175,21 +149,11 @@ pub(super) fn crossover(samples: &[[f64; 3]], a: &Analysis, k: &NegativeStrength
         if level.len() < 64 {
             continue;
         }
-        let mut counts = std::collections::BTreeMap::new();
-        for v in &level {
-            *counts.entry(key(v)).or_insert(0usize) += 1;
-        }
-        let around = |at: (i32, i32)| -> usize {
-            counts
-                .iter()
-                .filter(|(k, _)| near(**k, at))
-                .map(|(_, n)| n)
-                .sum()
-        };
-        let Some(axis) = counts.keys().copied().max_by_key(|k| around(*k)) else {
+        let counts = colour_bins(&level);
+        let Some(axis) = counts.keys().copied().max_by_key(|k| around(&counts, *k)) else {
             continue;
         };
-        let grey: Vec<&&[f64; 3]> = level.iter().filter(|v| near(key(v), axis)).collect();
+        let grey: Vec<&&[f64; 3]> = level.iter().filter(|v| near(bin_key(v), axis)).collect();
         if grey.len() < level.len() / 20 {
             continue;
         }
@@ -206,6 +170,37 @@ pub(super) fn crossover(samples: &[[f64; 3]], a: &Analysis, k: &NegativeStrength
         }
     }
     out
+}
+
+/// Width of a colour bin: red and blue against green, in normalised levels.
+const BIN: f64 = 0.02;
+
+fn bin_key(v: &[f64; 3]) -> (i32, i32) {
+    (
+        ((v[0] - v[1]) / BIN).round() as i32,
+        ((v[2] - v[1]) / BIN).round() as i32,
+    )
+}
+
+fn near(a: (i32, i32), b: (i32, i32)) -> bool {
+    (a.0 - b.0).abs() <= 1 && (a.1 - b.1).abs() <= 1
+}
+
+/// How many pixels of `level` fall in each colour bin.
+fn colour_bins(level: &[&[f64; 3]]) -> std::collections::BTreeMap<(i32, i32), usize> {
+    let mut counts = std::collections::BTreeMap::new();
+    for v in level {
+        *counts.entry(bin_key(v)).or_insert(0usize) += 1;
+    }
+    counts
+}
+
+/// Pixels in the bin `at` and its eight neighbours (nine lookups, not a scan).
+fn around(counts: &std::collections::BTreeMap<(i32, i32), usize>, at: (i32, i32)) -> usize {
+    (-1..=1)
+        .flat_map(|dx| (-1..=1).map(move |dy| (at.0 + dx, at.1 + dy)))
+        .filter_map(|b| counts.get(&b))
+        .sum()
 }
 
 /// A layer's crossover curve: the level `v` where its neutral sits goes to
@@ -229,4 +224,30 @@ pub(super) fn uncross(v: f64, offsets: [f64; 3], at: [f64; 3]) -> f64 {
     let i = (1..5).find(|&i| v <= from[i]).unwrap_or(4);
     let t = (v - from[i - 1]) / (from[i] - from[i - 1]).max(1e-9);
     to[i - 1] + t * (to[i] - to[i - 1])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neighbour_lookup_equals_a_scan_of_every_bin() {
+        let level: Vec<[f64; 3]> = (0..2000u32)
+            .map(|i| {
+                let f = |n: u32| ((i.wrapping_mul(n) >> 3) % 40) as f64 * 0.013;
+                [f(7) + 0.3, 0.5, f(13) + 0.2]
+            })
+            .collect();
+        let refs: Vec<&[f64; 3]> = level.iter().collect();
+        let counts = colour_bins(&refs);
+        assert!(counts.len() > 50);
+        for &b in counts.keys() {
+            let scan: usize = counts
+                .iter()
+                .filter(|(k, _)| near(**k, b))
+                .map(|(_, n)| n)
+                .sum();
+            assert_eq!(around(&counts, b), scan);
+        }
+    }
 }

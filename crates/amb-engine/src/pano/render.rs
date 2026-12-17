@@ -87,8 +87,19 @@ pub struct Panorama {
     pub links: Vec<(usize, usize, usize)>,
 }
 
-/// Largest canvas rendered, in pixels; bigger panoramas are scaled down.
-const MAX_PIXELS: f64 = crate::MAX_PIXELS as f64;
+/// Largest canvas rendered, in pixels; bigger panoramas are scaled down. Set
+/// from memory, not from the picture limit: the canvas is one `f32` array
+/// held while every frame is still loaded, 120e6 x 3 x 4 B = about 1.4 GB.
+const MAX_PANO_PIXELS: f64 = 120e6;
+
+/// The factor on a canvas of `pixels` that brings it within the cap.
+fn cap_scale(pixels: f64) -> f64 {
+    if pixels > MAX_PANO_PIXELS {
+        (MAX_PANO_PIXELS / pixels).sqrt()
+    } else {
+        1.0
+    }
+}
 /// Rows per strip.
 const STRIP: usize = 512;
 
@@ -260,9 +271,7 @@ pub fn render(
     }
     let b = b.ok_or_else(|| unsupported("the frames can't be projected"))?;
     let pixels = (b[2] - b[0]) * (b[3] - b[1]);
-    if pixels > MAX_PIXELS {
-        proj.scale *= (MAX_PIXELS / pixels).sqrt();
-    }
+    proj.scale *= cap_scale(pixels);
     let k = proj.scale / aligned.focal;
     let (u0, v0) = (b[0] * k, b[1] * k);
     let width = ((b[2] - b[0]) * k).ceil() as usize + 1;
@@ -601,6 +610,14 @@ mod tests {
     use super::super::testing::{photograph, scene, turn};
     use super::super::{align, linalg};
     use super::*;
+
+    #[test]
+    fn a_canvas_past_the_memory_cap_is_scaled_to_fit_it() {
+        assert_eq!(cap_scale(MAX_PANO_PIXELS), 1.0);
+        let over = MAX_PANO_PIXELS + 1e6;
+        let k = cap_scale(over);
+        assert!(k < 1.0 && over * k * k <= MAX_PANO_PIXELS * 1.000001, "{k}");
+    }
 
     fn sweep(f: f64) -> Vec<CameraImage> {
         [

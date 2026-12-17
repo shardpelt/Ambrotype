@@ -25,6 +25,9 @@
 //! most similar surroundings and no defect in it, which a heal spot copies
 //! from (docs/design/dust.md).
 
+use crate::math::Integral;
+use rayon::prelude::*;
+
 /// The constants of the search, in pixels of a 4,000-pixel long side
 /// (scaled to the scan's size, down to half) or in natural-log units of
 /// luminance.
@@ -131,6 +134,23 @@ pub fn find(rgb: &[f32], w: usize, h: usize, dark: bool, k: &DustStrengths) -> V
     find_scaled(rgb, w, h, dark, k, scale_for(w, h))
 }
 
+/// `f` of each pixel's ring mean over `plane`; the summed-area table is
+/// freed on return, so the caller's peak keeps one table at a time.
+fn ring_map(
+    plane: &[f32],
+    w: usize,
+    h: usize,
+    outer: usize,
+    inner: usize,
+    f: impl Fn(f64) -> f32 + Sync,
+) -> Vec<f32> {
+    let sums = Integral::new(plane, w, h);
+    (0..w * h)
+        .into_par_iter()
+        .map(|i| f(sums.ring_mean(i % w, i / w, outer, inner)))
+        .collect()
+}
+
 /// [`find`] with the sizes of an image `scale` times a 4,000-pixel one, so
 /// a crop is searched with its whole image's sizes.
 fn find_scaled(
@@ -150,26 +170,21 @@ fn find_scaled(
         .chunks_exact(3)
         .map(|p| sign * ((p[0] + 2.0 * p[1] + p[2]) / 4.0).max(1e-4).ln())
         .collect();
-    let sums = Integral::new(&f, w, h);
     let (outer, inner) = (
         (px(k.window) as usize / 2).max(3),
         (px(k.inner) as usize / 2).max(1),
     );
     // The surroundings: the mean of the ring.
-    let ring: Vec<f32> = (0..w * h)
-        .map(|i| sums.ring_mean(i % w, i / w, outer, inner) as f32)
-        .collect();
+    let ring = ring_map(&f, w, h, outer, inner, |m| m as f32);
     let top: Vec<f32> = f.iter().zip(&ring).map(|(a, b)| a - b).collect();
     // The grain's spread around each pixel: the mean size of the contrast
     // over a wide square (scaled from a mean absolute deviation to a
     // standard one). Dark and busy parts are noisier in log units than a
     // clear sky, so one figure for the frame would miss the sky's dust.
-    let size: Vec<f32> = top.iter().map(|v| v.abs()).collect();
-    let spread = Integral::new(&size, w, h);
     let reach = (px(k.noise_window) as usize / 2).max(4);
-    let noise: Vec<f32> = (0..w * h)
-        .map(|i| (1.2533 * spread.ring_mean(i % w, i / w, reach, 0)).max(1e-3) as f32)
-        .collect();
+    let size: Vec<f32> = top.iter().map(|v| v.abs()).collect();
+    let noise = ring_map(&size, w, h, reach, 0, |m| (1.2533 * m).max(1e-3) as f32);
+    drop(size);
     let seed = |i: usize| (k.seed as f32 * noise[i]).max(k.seed_floor as f32);
     let grow = |i: usize| (k.grow as f32 * noise[i]).max(k.seed_floor as f32 * 0.5);
 
@@ -566,45 +581,6 @@ fn donor(
     best.1
 }
 
-/// Sums over rectangles, for box means.
-struct Integral {
-    w: usize,
-    h: usize,
-    s: Vec<f64>,
-}
-
-impl Integral {
-    fn new(f: &[f32], w: usize, h: usize) -> Integral {
-        let mut s = vec![0.0f64; (w + 1) * (h + 1)];
-        for y in 0..h {
-            let mut row = 0.0;
-            for x in 0..w {
-                row += f[y * w + x] as f64;
-                s[(y + 1) * (w + 1) + x + 1] = s[y * (w + 1) + x + 1] + row;
-            }
-        }
-        Integral { w, h, s }
-    }
-
-    /// The sum and count over the square of half-side `r` around (x, y),
-    /// cut at the edges.
-    fn square(&self, x: usize, y: usize, r: usize) -> (f64, f64) {
-        let (x0, y0) = (x.saturating_sub(r), y.saturating_sub(r));
-        let (x1, y1) = ((x + r + 1).min(self.w), (y + r + 1).min(self.h));
-        let at = |x: usize, y: usize| self.s[y * (self.w + 1) + x];
-        (
-            at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0),
-            ((x1 - x0) * (y1 - y0)) as f64,
-        )
-    }
-
-    fn ring_mean(&self, x: usize, y: usize, outer: usize, inner: usize) -> f64 {
-        let (so, no) = self.square(x, y, outer);
-        let (si, ni) = self.square(x, y, inner);
-        (so - si) / (no - ni).max(1.0)
-    }
-}
-
 fn percentile(v: &mut [f32], q: f64) -> f32 {
     if v.is_empty() {
         return 0.0;
@@ -819,6 +795,18 @@ mod tests {
             }
         }
         rgb
+    }
+
+    /// Timing on a 24 MP frame: `cargo test --release -p amb-engine
+    /// dust_24mp_timing -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn dust_24mp_timing() {
+        let (w, h) = (6000, 4000);
+        let rgb = sky(w, h);
+        let t = std::time::Instant::now();
+        let d = find(&rgb, w, h, true, &DEFAULT_DUST);
+        eprintln!("dust 24MP: {:?}, {} defects", t.elapsed(), d.len());
     }
 
     fn darken(rgb: &mut [f32], w: usize, pts: impl IntoIterator<Item = (usize, usize)>) {

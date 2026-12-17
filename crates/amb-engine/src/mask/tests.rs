@@ -928,3 +928,88 @@ fn an_empty_list_of_corrections_is_no_masks() {
     let (m, notes) = Masks::from_settings(&settings(Vec::new()));
     assert!(m.is_empty() && notes.is_empty(), "{notes:?}");
 }
+
+/// A correction with only the given local settings, over `parts`.
+fn only(parts: Vec<Value>, tags: &[(&str, &str)]) -> Value {
+    let mut c = correction(parts);
+    if let Value::Struct(m) = &mut c {
+        m.remove("LocalExposure2012");
+        for (k, v) in tags {
+            m.insert((*k).into(), text(v));
+        }
+    }
+    c
+}
+
+#[test]
+fn local_detail_through_a_mask_is_the_blend_of_a_copy_and_an_empty_mask_does_nothing() {
+    let (w, h) = (32, 64);
+    let photo = Image::from_fn(w, h, |x, y| {
+        let v = 0.1 + 0.8 * (((x * 7 + y * 13) % 11) as f32 / 11.0);
+        [v, v * 0.8, v * 0.5]
+    });
+    let cal = Calibration::default();
+    let run = |c: Value| {
+        let (m, _) = Masks::from_settings(&settings(vec![c]));
+        let mut img = photo.clone();
+        let drawn = draw(&m, &img, (w, h), None, |v| v, &MaskStrengths::default());
+        drawn.apply_detail(&mut img, &cal, 1.0);
+        (img, drawn)
+    };
+    // Softening under a half mask: the blur of the whole photo, blended in.
+    let (soft, _) = run(only(
+        vec![linear("0.55", "0.45")],
+        &[("LocalSharpness", "-100")],
+    ));
+    let alpha = alpha_of(
+        &settings(vec![only(vec![linear("0.55", "0.45")], &[])]),
+        w,
+        h,
+    );
+    let mut alt = photo.clone();
+    for c in 0..3 {
+        let plane: Vec<f32> = photo.rgb.iter().skip(c).step_by(3).copied().collect();
+        let sigma = cal.masks.soften_sigma as f32 * Tile::whole(w, h).scale();
+        for (i, v) in gaussian_blur(&plane, w, h, sigma.max(0.3))
+            .into_iter()
+            .enumerate()
+        {
+            alt.rgb[i * 3 + c] = v;
+        }
+    }
+    let mut want = photo.clone();
+    apply::blend(&mut want, &alt, &alpha);
+    assert_eq!(soft.rgb, want.rgb);
+    assert_ne!(soft.rgb, photo.rgb);
+    // A mask that selects nothing leaves every pixel as it was.
+    let (same, _) = run(only(
+        vec![polygon("-2 -2 -1 -2 -1 -1", "0")],
+        &[("LocalSharpness", "-100"), ("LocalLuminanceNoise", "100")],
+    ));
+    assert_eq!(same.rgb, photo.rgb);
+}
+
+/// Time five empty masks on a 24 MP frame: `cargo test --release -p
+/// amb-engine empty_masks_24mp_timing -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn empty_masks_24mp_timing() {
+    let (w, h) = (6000, 4000);
+    let mut img = Image::from_fn(w, h, |x, y| [(x ^ y) as f32 / 6000.0; 3]);
+    let empty = || {
+        only(
+            vec![polygon("-2 -2 -1 -2 -1 -1", "0")],
+            &[("LocalClarity2012", "100")],
+        )
+    };
+    let (m, _) = Masks::from_settings(&settings((0..5).map(|_| empty()).collect()));
+    let drawn = draw(&m, &img, (w, h), None, |v| v, &MaskStrengths::default());
+    let t = std::time::Instant::now();
+    drawn.apply_local_contrast(
+        &mut img,
+        &crate::local::LocalStrengths::default(),
+        None,
+        false,
+    );
+    eprintln!("5 empty masks 24MP: {:?}", t.elapsed());
+}

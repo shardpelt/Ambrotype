@@ -23,6 +23,7 @@
 
 use crate::buffer::{Image, Tile};
 use crate::lut::CubeLut;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, RwLock};
 
@@ -254,13 +255,13 @@ pub(crate) fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile) {
             },
         ),
         Resolved::Pixels(run) | Resolved::Whole(run) => {
-            let linear: Vec<f32> = out
-                .rgb
-                .chunks_exact(3)
-                .flat_map(|c| mat(&to_srgb, c))
-                .collect();
+            let mut linear = vec![0.0f32; out.rgb.len()];
+            linear
+                .par_chunks_exact_mut(3)
+                .zip(out.rgb.par_chunks_exact(3))
+                .for_each(|(l, c)| l.copy_from_slice(&mat(&to_srgb, c)));
             let mut enc: Vec<f32> = linear
-                .iter()
+                .par_iter()
                 .map(|v| crate::pipeline::srgb_encode(v.clamp(0.0, 1.0)))
                 .collect();
             if let Err(why) = run(&mut enc, out.width, out.height, *tile) {
@@ -268,20 +269,17 @@ pub(crate) fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile) {
                 return;
             }
             let amount = e.amount.min(1.0);
-            for ((o, lin), new) in out
-                .rgb
-                .chunks_exact_mut(3)
-                .zip(linear.chunks_exact(3))
-                .zip(enc.chunks_exact(3))
-            {
-                let mixed: Vec<f32> = (0..3)
-                    .map(|i| {
+            out.rgb
+                .par_chunks_exact_mut(3)
+                .zip(linear.par_chunks_exact(3))
+                .zip(enc.par_chunks_exact(3))
+                .for_each(|((o, lin), new)| {
+                    let mixed = [0, 1, 2].map(|i| {
                         let n = crate::pipeline::srgb_decode(new[i].clamp(0.0, 1.0));
                         lin[i] + (n - lin[i]) * amount
-                    })
-                    .collect();
-                o.copy_from_slice(&mat(&to_pro, &mixed));
-            }
+                    });
+                    o.copy_from_slice(&mat(&to_pro, &mixed));
+                });
         }
     }
     let Some(before) = before else {
@@ -303,6 +301,92 @@ pub(crate) fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `apply` for a pixel effect, as it was written before it ran in
+    /// parallel: the reference the new loops must equal bit for bit.
+    fn serial_apply(out: &mut Image, run: &PixelFn, amount: f32) {
+        let (to_srgb, to_pro) = crate::pipeline::srgb_matrices();
+        let mat = |m: &[[f32; 3]; 3], c: &[f32]| {
+            [0, 1, 2].map(|i| m[i][0] * c[0] + m[i][1] * c[1] + m[i][2] * c[2])
+        };
+        let linear: Vec<f32> = out
+            .rgb
+            .chunks_exact(3)
+            .flat_map(|c| mat(&to_srgb, c))
+            .collect();
+        let mut enc: Vec<f32> = linear
+            .iter()
+            .map(|v| crate::pipeline::srgb_encode(v.clamp(0.0, 1.0)))
+            .collect();
+        run(
+            &mut enc,
+            out.width,
+            out.height,
+            Tile::whole(out.width, out.height),
+        )
+        .unwrap();
+        for ((o, lin), new) in out
+            .rgb
+            .chunks_exact_mut(3)
+            .zip(linear.chunks_exact(3))
+            .zip(enc.chunks_exact(3))
+        {
+            let mixed: Vec<f32> = (0..3)
+                .map(|i| {
+                    let n = crate::pipeline::srgb_decode(new[i].clamp(0.0, 1.0));
+                    lin[i] + (n - lin[i]) * amount
+                })
+                .collect();
+            o.copy_from_slice(&mat(&to_pro, &mixed));
+        }
+    }
+
+    fn pixel_effect(amount: f32) -> (ActiveEffect, Arc<PixelFn>) {
+        let run: Arc<PixelFn> = Arc::new(|px, _, _, _| {
+            px.iter_mut().for_each(|v| *v = *v * 0.7 + 0.2);
+            Ok(())
+        });
+        let e = ActiveEffect {
+            plugin: "t".into(),
+            what: Resolved::Pixels(run.clone()),
+            amount,
+            place: None,
+        };
+        (e, run)
+    }
+
+    #[test]
+    fn a_pixel_effect_matches_its_serial_form_bit_for_bit() {
+        let (w, h) = (97, 61);
+        let photo = Image::from_fn(w, h, |x, y| {
+            [
+                x as f32 / w as f32 * 1.4,
+                y as f32 / h as f32,
+                (x ^ y) as f32 / 128.0,
+            ]
+        });
+        for amount in [0.35f32, 1.0] {
+            let (e, run) = pixel_effect(amount);
+            let (mut a, mut b) = (photo.clone(), photo.clone());
+            apply(&mut a, &e, &Tile::whole(w, h));
+            serial_apply(&mut b, &*run, amount);
+            assert_eq!(a.rgb, b.rgb, "amount {amount}");
+            assert_ne!(a.rgb, photo.rgb);
+        }
+    }
+
+    /// Time a pixel effect on 24 MP: `cargo test --release -p amb-engine
+    /// pixel_effect_24mp_timing -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn pixel_effect_24mp_timing() {
+        let (w, h) = (6000, 4000);
+        let mut img = Image::from_fn(w, h, |x, y| [(x ^ y) as f32 / 6000.0; 3]);
+        let (e, _) = pixel_effect(0.8);
+        let t = std::time::Instant::now();
+        apply(&mut img, &e, &Tile::whole(w, h));
+        eprintln!("plugin pixel effect 24MP: {:?}", t.elapsed());
+    }
 
     #[test]
     fn entries_parse_with_defaults() {

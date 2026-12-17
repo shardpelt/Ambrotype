@@ -801,7 +801,7 @@ pub(crate) mod tests {
         path
     }
 
-    fn temp(name: &str) -> PathBuf {
+    pub(crate) fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("amb-lrcat-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("photos/2024")).unwrap();
@@ -838,12 +838,9 @@ pub(crate) mod tests {
             .unwrap()
     }
 
-    /// `cargo test -p amb-library --lib -- --ignored --nocapture a_big_catalogue`:
-    /// peak memory of reading and planning 100k photos with 30 KB of text each.
-    #[test]
-    #[ignore = "measures: builds a 100k-photo catalogue (about 3 GB on disk)"]
-    fn a_big_catalogue_is_read_in_little_memory() {
-        let dir = temp("big");
+    /// A 100k-photo catalogue in `dir` (from [`temp`]) with 30 KB of text a
+    /// photo; photos 2 and up are named `p<id>.dng` in `photos/2024`.
+    pub(crate) fn big_catalogue(dir: &Path) -> PathBuf {
         let photo = dir.join("photos/2024/a.dng");
         std::fs::write(&photo, b"x").unwrap();
         let catalog = dir.join("Big.lrcat");
@@ -882,6 +879,17 @@ pub(crate) mod tests {
         }
         db.execute_batch("COMMIT").unwrap();
         drop(db);
+        catalog
+    }
+
+    /// `cargo test -p amb-library --lib -- --ignored --nocapture a_big_catalogue`:
+    /// peak memory of reading and planning 100k photos with 30 KB of text each.
+    #[test]
+    #[ignore = "measures: builds a 100k-photo catalogue (about 3 GB on disk)"]
+    fn a_big_catalogue_is_read_in_little_memory() {
+        let dir = temp("big");
+        big_catalogue(&dir);
+        let catalog = dir.join("Big.lrcat");
         let start = peak_kb();
         let t = std::time::Instant::now();
         let n = read(&catalog).unwrap().photos.len();

@@ -117,6 +117,19 @@ pub struct Opened {
     /// the catalogue file's when it has none.
     #[serde(skip)]
     sidecars: HashMap<PathBuf, (crate::lrcat::Photo, i64)>,
+    /// One read-only connection the texts are read through, so a sidecar
+    /// read doesn't open the catalogue (about 70 times slower). It goes
+    /// with this state: a reopen makes a new one.
+    #[serde(skip)]
+    db: Option<Arc<Db>>,
+}
+
+struct Db(Mutex<rusqlite::Connection>);
+
+impl std::fmt::Debug for Db {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Db")
+    }
 }
 
 /// Read `catalogue` for showing in place.
@@ -172,6 +185,9 @@ pub fn open(catalogue: &Path) -> Result<Opened, String> {
         warnings: plan.warnings,
         modified,
         sidecars,
+        db: crate::lrcat::open_db(catalogue)
+            .ok()
+            .map(|c| Arc::new(Db(Mutex::new(c)))),
     })
 }
 
@@ -306,9 +322,18 @@ impl Catalogues {
         for (_, opened) in self.all() {
             let Ok(o) = opened else { continue };
             if let Some((photo, modified)) = o.sidecars.get(sidecar) {
-                let db = crate::lrcat::open_db(&o.catalogue).ok()?;
+                let xmp = match &o.db {
+                    Some(db) => {
+                        let db = db.0.lock().unwrap_or_else(|e| e.into_inner());
+                        crate::lrcat::photo_text(&db, photo).0
+                    }
+                    None => {
+                        crate::lrcat::photo_text(&crate::lrcat::open_db(&o.catalogue).ok()?, photo)
+                            .0
+                    }
+                };
                 return Some(amb_presets::linked::Linked {
-                    xmp: crate::lrcat::photo_text(&db, photo).0,
+                    xmp,
                     modified: *modified,
                 });
             }
@@ -351,6 +376,28 @@ mod tests {
         let file = std::fs::File::options().write(true).open(catalog).unwrap();
         file.set_modified(std::time::SystemTime::now() + Duration::from_secs(secs))
             .unwrap();
+    }
+
+    /// `cargo test --release -p amb-library --lib -- --ignored --nocapture lookups`
+    #[test]
+    #[ignore = "measures: builds a 100k-photo catalogue (about 3 GB on disk)"]
+    fn lookups_are_fast_in_a_big_catalogue() {
+        let dir = crate::lrcat::tests::temp("lookups");
+        let catalog = crate::lrcat::tests::big_catalogue(&dir);
+        let folder = crate::lrcat::full_path(&dir.join("photos/2024")).unwrap();
+        for id in 2..=5001 {
+            std::fs::write(folder.join(format!("p{id}.dng")), b"x").unwrap();
+        }
+        let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+        list.add(&catalog).unwrap();
+        let t = Instant::now();
+        for id in 2..=5001 {
+            let sidecar = amb_engine::sidecar_path(&folder.join(format!("p{id}.dng")));
+            assert!(list.lookup(&sidecar).is_some());
+        }
+        let each = t.elapsed() / 5000;
+        eprintln!("lookup: {each:?} each");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

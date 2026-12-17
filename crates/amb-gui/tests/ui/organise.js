@@ -33,12 +33,13 @@ await t.step("Rename shows the new name and reopens the photo, Undo puts the nam
   },
 });
 
+let dragSaved = null;
 await t.step("dragging a photo onto a folder moves it, Undo brings it back", async () => {
   select(first, "only");
   const dir = first.replace(/[\\/][^\\/]*$/, "");
   const dest = `${dir}/more`;
   // The panel lists the library folders, not a folder opened alone: show these.
-  const saved = { roots: tree.roots, folders: tree.folders, open: new Set(tree.open) };
+  const saved = dragSaved = { roots: tree.roots, folders: tree.folders, open: new Set(tree.open) };
   tree.roots = [{ path: dir, offline: false }];
   tree.folders = [{ folder: dest, photos: 1 }];
   tree.open = new Set([dir]);
@@ -57,6 +58,15 @@ await t.step("dragging a photo onto a folder moves it, Undo brings it back", asy
   await t.until("the photo back", () => ui.info?.path === first && libPhoto(first));
   Object.assign(tree, saved);
   renderFolderTree();
+}, {
+  // A failure after the move must not leave test.dng in more/ for the next steps and scripts.
+  cleanup: async () => {
+    if (ui.info?.path !== first && org.last?.length && !$("lib-undo-move").hidden) {
+      await undoMove();
+      await t.until("the photo back", () => ui.info?.path === first && libPhoto(first));
+    }
+    if (dragSaved) { Object.assign(tree, dragSaved); renderFolderTree(); }
+  },
 });
 
 await t.step("Trash with a refused path still moves the rest and reloads the grid", async () => {
@@ -74,7 +84,7 @@ await t.step("Trash with a refused path still moves the rest and reloads the gri
   }
   await t.until("the copy gone from the grid", () => !libPhoto(copy));
   t.expect(libPhoto(first), "the test photo stays");
-}, { expectError: true });
+}, { expectError: /file not moved to the trash/ });
 
 await t.step("one photo has no duplicates", async () => {
   t.click("#lib-duplicates");

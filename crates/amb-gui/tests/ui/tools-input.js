@@ -63,7 +63,7 @@ await t.step("AI-free mode: a saved Remove kind heals, and the O and Shift+Q key
   } finally {
     aiFree.on = false;
   }
-}, { expectError: true });
+}, { expectError: /AI-free mode is on/ });
 
 await t.step("a pointer the system cancels ends the Select object drag", async () => {
   await enterSelect();

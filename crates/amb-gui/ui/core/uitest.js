@@ -3,8 +3,9 @@
 // The script is the body of an async function given `t`, the helpers below;
 // it acts like a person would (clicks, keys, sliders) and checks what the
 // page shows. Any uncaught error or console.error fails the run, and so does
-// an error toast inside a step. Step options: `cleanup` (always runs after the
-// step) and `expectError: true` (the step shows an error on purpose).
+// an error toast at any time (in a step, its cleanup, or between steps). Step
+// options: `cleanup` (always runs after the step) and `expectError: /text/`
+// (the step shows an error on purpose: each one must match, and one must show).
 "use strict";
 
 function uiTestHelpers(log) {
@@ -16,7 +17,7 @@ function uiTestHelpers(log) {
       let last = null;
       for (;;) {
         let v;
-        try { v = await cond(); } catch (e) { v = null; last = e; }
+        try { v = await cond(); last = null; } catch (e) { v = null; last = e; }
         if (v) return v;
         if (Date.now() > end) throw new Error(`timed out waiting for ${what}${last ? ` (last error: ${last?.message ?? last})` : ""}`);
         await t.sleep(50);
@@ -89,12 +90,21 @@ async function runUiTest(test) {
   // Steps: `t.step("name", async () => …, { cleanup })` reports each one.
   const t = uiTestHelpers((line) => pending.push(`  ${line}`));
   let now = "(script)";
-  let inStep = false;
-  let expectError = false;
-  // An error the editor shows (showError goes through toast) fails the step.
+  let phase = "outside"; // "step", "cleanup" or "outside" (between steps)
+  let expectError = null;
+  let matched = 0;
+  let cleanupError = null;
+  let outside = null;
+  // An error the editor shows (showError goes through toast) fails the run.
   const realToast = window.toast;
   window.toast = (text, error = false) => {
-    if (error && inStep && !expectError) fail(`error shown: ${text}`);
+    if (error) {
+      if (phase === "cleanup") { cleanupError ??= text; fail(`error shown in a cleanup: ${text}`); }
+      else if (phase === "outside") { outside ??= text; fail(`error shown: ${text}`); }
+      else if (!expectError) fail(`error shown: ${text}`);
+      else if (expectError.test(text)) matched++;
+      else fail(`unexpected error shown: ${text}`);
+    }
     return realToast(text, error);
   };
   let ran = 0;
@@ -112,19 +122,26 @@ async function runUiTest(test) {
     ran++;
     const start = performance.now();
     let line;
-    inStep = true;
-    expectError = !!opts.expectError;
+    if (opts.expectError !== undefined && !(opts.expectError instanceof RegExp)) {
+      throw new Error(`step ${name}: expectError takes the expected text as a RegExp`);
+    }
+    phase = "step";
+    expectError = opts.expectError ?? null;
+    matched = 0;
+    cleanupError = null;
+    await invoke("ui_test_log", { line: `running ${name}` }); // names the step a hang is in
     try {
       await fn();
       if (failed) throw new Error(failed);
+      if (expectError && !matched) throw new Error(`expected an error matching ${expectError}, none shown`);
       line = `ok   ${name} (${Math.round(performance.now() - start)} ms)`;
     } catch (e) {
       fail(String(e?.message ?? e));
       stepFailed = true;
       line = `FAIL ${name}: ${failed}`;
     }
-    inStep = false;
     // Restores run whether the step passed or not; their own error is shown too.
+    phase = "cleanup";
     if (opts.cleanup) {
       try { await opts.cleanup(); } catch (e) {
         stepFailed = true;
@@ -132,6 +149,11 @@ async function runUiTest(test) {
         line += `\nFAIL ${name} cleanup: ${e?.message ?? e}`;
       }
     }
+    if (cleanupError) {
+      stepFailed = true;
+      line += `\nFAIL ${name} cleanup: error shown: ${cleanupError}`;
+    }
+    phase = "outside";
     pending.push(line);
     await flush();
   };
@@ -144,6 +166,6 @@ async function runUiTest(test) {
     fail(String(e?.message ?? e));
   }
   // A failure no step line shows (the script itself, a late error).
-  if (failed && !stepFailed) pending.push(`FAIL (script): ${failed}`);
+  if (failed && !stepFailed) pending.push(`FAIL (${outside && failed === `error shown: ${outside}` ? "outside a step" : "script"}): ${failed}`);
   await invoke("ui_test_done", { passed: !failed, report: pending });
 }

@@ -67,7 +67,7 @@ for (const [id, merge] of [["hdr-dialog", libraryMergeHdr], ["pano-dialog", libr
     await merge();
     t.expect(!$(id).open, `${id} stays closed`);
     t.expect(!$("toast").hidden && /two or more/i.test($("toast").textContent), "it says to select two or more");
-  }, { expectError: true });
+  }, { expectError: /two or more/i });
 }
 
 // The paper swatches take their colour from the stylesheet, not inline styles.

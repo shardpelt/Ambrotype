@@ -489,7 +489,7 @@ await t.step("Smart search without a search model says where to get one; the gri
   $("lib-search").value = "";
   renderLibrary();
   t.expect(lib.shown.length === before, "the same photos shown");
-}, { expectError: true });
+}, { expectError: /search model|AI models/ });
 
 // Takes the applied preset off again: later steps and scripts use the same photos.
 // The open photo with the editor's own undo; the others in their files.

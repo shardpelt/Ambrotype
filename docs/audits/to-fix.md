@@ -339,8 +339,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U1-5 | Should | fixed 882bbf8 (with L2; checked still green) | Cause of L2: `master.js` fails because Resize is switched back on | `ui/dialogs/export.js:128` | R19 |
 | U1-6 | Should | reviewed 2e239536 (2026-12-17-review-2.md) | Where the 15 minutes go (L3): not proven, here is what the code shows | `crates/amb-gpu/src/device.rs:29-31` | R19 |
 | U1-7 | Should | fixed 124336d | "Bring to front" can move a photo to the wrong frame in a free collage | `ui/collage/collage-free.js:166-177` | R19 |
-| U1-8 | Should | open | The collage never frees its picture memory, and Batch looks at every photo first | `ui/collage/collage-canvas.js:53-54` | R19 |
-| U1-9 | Should | open | A photo row builds a cell for every photo | `ui/core/photo-row.js:154-184` | R19 |
+| U1-8 | Should | fixed 245d33d (Batch still decodes each thumbnail for its size, then frees it: the listing has no size) | The collage never frees its picture memory, and Batch looks at every photo first | `ui/collage/collage-canvas.js:53-54` | R19 |
+| U1-9 | Should | fixed b83064e | A photo row builds a cell for every photo | `ui/core/photo-row.js:154-184` | R19 |
 | U1-10 | Should | reviewed 7192b8e (2026-12-17-review-2.md) | UI tests that cannot fail | `tests/ui/dialogs.js:14-15` | R19 |
 | U1-11 | Should | reviewed 7192b8e (2026-12-17-review-2.md) | UI tests that skip quietly | `tests/ui/browse.js:47` | R19 |
 | U1-12 | Should | reviewed 2e20c46 (2026-12-17-review-2.md) | The test harness passes a script that checked nothing, and hides why a wait failed | `ui/core/uitest.js:16` | R19 |
@@ -357,7 +357,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-3 | Should | fixed b2b461b | Cancelling Match look does not stop it; the late result paints a look that is not applied | `ui/develop/presets.js:371-408` | R20 |
 | U2-4 | Should | fixed f33ea32 | "Apply to all photos in the folder" can put one photo's state on another | `ui/develop/presets.js:56-69` | R20 |
 | U2-5 | Should | fixed b2b461b | A slow folder list can replace a newer one in the filmstrip | `ui/develop/filmstrip.js:124-136` | R20 |
-| U2-6 | Should | open | Filmstrip pictures are never freed | `ui/develop/filmstrip.js:252` | R20 |
+| U2-6 | Should | fixed b83064e | Filmstrip pictures are never freed | `ui/develop/filmstrip.js:252` | R20 |
 | U2-7 | Should | fixed f33ea32 | `run()` never reports failure, so callers announce success | `ui/core/app.js:171-187` | R20 |
 | U2-8 | Should | reopened 1 (2026-12-17-review-2.md); round 2 fixed 27e77da | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
 | U2-9 | Should | fixed 60a89d1 | The AI-free badge and note can show an older answer | `ui/dialogs/ai-free.js:93-100` | R20 |
@@ -378,8 +378,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-6 | Should | fixed 60a89d1 | "Save" under an existing name replaces it without a word | see the report | R21 |
 | U3-7 | Should | fixed ef4d80d | A right-click on the Map moves the selected photos at once | see the report | R21 |
 | U3-8 | Should | fixed cedfb52, 60a89d1 (shortcut, Hub, Plugins recipe name, watermark maker; the smart-collection name and Import keywords in `ui/library/` not checked) | Enter in some text boxes closes the dialog instead of doing what the box is for | see the report | R21 |
-| U3-9 | Should | open | Pinch or Ctrl+wheel zoom on the grid scans the whole library for every thumbnail | see the report | R21 |
-| U3-10 | Should | open | Duplicates and Guess places build every row at once | see the report | R21 |
+| U3-9 | Should | fixed 93906161 (`libPhoto`), cb90383 (`libGridIndex`) | Pinch or Ctrl+wheel zoom on the grid scans the whole library for every thumbnail | see the report | R21 |
+| U3-10 | Should | fixed 0cba34a | Duplicates and Guess places build every row at once | see the report | R21 |
 | U3-11 | Should | partly fixed 60a89d1 (Hub); cleanup, duplicates and guess-places in `ui/library/` stay open | A late answer lands in a dialog that was closed and opened again | see the report | R21 |
 | U3-12 | Should | fixed 2f440db | Escape closes Batch export in the middle of a run | see the report | R21 |
 | U3-13 | Should | fixed d5bb64c | "Stack all" and "Best, reject the rest" loop with no error handling and no progress | see the report | R21 |
@@ -395,11 +395,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U4-6 | Should | fixed d5bb64c | A metadata template is deleted, or overwritten, with no question | `ui/library/organise.js:286-297` | R22 |
 | U4-7 | Should | fixed d5bb64c | "Show" in Check library does not bring the photo into view | `ui/library/safety.js:125-135` | R22 |
 | U4-8 | Should | fixed d5bb64c (the collection loaders are not chained through `lib.loadChain`) | A Lightroom collection in the grid is replaced by the old folder on Reload, and keeps the old folder's subfolder tiles | `ui/library/library.js:491-495` | R22 |
-| U4-9 | Should | open | The Keywords dialog re-reads the whole catalogue on every key, and the search box scans all synonyms for every photo | `ui/library/keyword-tree.js:23-43` | R22 |
+| U4-9 | Should | fixed e8279c6 | The Keywords dialog re-reads the whole catalogue on every key, and the search box scans all synonyms for every photo | `ui/library/keyword-tree.js:23-43` | R22 |
 | U4-10 | Should | fixed d5bb64c | Bulk loops with no progress, no stop, and errors that are dropped or repeated | `ui/library/library-grid.js:139-152` | R22 |
 | U4-11 | Should | fixed ef4d80d | A drag of a pin that stands for many photos rewrites all their places, with no question and no undo | `ui/library/map-pins.js:11-53` | R22 |
 | U4-12 | Should | fixed d5bb64c | Insights loses its advice box when the view is drawn again while it is loading | `ui/library/insights.js:253-283` | R22 |
-| U4-13 | Should | open | Thumbnails: object URLs are dropped without being freed | `ui/library/library-grid.js:453-463` | R22 |
+| U4-13 | Should | fixed e8279c6 | Thumbnails: object URLs are dropped without being freed | `ui/library/library-grid.js:453-463` | R22 |
 | U4-14 | Nice | open | Shift+arrow never shrinks the selection | `ui/library/library.js:219-229` | R22 |
 | U4-15 | Nice | open | CSS: one variable that does not exist, and colours that ignore the theme | `ui/style.css:391` | R22 |
 | U4-16 | Nice | open | Drags with no pointer capture or cancel handling | `ui/library/viewer-zoom.js:254-304` | R22 |

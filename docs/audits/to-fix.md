@@ -207,7 +207,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-6 | Should | fixed 727babc | Highlight rebuild gives up quietly when a ring pixel has a channel at or below zero | `crates/amb-engine/src/highlights.rs:94-96` | R11 |
 | E2-7 | Should | fixed b8e941d | Two copies made at the same moment get the same file name | `crates/amb-engine/src/lib.rs:154-157` | R11 |
 | E2-8 | Should | fixed c764adf (2000 raws: 3.93 s → 8 ms) | Finding the virtual copies of a folder reads the folder again for each copy | `crates/amb-engine/src/lib.rs:100-128` | R11 |
-| E2-9 | Should | open | The dust search keeps about 44 bytes of working data per pixel alive | `crates/amb-engine/src/dust.rs:149-176` | R11 |
+| E2-9 | Should | fixed 2d69407 (24 MP: 1.32 → 0.88 s, about 480 MB less) | The dust search keeps about 44 bytes of working data per pixel alive | `crates/amb-engine/src/dust.rs:149-176` | R11 |
 | E2-10 | Nice | open | Tests missing for the edge cases above. | `dust::line` | R11 |
 | E2-11 | Nice | open | One non-finite pixel spoils a whole block after any blur | `crates/amb-engine/src/filters.rs:38-45` | R11 |
 | E2-12 | Nice | open | `gaussian_plan(f32::INFINITY)` overflows and disagrees with `gaussian_reach` | `crates/amb-engine/src/filters.rs:71-77` | R11 |
@@ -217,11 +217,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-16 | Nice | open | `apply_vignette_in` panics if the tile reaches past the frame | `crates/amb-engine/src/effects/vignette.rs` | R11 |
 | E3-1 | Must | fixed b34bd0fa (Z1-3); the strokes of one brush part: Z1-18 | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
 | E3-2 | Must | fixed (F3b) | A strip's frame count has no limit | `negative/frames.rs:161-172` | R12 |
-| E3-3 | Should | open | Empty masks still cost a full-frame pass each, and the effect code is written five times | `mask/apply.rs:121-136` | R12 |
+| E3-3 | Should | fixed 0d27206 (5 empty masks: 11.74 → 0.17 s) | Empty masks still cost a full-frame pass each, and the effect code is written five times | `mask/apply.rs:121-136` | R12 |
 | E3-4 | Should | fixed (F3b) | A LUT file can carry NaN or infinity, and it ends up in the picture | `lut.rs:41-51` | R12 |
 | E3-5 | Should | fixed c5a3e1c | Colour masks lose their colour when the crop removes the sample point | `mask/geometry.rs:288-309` | R12 |
 | E3-6 | Should | fixed c5a3e1c (error in `Globals.notes`; no program shows it yet) | Subject and Sky maps can swap places after a model error | `mask/geometry.rs:190-250` | R12 |
-| E3-7 | Should | open | Colour cast removal is quadratic in the number of colours and written twice | `negative/cast.rs:107-121` | R12 |
+| E3-7 | Should | fixed 206587f | Colour cast removal is quadratic in the number of colours and written twice | `negative/cast.rs:107-121` | R12 |
 | E3-8 | Should | fixed 8f5bd7e (checked after decode; amb-ops decodes first) | An HDR merge has no frame limit | `merge.rs:114-133` | R12 |
 | E3-9 | Should | fixed baf55ad | The parsers and edge cases of this slice have almost no tests | `lut.rs:316-338` | R12 |
 | E3-10 | Nice | open | The reference's alignment pictures are rebuilt for every other frame | `merge.rs:148-156` | R12 |
@@ -237,7 +237,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E5-5 | Should | fixed b85d5af | A white level that is not above the black level gives a NaN or all-black picture | `raw/mod.rs:97-115` | R13 |
 | E5-6 | Should | fixed b85d5af | A damaged camera profile can put NaN or infinity into every pixel | `profile.rs:330` | R13 |
 | E5-7 | Should | fixed d5baaba (200 profiles: 121 → 28 ms; the files are still read whole, only the parse is cut) | The first profile lookup reads and parses every `.dcp` under a lock | `profile.rs:719-726` | R13 |
-| E5-8 | Should | open | Effect plugins allocate for every pixel and run on one thread | `plugin_effects.rs:236-279` | R13 |
+| E5-8 | Should | fixed 9c26bf4 (1.76 → 0.62 s) | Effect plugins allocate for every pixel and run on one thread | `plugin_effects.rs:236-279` | R13 |
 | E5-9 | Should | fixed b85d5af (cap already existed as MAX_EFFECTS = 64; unknown `where` now a note) | The effects list has no cap, and a misspelt `where` quietly applies the effect everywhere | `plugin_effects.rs:115-120` | R13 |
 | E5-10 | Should | fixed b85d5af | A very thin picture gives a zero-size copy or a panic, and the code exists twice | `raw/mod.rs:373-398` | R13 |
 | E5-11 | Should | fixed d2ce930 | Retouch edges and the decoders have no tests | `retouch/tests.rs` | R13 |
@@ -248,10 +248,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E5-16 | Nice | open | The heal's correction samples the donor three times per band pixel | `retouch/heal.rs:240-250` | R13 |
 | E4-1 | Must | fixed (F13b) | A sidecar or preset can make the editor read an endless file, or run any number of effects | `crates/amb-engine/src/pipeline/settings/from_settings.rs:213-234` | R14 |
 | E4-2 | Should | fixed d0cc3a1 | Negative readouts read the scan without its flat-field when the photo is not cropped or lens-corrected | `crates/amb-engine/src/pipeline/readout.rs:29-32` | R14 |
-| E4-3 | Should | open | A flat-field copies the whole scan three times per render, and again for every colour-range sample | `crates/amb-engine/src/pipeline/camera.rs:232-236` | R14 |
+| E4-3 | Should | fixed 1b09e1c (641 → 408 ms, about 288 MB less) | A flat-field copies the whole scan three times per render, and again for every colour-range sample | `crates/amb-engine/src/pipeline/camera.rs:232-236` | R14 |
 | E4-4 | Should | fixed b90057f | `write_srgb` is dead code that would write badly, and `srgb_oetf` copies a function that exists | `crates/amb-engine/src/output.rs:13-20, 36-68` | R14 |
 | E4-5 | Should | fixed d0cc3a1 | A partly set group of settings is dropped without a word | `crates/amb-engine/src/pipeline/settings/from_settings.rs:337-362, 385-387` | R14 |
-| E4-6 | Should | open | The panorama writes the whole cropped canvas in one array, and its cap counts pixels, not bytes | `crates/amb-engine/src/pano/render.rs:91, 262-265, 507` | R14 |
+| E4-6 | Should | fixed 3157785 (cap 120 MP; past it the panorama is scaled down, as before) | The panorama writes the whole cropped canvas in one array, and its cap counts pixels, not bytes | `crates/amb-engine/src/pano/render.rs:91, 262-265, 507` | R14 |
 | E4-7 | Should | fixed ffa20ae | Tests are missing for the paths above and for the readouts | `crates/amb-engine/src/negative/tests.rs` | R14 |
 | E4-8 | Nice | open | Three per-pixel stages do many `powf`, `log10` and `exp` calls | `crates/amb-engine/src/negative/mod.rs:654-666` | R14 |
 | E4-9 | Nice | open | Panorama cost grows with the square of the frame count, and nothing checks the frame set | `crates/amb-engine/src/pano/align.rs:176-179, 443-449` | R14 |

@@ -26,7 +26,7 @@ After Brown & Lowe (2007), "Automatic Panoramic Image Stitching using Invariant 
 
 ## The DNG
 
-The same writer as HDR merge ([hdr-merge.md](hdr-merge.md)): a floating-point linear DNG with the reference frame's colour matrix, white balance and EXIF. The lens make, model and focal length are left out. The frames are corrected already, and no lens drew the panorama's geometry, so a lens profile must not find it again (Lightroom also turns profile corrections off on its merged panoramas). Panoramas over 300 MP are scaled down to fit (Lightroom's limit is 512 MP, or 65,000 pixels on the long side).
+The same writer as HDR merge ([hdr-merge.md](hdr-merge.md)): a floating-point linear DNG with the reference frame's colour matrix, white balance and EXIF. The lens make, model and focal length are left out. The frames are corrected already, and no lens drew the panorama's geometry, so a lens profile must not find it again (Lightroom also turns profile corrections off on its merged panoramas). Panoramas over 120 MP (about 1.4 GB of working pixels) are scaled down to fit (Lightroom's limit is 512 MP, or 65,000 pixels on the long side).
 
 ## Checks
 

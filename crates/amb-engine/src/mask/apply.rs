@@ -221,6 +221,18 @@ pub(super) fn blend(img: &mut Image, alt: &Image, alpha: &[f32]) {
         });
 }
 
+/// Run `stage` on a copy of `img` and blend the copy in through `alpha`. A
+/// mask that selects nothing changes nothing, so the copy and the stage are
+/// skipped.
+fn through_mask(img: &mut Image, alpha: &[f32], stage: impl FnOnce(&mut Image)) {
+    if alpha.iter().all(|&a| a <= 0.0) {
+        return;
+    }
+    let mut alt = img.clone();
+    stage(&mut alt);
+    blend(img, &alt, alpha);
+}
+
 /// A turn of encoded colours about the greys ([`MaskStrengths::hue_grey`]).
 struct HueTurn {
     grey: [f32; 3],
@@ -339,14 +351,14 @@ impl Drawn {
     pub fn apply_tone(&self, img: &mut Image, cal: &Calibration, lut_size: usize) {
         let lw = luminance_weights();
         for (a, alpha) in self.each(|a| a.highlights != 0.0 || a.shadows != 0.0) {
-            let mut alt = img.clone();
-            crate::local_tone::apply_scaled(
-                &mut alt,
-                &a.tone(&cal.masks),
-                &cal.tone,
-                self.tile.scale(),
-            );
-            blend(img, &alt, alpha);
+            through_mask(img, alpha, |alt| {
+                crate::local_tone::apply_scaled(
+                    alt,
+                    &a.tone(&cal.masks),
+                    &cal.tone,
+                    self.tile.scale(),
+                )
+            });
         }
         let curve = |a: &LocalAdjustments| ToneControls {
             highlights: 0.0,
@@ -381,15 +393,15 @@ impl Drawn {
     /// blended in through the mask.
     pub fn apply_glow(&self, img: &mut Image, global: &Glow) {
         for (a, alpha) in self.each(LocalAdjustments::glows) {
-            let mut alt = img.clone();
             let passes = [
                 crate::glow::local_styled(global, a.styled_glow),
                 crate::glow::local(global, a.glow),
             ];
-            for glow in &passes {
-                crate::glow::apply_in(&mut alt, glow, &self.tile);
-            }
-            blend(img, &alt, alpha);
+            through_mask(img, alpha, |alt| {
+                for glow in &passes {
+                    crate::glow::apply_in(alt, glow, &self.tile);
+                }
+            });
         }
     }
 
@@ -404,17 +416,10 @@ impl Drawn {
         rendered: bool,
     ) {
         for (i, (a, alpha)) in self.each(changes_contrast).enumerate() {
-            let mut alt = img.clone();
             let coarse = given.and_then(|g| g.get(i)).and_then(Option::as_ref);
-            local::apply_in(
-                &mut alt,
-                &a.local_contrast(),
-                k,
-                &self.tile,
-                coarse,
-                rendered,
-            );
-            blend(img, &alt, alpha);
+            through_mask(img, alpha, |alt| {
+                local::apply_in(alt, &a.local_contrast(), k, &self.tile, coarse, rendered)
+            });
         }
     }
 
@@ -542,9 +547,9 @@ impl Drawn {
                 film: false,
                 ..*global
             };
-            let mut alt = img.clone();
-            effects::apply_grain_in(&mut alt, &grain, &k.effects, &self.tile);
-            blend(img, &alt, alpha);
+            through_mask(img, alpha, |alt| {
+                effects::apply_grain_in(alt, &grain, &k.effects, &self.tile)
+            });
         }
     }
 
@@ -553,7 +558,6 @@ impl Drawn {
     pub fn apply_detail(&self, img: &mut Image, cal: &Calibration, shrunk: f32) {
         let k = &cal.masks;
         for (a, alpha) in self.each(|a| a.noise > 0.0) {
-            let mut alt = img.clone();
             let nr = NoiseReduction {
                 luminance: k.noise * a.noise / 100.0,
                 luminance_detail: 50.0,
@@ -563,31 +567,33 @@ impl Drawn {
                 color_smoothness: 50.0,
                 shrunk: shrunk as f64,
             };
-            detail::apply_noise_reduction(&mut alt, &nr, &cal.detail);
-            blend(img, &alt, alpha);
+            through_mask(img, alpha, |alt| {
+                detail::apply_noise_reduction(alt, &nr, &cal.detail)
+            });
         }
         for (a, alpha) in self.each(|a| a.sharpness != 0.0) {
-            let mut alt = img.clone();
-            if a.sharpness > 0.0 {
-                let s = Sharpening {
-                    amount: k.sharpness * a.sharpness / 100.0,
-                    radius: 1.0,
-                    detail: 25.0,
-                    masking: 0.0,
-                };
-                detail::apply_sharpening(&mut alt, &s.at_scale(shrunk), &cal.detail);
-            } else {
-                let sigma = (k.soften_sigma * -a.sharpness / 100.0) as f32 * self.tile.scale();
-                let (w, h) = (img.width, img.height);
-                for c in 0..3 {
-                    let plane: Vec<f32> = img.rgb.iter().skip(c).step_by(3).copied().collect();
-                    let blurred = gaussian_blur(&plane, w, h, sigma.max(0.3));
-                    for (i, v) in blurred.into_iter().enumerate() {
-                        alt.rgb[i * 3 + c] = v;
+            through_mask(img, alpha, |alt| {
+                if a.sharpness > 0.0 {
+                    let s = Sharpening {
+                        amount: k.sharpness * a.sharpness / 100.0,
+                        radius: 1.0,
+                        detail: 25.0,
+                        masking: 0.0,
+                    };
+                    detail::apply_sharpening(alt, &s.at_scale(shrunk), &cal.detail);
+                } else {
+                    let sigma = (k.soften_sigma * -a.sharpness / 100.0) as f32 * self.tile.scale();
+                    let (w, h) = (alt.width, alt.height);
+                    for c in 0..3 {
+                        // `alt` still equals the photo here, so blur its own plane.
+                        let plane: Vec<f32> = alt.rgb.iter().skip(c).step_by(3).copied().collect();
+                        let blurred = gaussian_blur(&plane, w, h, sigma.max(0.3));
+                        for (i, v) in blurred.into_iter().enumerate() {
+                            alt.rgb[i * 3 + c] = v;
+                        }
                     }
                 }
-            }
-            blend(img, &alt, alpha);
+            });
         }
     }
 

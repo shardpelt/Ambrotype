@@ -25,7 +25,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | B3 | Must | fixed 1281c19 | Sync editor commands wait on the UI thread for the session lock that export and Match look hold: the window freezes (not run) | `crates/amb-gui/src/commands/photo.rs:184` | R1 |
 | B4 | Must | fixed 93fd9bc | wasm tables are not capped in the plugin sandbox: a plugin can abort the editor (not run) | `crates/amb-plugin/src/lib.rs:424` | R1 |
 | B5 | Must | fixed f33ea32 | `run_plugin` doesn't check the open photo is the same after the run: its changes can land on another photo | `crates/amb-gui/src/commands/plugins.rs:94` | R1 |
-| A3 | Should | open | Two writers on one sidecar (editor, `amb`, agent) lose each other's changes; threads share one temp name | `crates/amb-protocol/src/sidecar/write.rs:569` | R1 |
+| A3 | Should | fixed 497884e | Two writers on one sidecar (editor, `amb`, agent) lose each other's changes; threads share one temp name | `crates/amb-protocol/src/sidecar/write.rs:569` | R1 |
 | A4 | Should | fixed (F1) | No `sync_all`: import Move deletes the card's original before its copy is on disk | `crates/amb-library/src/import/run.rs:48` | R1 |
 | A5 | Should | fixed (F1) | Seven library writers use a fixed temp name or plain `std::fs::write`; `Synonyms::load` turns bad JSON into an empty list | `crates/amb-library/src/collections.rs:155` and others | R1 |
 | A6 | Should | fixed cfd1d96 | Rerunning a cut-off import never copies the sidecar that failed | `crates/amb-library/src/import/plan.rs:105` | R1 |
@@ -34,7 +34,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A9 | Should | fixed 1a2b690 | Deleting a snapshot adds no undo step | `crates/amb-protocol/src/state/snapshots.rs:56` | R1 |
 | A10 | Should | fixed dbff9b9 | Trash stops half-way on an error, and trashes a symlink's target instead of the link | `crates/amb-library/src/files.rs:242` | R1 |
 | A11 | Should | fixed b277938 | A keyword rename stops at the first bad sidecar with no list of what changed; `relink` ignores write errors | `crates/amb-library/src/keywords/mod.rs:217` | R1 |
-| A12 | Should | partly fixed (F1): unreadable sidecar and failed write tested; apply rollback and two writers open | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
+| A12 | Should | fixed ecee8f5 (rollback test), 497884e (two writers) | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
 | B6 | Should | fixed cec598c | Hub update of an interface or plugin deletes the old copy before the new one is in place | `crates/amb-gui/src/hub/kinds.rs:471`, `crates/amb-gui/src/plugins.rs:254` | R1 |
 | B7 | Should | fixed (F2) | Thumbnail cache files are written in place; a cut-off one stays broken | `crates/amb-gui/src/folder.rs:321` | R1 |
 | B8 | Should | fixed cec598c | Hub Browse fetches over the network on rayon's pool, stalling previews | `crates/amb-gui/src/hub/mod.rs:405` | R1 |
@@ -161,7 +161,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-5 | Should | fixed f520e8f | The user's own ONNX file has no size cap and no panic guard when it loads | `crates/amb-ai/src/store.rs:289-359` | R8 |
 | S7-6 | Should | fixed f520e8f | After a failed model load, "install it first" stays for 5 minutes even after it is installed | `crates/amb-ai/src/model.rs:617-650` | R8 |
 | S7-7 | Should | fixed f520e8f | AI Remove and Select Object keep results from the model you switched away from | `crates/amb-ai/src/remove.rs:336-345` | R8 |
-| S7-8 | Should | open | A model counts as installed by its file size only, and two programs share one temp name | `crates/amb-ai/src/store.rs:27-36` | R8 |
+| S7-8 | Should | fixed 09c74fc (the model file; the archive's files are Z1-33) | A model counts as installed by its file size only, and two programs share one temp name | `crates/amb-ai/src/store.rs:27-36` | R8 |
 | S7-9 | Should | fixed 0180c68 | The XMP writer still writes files other readers reject or change, beyond S1-1 and S1-17 | `crates/amb-presets/src/xmp_writer.rs:15-27` | R8 |
 | S7-10 | Should | fixed (F3a) | A setting written as `nan` or `inf` reaches the render | `crates/amb-presets/src/value.rs:34` | R8 |
 | S7-11 | Should | fixed f520e8f | Install and unpack have no tests for the paths that matter | `crates/amb-ai/src/tests.rs` | R8 |
@@ -286,9 +286,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E7-13 | Nice | open | Stale text and names in the testkit | `crates/amb-testkit/src/lib.rs:32` | R16 |
 | E7-14 | Nice | open | The DNG writer clips quietly | `crates/amb-testkit/src/dng.rs:159-163` | R16 |
 | E7-15 | Nice | open | Dead and pass-through code | `crates/amb-lens/src/lib.rs:65-68` | R16 |
-| L3 | Should | fixed 2e239536: each script on an unedited photo; no 300 s hangs. CI run 49182328026: the UI step took 6 min 18 s | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |
+| L3 | Should | reviewed 2e239536 (2026-12-17-review-2.md) | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |
 | L4 | Should | fixed 2e239536 | `darkroom.js` fails about half its runs on `main` (3 of 4 on 9029f06, 1 of 4 with F19–F23): a render that lands while a resting pointer's probe is out bumps `darkroom.seq` in `darkroomRefresh`, so the probe's answer is dropped and the zone and density never show until the pointer moves again. Also a real fault for people: after an edit, the line under a still pointer goes blank. Fix: keep the resting point (`darkroom.at`) and let `darkroomRefresh` read with it | `crates/amb-gui/ui/develop/darkroom.js:63-77`, `:127-143` | L |
-| L5 | Should | fixed 2e239536 | `retouch.js` fails on `main` (9029f06) every run: a click with Remove chosen makes no spot within 30 s ("timed out waiting for the Remove spot"). Also `glitch.js` and `trippy.js` stopped without a result in a full suite run under a 300 s limit, and passed alone | `crates/amb-gui/tests/ui/retouch.js:74-80` | L |
+| L5 | Should | reviewed 2e239536 (2026-12-17-review-2.md) | `retouch.js` fails on `main` (9029f06) every run: a click with Remove chosen makes no spot within 30 s ("timed out waiting for the Remove spot"). Also `glitch.js` and `trippy.js` stopped without a result in a full suite run under a 300 s limit, and passed alone | `crates/amb-gui/tests/ui/retouch.js:74-80` | L |
 | L6 | Should | open | A damaged catalogue is moved aside without a word by every `amb` command but `amb library` (F19 prints `Catalog::damaged_notice()` only there and in the editor): `amb search`, `amb places`, `amb organise` and the catalogue reads in `library.rs` don't say it | `crates/amb-cli/src/search.rs:44`, `places.rs:104`, `organise.rs:64`, `library.rs:711` | L |
 | L7 | Should | open | Tests from F19–F23 never run against the old code (new function or new signature): F19 list files (roots, Lightroom list, collections), damaged catalogue, import Move hash check; F20 flat-field sizes and gains, GPU preview refusal (`FAILED` set by hand, the panic path not reached); F21 `frames_fit`, focus holding two frames, `MAX_FRAMES`; F22 `f22.js` path lookup, Map and reset-look steps, and the theme CSS test; F23 `child.rs` tests | the tests named | L |
 | L8 | Should | open | F20's lens check `sane()` covers distortion samples only, not TCA or vignetting ones, and takes a 3:2 frame for an ACM profile's corner radius | `crates/amb-lens/src/model.rs` (`sane`) | L |
@@ -311,7 +311,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A21-12 | Should | open | A change to the saved record's shape silently blanks old rows | `crates/amb-library/src/catalog/mod.rs:35,369,476` | R17 |
 | A21-13 | Should | open | The catalogue lock is held while files are stat-ed | `crates/amb-library/src/catalog/prints.rs:29-53,57-76,82-110,113-131` | R17 |
 | A21-14 | Should | open | Reopening a Lightroom catalogue blocks every sidecar read, and keeps all their text in memory | `crates/amb-library/src/lightroom.rs:105-107,250-271,274-285` | R17 |
-| A21-15 | Should | open | The catalogue backup is weaker than it looks | `crates/amb-library/src/safety/backup.rs:249-288` | R17 |
+| A21-15 | Should | fixed cc30211 | The catalogue backup is weaker than it looks | `crates/amb-library/src/safety/backup.rs:249-288` | R17 |
 | A21-16 | Should | fixed 338690b | Verify and backup checks skip the raw's JPEG and the sidecars | `crates/amb-library/src/safety/mod.rs:62-92` | R17 |
 | A21-17 | Should | fixed fd5e887 (styles; a flat-field profile stores no name to compare, so its slug is its name and it is unchanged) | Two different style names can overwrite each other | `crates/amb-library/src/styles.rs:563-575` | R17 |
 | A21-18 | Should | fixed fd5e887 | A keyword path with 100,000 parts overflows the stack | `crates/amb-library/src/keywords/mod.rs:26-32,292-300,305-337` | R17 |
@@ -321,7 +321,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A22-2 | Must | fixed (F3b) | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
 | A22-3 | Must | fixed d458aea7 (Z1-2) | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
 | A22-4 | Should | fixed aa092ee | An AI Remove spot that has a source point is not counted as AI | `crates/amb-presets/src/ai_free.rs:159-160` | R18 |
-| A22-5 | Should | open | A3, worse than written: the editor saves foreign metadata from a stale copy, and nobody checks the file before the write | `crates/amb-gui/src/session/mod.rs:469-476` | R18 |
+| A22-5 | Should | fixed 497884e, 9cdd61d | A3, worse than written: the editor saves foreign metadata from a stale copy, and nobody checks the file before the write | `crates/amb-gui/src/session/mod.rs:469-476` | R18 |
 | A22-6 | Should | fixed 1a2b690 | The undo history in memory has no cap, and every command copies all of it | `state/mod.rs:67` | R18 |
 | A22-7 | Should | fixed 1a2b690 | `save_snapshot` over an existing name destroys the old snapshot with no undo | `state/snapshots.rs:38-42` | R18 |
 | A22-8 | Should | fixed 1a2b690 | Snapshots have no count or size limit and sit outside the history budget | `state/snapshots.rs:23-50` | R18 |
@@ -337,14 +337,14 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U1-3 | Must | fixed 882bbf8 | CI stops at the first failing UI script, so 19 scripts never run | `.github/workflows/ci.yml:82-84` | R19 |
 | U1-4 | Should | fixed cedfb52 | Opening Settings again adds more "Save shortcuts" and "Load shortcuts" handlers | `ui/core/keys.js:563-564` | R19 |
 | U1-5 | Should | fixed 882bbf8 (with L2; checked still green) | Cause of L2: `master.js` fails because Resize is switched back on | `ui/dialogs/export.js:128` | R19 |
-| U1-6 | Should | fixed 2e239536 (see L3): 6 min 18 s on CI; the engine crates were already at opt-level 3 | Where the 15 minutes go (L3): not proven, here is what the code shows | `crates/amb-gpu/src/device.rs:29-31` | R19 |
+| U1-6 | Should | reviewed 2e239536 (2026-12-17-review-2.md) | Where the 15 minutes go (L3): not proven, here is what the code shows | `crates/amb-gpu/src/device.rs:29-31` | R19 |
 | U1-7 | Should | fixed 124336d | "Bring to front" can move a photo to the wrong frame in a free collage | `ui/collage/collage-free.js:166-177` | R19 |
 | U1-8 | Should | open | The collage never frees its picture memory, and Batch looks at every photo first | `ui/collage/collage-canvas.js:53-54` | R19 |
 | U1-9 | Should | open | A photo row builds a cell for every photo | `ui/core/photo-row.js:154-184` | R19 |
-| U1-10 | Should | fixed 7192b8e | UI tests that cannot fail | `tests/ui/dialogs.js:14-15` | R19 |
-| U1-11 | Should | fixed 7192b8e | UI tests that skip quietly | `tests/ui/browse.js:47` | R19 |
-| U1-12 | Should | fixed 2e20c46 | The test harness passes a script that checked nothing, and hides why a wait failed | `ui/core/uitest.js:16` | R19 |
-| U1-13 | Should | fixed 7192b8e | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
+| U1-10 | Should | reviewed 7192b8e (2026-12-17-review-2.md) | UI tests that cannot fail | `tests/ui/dialogs.js:14-15` | R19 |
+| U1-11 | Should | reviewed 7192b8e (2026-12-17-review-2.md) | UI tests that skip quietly | `tests/ui/browse.js:47` | R19 |
+| U1-12 | Should | reviewed 2e20c46 (2026-12-17-review-2.md) | The test harness passes a script that checked nothing, and hides why a wait failed | `ui/core/uitest.js:16` | R19 |
+| U1-13 | Should | reopened 1: organise.js's drag step restores nothing on failure (2026-12-17-review-2.md); round 2 in progress | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
 | U1-14 | Should | fixed 60a89d1 | A failed AI-free switch is reported as a success | `ui/dialogs/ai-free.js:104-114` | R19 |
 | U1-15 | Should | fixed cedfb52 | The "changed outside Ambrotype" note is never shown | `ui/core/app.js:91` | R19 |
 | U1-16 | Should | fixed cedfb52 (core), 60a89d1 (hub), b2b461b (strip) | A hub layout can break the Browse list | `ui/dialogs/hub.js:46-56` | R19 |
@@ -359,7 +359,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-5 | Should | fixed b2b461b | A slow folder list can replace a newer one in the filmstrip | `ui/develop/filmstrip.js:124-136` | R20 |
 | U2-6 | Should | open | Filmstrip pictures are never freed | `ui/develop/filmstrip.js:252` | R20 |
 | U2-7 | Should | fixed f33ea32 | `run()` never reports failure, so callers announce success | `ui/core/app.js:171-187` | R20 |
-| U2-8 | Should | fixed 2e20c46, d2db970 | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
+| U2-8 | Should | reopened 1: an error toast outside a step passes, and `expectError` hides any error (2026-12-17-review-2.md); round 2 in progress | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
 | U2-9 | Should | fixed 60a89d1 | The AI-free badge and note can show an older answer | `ui/dialogs/ai-free.js:93-100` | R20 |
 | U2-10 | Should | fixed b2b461b (wheels; fx.js, touch.js and the log name test left as decided) | Settings' ranges and names are typed into scripts | `ui/develop/wheels.js:252-254` | R20 |
 | U2-11 | Should | fixed b2b461b, cedfb52 | Preset library pictures stay from the first photo | `ui/develop/presetlib.js:20` | R20 |
@@ -475,8 +475,16 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-21 | Nice | open | A polygon mask whose points are all the same, with feather on, gives a soft dot up to 0.5 instead of nothing; a test pins today's behaviour. Found while fixing F34 (E3-9) | `crates/amb-engine/src/mask/` (polygon) | R25 |
 | Z1-22 | Nice | open | The engine's own dust test draws its hair with the same cast bug E7-9 fixed in the testkit, so it is half straight | `crates/amb-engine/src/dust.rs:858` | R25 |
 | Z1-23 | Nice | open | After a strong Transform the editor's preview shows a black band past the horizon up to two grid cells wider than the export's: the GPU warp interpolates the map's grid and goes black when any of a cell's 4 × 4 nodes is past the horizon, the CPU resamples the exact map. Known; `beyond_the_horizon_matches_the_cpu` pins it. Found while fixing E7-8 | `crates/amb-gpu/src/shaders/warp.wgsl`, `crates/amb-engine/src/lens/warp.rs` | R16 |
-| Z1-24 | Should | fixed 546cdec | Renaming, moving or trashing the open photo showed a red "no photo open": the move closes the photo while a preview is still on its way. Found while fixing U2-8 (organise.js) | `crates/amb-gui/ui/library/organise.js` (`applyFiles`, `trashPhotos`) | R20 |
+| Z1-24 | Should | reviewed 546cdec (2026-12-17-review-2.md) | Renaming, moving or trashing the open photo showed a red "no photo open": the move closes the photo while a preview is still on its way. Found while fixing U2-8 (organise.js) | `crates/amb-gui/ui/library/organise.js` (`applyFiles`, `trashPhotos`) | R20 |
 | Z1-25 | Should | fixed a11d7b2 | Ctrl+Z (or Redo) with nothing to undo showed "command 0 (undo): nothing to undo" as an error. Found while fixing U2-8 (negative.js) | `crates/amb-gui/ui/core/keys.js` (`undo`, `redo`) | R20 |
+| Z1-26 | Must | fixed 937d56a | `a_read_only_original_imports_and_its_copy_is_writable` used `std::os::unix` without `#[cfg(unix)]`, so Windows didn't build (hidden behind the deprecation that stopped every OS). Found by review 2 | `crates/amb-library/src/import/tests.rs:486` | R25 |
+| Z1-27 | Should | open (round 2 of U2-8, item 3) | An error shown in a dialog's own line (`withBusy`, `withStop`, about 15 sites) doesn't fail a UI step. Found by review 2 | `crates/amb-gui/ui/core/core.js`, `ui/core/uitest.js` | R25 |
+| Z1-28 | Should | fixed 83ff21d | smoke.js "a preset can be duplicated" failed on a slower machine every run: the dialog opened before the step's own Contrast change landed (90e34a4 waited at the wrong place). Found by review 2 | `crates/amb-gui/tests/ui/smoke.js:789-799` | R25 |
+| Z1-29 | Should | open | language.js failed once in a full UI suite and passed alone. Found by review 2 | `crates/amb-gui/tests/ui/language.js` | R25 |
+| Z1-30 | Nice | open (round 2 of U2-8, item 6) | A step that hangs isn't named when the 300 s limit ends the run. Found by review 2 | `crates/amb-gui/ui/core/uitest.js`, `src/uitest.rs` | R25 |
+| Z1-31 | Nice | open (round 2 of U2-8, item 6) | `until`'s "last error" can be from an earlier try that has since stopped throwing. Found by review 2 | `crates/amb-gui/ui/core/uitest.js` | R25 |
+| Z1-32 | Nice | open | `previewSettled` has no time limit and shows nothing while it waits. Found by review 2 | `crates/amb-gui/ui/develop/preview.js` | R25 |
+| Z1-33 | Should | open | A model archive's files are written with `std::fs::write` to a shared `<file>.part` and renamed: two installs at once share it (S7-8's race), and the write isn't synced. Use `write_atomic`; the test `unpack_checks_before_it_keeps_a_file` checks the old `.part` name and needs to change with it. Found while fixing S7-8 | `crates/amb-ai/src/archive.rs:32-34` | R25 |
 
 ## Codestyle rules proposed
 

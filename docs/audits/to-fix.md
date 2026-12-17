@@ -12,7 +12,7 @@ Done rows stay, so a later audit can check that the fix held.
 
 Groups: **Must** (bug, security, data loss, breaks at the expected load), **Should** (risky code without a test, real slowness, duplication, code that should not exist), **Nice**.
 
-Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md), **R21** = [2026-12-01-U3.md](2026-12-01-U3.md), **R22** = [2026-12-01-U4.md](2026-12-01-U4.md), **R23** = [2026-12-01-U5.md](2026-12-01-U5.md), **R24** = [2026-12-01-X1.md](2026-12-01-X1.md), **R25** = [2026-12-01-Z1.md](2026-12-01-Z1.md), **R26** = [2026-12-17-review-2.md](2026-12-17-review-2.md) (review 2 of F34), **R27** = [2026-12-17-review-1.md](2026-12-17-review-1.md) (review 1 of F34); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
+Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-protocol-gui.md) (slices A, B), **R2** = [2026-11-30-S1.md](2026-11-30-S1.md), **R3** = [2026-11-30-S2.md](2026-11-30-S2.md), **R4** = [2026-11-30-S3.md](2026-11-30-S3.md), **R5** = [2026-11-30-S4.md](2026-11-30-S4.md), **R6** = [2026-11-30-S5.md](2026-11-30-S5.md), **R7** = [2026-11-30-S6.md](2026-11-30-S6.md), **R8** = [2026-11-30-S7.md](2026-11-30-S7.md), **R9** = [2026-11-30-S8.md](2026-11-30-S8.md), **R10** = [2026-11-30-E1.md](2026-11-30-E1.md), **R11** = [2026-11-30-E2.md](2026-11-30-E2.md), **R12** = [2026-11-30-E3.md](2026-11-30-E3.md), **R13** = [2026-11-30-E5.md](2026-11-30-E5.md), **R14** = [2026-11-30-E4.md](2026-11-30-E4.md), **R15** = [2026-11-30-E6.md](2026-11-30-E6.md), **R16** = [2026-11-30-E7.md](2026-11-30-E7.md), **R17** = [2026-12-01-A21.md](2026-12-01-A21.md), **R18** = [2026-12-01-A22.md](2026-12-01-A22.md), **R19** = [2026-12-01-U1.md](2026-12-01-U1.md), **R20** = [2026-12-01-U2.md](2026-12-01-U2.md), **R21** = [2026-12-01-U3.md](2026-12-01-U3.md), **R22** = [2026-12-01-U4.md](2026-12-01-U4.md), **R23** = [2026-12-01-U5.md](2026-12-01-U5.md), **R24** = [2026-12-01-X1.md](2026-12-01-X1.md), **R25** = [2026-12-01-Z1.md](2026-12-01-Z1.md), **R26** = [2026-12-17-review-2.md](2026-12-17-review-2.md) (review 2 of F34), **R27** = [2026-12-17-review-1.md](2026-12-17-review-1.md) (review 1 of F34), **R28** = [2026-12-17-review-3.md](2026-12-17-review-3.md) (review 3: F26, S1-15, S6-17, Z1-27, round 2); **L** = found by the lead while checking fixes (no report). IDs from R2 on are `<slice>-<number in its report>`.
 
 ## Open
 
@@ -25,7 +25,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | B3 | Must | fixed 1281c19 | Sync editor commands wait on the UI thread for the session lock that export and Match look hold: the window freezes (not run) | `crates/amb-gui/src/commands/photo.rs:184` | R1 |
 | B4 | Must | fixed 93fd9bc | wasm tables are not capped in the plugin sandbox: a plugin can abort the editor (not run) | `crates/amb-plugin/src/lib.rs:424` | R1 |
 | B5 | Must | fixed f33ea32 | `run_plugin` doesn't check the open photo is the same after the run: its changes can land on another photo | `crates/amb-gui/src/commands/plugins.rs:94` | R1 |
-| A3 | Should | fixed 497884e | Two writers on one sidecar (editor, `amb`, agent) lose each other's changes; threads share one temp name | `crates/amb-protocol/src/sidecar/write.rs:569` | R1 |
+| A3 | Should | reopened 1 (2026-12-17-review-3.md): `edit::apply` holds, but `amb_library::edit::load` then `Loaded::save` (style apply, dust, red-eye, look, negative, convert) has no check, so an agent's edit in between is lost | Two writers on one sidecar (editor, `amb`, agent) lose each other's changes; threads share one temp name | `crates/amb-protocol/src/sidecar/write.rs:569` | R1 |
 | A4 | Should | fixed (F1) | No `sync_all`: import Move deletes the card's original before its copy is on disk | `crates/amb-library/src/import/run.rs:48` | R1 |
 | A5 | Should | fixed (F1) | Seven library writers use a fixed temp name or plain `std::fs::write`; `Synonyms::load` turns bad JSON into an empty list | `crates/amb-library/src/collections.rs:155` and others | R1 |
 | A6 | Should | fixed cfd1d96 | Rerunning a cut-off import never copies the sidecar that failed | `crates/amb-library/src/import/plan.rs:105` | R1 |
@@ -34,7 +34,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A9 | Should | fixed 1a2b690 | Deleting a snapshot adds no undo step | `crates/amb-protocol/src/state/snapshots.rs:56` | R1 |
 | A10 | Should | fixed dbff9b9 | Trash stops half-way on an error, and trashes a symlink's target instead of the link | `crates/amb-library/src/files.rs:242` | R1 |
 | A11 | Should | fixed b277938 | A keyword rename stops at the first bad sidecar with no list of what changed; `relink` ignores write errors | `crates/amb-library/src/keywords/mod.rs:217` | R1 |
-| A12 | Should | fixed ecee8f5 (rollback test), 497884e (two writers) | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
+| A12 | Should | reviewed ecee8f5, 497884e (2026-12-17-review-3.md) | No tests on the data-loss paths (`files::apply` rollback, unreadable sidecar, failed `write_atomic`, two writers) | `crates/amb-library/src/files.rs:177` | R1 |
 | B6 | Should | fixed cec598c | Hub update of an interface or plugin deletes the old copy before the new one is in place | `crates/amb-gui/src/hub/kinds.rs:471`, `crates/amb-gui/src/plugins.rs:254` | R1 |
 | B7 | Should | fixed (F2) | Thumbnail cache files are written in place; a cut-off one stays broken | `crates/amb-gui/src/folder.rs:321` | R1 |
 | B8 | Should | fixed cec598c | Hub Browse fetches over the network on rayon's pool, stalling previews | `crates/amb-gui/src/hub/mod.rs:405` | R1 |
@@ -58,7 +58,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S1-12 | Should | fixed 28ef3ac (20k photos: 9.7 → 2.8 s) | "Guess by look" compares every unplaced photo with every placed one | `crates/amb-library/src/places.rs:104-110` | R2 |
 | S1-13 | Should | fixed (F1) | Writing place names can replace a sidecar that could not be read | `crates/amb-library/src/places.rs:424-437` | R2 |
 | S1-14 | Should | fixed 4d8dc25 | One unreadable photo cancels the whole contact sheet | `crates/amb-library/src/contact.rs:83-91` | R2 |
-| S1-15 | Should | fixed d6ba4ea | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
+| S1-15 | Should | reviewed d6ba4ea (2026-12-17-review-3.md) | Two watermark names can overwrite each other, and delete can reach outside the folder | `crates/amb-library/src/watermarks.rs:45` | R2 |
 | S1-16 | Should | fixed 18e6090 | The published command schema rejects commands the program accepts | `crates/amb-protocol/src/schema.rs:123-128` | R2 |
 | S1-17 | Should | fixed c1875b3 | Text from a command can hold characters XML 1.0 forbids | `crates/amb-protocol/src/convert.rs:159-166` | R2 |
 | S1-18 | Should | fixed 25795c5 | Zero f-number counts as "wide open" in Insights | `crates/amb-library/src/insights/advice.rs:338-352` | R2 |
@@ -150,7 +150,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S6-15b | Should | fixed 2026-12-12 (effects/vignette.rs) | Split `crates/amb-engine/src/effects.rs`: about 984 production lines, past 800, hidden by the old count (on `OVER_BUDGET`) | `crates/amb-engine/src/effects/` | R7 |
 | S6-15c | Should | reviewed 483a195 (2026-12-17-review-1.md) | `main` in `crates/amb-gui/src/main.rs` is 173 lines, past 150, hidden by the old count (on `LONG_FUNCTIONS`): split it into helpers | `crates/amb-gui/src/main.rs` | R7 |
 | S6-16 | Should | fixed a20bbab, 1cfd6ed | Missing tests on the paths an agent can reach | `crates/amb-cli/tests/mcp.rs` | R7 |
-| S6-17 | Should | fixed 67a1c5d (collage pages in `amb_ops::collage::run`, shared by `amb collage` and the editor's batch export; earlier: GPX match 36a87b1) | Logic that lives in the CLI but belongs in a library | `crates/amb-cli/src/library.rs:9-131` | R7 |
+| S6-17 | Should | reopened 1 (2026-12-17-review-3.md): the move made `--json` hide a failed page (Z1-38) and keeps up to 16 decoded photos (Z1-39); the editor's single collage (`collages::render`) still has its own loop. Earlier: GPX match 36a87b1 | Logic that lives in the CLI but belongs in a library | `crates/amb-cli/src/library.rs:9-131` | R7 |
 | S6-18 | Should | fixed 165d089 | `amb plugin build` runs the plugin's own code, outside the sandbox | `crates/amb-cli/src/plugin.rs:155-180` | R7 |
 | S6-19 | Nice | open | Near-copies to merge | `crates/amb-cli/src/mcp.rs:485-558` | R7 |
 | S6-20 | Nice | open | Two small ones. | `crates/amb-cli/src/share.rs:27-42` | R7 |
@@ -161,7 +161,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-5 | Should | fixed f520e8f | The user's own ONNX file has no size cap and no panic guard when it loads | `crates/amb-ai/src/store.rs:289-359` | R8 |
 | S7-6 | Should | fixed f520e8f | After a failed model load, "install it first" stays for 5 minutes even after it is installed | `crates/amb-ai/src/model.rs:617-650` | R8 |
 | S7-7 | Should | fixed f520e8f | AI Remove and Select Object keep results from the model you switched away from | `crates/amb-ai/src/remove.rs:336-345` | R8 |
-| S7-8 | Should | fixed 09c74fc (the model file; the archive's files are Z1-33) | A model counts as installed by its file size only, and two programs share one temp name | `crates/amb-ai/src/store.rs:27-36` | R8 |
+| S7-8 | Should | reviewed 09c74fc (2026-12-17-review-3.md) (the model file; the archive's files are Z1-33; left-over `.part` files are Z1-41) | A model counts as installed by its file size only, and two programs share one temp name | `crates/amb-ai/src/store.rs:27-36` | R8 |
 | S7-9 | Should | fixed 0180c68 | The XMP writer still writes files other readers reject or change, beyond S1-1 and S1-17 | `crates/amb-presets/src/xmp_writer.rs:15-27` | R8 |
 | S7-10 | Should | fixed (F3a) | A setting written as `nan` or `inf` reaches the render | `crates/amb-presets/src/value.rs:34` | R8 |
 | S7-11 | Should | fixed f520e8f | Install and unpack have no tests for the paths that matter | `crates/amb-ai/src/tests.rs` | R8 |
@@ -311,7 +311,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A21-12 | Should | fixed cd3cd0c | A change to the saved record's shape silently blanks old rows | `crates/amb-library/src/catalog/mod.rs:35,369,476` | R17 |
 | A21-13 | Should | fixed a063090 | The catalogue lock is held while files are stat-ed | `crates/amb-library/src/catalog/prints.rs:29-53,57-76,82-110,113-131` | R17 |
 | A21-14 | Should | fixed 09fc615, 4f17be4 (one connection reused; its cost per read not measured: the run stopped at a usage limit) | Reopening a Lightroom catalogue blocks every sidecar read, and keeps all their text in memory | `crates/amb-library/src/lightroom.rs:105-107,250-271,274-285` | R17 |
-| A21-15 | Should | fixed cc30211 | The catalogue backup is weaker than it looks | `crates/amb-library/src/safety/backup.rs:249-288` | R17 |
+| A21-15 | Should | reviewed cc30211 (2026-12-17-review-3.md) (its tests don't hold part (a): Z1-40) | The catalogue backup is weaker than it looks | `crates/amb-library/src/safety/backup.rs:249-288` | R17 |
 | A21-16 | Should | fixed 338690b | Verify and backup checks skip the raw's JPEG and the sidecars | `crates/amb-library/src/safety/mod.rs:62-92` | R17 |
 | A21-17 | Should | fixed fd5e887 (styles; a flat-field profile stores no name to compare, so its slug is its name and it is unchanged) | Two different style names can overwrite each other | `crates/amb-library/src/styles.rs:563-575` | R17 |
 | A21-18 | Should | fixed fd5e887 | A keyword path with 100,000 parts overflows the stack | `crates/amb-library/src/keywords/mod.rs:26-32,292-300,305-337` | R17 |
@@ -321,7 +321,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A22-2 | Must | fixed (F3b) | `set_param` can write masks and spots as raw data and skips every mask and spot check | `state/plan.rs:15-20` | R18 |
 | A22-3 | Must | fixed d458aea7 (Z1-2) | `apply_preset` opens any path an agent names, with no file-type or size check | `crates/amb-presets/src/lib.rs:129-148` | R18 |
 | A22-4 | Should | fixed aa092ee | An AI Remove spot that has a source point is not counted as AI | `crates/amb-presets/src/ai_free.rs:159-160` | R18 |
-| A22-5 | Should | fixed 497884e, 9cdd61d | A3, worse than written: the editor saves foreign metadata from a stale copy, and nobody checks the file before the write | `crates/amb-gui/src/session/mod.rs:469-476` | R18 |
+| A22-5 | Should | reviewed 497884e, 9cdd61d (2026-12-17-review-3.md) | A3, worse than written: the editor saves foreign metadata from a stale copy, and nobody checks the file before the write | `crates/amb-gui/src/session/mod.rs:469-476` | R18 |
 | A22-6 | Should | fixed 1a2b690 | The undo history in memory has no cap, and every command copies all of it | `state/mod.rs:67` | R18 |
 | A22-7 | Should | fixed 1a2b690 | `save_snapshot` over an existing name destroys the old snapshot with no undo | `state/snapshots.rs:38-42` | R18 |
 | A22-8 | Should | fixed 1a2b690 | Snapshots have no count or size limit and sit outside the history budget | `state/snapshots.rs:23-50` | R18 |
@@ -344,7 +344,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U1-10 | Should | reviewed 7192b8e (2026-12-17-review-2.md) | UI tests that cannot fail | `tests/ui/dialogs.js:14-15` | R19 |
 | U1-11 | Should | reviewed 7192b8e (2026-12-17-review-2.md) | UI tests that skip quietly | `tests/ui/browse.js:47` | R19 |
 | U1-12 | Should | reviewed 2e20c46 (2026-12-17-review-2.md) | The test harness passes a script that checked nothing, and hides why a wait failed | `ui/core/uitest.js:16` | R19 |
-| U1-13 | Should | reopened 1 (2026-12-17-review-2.md); round 2 fixed f0c5f54 | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
+| U1-13 | Should | reviewed f0c5f54 (2026-12-17-review-3.md), round 2 | A failed script leaves the shared test photo and settings changed | `tests/ui/cleanup.js:14-28` | R19 |
 | U1-14 | Should | fixed 60a89d1 | A failed AI-free switch is reported as a success | `ui/dialogs/ai-free.js:104-114` | R19 |
 | U1-15 | Should | fixed cedfb52 | The "changed outside Ambrotype" note is never shown | `ui/core/app.js:91` | R19 |
 | U1-16 | Should | fixed cedfb52 (core), 60a89d1 (hub), b2b461b (strip) | A hub layout can break the Browse list | `ui/dialogs/hub.js:46-56` | R19 |
@@ -359,7 +359,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-5 | Should | fixed b2b461b | A slow folder list can replace a newer one in the filmstrip | `ui/develop/filmstrip.js:124-136` | R20 |
 | U2-6 | Should | fixed b83064e | Filmstrip pictures are never freed | `ui/develop/filmstrip.js:252` | R20 |
 | U2-7 | Should | fixed f33ea32 | `run()` never reports failure, so callers announce success | `ui/core/app.js:171-187` | R20 |
-| U2-8 | Should | reopened 1 (2026-12-17-review-2.md); round 2 fixed 27e77da | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
+| U2-8 | Should | reviewed 27e77da (2026-12-17-review-3.md), round 2 | The UI test harness hides what went wrong | `ui/core/uitest.js:12-20` | R20 |
 | U2-9 | Should | fixed 60a89d1 | The AI-free badge and note can show an older answer | `ui/dialogs/ai-free.js:93-100` | R20 |
 | U2-10 | Should | fixed b2b461b (wheels; fx.js, touch.js and the log name test left as decided) | Settings' ranges and names are typed into scripts | `ui/develop/wheels.js:252-254` | R20 |
 | U2-11 | Should | fixed b2b461b, cedfb52 | Preset library pictures stay from the first photo | `ui/develop/presetlib.js:20` | R20 |
@@ -478,7 +478,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-24 | Should | reviewed 546cdec (2026-12-17-review-2.md) | Renaming, moving or trashing the open photo showed a red "no photo open": the move closes the photo while a preview is still on its way. Found while fixing U2-8 (organise.js) | `crates/amb-gui/ui/library/organise.js` (`applyFiles`, `trashPhotos`) | R20 |
 | Z1-25 | Should | reopened 1: the key guard reads `ui.state`, which lags the edit queue, so Ctrl+Z on a change not yet answered, or Redo right after Ctrl+Z, is dropped; two fast Ctrl+Z still show the error. Fix: "nothing to undo/redo" is a quiet no-op in the queue, and the key guard goes (2026-12-17-review-1.md) | Ctrl+Z (or Redo) with nothing to undo showed "command 0 (undo): nothing to undo" as an error. Found while fixing U2-8 (negative.js) | `crates/amb-gui/ui/core/keys.js` (`undo`, `redo`) | R20 |
 | Z1-26 | Must | fixed 937d56a | `a_read_only_original_imports_and_its_copy_is_writable` used `std::os::unix` without `#[cfg(unix)]`, so Windows didn't build (hidden behind the deprecation that stopped every OS). Found by review 2 | `crates/amb-library/src/import/tests.rs:486` | R26 |
-| Z1-27 | Should | fixed b8ead6b | An error shown in a dialog's own line (`withBusy`, `withStop`, about 15 sites) doesn't fail a UI step. Found by review 2 | `crates/amb-gui/ui/core/core.js`, `ui/core/uitest.js` | R26 |
+| Z1-27 | Should | reopened 1 (2026-12-17-review-3.md): eight sites still write `….textContent = t(String(e))` (watermark maker, styles, presets, split frames, viewer), which neither `lineError` nor the guard sees | An error shown in a dialog's own line (`withBusy`, `withStop`, about 15 sites) doesn't fail a UI step. Found by review 2 | `crates/amb-gui/ui/core/core.js`, `ui/core/uitest.js` | R26 |
 | Z1-28 | Should | fixed 83ff21d | smoke.js "a preset can be duplicated" failed on a slower machine every run: the dialog opened before the step's own Contrast change landed (90e34a4 waited at the wrong place). Found by review 2 | `crates/amb-gui/tests/ui/smoke.js:789-799` | R26 |
 | Z1-29 | Should | open: failed 1 of 2 alone on 2026-12-17 ("English again: the markup too: expected no marked text left on screen") | language.js failed once in a full UI suite and passed alone. Found by review 2 | `crates/amb-gui/tests/ui/language.js` | R26 |
 | Z1-30 | Nice | fixed 27e77da | A step that hangs isn't named when the 300 s limit ends the run. Found by review 2 | `crates/amb-gui/ui/core/uitest.js`, `src/uitest.rs` | R26 |
@@ -489,6 +489,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-35 | Should | open | amb-ai's own GPU test helper (`net/tests.rs` `gpu()`) ignores `AMB_REQUIRE_GPU`, so its GPU tests still skip quietly on CI (E6-7's hole). Found by review 1 | `crates/amb-ai/src/net/tests.rs` | R27 |
 | Z1-36 | Nice | open | In the example interface, `open()` isn't queued with the edits, so a late edit's state can land on the next photo. Found by review 1 | `examples/interfaces/minimal/app.js` | R27 |
 | Z1-37 | Nice | open | When `beyond_the_horizon_matches_the_cpu` fails it prints about 800 KB. Found by review 1 | `crates/amb-gpu/src/warp.rs` | R27 |
+| Z1-38 | Should | open | `amb collage --json` exits 0 and prints only the written pages when a page failed; the error is lost (before S6-17's move it exited 1). Found by review 3 | `crates/amb-cli/src/collage.rs` (the `if json` return) | R28 |
+| Z1-39 | Must | open | `amb collage` keeps up to 16 decoded photos (`KEPT_RAWS`) from the shape pass: 2.5 GB peak against 0.5 GB before for 16 photos of 12 MP, about 8.6 GB for 45 MP raws. Cap by bytes, or keep only the shape. Found by review 3 | `crates/amb-cli/src/collage.rs` (`KEPT_RAWS`) | R28 |
+| Z1-40 | Nice | open | A21-15's tests don't hold part (a): with the fixed `catalog.partial` name and the delete before the rename put back, every `safety::` test passes. Found by review 3 | `crates/amb-library/src/safety/tests.rs` | R28 |
+| Z1-41 | Nice | open | A model download cut off leaves `<id>.onnx.<pid>.part` (up to 354 MB) that nothing removes; before S7-8 the next install reused the one `.part`. Found by review 3 | `crates/amb-ai/src/store.rs` (`part_path`, `download`) | R28 |
+| Z1-42 | Nice | open | Saving a watermark writes over a file at its slug that doesn't load (a newer format, bad JSON, no permission): S1-15's check is `if let Ok(held)`. Found by review 3 | `crates/amb-library/src/watermarks.rs` (`save`) | R28 |
 
 ## Codestyle rules proposed
 

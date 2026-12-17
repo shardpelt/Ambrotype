@@ -195,6 +195,9 @@ await t.step("tabs: Develop has Quick fixes and the Retouch tools, a Colour tab,
   t.expect(!sl.on, "and again leaves");
   t.key("O");
   await t.until("O opens it", () => sl.on);
+});
+
+await t.step("Select object: words without the search model say where to get one", async () => {
   // Typing what: words without the search model say where to get it; a
   // word for a mask the app makes goes straight to it.
   t.expect(t.visible("#select-words"), "a box to type what");
@@ -205,6 +208,9 @@ await t.step("tabs: Develop has Quick fixes and the Retouch tools, a Colour tab,
   t.expect($("toast").textContent.includes("search model") && sl.on, `the note: ${$("toast").textContent}`);
   t.expect(maskWord("the sky") === "sky" && maskWord("people") === "people" && maskWord("a car") === null, "mask words");
   t.key("Escape");
+}, { expectError: /search model/ });
+
+await t.step("Select object's tiles open the tools, Develop has a Colour tab, the collage maker is a tab", async () => {
   // Its tiles open the tools.
   document.querySelector('#tools-retouch [data-tool="object"]').click();
   await t.until("box mode", () => sp.on && sp.object);
@@ -231,7 +237,7 @@ await t.step("tabs: Develop has Quick fixes and the Retouch tools, a Colour tab,
   await t.until("the collage maker", () => $("collage-dialog").open && document.body.dataset.task === "collage");
   closeCollage();
   await t.until("back to Develop", () => !$("collage-dialog").open && document.body.dataset.task === "develop");
-}, { expectError: true });
+});
 
 await t.step("tips: a feature to try, skipped once used, with switches in Settings", async () => {
   await loadFeatures();

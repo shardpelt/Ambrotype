@@ -92,7 +92,7 @@ await t.step("a failed switch keeps its error and the switch where it was", asyn
   } finally { tauri.core = core; }
   t.expect($("toast").textContent.includes("read-only") && $("toast").classList.contains("error"), `the error stays: ${$("toast").textContent}`);
   t.expect(!aiFree.on && !$("ai-free-switch").checked, "the mode is still off");
-}, { expectError: true });
+}, { expectError: /read-only/ });
 
 await t.step("the badge shows the newest answer when an older one arrives last", async () => {
   const core = tauri.core;

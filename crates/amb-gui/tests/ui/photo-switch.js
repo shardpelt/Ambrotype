@@ -25,7 +25,7 @@ await t.step("Auto on A, then opening B at once, leaves B alone", async () => {
   const steps = t.historyLength();
   await new Promise((r) => setTimeout(r, 1500));
   t.expect(t.historyLength() === steps && steps === 0, `B has ${t.historyLength()} steps`);
-}, { expectError: true });
+});
 
 await t.step("info saved for A is refused while B is open", async () => {
   let refused = false;

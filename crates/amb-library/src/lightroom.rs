@@ -23,8 +23,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -119,12 +119,60 @@ pub struct Opened {
     sidecars: HashMap<PathBuf, (crate::lrcat::Photo, i64)>,
     /// One read-only connection the texts are read through, so a sidecar
     /// read doesn't open the catalogue (about 70 times slower). It goes
-    /// with this state: a reopen makes a new one.
+    /// with this state: a reopen makes a new one, and it is replaced when
+    /// the catalogue's files change.
     #[serde(skip)]
     db: Option<Arc<Db>>,
 }
 
-struct Db(Mutex<rusqlite::Connection>);
+/// What the catalogue's files looked like: length and modified time of the
+/// `.lrcat`, its `-wal` and its `-journal` (`None` where there is none).
+type Stamp = [Option<(u64, SystemTime)>; 3];
+
+fn stamp(catalogue: &Path) -> Stamp {
+    ["", "-wal", "-journal"].map(|suffix| {
+        let mut name = catalogue.as_os_str().to_owned();
+        name.push(suffix);
+        let m = std::fs::metadata(PathBuf::from(name)).ok()?;
+        Some((m.len(), m.modified().ok()?))
+    })
+}
+
+/// The kept connection and the [`Stamp`] it was opened at. The connection
+/// is `immutable=1`, so it never sees a later write: when the files differ
+/// from the stamp it is opened again.
+struct Db {
+    catalogue: PathBuf,
+    conn: Mutex<(rusqlite::Connection, Stamp)>,
+}
+
+impl Db {
+    fn open(catalogue: &Path) -> Option<Db> {
+        // Stamped before opening, so a write during the open shows up next read.
+        let at = stamp(catalogue);
+        Some(Db {
+            catalogue: catalogue.to_path_buf(),
+            conn: Mutex::new((crate::lrcat::open_db(catalogue).ok()?, at)),
+        })
+    }
+
+    /// The photo's two texts, from a connection that matches the files now.
+    /// Only the rows are read under the mutex; the caller builds the text.
+    fn rows(&self, photo: &crate::lrcat::Photo) -> Option<(Option<String>, Option<String>)> {
+        let now = stamp(&self.catalogue);
+        let mut g = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        if g.1 != now {
+            drop(g);
+            // Opened outside the mutex; reads meanwhile wait only for the swap.
+            let fresh = crate::lrcat::open_db(&self.catalogue).ok()?;
+            g = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+            if g.1 != now {
+                *g = (fresh, now);
+            }
+        }
+        Some(crate::lrcat::photo_rows(&g.0, photo))
+    }
+}
 
 impl std::fmt::Debug for Db {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -185,9 +233,7 @@ pub fn open(catalogue: &Path) -> Result<Opened, String> {
         warnings: plan.warnings,
         modified,
         sidecars,
-        db: crate::lrcat::open_db(catalogue)
-            .ok()
-            .map(|c| Arc::new(Db(Mutex::new(c)))),
+        db: Db::open(catalogue).map(Arc::new),
     })
 }
 
@@ -203,6 +249,24 @@ struct Kept {
     /// Another thread is reading it again; the old state is still served.
     reopening: bool,
     opened: Result<Arc<Opened>, String>,
+}
+
+/// Catalogues whose first read is running, and the wake-up for the threads
+/// that wait for it. Shared by all lists: one read of a file at a time.
+static FIRST: (Mutex<Vec<PathBuf>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
+
+/// Marks a first read as running; dropping it (also on a panic) wakes the waiters.
+struct FirstOpen(PathBuf);
+
+impl Drop for FirstOpen {
+    fn drop(&mut self) {
+        FIRST
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|c| *c != self.0);
+        FIRST.1.notify_all();
+    }
 }
 
 /// The catalogues opened in place, read when first asked and again when
@@ -289,7 +353,8 @@ impl Catalogues {
     /// One catalogue, read again if its file changed. The reading is done
     /// without the lock, so sidecar reads meanwhile get the old state.
     pub fn get(&self, catalogue: &Path) -> Result<Arc<Opened>, String> {
-        {
+        let mut first = None;
+        loop {
             let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(k) = kept.get_mut(catalogue) {
                 if k.reopening || k.looked.elapsed() < k.wait {
@@ -301,7 +366,22 @@ impl Catalogues {
                     return k.opened.clone();
                 }
                 k.reopening = true;
+                break;
             }
+            // Not read yet: one thread reads it, the others wait for that.
+            let mut busy = FIRST.0.lock().unwrap_or_else(|e| e.into_inner());
+            if !busy.iter().any(|c| c == catalogue) {
+                busy.push(catalogue.to_path_buf());
+                first = Some(FirstOpen(catalogue.to_path_buf()));
+                break;
+            }
+            drop(kept);
+            drop(
+                FIRST
+                    .1
+                    .wait_while(busy, |b| b.iter().any(|c| c == catalogue))
+                    .unwrap_or_else(|e| e.into_inner()),
+            );
         }
         let started = Instant::now();
         let opened = open(catalogue).map(Arc::new);
@@ -314,6 +394,7 @@ impl Catalogues {
                 opened: opened.clone(),
             },
         );
+        drop(first);
         opened
     }
 
@@ -322,16 +403,13 @@ impl Catalogues {
         for (_, opened) in self.all() {
             let Ok(o) = opened else { continue };
             if let Some((photo, modified)) = o.sidecars.get(sidecar) {
-                let xmp = match &o.db {
-                    Some(db) => {
-                        let db = db.0.lock().unwrap_or_else(|e| e.into_inner());
-                        crate::lrcat::photo_text(&db, photo).0
-                    }
+                let rows = match &o.db {
+                    Some(db) => db.rows(photo)?,
                     None => {
-                        crate::lrcat::photo_text(&crate::lrcat::open_db(&o.catalogue).ok()?, photo)
-                            .0
+                        crate::lrcat::photo_rows(&crate::lrcat::open_db(&o.catalogue).ok()?, photo)
                     }
                 };
+                let xmp = crate::lrcat::photo_text_of(photo, &rows).0;
                 return Some(amb_presets::linked::Linked {
                     xmp,
                     modified: *modified,
@@ -605,7 +683,6 @@ mod tests {
     /// Lightroom's writes; until a reopen swaps it, a read mixes old pages
     /// with new ones. Here a photo's edit comes back empty.
     #[test]
-    #[ignore = "Z1-50: fails until the kept connection sees changes to the file"]
     fn a_catalogue_written_under_the_kept_connection_still_reads_right() {
         let dir = crate::lrcat::tests::temp("kept");
         let folder = dir.join("photos/2024");
@@ -657,7 +734,6 @@ mod tests {
     /// as running, so every thread that asks before it ends opens the whole
     /// catalogue too.
     #[test]
-    #[ignore = "Z1-51: fails until the first open is done once"]
     fn the_first_open_is_done_once_when_many_ask() {
         let dir = std::env::temp_dir().join(format!("amb-lightroom-herd-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

@@ -395,7 +395,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U4-6 | Should | fixed d5bb64c | A metadata template is deleted, or overwritten, with no question | `ui/library/organise.js:286-297` | R22 |
 | U4-7 | Should | fixed d5bb64c | "Show" in Check library does not bring the photo into view | `ui/library/safety.js:125-135` | R22 |
 | U4-8 | Should | fixed d5bb64c (the collection loaders are not chained through `lib.loadChain`) | A Lightroom collection in the grid is replaced by the old folder on Reload, and keeps the old folder's subfolder tiles | `ui/library/library.js:491-495` | R22 |
-| U4-9 | Should | reopened 1 (2026-12-17-review-5.md): `kwtRender` now unticks every keyword when it reads the tree again | The Keywords dialog re-reads the whole catalogue on every key, and the search box scans all synonyms for every photo | `ui/library/keyword-tree.js:23-43` | R22 |
+| U4-9 | Should | reopened 1 (2026-12-17-review-5.md): `kwtRender` now unticks every keyword when it reads the tree again; round 2 fixed 5b2609e (the ticks are read before the hint replaces the rows) | The Keywords dialog re-reads the whole catalogue on every key, and the search box scans all synonyms for every photo | `ui/library/keyword-tree.js:23-43` | R22 |
 | U4-10 | Should | fixed d5bb64c | Bulk loops with no progress, no stop, and errors that are dropped or repeated | `ui/library/library-grid.js:139-152` | R22 |
 | U4-11 | Should | fixed ef4d80d | A drag of a pin that stands for many photos rewrites all their places, with no question and no undo | `ui/library/map-pins.js:11-53` | R22 |
 | U4-12 | Should | fixed d5bb64c | Insights loses its advice box when the view is drawn again while it is loading | `ui/library/insights.js:253-283` | R22 |

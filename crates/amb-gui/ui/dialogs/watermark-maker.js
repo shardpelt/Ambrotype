@@ -84,7 +84,10 @@ async function wmkRefresh() {
     if (wmk.url) URL.revokeObjectURL(wmk.url);
     wmk.url = url;
   } catch (e) {
-    if (seq === wmk.seq) wmkHint(t(String(e)));
+    if (seq === wmk.seq) {
+      lineError(wmkField("hint"), e);
+      wmkField("hint").hidden = false;
+    }
   }
 }
 

@@ -108,12 +108,29 @@ async function runUiTest(test) {
     if (error) seeError(text);
     return realToast(text, error);
   };
-  // An error in a dialog's own line (lineError) counts the same.
-  const realLineError = window.lineError;
-  window.lineError = (line, e) => {
-    seeError(tError(String(e)));
-    return realLineError(line, e);
-  };
+  // Text in an element with the class lineError gives (`line-error`) counts the same,
+  // whatever wrote it. Judged after the page's own observers have run, which clear the
+  // class when normal text replaces the error.
+  new MutationObserver((records) => {
+    const lines = new Set();
+    for (const r of records) {
+      const node = r.target.nodeType === Node.ELEMENT_NODE ? r.target : r.target.parentElement;
+      const line = node?.closest(".line-error");
+      if (line) lines.add(line);
+      // A line built before it was put in the page arrives as an added node.
+      for (const n of r.addedNodes) {
+        if (n.nodeType !== Node.ELEMENT_NODE) continue;
+        if (n.matches(".line-error")) lines.add(n);
+        for (const inner of n.querySelectorAll(".line-error")) lines.add(inner);
+      }
+    }
+    queueMicrotask(() => {
+      for (const line of lines) {
+        const text = line.textContent.trim();
+        if (line.classList.contains("line-error") && text) seeError(text);
+      }
+    });
+  }).observe(document, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"] });
   let ran = 0;
   let stepFailed = false;
   // Nobody answers a system question here, and the page would wait for it for

@@ -41,7 +41,7 @@ async function modelAction(cmd, id, done) {
     modelsChanged(await invoke(cmd, { id }));
     if (done) modelsMessage(done);
   } catch (e) {
-    modelsMessage(String(e));
+    lineError($("models-message"), e);
   }
 }
 
@@ -103,7 +103,7 @@ async function installModel(m) {
     modelsMessage(t("{name} is installed. Click Use to use it for {task} masks.", { name: m.name, task: m.task }));
   } catch (e) {
     delete models.progress[m.id];
-    modelsMessage(String(e));
+    lineError($("models-message"), e);
     const list = await invoke("ai_models").catch(() => null);
     if (list) renderModels(list);
   }
@@ -137,7 +137,7 @@ async function addOwnModel() {
     renderModels(await invoke("ai_model_add", { file, model }));
     modelsMessage(t("Added {name}. Click Use to use it.", { name }));
   } catch (e) {
-    modelsMessage(String(e));
+    lineError($("models-message"), e);
   }
 }
 

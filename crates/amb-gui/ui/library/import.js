@@ -237,6 +237,7 @@ async function importStart() {
   });
   importRunning(true);
   let again = "";
+  let againBad = false; // an error, not a note
   try {
     const r = await invoke("import_run", { source, dest: f.dest.value, options: { ...importOptions(), only: importPicked() } });
     imp.result = imp.result ? { ...r, folders: [...new Set([...imp.result.folders, ...r.folders])] } : r;
@@ -247,17 +248,19 @@ async function importStart() {
     status(r.folders.length ? t("Imported into {folders}", { folders: plural(r.folders.length, "folder") }) : t("Nothing imported"));
     if (r.cleared) toast(t("Cleared {n} half-copied from an earlier import", { n: r.cleared }));
     if (r.stopped) again = t("Stopped. Import again to carry on: photos already in place are skipped.");
-    else if (r.errors.length) again = r.errors[0];
+    else if (r.errors.length) { again = r.errors[0]; againBad = true; }
     else if (f.eject.checked) {
       try {
         await invoke("import_eject", { source });
         toast(t("The card can be taken out"));
       } catch (e) {
         again = t(String(e));
+        againBad = true;
       }
     }
   } catch (e) {
     again = t(String(e));
+    againBad = true;
     showError(e);
   } finally {
     off();
@@ -268,7 +271,9 @@ async function importStart() {
     return;
   }
   await runPlan();
-  $("import-summary").textContent = `${again} ${$("import-summary").textContent}`;
+  const summed = `${again} ${$("import-summary").textContent}`;
+  if (againBad) lineError($("import-summary"), summed);
+  else $("import-summary").textContent = summed;
 }
 
 // The dialog while an import runs: the choices and the list are still, Stop

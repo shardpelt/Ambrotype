@@ -76,7 +76,9 @@ async function searchPlace() {
     if (!found.length) list.append(el("p", { class: "hint" }, t("Nothing found. Try a town or a street with its town.")));
     else if (found.length === 1) goPicked([found[0].lat, found[0].lon], found[0].name);
   } catch (e) {
-    list.replaceChildren(el("p", { class: "hint" }, t("{error} (offline?)", { error: e })));
+    const note = el("p", { class: "hint" });
+    lineError(note, t("{error} (offline?)", { error: e }));
+    list.replaceChildren(note);
   }
 }
 

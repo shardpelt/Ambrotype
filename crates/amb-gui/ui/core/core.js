@@ -73,9 +73,21 @@ function showError(e) {
 }
 
 // An error from a command, in a dialog's own status line. The one way an error reaches
-// a line, so the UI tests see it like a toast.
+// a line. It gives the line the class `line-error` (red), and the UI tests watch for
+// text in that class, so they see it like a toast, whatever helper wrote it. The class
+// goes when anything else is written into the line.
+const lineWatch = new WeakMap();
 function lineError(line, e) {
+  lineWatch.get(line)?.disconnect();
   line.textContent = tError(String(e));
+  line.classList.add("line-error");
+  // Observing starts after our own write, so only a later one clears the class.
+  const watch = new MutationObserver(() => {
+    line.classList.remove("line-error");
+    watch.disconnect();
+  });
+  watch.observe(line, { childList: true, characterData: true, subtree: true });
+  lineWatch.set(line, watch);
 }
 
 // Run `fn` with `button` disabled; an error shows in `line` (the dialog's status line).

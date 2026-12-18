@@ -735,3 +735,40 @@ fn prints_20k() {
     assert!(got.iter().all(Option::is_some));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// E2-8 (review 9): `photo_paths` lists a folder's copies once, but the
+/// editor then describes them through `Catalog::records`, whose `stamp`
+/// finds each copy's photo with `source_path` and its sidecar with
+/// `sidecar_stamp`: each lists the folder and stats every raw in it, so
+/// a folder with copies is still described in time that grows with its
+/// square (debug build: 150 raws with two copies each 0.04 s, 900 raws
+/// 1.55 s; 36 times for 6 times the photos).
+#[test]
+#[ignore = "E2-8: Catalog::records lists the folder again for each virtual copy"]
+fn a_folder_with_copies_is_described_in_linear_time() {
+    let time = |n: usize| {
+        let dir = temp_dir(&format!("copies-records-{n}"));
+        for i in 0..n {
+            std::fs::write(dir.join(format!("IMG_{i}.NEF")), b"x").unwrap();
+            for c in [2, 3] {
+                std::fs::write(dir.join(format!("IMG_{i}.copy-{c}.xmp")), b"x").unwrap();
+            }
+        }
+        let paths = crate::folder::photo_paths(&dir).unwrap();
+        assert_eq!(paths.len(), 3 * n);
+        let cat = Catalog::in_memory();
+        // The second describe is the editor's every open: all catalogued.
+        cat.records(&paths);
+        let t = std::time::Instant::now();
+        cat.records(&paths);
+        let took = t.elapsed().as_secs_f64();
+        let _ = std::fs::remove_dir_all(&dir);
+        took
+    };
+    let (small, big) = (time(150), time(900));
+    // Six times the photos: about six times the time if linear, 36 if not.
+    assert!(
+        big < 12.0 * small,
+        "150 raws {small:.3} s, 900 raws {big:.3} s"
+    );
+}

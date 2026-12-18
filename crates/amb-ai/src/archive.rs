@@ -16,7 +16,7 @@ pub struct Archive {
 }
 
 /// Take `parts` (where to, name inside, bytes, sha256) out of `zip`, each
-/// checked; written beside their place first, so a failure leaves none.
+/// checked; written atomically (own temp file, synced, renamed), so a failure leaves none.
 pub(crate) fn unpack(zip: &Path, parts: &[(PathBuf, String, u64, String)]) -> Result<(), String> {
     use sha2::{Digest, Sha256};
     let data = std::fs::read(zip).map_err(|e| format!("{}: {e}", zip.display()))?;
@@ -29,9 +29,8 @@ pub(crate) fn unpack(zip: &Path, parts: &[(PathBuf, String, u64, String)]) -> Re
         if body.len() as u64 != *bytes || sum != *sha256 {
             return Err(format!("{name} isn't the expected file"));
         }
-        let part = to.with_extension("part");
-        std::fs::write(&part, &body).map_err(|e| e.to_string())?;
-        std::fs::rename(&part, to).map_err(|e| e.to_string())?;
+        amb_presets::files::write_atomic(to, &body)
+            .map_err(|e| format!("{}: {e}", to.display()))?;
     }
     Ok(())
 }

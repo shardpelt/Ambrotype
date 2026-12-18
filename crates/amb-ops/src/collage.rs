@@ -72,8 +72,9 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
     let template = &opts.template;
     template.validate()?;
     let n = template.cells.len();
+    let mut shape_errors = Vec::new();
     let pages = if let Some(groups) = &opts.groups {
-        let aspects = aspects(opts)?;
+        let aspects = aspects(opts, &mut shape_errors)?;
         collage::group_pages(template, &aspects, groups)
     } else if opts.photos.len() < n {
         vec![
@@ -82,7 +83,7 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
                 .collect(),
         ]
     } else {
-        collage::pages(template, &aspects(opts)?)
+        collage::pages(template, &aspects(opts, &mut shape_errors)?)
     };
     if pages.is_empty() {
         return Err("no group has enough photos for this layout".into());
@@ -90,7 +91,10 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
     let total: usize = pages.iter().map(|p| p.iter().flatten().count()).sum();
     let stem = opts.out.file_stem().unwrap_or_default().to_string_lossy();
     let ext = opts.out.extension().unwrap_or_default().to_string_lossy();
-    let mut report = Report::default();
+    let mut report = Report {
+        errors: shape_errors,
+        ..Report::default()
+    };
     let mut done = 0;
     for (i, page) in pages.iter().enumerate() {
         let file = if pages.len() == 1 && !opts.always_number {
@@ -127,7 +131,9 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
 }
 
 /// The photos' shapes: given, else measured; an unusable one counts as 3:2.
-fn aspects(opts: &Options) -> Result<Vec<f64>, String> {
+/// A photo that can't be measured is 3:2 too, its error goes in `errors`,
+/// and the page that holds it fails at develop (the others are written).
+fn aspects(opts: &Options, errors: &mut Vec<String>) -> Result<Vec<f64>, String> {
     let given = if opts.aspects.len() == opts.photos.len() {
         opts.aspects.clone()
     } else {
@@ -136,8 +142,13 @@ fn aspects(opts: &Options) -> Result<Vec<f64>, String> {
             .ok_or("collage: the photos' shapes are not known")?;
         opts.photos
             .iter()
-            .map(|p| measure(p))
-            .collect::<Result<_, _>>()?
+            .map(|p| {
+                measure(p).unwrap_or_else(|e| {
+                    errors.push(e);
+                    UNKNOWN_ASPECT
+                })
+            })
+            .collect()
     };
     Ok(given
         .into_iter()
@@ -192,6 +203,27 @@ mod tests {
         assert!(r.pages[0].file.ends_with(
             "amb-collage-ops-".to_string() + &std::process::id().to_string() + "-a-002.jpg"
         ));
+        let _ = std::fs::remove_file(&r.pages[0].file);
+    }
+
+    #[test]
+    fn a_photo_that_cant_be_measured_fails_only_its_page() {
+        let n = collage::builtin_templates()[0].cells.len();
+        let flaky = |p: &str| {
+            if p == "p0" {
+                Err("p0: unreadable".to_string())
+            } else {
+                grey(p)
+            }
+        };
+        let measure = |p: &str| flaky(p).map(|_| 1.5);
+        let mut o = opts(2 * n, &flaky, "m.jpg");
+        o.aspects.clear();
+        o.measure = Some(&measure);
+        let r = run(&o, &|_, _| {}).unwrap();
+        // Told once for the shape, once for the page that holds it.
+        assert_eq!(r.errors, ["p0: unreadable", "p0: unreadable"]);
+        assert_eq!(r.pages.len(), 1);
         let _ = std::fs::remove_file(&r.pages[0].file);
     }
 

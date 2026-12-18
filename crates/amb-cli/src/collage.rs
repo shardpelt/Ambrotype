@@ -107,8 +107,15 @@ pub(crate) fn collage(
             page.photos
         );
     }
-    match report.errors.first() {
-        Some(e) => Err(e.clone()),
-        None => Ok(()),
+    // stdout stays the list of pages; every error goes to stderr (with
+    // --json as one {"errors": [...]} line), and any error exits 1.
+    if report.errors.is_empty() {
+        return Ok(());
     }
+    if json {
+        eprintln!("{}", serde_json::json!({ "errors": report.errors }));
+    } else {
+        report.errors.iter().for_each(|e| eprintln!("{e}"));
+    }
+    Err(format!("{} page error(s)", report.errors.len()))
 }

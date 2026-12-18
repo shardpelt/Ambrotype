@@ -16,7 +16,7 @@ pub const EDGE: usize = 256;
 /// its own file ([`crate::edit`]), or none.
 pub fn photo_settings(photo: &Path) -> Result<matching::Settings, String> {
     Ok(crate::edit::load(photo)
-        .map_err(|e| format!("{}: {e}", crate::edit::sidecar_of(photo).display()))?
+        .map_err(|e| e.to_string())?
         .state
         .settings()
         .clone())

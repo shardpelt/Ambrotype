@@ -24,7 +24,8 @@ async function meterAreaFlow(whole = false) {
 async function meterAreaDrawn(from, to) {
   setPicking(false);
   try {
-    const r = await invoke("meter_area", { shown: [...from, ...to] });
+    const r = await queueEdit(() => invoke("meter_area", { shown: [...from, ...to] }));
+    if (!r) return;
     setState(r.state);
     toast(r.notes.join(" "));
     requestPreview(false);

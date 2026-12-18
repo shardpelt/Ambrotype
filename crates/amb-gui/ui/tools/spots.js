@@ -549,7 +549,8 @@ function wireSpots() {
 // A straight scratch: the line moves onto it and is healed in pieces.
 async function healLine(from, to) {
   try {
-    const r = await invoke("heal_line", { from, to });
+    const r = await queueEdit(() => invoke("heal_line", { from, to }));
+    if (!r) return;
     setState(r.state);
     requestPreview(false);
     drawSpots();
@@ -580,7 +581,7 @@ async function removeObject(target) {
   const done = showWorking(t("Finding the object to remove…"));
   try {
     const before = spotList().length;
-    const r = await aiAsking((aiOk) => invoke("remove_object", { ...target, aiOk }));
+    const r = await queueEdit(() => aiAsking((aiOk) => invoke("remove_object", { ...target, aiOk })));
     if (!r) return;
     setState(r.state);
     ui.preview.filling = true;
@@ -605,7 +606,8 @@ async function findDust() {
   const b = $("spot-dust");
   b.disabled = true;
   try {
-    const r = await invoke("find_dust");
+    const r = await queueEdit(() => invoke("find_dust"));
+    if (!r) return;
     setState(r.state);
     toast(r.notes.join(" "));
     requestPreview(false);

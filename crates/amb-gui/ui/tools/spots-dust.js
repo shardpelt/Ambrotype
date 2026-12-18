@@ -12,7 +12,8 @@ const dustGuided = {
 async function dustGuidedRun(command, args) {
   const before = spotList().length;
   try {
-    const r = await invoke(command, args);
+    const r = await queueEdit(() => invoke(command, args));
+    if (!r) return;
     setState(r.state);
     toast(spotList().length > before ? r.notes.join(" ") : t("No dust found there. A plain spot heals it by hand."));
     requestPreview(false);

@@ -276,7 +276,7 @@ async function runSelectedPlugin() {
       return;
     }
     if (pluginUi.batch) return await runPluginBatch(p);
-    const r = await aiAsking((aiOk) => invoke("run_plugin", { id: p.id, params: paramValues(p), aiOk }));
+    const r = await queueEdit(() => aiAsking((aiOk) => invoke("run_plugin", { id: p.id, params: paramValues(p), aiOk })));
     if (!r) {
       $("plugin-result").textContent = "";
       return;

@@ -169,7 +169,14 @@ function notesForPeople(notes) {
 function run(commands, group = null, opts = {}) {
   opts = { ...opts, path: opts.path ?? ui.info?.path };
   if (commands?.then) commands.catch(() => {}); // reported by runNow, when its turn comes
-  const go = () => runNow(commands, group, opts);
+  return queueEdit(() => runNow(commands, group, opts), opts.path);
+}
+
+// Run `fn`, a change to the open photo's edit, after the ones before it, so
+// each reaches Rust in key order (a Ctrl+Z can't pass the change it undoes).
+// Returns false, without running `fn`, once another photo is open.
+function queueEdit(fn, path = ui.info?.path) {
+  const go = async () => (ui.info && ui.info.path === path ? fn() : false);
   const done = ui.runWaiting ? ui.runChain.then(go) : go();
   ui.runWaiting += 1;
   ui.runChain = done.catch(() => {}).finally(() => { ui.runWaiting -= 1; });
@@ -177,7 +184,6 @@ function run(commands, group = null, opts = {}) {
 }
 
 async function runNow(commands, group, { quiet = false, path }) {
-  if (!ui.info || ui.info.path !== path) return false;
   try {
     const list = commands?.then ? await commands : commands;
     // A spare Undo or Redo is no error: Rust answers it quietly.

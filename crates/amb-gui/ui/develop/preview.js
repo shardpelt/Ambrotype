@@ -432,7 +432,8 @@ async function pickAt(u, v) {
   const what = ui.picking;
   setPicking(false);
   try {
-    const r = await invoke(what === "base" ? "pick_film_base" : "pick_white", { u, v });
+    const r = await queueEdit(() => invoke(what === "base" ? "pick_film_base" : "pick_white", { u, v }));
+    if (!r) return;
     setState(r.state);
     toast(r.notes.join(" "));
     requestPreview(false);

@@ -131,7 +131,8 @@ async function redEyeAdd(at, radius = null) {
   const before = redEyeList().length;
   try {
     const { pet, pupil_size: pupilSize, darken, catchlight } = redEye;
-    const r = await invoke("red_eye_at", { eye: { at, radius, pet, pupil_size: pupilSize, darken, catchlight } });
+    const r = await queueEdit(() => invoke("red_eye_at", { eye: { at, radius, pet, pupil_size: pupilSize, darken, catchlight } }));
+    if (!r) return;
     setState(r.state);
     const list = redEyeList();
     if (list.length > before) {

@@ -240,7 +240,6 @@ function renderStrip() {
   strip.queue.clear();
   strip.editedQueue.clear();
   strip.waiting = [];
-  for (const cell of strip.cells.values()) dropPicture(cell.querySelector("img"));
   strip.row.set(strip.photos);
   // A new folder starts with nothing selected.
   stripPruneSelected();
@@ -266,7 +265,7 @@ function stripLoadThumb(path) {
   return invoke("thumbnail", { path })
     .then((buf) => {
       const img = cell.querySelector("img");
-      if (strip.edited.has(path)) return;
+      if (strip.edited.has(path) || strip.cells.get(path) !== cell) return; // the cell went while this came
       setPicture(img, URL.createObjectURL(new Blob([new Uint8Array(buf)], { type: "image/jpeg" })));
       if (stripPhoto(path)?.edited) strip.waiting.push(path);
     })
@@ -279,7 +278,7 @@ function stripLoadEdited(path) {
   if (!cell || strip.edited.has(path) || path === ui.info?.path) return;
   return invoke("thumbnail", { path, edited: true })
     .then((buf) => {
-      if (!strip.edited.has(path)) setPicture(cell.querySelector("img"), URL.createObjectURL(new Blob([new Uint8Array(buf)], { type: "image/jpeg" })));
+      if (!strip.edited.has(path) && strip.cells.get(path) === cell) setPicture(cell.querySelector("img"), URL.createObjectURL(new Blob([new Uint8Array(buf)], { type: "image/jpeg" })));
     });
 }
 

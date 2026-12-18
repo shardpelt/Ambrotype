@@ -88,6 +88,56 @@ await t.step("Guess places lists a few guesses, Show more lists the rest, and OK
   }
 });
 
+// Review 5 (U2-6): the older strip steps above can't fail on a broken fix;
+// these go through renderStrip and stripShowPreview themselves.
+await t.step("renderStrip frees the pictures of the cells it throws away", async () => {
+  const saved = strip.photos;
+  const revoked = [];
+  const real = URL.revokeObjectURL;
+  URL.revokeObjectURL = (u) => (revoked.push(u), real(u));
+  try {
+    strip.photos = Array.from({ length: 20 }, (_, i) => ({ path: `/x/redraw-${i}.dng`, name: `r${i}` }));
+    renderStrip();
+    const urls = [...strip.cells.values()].slice(0, 3).map((cell) => {
+      const url = URL.createObjectURL(new Blob([new Uint8Array([4])], { type: "image/jpeg" }));
+      setPicture(cell.querySelector("img"), url);
+      return url;
+    });
+    renderStrip();
+    const freed = urls.filter((u) => revoked.includes(u)).length;
+    t.expect(freed === urls.length, `drawn again: ${freed} of ${urls.length} pictures freed`);
+  } finally {
+    URL.revokeObjectURL = real;
+    strip.photos = saved;
+    renderStrip();
+  }
+});
+
+await t.step("stripShowPreview keeps the last 200 edited previews only", async () => {
+  const saved = [strip.photos, ui.info];
+  try {
+    strip.photos = Array.from({ length: 250 }, (_, i) => ({ path: `/x/prev-${i}.dng`, name: `p${i}` }));
+    renderStrip();
+    const c = el("canvas");
+    c.width = c.height = 4;
+    c.getContext("2d").fillRect(0, 0, 4, 4);
+    const img = new Image();
+    img.src = c.toDataURL("image/png");
+    await img.decode();
+    strip.edited.clear();
+    for (const p of strip.photos) {
+      ui.info = { path: p.path };
+      stripShowPreview(img);
+    }
+    t.expect(strip.edited.size === STRIP_EDITED_KEPT, `capped by stripShowPreview: ${strip.edited.size}`);
+    t.expect(!strip.edited.has(strip.photos[0].path) && strip.edited.has(strip.photos.at(-1).path), "the oldest went first");
+  } finally {
+    strip.edited.clear();
+    [strip.photos, ui.info] = saved;
+    renderStrip();
+  }
+});
+
 // Review 5 (U2-6): the filmstrip shows a window of a big folder; the cells the
 // window lets go when it moves must free their pictures too.
 await t.step("the filmstrip frees the pictures of the cells its window lets go", async () => {

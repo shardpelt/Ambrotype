@@ -22,8 +22,9 @@ async function kwtOpen() {
 
 // Read the catalogue's tree (after a change), then draw it.
 async function kwtRender() {
-  $("keywords-list").replaceChildren(el("p", { class: "hint" }, t("Reading the catalogue…")));
+  // Read the ticks before the hint replaces the rows that hold them.
   const ticked = new Set(kwtChecked());
+  $("keywords-list").replaceChildren(el("p", { class: "hint" }, t("Reading the catalogue…")));
   kwt.tree = await invoke("keywords_tree").catch((e) => (showError(e), []));
   kwtDraw(ticked);
 }

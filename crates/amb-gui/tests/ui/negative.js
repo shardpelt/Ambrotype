@@ -113,3 +113,16 @@ await t.step("Ctrl+Z three times fast on one step shows no error", async () => {
   await t.sleep(1500);
   t.expect(!t.setting("Exposure2012"), "undone once, the rest ignored");
 });
+
+// Review 5 (Z1-25): a change made outside `run` (here the White balance
+// picker) doesn't join its queue, so `runNow` still reads a `ui.state` that
+// lags, and a Ctrl+Z right after it is dropped.
+await t.step("Ctrl+Z right after a White balance pick, before its answer, undoes it", async () => {
+  await t.until("no history", () => t.historyLength() === 0 && !ui.state.can_undo);
+  ui.picking = "white";
+  const picked = pickAt(0.5, 0.5);
+  t.key("Ctrl+Z");
+  await picked;
+  await t.sleep(1500);
+  t.expect(t.historyLength() === 0, `the pick undone (history: ${JSON.stringify(ui.state.history)})`);
+});

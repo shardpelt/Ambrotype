@@ -819,7 +819,6 @@ pub(crate) mod tests {
     /// lock, with no size cap. Here one profile of 512 MB (sparse: a
     /// header, then zeros).
     #[test]
-    #[ignore = "E5-7: the profile index reads every .dcp whole"]
     fn the_profile_index_reads_only_the_start_of_a_file() {
         let dir = std::env::temp_dir().join(format!("amb-dcp-big-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -845,7 +844,6 @@ pub(crate) mod tests {
     /// `.dcp` that can't be loaded (no colour matrix) is listed, and a good
     /// profile of the same name later in path order is never found.
     #[test]
-    #[ignore = "Z1-68: a profile that can't be loaded hides a good one of the same name"]
     fn a_profile_that_cant_load_doesnt_hide_a_good_one_of_its_name() {
         let dir = std::env::temp_dir().join(format!("amb-dcp-hide-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

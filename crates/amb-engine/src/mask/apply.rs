@@ -159,6 +159,30 @@ pub fn draw_in(
     }
 }
 
+/// A mask's Noise setting as the pipeline's noise reduction (one place, so
+/// `reach` and `apply_detail` can't drift apart).
+fn noise_settings(k: &MaskStrengths, noise: f64, shrunk: f64) -> NoiseReduction {
+    NoiseReduction {
+        luminance: k.noise * noise / 100.0,
+        luminance_detail: 50.0,
+        luminance_contrast: 0.0,
+        color: 0.0,
+        color_detail: 50.0,
+        color_smoothness: 50.0,
+        shrunk,
+    }
+}
+
+/// A mask's added Sharpness (above 0) as the pipeline's sharpening.
+fn sharpen_settings(k: &MaskStrengths, sharpness: f64) -> Sharpening {
+    Sharpening {
+        amount: k.sharpness * sharpness / 100.0,
+        radius: 1.0,
+        detail: 25.0,
+        masking: 0.0,
+    }
+}
+
 /// How far (pixels) the masks' local adjustments reach at `scale` (the
 /// shapes themselves are drawn per pixel).
 pub fn reach(masks: &Masks, cal: &Calibration, glow: &Glow, scale: f32) -> usize {
@@ -169,23 +193,9 @@ pub fn reach(masks: &Masks, cal: &Calibration, glow: &Glow, scale: f32) -> usize
         .map(|c| {
             let a = &c.adjust;
             let contrast = a.local_contrast();
-            let noise = (a.noise > 0.0).then_some(NoiseReduction {
-                luminance: k.noise * a.noise / 100.0,
-                luminance_detail: 50.0,
-                luminance_contrast: 0.0,
-                color: 0.0,
-                color_detail: 50.0,
-                color_smoothness: 50.0,
-                shrunk: 1.0,
-            });
+            let noise = (a.noise > 0.0).then(|| noise_settings(k, a.noise, 1.0));
             let sharpness = if a.sharpness > 0.0 {
-                let s = Sharpening {
-                    amount: k.sharpness * a.sharpness / 100.0,
-                    radius: 1.0,
-                    detail: 25.0,
-                    masking: 0.0,
-                };
-                detail::sharpening_reach(&s, &cal.detail)
+                detail::sharpening_reach(&sharpen_settings(k, a.sharpness), &cal.detail)
             } else if a.sharpness < 0.0 {
                 gaussian_reach(((k.soften_sigma * -a.sharpness / 100.0) as f32 * scale).max(0.3))
             } else {
@@ -327,6 +337,12 @@ impl Drawn {
     ) -> Vec<dehaze::Estimate> {
         let mut measured = Vec::new();
         for (i, (a, alpha)) in self.each(|a| a.dehaze != 0.0).enumerate() {
+            // With the estimate given nothing is measured, so a mask that
+            // selects nothing changes nothing; a measuring render must run
+            // every mask to hand its estimates on in step.
+            if given.is_some() && alpha.iter().all(|&a| a <= 0.0) {
+                continue;
+            }
             let mut alt = img.clone();
             let haze = match given.and_then(|e| e.get(i)) {
                 Some(e) => dehaze::Haze::Given(e),
@@ -436,16 +452,16 @@ impl Drawn {
         let mut out = Vec::new();
         for (a, alpha) in self.each(changes_contrast) {
             let coarse = local::measure(img, &a.local_contrast(), k, full);
-            let mut alt = img.clone();
-            local::apply_in(
-                &mut alt,
-                &a.local_contrast(),
-                k,
-                &self.tile,
-                coarse.as_ref(),
-                rendered,
-            );
-            blend(img, &alt, alpha);
+            through_mask(img, alpha, |alt| {
+                local::apply_in(
+                    alt,
+                    &a.local_contrast(),
+                    k,
+                    &self.tile,
+                    coarse.as_ref(),
+                    rendered,
+                )
+            });
             out.push(coarse);
         }
         out
@@ -558,15 +574,7 @@ impl Drawn {
     pub fn apply_detail(&self, img: &mut Image, cal: &Calibration, shrunk: f32) {
         let k = &cal.masks;
         for (a, alpha) in self.each(|a| a.noise > 0.0) {
-            let nr = NoiseReduction {
-                luminance: k.noise * a.noise / 100.0,
-                luminance_detail: 50.0,
-                luminance_contrast: 0.0,
-                color: 0.0,
-                color_detail: 50.0,
-                color_smoothness: 50.0,
-                shrunk: shrunk as f64,
-            };
+            let nr = noise_settings(k, a.noise, shrunk as f64);
             through_mask(img, alpha, |alt| {
                 detail::apply_noise_reduction(alt, &nr, &cal.detail)
             });
@@ -574,12 +582,7 @@ impl Drawn {
         for (a, alpha) in self.each(|a| a.sharpness != 0.0) {
             through_mask(img, alpha, |alt| {
                 if a.sharpness > 0.0 {
-                    let s = Sharpening {
-                        amount: k.sharpness * a.sharpness / 100.0,
-                        radius: 1.0,
-                        detail: 25.0,
-                        masking: 0.0,
-                    };
+                    let s = sharpen_settings(k, a.sharpness);
                     detail::apply_sharpening(alt, &s.at_scale(shrunk), &cal.detail);
                 } else {
                     let sigma = (k.soften_sigma * -a.sharpness / 100.0) as f32 * self.tile.scale();

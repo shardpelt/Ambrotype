@@ -186,14 +186,15 @@ pub fn photo_paths(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut copies = copies_in(dir, &paths);
     copies.sort_by_key(|(_, _, n)| *n);
     let mut ordered = Vec::with_capacity(paths.len() + copies.len());
+    let mut by_photo: std::collections::HashMap<PathBuf, Vec<PathBuf>> =
+        std::collections::HashMap::new();
+    for (c, photo, _) in copies {
+        by_photo.entry(photo).or_default().push(c);
+    }
     for p in paths {
-        let mine: Vec<PathBuf> = copies
-            .iter()
-            .filter(|(_, photo, _)| *photo == p)
-            .map(|(c, _, _)| c.clone())
-            .collect();
+        let mine = by_photo.remove(&p);
         ordered.push(p);
-        ordered.extend(mine);
+        ordered.extend(mine.into_iter().flatten());
     }
     Ok(ordered)
 }
@@ -274,15 +275,15 @@ fn hidden(p: &Path) -> bool {
 /// The virtual copies in `dir` of the photos `photos` (sidecars named
 /// `<photo>.copy-N.xmp`), each with the photo it belongs to.
 fn copies_in(dir: &Path, photos: &[PathBuf]) -> Vec<(PathBuf, PathBuf, u32)> {
-    let raws = amb_engine::raw_names(dir);
     let photos: std::collections::HashSet<&PathBuf> = photos.iter().collect();
+    let mut cache = amb_engine::RawNamesCache::new();
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path())
         .filter_map(|p| {
-            let (photo, n) = amb_engine::virtual_copy_in(&p, &raws)?;
+            let (photo, n) = amb_engine::virtual_copy_cached(&p, &mut cache)?;
             photos.contains(&photo).then_some((p, photo, n))
         })
         .collect()
@@ -434,7 +435,6 @@ mod tests {
     /// still lists in time that grows with its square (debug build: 2000
     /// raws with two copies each 1.0 s, 6000 raws 8.8 s).
     #[test]
-    #[ignore = "E2-8: photo_paths orders a folder's copies in quadratic time"]
     fn a_folder_with_copies_lists_in_linear_time() {
         let time = |n: usize| {
             let (dir, _) = folder_with_copies(&format!("copies-scale-{n}"), n);

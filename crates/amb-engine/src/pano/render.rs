@@ -87,12 +87,17 @@ pub struct Panorama {
     pub links: Vec<(usize, usize, usize)>,
 }
 
-/// Largest canvas rendered, in pixels; bigger panoramas are scaled down. Set
-/// from memory, not from the picture limit: the canvas is one `f32` array
-/// held while every frame is still loaded, 120e6 x 3 x 4 B = about 1.4 GB.
-const MAX_PANO_PIXELS: f64 = 120e6;
+/// Largest picture stitched (after its crop), in pixels; a bigger one is
+/// scaled down. Set from memory: measured peak of the stitch (release, ten
+/// frames, VmHWM above the frames) is about 35 bytes per output pixel for a
+/// picture 1,072 rows high, 58 at 536, extrapolated to about 20 at 3,500 (an
+/// output `f32` RGB array, 12 B, and the strip's working planes, which
+/// grow with the width, not the area). So 200e6 px peaks at 4 GB for an
+/// ordinary tall panorama and 7 GB for a thin one, on top of the frames
+/// (12 B per frame pixel: 2.9 GB for ten 24 MP), under about 8 GB.
+const MAX_PANO_PIXELS: f64 = 200e6;
 
-/// The factor on a canvas of `pixels` that brings it within the cap.
+/// The factor on a picture of `pixels` that brings it within the cap.
 fn cap_scale(pixels: f64) -> f64 {
     if pixels > MAX_PANO_PIXELS {
         (MAX_PANO_PIXELS / pixels).sqrt()
@@ -270,29 +275,42 @@ pub fn render(
         b = bounds(&cams, &proj);
     }
     let b = b.ok_or_else(|| unsupported("the frames can't be projected"))?;
-    let pixels = (b[2] - b[0]) * (b[3] - b[1]);
-    proj.scale *= cap_scale(pixels);
-    let k = proj.scale / aligned.focal;
-    let (u0, v0) = (b[0] * k, b[1] * k);
-    let width = ((b[2] - b[0]) * k).ceil() as usize + 1;
-    let height = ((b[3] - b[1]) * k).ceil() as usize + 1;
-    let canvas = Canvas {
-        proj,
-        u0: u0.floor(),
-        v0: v0.floor(),
-        width,
-        height,
+    // The cap counts the picture after its crop, so the canvas is built and
+    // surveyed once, and again smaller when the crop is over the cap.
+    let mut shrink = 1.0;
+    let (canvas, gains, (x0, y0, cw, ch)) = loop {
+        let scaled = Projector {
+            scale: proj.scale * shrink,
+            ..proj
+        };
+        let k = scaled.scale / aligned.focal;
+        let (u0, v0) = (b[0] * k, b[1] * k);
+        let width = ((b[2] - b[0]) * k).ceil() as usize + 1;
+        let height = ((b[3] - b[1]) * k).ceil() as usize + 1;
+        let canvas = Canvas {
+            proj: scaled,
+            u0: u0.floor(),
+            v0: v0.floor(),
+            width,
+            height,
+        };
+        // Brightness gains and coverage, on a small render.
+        let small = Survey::new(&cams, &canvas);
+        let gains = small.gains();
+        let crop = if opts.auto_crop {
+            small.largest_rectangle()
+        } else {
+            Some((0, 0, width, height))
+        };
+        let crop = crop.ok_or_else(|| unsupported("the frames cover no rectangle"))?;
+        let over = cap_scale((crop.2 * crop.3) as f64);
+        // A hair under, for the crop moving with the scale.
+        if over < 1.0 && shrink == 1.0 {
+            shrink = over * 0.99;
+            continue;
+        }
+        break (canvas, gains, crop);
     };
-
-    // Brightness gains and coverage, on a small render.
-    let small = Survey::new(&cams, &canvas);
-    let gains = small.gains();
-    let crop = if opts.auto_crop {
-        small.largest_rectangle()
-    } else {
-        Some((0, 0, width, height))
-    };
-    let (x0, y0, cw, ch) = crop.ok_or_else(|| unsupported("the frames cover no rectangle"))?;
 
     let rgb = blend(&cams, &canvas, &gains, (x0, y0, cw, ch));
     let reference = aligned.reference;
@@ -625,7 +643,6 @@ mod tests {
     /// where the frames and the canvas together are about 5 GB. The cap
     /// counts the uncropped canvas, not the bytes the stitch holds.
     #[test]
-    #[ignore = "Z1-66: the 120 MP cap shrinks an ordinary ten-frame 24 MP panorama"]
     fn ten_24_mp_frames_are_stitched_at_full_size() {
         let f = 416.5;
         let turns: Vec<_> = (0..10)

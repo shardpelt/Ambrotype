@@ -140,6 +140,29 @@ pub fn virtual_copy_in(
         .map(|p| (p, n))
 }
 
+/// The raws of each folder looked at, by [`virtual_copy_cached`].
+pub type RawNamesCache = std::collections::HashMap<
+    std::path::PathBuf,
+    std::collections::HashMap<String, std::path::PathBuf>,
+>;
+
+/// [`virtual_copy_of`] for many paths: a folder's raws are listed once, and
+/// only when one of its paths is a copy's name (so a folder without copies
+/// costs no listing and no stat).
+pub fn virtual_copy_cached(
+    path: &std::path::Path,
+    cache: &mut RawNamesCache,
+) -> Option<(std::path::PathBuf, u32)> {
+    let (dir, base, n) = copy_parts(path)?;
+    if let Some(direct) = raster_base(dir, base) {
+        return Some((direct, n));
+    }
+    let raws = cache
+        .entry(dir.to_path_buf())
+        .or_insert_with(|| raw_names(dir));
+    raws.get(base).cloned().map(|p| (p, n))
+}
+
 /// The raws of `dir` by file stem. The raw's name is read from the folder,
 /// not guessed: on a case-insensitive disk (macOS, Windows) `IMG.nef` would
 /// also "exist" for `IMG.NEF`.
@@ -251,6 +274,22 @@ mod copy_tests {
         // Nothing is written between the calls: the name itself is reserved.
         let (a, b) = (new_virtual_copy_path(&raw), new_virtual_copy_path(&raw));
         assert_ne!(a, b);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_folder_without_copies_is_never_listed_for_them() {
+        let dir = std::env::temp_dir().join(format!("amb-copies-none-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (raw, copy) = (dir.join("A.NEF"), dir.join("A.copy-2.xmp"));
+        std::fs::write(&raw, b"raw").unwrap();
+        std::fs::write(&copy, b"x").unwrap();
+        let mut cache = RawNamesCache::new();
+        assert_eq!(virtual_copy_cached(&raw, &mut cache), None);
+        assert!(cache.is_empty());
+        assert_eq!(virtual_copy_cached(&copy, &mut cache), Some((raw, 2)));
+        assert_eq!(cache.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

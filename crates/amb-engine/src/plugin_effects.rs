@@ -388,6 +388,33 @@ mod tests {
         eprintln!("plugin pixel effect 24MP: {:?}", t.elapsed());
     }
 
+    /// E5-8 (review 6): the loop that keeps a placed effect to its place
+    /// (an sRGB encode per channel and pixel) still runs on one thread, so
+    /// a placed effect costs over three times a plain one (debug build, 4
+    /// cores: 0.46 s plain, 1.52 s placed; 0.78 s with that loop parallel).
+    #[test]
+    #[ignore = "E5-8: a placed effect's keep-to-its-place loop runs on one thread"]
+    fn a_placed_pixel_effect_costs_about_what_a_plain_one_does() {
+        let (w, h) = (4000, 3000);
+        let photo = Image::from_fn(w, h, |x, y| [(x ^ y) as f32 / 4000.0; 3]);
+        let time = |place: Option<Place>| {
+            let (mut e, _) = pixel_effect(0.8);
+            e.place = place;
+            let mut img = photo.clone();
+            let t = std::time::Instant::now();
+            apply(&mut img, &e, &Tile::whole(w, h));
+            t.elapsed().as_secs_f64()
+        };
+        time(None);
+        let plain = time(None);
+        let placed = time(Place::parse("shadows"));
+        eprintln!("plain {plain:.3} s, placed {placed:.3} s");
+        assert!(
+            placed < 2.5 * plain,
+            "plain {plain:.3} s, placed {placed:.3} s"
+        );
+    }
+
     #[test]
     fn entries_parse_with_defaults() {
         let e = parse(r#"[{"plugin":"duotone","params":{"shadows":200}}]"#).unwrap();

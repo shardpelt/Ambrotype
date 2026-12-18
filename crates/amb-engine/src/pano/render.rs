@@ -619,6 +619,71 @@ mod tests {
         assert!(k < 1.0 && over * k * k <= MAX_PANO_PIXELS * 1.000001, "{k}");
     }
 
+    /// Z1-66 (review 6): ten 24 MP frames, 50 mm, 30% overlap, handheld,
+    /// stitched at a twentieth of their size (the geometry scales): the
+    /// canvas is about 175 MP, so `cap_scale` shrinks it by about 16% a side,
+    /// where the frames and the canvas together are about 5 GB. The cap
+    /// counts the uncropped canvas, not the bytes the stitch holds.
+    #[test]
+    #[ignore = "Z1-66: the 120 MP cap shrinks an ordinary ten-frame 24 MP panorama"]
+    fn ten_24_mp_frames_are_stitched_at_full_size() {
+        let f = 416.5;
+        let turns: Vec<_> = (0..10)
+            .map(|i| {
+                let jitter = if i % 2 == 0 { 0.6 } else { -0.6 };
+                turn((i as f64 - 4.5) * 27.7, jitter, jitter * 0.5)
+            })
+            .collect();
+        let frames: Vec<CameraImage> = turns.iter().map(|r| photograph(r, f, 300, 200)).collect();
+        // Placed as the camera turned (what `align` finds on real frames).
+        let aligned = align::Aligned {
+            rotations: turns,
+            focal: f,
+            reference: 4,
+            links: Vec::new(),
+            rms: 0.0,
+        };
+        let p = render(
+            &frames,
+            &aligned,
+            &PanoOptions {
+                projection: Projection::Cylindrical,
+                auto_crop: true,
+            },
+        )
+        .unwrap();
+        let cams: Vec<Camera> = frames
+            .iter()
+            .zip(&aligned.rotations)
+            .map(|(frame, r)| Camera {
+                frame,
+                r: *r,
+                rt: linalg::transpose(r),
+                focal: aligned.focal,
+                cx: (frame.width as f64 - 1.0) / 2.0,
+                cy: (frame.height as f64 - 1.0) / 2.0,
+            })
+            .collect();
+        let proj = Projector {
+            kind: Projection::Cylindrical,
+            scale: aligned.focal,
+        };
+        let b = bounds(&cams, &proj).unwrap();
+        // At full size (twenty times each side): 6000 x 4000 frames.
+        let canvas = (b[2] - b[0]) * (b[3] - b[1]) * 400.0;
+        let cropped = (p.image.width * p.image.height) as f64 * 400.0;
+        eprintln!(
+            "canvas {:.0} MP ({:.0} x {:.0}), cropped {:.0} MP ({} x {})",
+            canvas / 1e6,
+            (b[2] - b[0]) * 20.0,
+            (b[3] - b[1]) * 20.0,
+            cropped / 1e6,
+            p.image.width * 20,
+            p.image.height * 20
+        );
+        assert_eq!(cap_scale(canvas), 1.0, "canvas {:.0} MP", canvas / 1e6);
+    }
+
     fn sweep(f: f64) -> Vec<CameraImage> {
         [
             turn(-35.0, 1.0, 0.5),

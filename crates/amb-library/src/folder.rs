@@ -429,6 +429,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// E2-8 (review 6): `photo_paths` puts each photo's copies after it by
+    /// going through every copy for every photo, so a folder with copies
+    /// still lists in time that grows with its square (debug build: 2000
+    /// raws with two copies each 1.0 s, 6000 raws 8.8 s).
+    #[test]
+    #[ignore = "E2-8: photo_paths orders a folder's copies in quadratic time"]
+    fn a_folder_with_copies_lists_in_linear_time() {
+        let time = |n: usize| {
+            let (dir, _) = folder_with_copies(&format!("copies-scale-{n}"), n);
+            let t = std::time::Instant::now();
+            let got = photo_paths(&dir).unwrap();
+            let took = t.elapsed().as_secs_f64();
+            let _ = std::fs::remove_dir_all(&dir);
+            assert_eq!(got.len(), 3 * n);
+            took
+        };
+        let (small, big) = (time(500), time(3000));
+        // Six times the photos: about six times the time if linear, 36 if not.
+        assert!(
+            big < 12.0 * small,
+            "500 raws {small:.3} s, 3000 raws {big:.3} s"
+        );
+    }
+
     #[test]
     #[ignore = "timing"]
     fn time_copies_in() {

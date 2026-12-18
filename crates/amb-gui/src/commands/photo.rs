@@ -212,7 +212,19 @@ fn execute_on(
     if let Some(path) = path {
         s.ensure_open(path)?;
     }
-    let outcomes = s.execute_asking(commands, group, ai_ok.unwrap_or(false))?;
+    // A lone Undo or Redo with nothing to undo is no error here: the page's
+    // own idea of what can be undone goes stale (pickers, plugins, an agent's
+    // sidecar). `amb` and the protocol keep the error.
+    let spare = match commands {
+        [Command::Undo] => !s.state.can_undo(),
+        [Command::Redo] => !s.state.can_redo(),
+        _ => false,
+    };
+    let outcomes = if spare {
+        Vec::new()
+    } else {
+        s.execute_asking(commands, group, ai_ok.unwrap_or(false))?
+    };
     let notes = outcomes
         .iter()
         .flat_map(|o| {
@@ -506,5 +518,16 @@ mod tests {
         assert!(execute_on(&state, &edit, None, None, None).is_ok());
         let saved = set_info_on(&state, info, Some(&open)).ok().expect("saved");
         assert_eq!(saved.info.rating, Some(5));
+    }
+
+    #[test]
+    fn a_spare_undo_or_redo_is_quiet() {
+        let (state, _) = with_photo("spare");
+        for cmd in [Command::Undo, Command::Redo] {
+            let r = execute_on(&state, &[cmd], None, None, None).ok().expect("quiet");
+            assert!(r.notes.is_empty() && !r.state.can_undo && !r.state.can_redo);
+        }
+        // Not alone, it keeps its error.
+        assert!(execute_on(&state, &[Command::Undo, Command::Undo], None, None, None).is_err());
     }
 }

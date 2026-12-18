@@ -287,15 +287,18 @@ pub(crate) fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile) {
     };
     // What changed, pushed (amount past 1) and kept to its place.
     let push = e.amount.max(1.0);
-    for (o, b) in out.rgb.chunks_exact_mut(3).zip(before.chunks_exact(3)) {
-        let w = e.place.map_or(1.0, |p| {
-            let s = mat(&to_srgb, b).map(|v| crate::pipeline::srgb_encode(v.clamp(0.0, 1.0)));
-            p.weight(s)
+    out.rgb
+        .par_chunks_exact_mut(3)
+        .zip(before.par_chunks_exact(3))
+        .for_each(|(o, b)| {
+            let w = e.place.map_or(1.0, |p| {
+                let s = mat(&to_srgb, b).map(|v| crate::pipeline::srgb_encode(v.clamp(0.0, 1.0)));
+                p.weight(s)
+            });
+            for i in 0..3 {
+                o[i] = (b[i] + (o[i] - b[i]) * push * w).max(0.0);
+            }
         });
-        for i in 0..3 {
-            o[i] = (b[i] + (o[i] - b[i]) * push * w).max(0.0);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -375,6 +378,40 @@ mod tests {
         }
     }
 
+    /// A placed effect and one pushed past 100% equal the serial loop that
+    /// keeps the change to its place, bit for bit (E5-8).
+    #[test]
+    fn a_placed_pixel_effect_matches_its_serial_form_bit_for_bit() {
+        let (w, h) = (97, 61);
+        let photo = Image::from_fn(w, h, |x, y| {
+            [x as f32 / w as f32, y as f32 / h as f32, (x ^ y) as f32 / 128.0]
+        });
+        let (to_srgb, _) = crate::pipeline::srgb_matrices();
+        for (amount, place) in [(0.6f32, "shadows"), (1.5, "highlights"), (1.5, "")] {
+            let (mut e, run) = pixel_effect(amount);
+            e.place = Place::parse(place);
+            let mut a = photo.clone();
+            apply(&mut a, &e, &Tile::whole(w, h));
+            // Reference: the plain mix, then the serial keep-to-place loop.
+            let mut b = photo.clone();
+            serial_apply(&mut b, &*run, amount.min(1.0));
+            let push = amount.max(1.0);
+            for (o, p) in b.rgb.chunks_exact_mut(3).zip(photo.rgb.chunks_exact(3)) {
+                let wt = e.place.map_or(1.0, |pl| {
+                    let s = [0, 1, 2].map(|i| {
+                        let v = to_srgb[i][0] * p[0] + to_srgb[i][1] * p[1] + to_srgb[i][2] * p[2];
+                        crate::pipeline::srgb_encode(v.clamp(0.0, 1.0))
+                    });
+                    pl.weight(s)
+                });
+                for i in 0..3 {
+                    o[i] = (p[i] + (o[i] - p[i]) * push * wt).max(0.0);
+                }
+            }
+            assert_eq!(a.rgb, b.rgb, "{amount} {place}");
+        }
+    }
+
     /// Time a pixel effect on 24 MP: `cargo test --release -p amb-engine
     /// pixel_effect_24mp_timing -- --ignored --nocapture`.
     #[test]
@@ -393,7 +430,6 @@ mod tests {
     /// a placed effect costs over three times a plain one (debug build, 4
     /// cores: 0.46 s plain, 1.52 s placed; 0.78 s with that loop parallel).
     #[test]
-    #[ignore = "E5-8: a placed effect's keep-to-its-place loop runs on one thread"]
     fn a_placed_pixel_effect_costs_about_what_a_plain_one_does() {
         let (w, h) = (4000, 3000);
         let photo = Image::from_fn(w, h, |x, y| [(x ^ y) as f32 / 4000.0; 3]);

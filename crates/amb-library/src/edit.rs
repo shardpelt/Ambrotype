@@ -107,6 +107,9 @@ pub struct Loaded {
     /// That packet held an edit (not only a rating, or settings that are in
     /// the pixels already).
     edit_inside: bool,
+    /// The sidecar's bytes as read at load (`None`: there was none), to see
+    /// at save whether another program wrote it since.
+    seen: Option<String>,
 }
 
 impl Loaded {
@@ -119,7 +122,20 @@ impl Loaded {
     /// Save to the sidecar. A new sidecar of a photo that keeps its edit
     /// inside also keeps the rest of that packet (rating, keywords), as the
     /// editor's first save does.
+    ///
+    /// Writes nothing, and says so, when the sidecar changed since [`load`]:
+    /// the work in between (seconds, for a render) would otherwise wipe the
+    /// other program's edit.
     pub fn save(&self) -> Result<(), Error> {
+        // shortcut: this check and the rename are not one step, so a writer landing between them still loses; use a file lock (std::fs::File::lock, Rust 1.89) when rust-version allows.
+        if amb_presets::files::read_existing(&self.sidecar).map_err(|e| Error::Io(e.to_string()))?
+            != self.seen
+        {
+            return Err(Error::Io(format!(
+                "{}: the edit changed while this ran (another program wrote it); nothing was written, run it again",
+                self.sidecar.display()
+            )));
+        }
         self.state
             .save_merged(&self.sidecar, self.inside.as_deref())
     }
@@ -130,6 +146,8 @@ impl Loaded {
 pub fn load(target: &Path) -> Result<Loaded, Error> {
     let sidecar = sidecar_of(target);
     let created = !sidecar.exists();
+    let seen = amb_presets::files::read_existing(&sidecar)
+        .map_err(|e| Error::Io(format!("{}: {e}", sidecar.display())))?;
     let (state, inside) = DevelopState::load_or_inside(&sidecar, || inside(target))?;
     Ok(Loaded {
         edit_inside: inside.is_some() && !state.settings().is_empty(),
@@ -137,6 +155,7 @@ pub fn load(target: &Path) -> Result<Loaded, Error> {
         sidecar,
         created,
         inside,
+        seen,
     })
 }
 
@@ -236,6 +255,53 @@ mod tests {
         dry_run: false,
         ai_ok: false,
     };
+
+    #[test]
+    fn save_refuses_when_the_sidecar_changed_since_load() {
+        let dir = folder("changed");
+        let photo = dir.join("IMG_0003.dng");
+        with_edit_inside(&photo);
+        let mut mine = load(&photo).unwrap();
+        // Another program writes the sidecar while this one works.
+        run(&photo, &EXPOSURE).unwrap();
+        mine.state
+            .execute_all(&amb_protocol::compact::parse("con=-10").unwrap())
+            .unwrap();
+        let err = mine.save().unwrap_err().to_string();
+        assert!(
+            err.contains("IMG_0003.xmp") && err.contains("changed while"),
+            "{err}"
+        );
+        let saved = DevelopState::load(&mine.sidecar).unwrap();
+        assert_eq!(number(&saved, "Exposure2012"), Some(0.25));
+        assert_eq!(number(&saved, "Contrast2012"), Some(20.0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn save_works_when_nothing_changed_since_load() {
+        let dir = folder("unchanged");
+        let photo = dir.join("IMG_0004.dng");
+        with_edit_inside(&photo);
+        // No sidecar at load, then one.
+        let mut first = load(&photo).unwrap();
+        first
+            .state
+            .execute_all(&amb_protocol::compact::parse("exp=1").unwrap())
+            .unwrap();
+        first.save().unwrap();
+        // A sidecar at load, then a changed one.
+        let mut second = load(&photo).unwrap();
+        second
+            .state
+            .execute_all(&amb_protocol::compact::parse("con=5").unwrap())
+            .unwrap();
+        second.save().unwrap();
+        let saved = DevelopState::load(&second.sidecar).unwrap();
+        assert_eq!(number(&saved, "Exposure2012"), Some(1.0));
+        assert_eq!(number(&saved, "Contrast2012"), Some(5.0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn an_edit_of_a_dng_starts_from_the_edit_inside_it() {

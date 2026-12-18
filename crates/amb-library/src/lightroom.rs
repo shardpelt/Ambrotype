@@ -127,6 +127,7 @@ pub struct Opened {
 
 /// What the catalogue's files looked like: length and modified time of the
 /// `.lrcat`, its `-wal` and its `-journal` (`None` where there is none).
+// shortcut: a write that keeps the length inside one modified-time tick (2 s on FAT/exFAT drives) is missed until the next write; compare the SQLite header's change counter if that shows up.
 type Stamp = [Option<(u64, SystemTime)>; 3];
 
 fn stamp(catalogue: &Path) -> Stamp {

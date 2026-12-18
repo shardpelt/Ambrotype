@@ -545,19 +545,13 @@ fn dirs_stamp(dirs: &[PathBuf]) -> Option<std::time::SystemTime> {
         if let Ok(t) = std::fs::metadata(dir).and_then(|m| m.modified()) {
             *newest = (*newest).max(Some(t));
         }
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.flatten() {
-            if e.file_type().is_ok_and(|t| t.is_dir()) {
-                walk(&e.path(), depth + 1, newest);
-            }
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        for e in entries.filter(|e| e.file_type().is_ok_and(|t| t.is_dir())) {
+            walk(&e.path(), depth + 1, newest);
         }
     }
     let mut newest = None;
-    for d in dirs {
-        walk(d, 0, &mut newest);
-    }
+    dirs.iter().for_each(|d| walk(d, 0, &mut newest));
     newest
 }
 
@@ -707,12 +701,8 @@ impl LcpLibrary {
     /// Pick up the profiles added to the folders since the scan.
     fn rescan(&self) {
         let mut now = Vec::new();
-        for d in &self.dirs {
-            collect_lcp(d, &mut now, 0);
-        }
+        self.dirs.iter().for_each(|d| collect_lcp(d, &mut now, 0));
         now.retain(|p| self.files.binary_search(p).is_err());
-        now.sort();
-        now.dedup();
         *self.added.lock().unwrap_or_else(|e| e.into_inner()) = now;
     }
 

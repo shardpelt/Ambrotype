@@ -777,4 +777,48 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Z1-52 (review 4): a plain frame with a smooth gradient (sky, a wall
+    /// with vignetting) spreads well past `MIN_SIMILAR_VARIANCE`, and its
+    /// fingerprint is the same as every other such frame's. In one folder
+    /// (a phone's camera roll, a folder a year) frames months apart are
+    /// one "similar" group again.
+    #[test]
+    #[ignore = "Z1-52: fails until plain gradient frames are left out of similar"]
+    fn plain_frames_months_apart_in_one_folder_are_not_similar() {
+        let sky = |top: u32, bottom: u32| {
+            image::GrayImage::from_fn(256, 170, |_, y| {
+                image::Luma([(top + (bottom - top) * y / 169) as u8])
+            })
+        };
+        let wall = |level: f32| {
+            image::GrayImage::from_fn(256, 170, |x, y| {
+                let (dx, dy) = (x as f32 / 255.0 - 0.5, y as f32 / 169.0 - 0.5);
+                image::Luma([(level * (1.0 - 0.8 * (dx * dx + dy * dy))) as u8])
+            })
+        };
+        let pictures = [sky(120, 200), sky(160, 230), wall(220.0), wall(180.0)];
+        let photos: Vec<PathBuf> = ["roll/sky1", "roll/sky2", "roll/wall1", "roll/wall2"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        let records = vec![
+            record("2026-01-05 10:00:00", 0),
+            record("2026-03-10 10:00:00", 0),
+            record("2026-06-01 10:00:00", 0),
+            record("2026-09-20 10:00:00", 0),
+        ];
+        let prints: Vec<Print> = pictures
+            .iter()
+            .map(|g| Print {
+                dhash: Some(dhash(g)),
+                sharpness: Some(sharpness(g)),
+                variance: Some(grey_variance(g)),
+                ..Default::default()
+            })
+            .collect();
+        assert!(prints.iter().all(|p| !blank(p)), "{prints:?}");
+        let groups = group(&photos, &records, &prints, &[1; 4], Options::default());
+        assert!(groups.is_empty(), "{groups:?}");
+    }
 }

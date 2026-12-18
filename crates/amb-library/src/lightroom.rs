@@ -599,4 +599,91 @@ mod tests {
         assert!(ours < linked_time(&catalog));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Z1-50 (review 4): the kept connection is opened `immutable=1`, so
+    /// SQLite keeps its pages for the connection's life and never sees
+    /// Lightroom's writes; until a reopen swaps it, a read mixes old pages
+    /// with new ones. Here a photo's edit comes back empty.
+    #[test]
+    #[ignore = "Z1-50: fails until the kept connection sees changes to the file"]
+    fn a_catalogue_written_under_the_kept_connection_still_reads_right() {
+        let dir = crate::lrcat::tests::temp("kept");
+        let folder = dir.join("photos/2024");
+        let files: Vec<PathBuf> = (0..3000)
+            .map(|i| {
+                let p = folder.join(format!("p{i}.dng"));
+                std::fs::write(&p, b"x").unwrap();
+                p
+            })
+            .collect();
+        let catalog = dir.join("Kept.lrcat");
+        crate::lrcat::write_sample(&catalog, &files).unwrap();
+        let list = Catalogues {
+            file: dir.join("lightroom-catalogues.json"),
+            kept: Mutex::new(HashMap::new()),
+            look: Duration::from_secs(3600),
+            list: Mutex::new((None, Vec::new())),
+        };
+        list.add(&catalog).unwrap();
+        let sidecar =
+            |i: usize| amb_engine::sidecar_path(&crate::lrcat::full_path(&files[i]).unwrap());
+        assert!(
+            list.lookup(&sidecar(0))
+                .unwrap()
+                .xmp
+                .contains("Exposure2012")
+        );
+        // Lightroom writes: every photo's settings grow, the pages move.
+        let rw = rusqlite::Connection::open(&catalog).unwrap();
+        rw.execute(
+            "UPDATE Adobe_imageDevelopSettings SET text = 's = { Exposure2012 = 1, Pad = \"' || hex(randomblob(400)) || '\", }'",
+            [],
+        )
+        .unwrap();
+        drop(rw);
+        let missed = (0..files.len())
+            .step_by(100)
+            .filter(|&i| {
+                !list
+                    .lookup(&sidecar(i))
+                    .is_some_and(|l| l.xmp.contains("Exposure2012"))
+            })
+            .count();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(missed, 0, "photos whose edit came back empty");
+    }
+
+    /// Z1-51 (review 4): the first open of a listed catalogue isn't marked
+    /// as running, so every thread that asks before it ends opens the whole
+    /// catalogue too.
+    #[test]
+    #[ignore = "Z1-51: fails until the first open is done once"]
+    fn the_first_open_is_done_once_when_many_ask() {
+        let dir = std::env::temp_dir().join(format!("amb-lightroom-herd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let photos = dir.join("photos");
+        std::fs::create_dir_all(photos.join("2024")).unwrap();
+        for f in ["IMG_0001.NEF", "beach.jpg", "old.NEF"] {
+            std::fs::write(photos.join("2024").join(f), b"x").unwrap();
+        }
+        let catalog =
+            crate::lrcat::full_path(&crate::lrcat::tests::catalogue(&dir, &photos)).unwrap();
+        let file = dir.join("lightroom-catalogues.json");
+        save(&file, std::slice::from_ref(&catalog)).unwrap();
+        // Remove this line to run on a commit before 09fc615 (no hook).
+        slow::HOOKS.lock().unwrap().push((catalog.clone(), 300, 0));
+        let list = Catalogues::new(file);
+        let got: Vec<Arc<Opened>> = std::thread::scope(|s| {
+            let threads: Vec<_> = (0..4)
+                .map(|_| s.spawn(|| list.get(&catalog).unwrap()))
+                .collect();
+            threads.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        slow::HOOKS.lock().unwrap().retain(|e| e.0 != catalog);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            got.iter().all(|o| Arc::ptr_eq(o, &got[0])),
+            "each thread opened the catalogue itself"
+        );
+    }
 }

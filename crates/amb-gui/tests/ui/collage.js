@@ -56,3 +56,30 @@ await t.step("Bring to front in a free collage moves the photo with its frame, e
   collage.dirty = false;
   closeCollage();
 });
+
+// Z1-90: the tray's pictures belong to `collage.small`, which hands them out
+// again; the row must not free them when it is drawn again.
+await t.step("Removing a photo from the collage tray keeps the others' pictures", async () => {
+  await collageFlow();
+  await t.until("the collage maker", () => $("collage-dialog").open && collage.templates.length);
+  const dir = dirOf(ui.info.path);
+  setTray([{ path: ui.info.path, name: "test" }, { path: `${dir}/more/other.dng`, name: "other" }, { path: `${dir}/.eyes/eyes.dng`, name: "eyes" }]);
+  const imgs = () => [...collage.trayRow.cells.values()].map((c) => c.querySelector("img"));
+  await t.until("the tray's pictures", () => imgs().length === 3 && imgs().every((i) => i.src), 30000);
+  const revoked = [];
+  const real = URL.revokeObjectURL;
+  URL.revokeObjectURL = (u) => (revoked.push(u), real(u));
+  try {
+    [...collage.trayRow.cells.values()].at(-1).querySelector(".tray-remove").click();
+    await t.until("two left", () => imgs().length === 2);
+    const srcs = imgs().map((i) => i.src);
+    const loads = await Promise.all(srcs.map((s) => new Promise((r) => { const i = new Image(); i.onload = () => r(true); i.onerror = () => r(false); i.src = s; })));
+    const dead = srcs.filter((s) => revoked.includes(s)).length;
+    t.expect(dead === 0, `pictures still shown were freed: ${dead} of ${srcs.length} (loads: ${loads})`);
+    t.expect(loads.every(Boolean), `a shown tray picture no longer loads: ${loads}`);
+  } finally {
+    URL.revokeObjectURL = real;
+  }
+  collage.dirty = false;
+  closeCollage();
+});

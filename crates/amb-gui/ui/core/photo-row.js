@@ -99,6 +99,9 @@ const PHOTO_ROW_MAX_CELLS = 2000;
 //   before(p, prev) -> Element | null   an element put before p's cell, not
 //                            a cell (a group head); prev is the photo
 //                            before p, or null.
+//   ownsPictures             the cells' blob: pictures are the caller's own
+//                            (not a cache's that hands them out again), so
+//                            the row frees them as cells go
 function photoRow(list, o = {}) {
   list.classList.add("photo-row");
   const cells = new Map(); // path -> cell
@@ -172,7 +175,7 @@ function photoRow(list, o = {}) {
       observer?.stop();
       observer = null;
       for (const cell of cells.values()) {
-        for (const img of cell.querySelectorAll("img")) dropPicture(img); // frees blob: URLs
+        if (o.ownsPictures) for (const img of cell.querySelectorAll("img")) dropPicture(img);
         cell.remove();
       }
       for (const x of extras.splice(0)) x.remove();
@@ -232,7 +235,7 @@ function photoRow(list, o = {}) {
     destroy() {
       observer?.stop();
       observer = null;
-      for (const cell of cells.values()) for (const img of cell.querySelectorAll("img")) dropPicture(img);
+      if (o.ownsPictures) for (const cell of cells.values()) for (const img of cell.querySelectorAll("img")) dropPicture(img);
       cells.clear();
       byPath.clear();
       all = [];

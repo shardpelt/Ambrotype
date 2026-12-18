@@ -398,6 +398,7 @@ function wireFilmstrip() {
     isSelected: (p) => strip.selected.has(p.path),
     isCurrent: (p) => p.path === strip.current,
     menu: stripMenu,
+    ownsPictures: true,
   });
   strip.cells = strip.row.cells;
   document.addEventListener("photo-changed", (e) => stripUpdate(e.detail.path, e.detail.changes));

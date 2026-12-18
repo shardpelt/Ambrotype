@@ -29,7 +29,8 @@ pub(crate) fn unpack(zip: &Path, parts: &[(PathBuf, String, u64, String)]) -> Re
         if body.len() as u64 != *bytes || sum != *sha256 {
             return Err(format!("{name} isn't the expected file"));
         }
-        amb_presets::files::write_atomic(to, &body).map_err(|e| format!("{}: {e}", to.display()))?;
+        amb_presets::files::write_atomic(to, &body)
+            .map_err(|e| format!("{}: {e}", to.display()))?;
     }
     Ok(())
 }

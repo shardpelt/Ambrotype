@@ -37,8 +37,13 @@ fn every_failed_page_is_reported() {
     let out = run(&["collage", "1", "bad1.jpg", "bad2.jpg", "--out", "c.jpg"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("bad1.jpg") && stderr.contains("bad2.jpg"), "{stderr}");
-    let json = run(&["collage", "1", "bad1.jpg", "bad2.jpg", "--out", "c.jpg", "--json"]);
+    assert!(
+        stderr.contains("bad1.jpg") && stderr.contains("bad2.jpg"),
+        "{stderr}"
+    );
+    let json = run(&[
+        "collage", "1", "bad1.jpg", "bad2.jpg", "--out", "c.jpg", "--json",
+    ]);
     assert_eq!(json.status.code(), Some(1), "{json:?}");
     let stderr = String::from_utf8_lossy(&json.stderr);
     let line = stderr.lines().find(|l| l.starts_with('{')).expect(&stderr);

@@ -542,7 +542,7 @@ fn dirs_stamp(dirs: &[PathBuf]) -> Option<std::time::SystemTime> {
         if depth > 16 {
             return;
         }
-        if let Some(t) = std::fs::metadata(dir).and_then(|m| m.modified()).ok() {
+        if let Ok(t) = std::fs::metadata(dir).and_then(|m| m.modified()) {
             *newest = (*newest).max(Some(t));
         }
         let Ok(entries) = std::fs::read_dir(dir) else {

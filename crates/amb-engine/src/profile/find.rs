@@ -108,20 +108,21 @@ impl ProfileLibrary {
         ProfileLibrary::scan(&ProfileLibrary::default_dirs())
     }
 
+    /// The camera and name of a `.dcp`, from the start of the file. The
+    /// lock is held only for the lookups, not the read.
     fn header(&self, path: &Path) -> Option<(String, String)> {
-        let mut index = self.index.lock().unwrap_or_else(|e| e.into_inner());
-        index
-            .entry(path.to_path_buf())
-            .or_insert_with(|| {
-                std::fs::read(path)
-                    .ok()
-                    .and_then(|b| Dcp::read_header(&b).ok())
-            })
-            .clone()
+        let lock = || self.index.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(h) = lock().get(path) {
+            return h.clone();
+        }
+        let h = read_start(path).and_then(|b| Dcp::read_header(&b).ok());
+        lock().insert(path.to_path_buf(), h.clone());
+        h
     }
 
-    /// The profiles for a camera, by name.
-    pub fn for_camera(&self, make: &str, model: &str) -> Vec<Found> {
+    /// Every profile file for a camera, by name (stable: path order within
+    /// a name).
+    fn candidates(&self, make: &str, model: &str) -> Vec<Found> {
         let mut out: Vec<Found> = self
             .files
             .iter()
@@ -141,22 +142,54 @@ impl ProfileLibrary {
             })
             .collect();
         out.sort_by_key(|a| a.name.to_lowercase());
+        out
+    }
+
+    /// The profiles for a camera, by name.
+    pub fn for_camera(&self, make: &str, model: &str) -> Vec<Found> {
+        let mut out = self.candidates(make, model);
         out.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name));
         out
     }
 
-    /// The profile called `name` for a camera, loaded.
+    /// The profile called `name` for a camera, loaded: the first of that
+    /// name that loads (the index reads only the text tags, so a file with
+    /// no colour matrix is listed but must not hide a good one).
     pub fn find(&self, make: &str, model: &str, name: &str) -> Option<Arc<Dcp>> {
-        let found = self
-            .for_camera(make, model)
+        self.candidates(make, model)
             .into_iter()
-            .find(|f| f.name.eq_ignore_ascii_case(name.trim()))?;
-        let mut loaded = self.loaded.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(d) = loaded.get(&found.path) {
-            return Some(d.clone());
-        }
-        let d = Arc::new(Dcp::read(&found.path).ok()?);
-        loaded.insert(found.path, d.clone());
-        Some(d)
+            .filter(|f| f.name.eq_ignore_ascii_case(name.trim()))
+            .find_map(|f| {
+                if let Some(d) = self
+                    .loaded
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&f.path)
+                {
+                    return Some(d.clone());
+                }
+                let d = Arc::new(Dcp::read(&f.path).ok()?);
+                self.loaded
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(f.path, d.clone());
+                Some(d)
+            })
     }
+}
+
+/// How much of a `.dcp` the index reads. Real profiles (1.1 MB with their
+/// tables) end their text tags by byte 430; 64 KiB is far more than that
+/// and still reads a stray huge file in a moment.
+const MAX_DCP_HEADER_BYTES: u64 = 64 << 10;
+
+fn read_start(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut b = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_DCP_HEADER_BYTES)
+        .read_to_end(&mut b)
+        .ok()?;
+    Some(b)
 }

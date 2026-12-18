@@ -245,8 +245,9 @@ fn old_idioms_may_only_fall() {
             "`askDialog`, which resets it on every open",
         ),
         (
-            ".textContent = String(e) / tError(String(e)) outside core/core.js",
+            ".textContent = String(e) / t(String(e)) / tError(String(e)) outside core/core.js",
             count(".textContent = String(", "core/core.js")
+                + count(".textContent = t(String(", "core/core.js")
                 + count(".textContent = tError(", "core/core.js"),
             LINE_ERROR_LIMIT,
             "`lineError`",

@@ -37,7 +37,7 @@ async function splitFind() {
     if (seq !== split.seq) return;
     split.frames = [];
     $("split-stage").hidden = true;
-    $("split-status").textContent = t(String(e));
+    lineError($("split-status"), e);
     return;
   }
   if (seq !== split.seq) return;

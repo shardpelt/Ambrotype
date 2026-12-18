@@ -128,9 +128,9 @@ impl Loaded {
     /// other program's edit.
     pub fn save(&self) -> Result<(), Error> {
         // shortcut: this check and the rename are not one step, so a writer landing between them still loses; use a file lock (std::fs::File::lock, Rust 1.89) when rust-version allows.
-        if amb_presets::files::read_existing(&self.sidecar).map_err(|e| Error::Io(e.to_string()))?
-            != self.seen
-        {
+        let now = amb_presets::files::read_existing(&self.sidecar)
+            .map_err(|e| Error::Io(format!("{}: {e}", self.sidecar.display())))?;
+        if now != self.seen {
             return Err(Error::Io(format!(
                 "{}: the edit changed while this ran (another program wrote it); nothing was written, run it again",
                 self.sidecar.display()
@@ -211,6 +211,23 @@ mod tests {
     use super::*;
     use amb_presets::Value;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn a_sidecar_read_error_names_the_file_once() {
+        let dir = folder("named-once");
+        let photo = dir.join("x.nef");
+        let sidecar = dir.join("x.xmp");
+        std::fs::create_dir(&sidecar).unwrap();
+        let e = crate::look::photo_settings(&photo).unwrap_err();
+        assert_eq!(e.matches("x.xmp").count(), 1, "{e}");
+        // Save: the sidecar becomes unreadable after the load.
+        std::fs::remove_dir(&sidecar).unwrap();
+        let loaded = load(&photo).unwrap();
+        std::fs::create_dir(&sidecar).unwrap();
+        let e = loaded.save().unwrap_err().to_string();
+        assert_eq!(e.matches("x.xmp").count(), 1, "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A folder for one test, empty.
     fn folder(name: &str) -> PathBuf {

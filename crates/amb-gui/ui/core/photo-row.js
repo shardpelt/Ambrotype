@@ -171,7 +171,10 @@ function photoRow(list, o = {}) {
       from = Math.max(0, Math.min(start, all.length - max));
       observer?.stop();
       observer = null;
-      for (const cell of cells.values()) cell.remove();
+      for (const cell of cells.values()) {
+        for (const img of cell.querySelectorAll("img")) dropPicture(img); // frees blob: URLs
+        cell.remove();
+      }
       for (const x of extras.splice(0)) x.remove();
       cells.clear();
       byPath.clear();
@@ -229,6 +232,7 @@ function photoRow(list, o = {}) {
     destroy() {
       observer?.stop();
       observer = null;
+      for (const cell of cells.values()) for (const img of cell.querySelectorAll("img")) dropPicture(img);
       cells.clear();
       byPath.clear();
       all = [];

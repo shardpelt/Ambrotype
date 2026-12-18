@@ -193,7 +193,7 @@ async function wmkSave() {
     wmkField("status").textContent = t("Saved the watermark {name}. Export → Saved picks it, and amb render --watermark uses it.", { name });
     toast(t("Saved the watermark {name}", { name }));
   } catch (e) {
-    wmkField("status").textContent = t(String(e));
+    lineError(wmkField("status"), e);
   }
 }
 
@@ -204,7 +204,7 @@ async function wmkDelete() {
     wmk.saved = await invoke("delete_watermark", { name });
     wmkFillAll();
   } catch (e) {
-    wmkField("status").textContent = t(String(e));
+    lineError(wmkField("status"), e);
   }
 }
 

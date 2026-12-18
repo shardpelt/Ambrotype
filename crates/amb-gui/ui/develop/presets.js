@@ -350,7 +350,7 @@ async function surpriseFlow() {
       }));
       $("surprise-status").textContent = t("Click a look to apply it. Each is an ordinary edit you can keep tweaking, and Undo takes it back.");
     } catch (e) {
-      if (current()) $("surprise-status").textContent = t(String(e));
+      if (current()) lineError($("surprise-status"), e);
     } finally {
       busy = false;
       if (current()) $("surprise-more").disabled = false;
@@ -413,7 +413,7 @@ async function matchFlow() {
       $("match-apply").disabled = !proposal.commands.length;
       preview(proposal.commands);
     } catch (e) {
-      $("match-status").textContent = t(String(e));
+      lineError($("match-status"), e);
     } finally {
       $("match-find").disabled = false;
     }

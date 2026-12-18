@@ -138,10 +138,10 @@ async function stylesDelete() {
 
 function wireStyles() {
   $("btn-styles").addEventListener("click", () => stylesOpen().catch(showError));
-  $("styles-new").addEventListener("click", () => stylesNew().catch((e) => { $("styles-status").textContent = t(String(e)); }));
+  $("styles-new").addEventListener("click", () => stylesNew().catch((e) => { lineError($("styles-status"), e); }));
   $("styles-apply-one").addEventListener("click", () => stylesApplyOne());
   $("styles-apply-many").addEventListener("click", () => stylesApplyMany());
-  $("styles-delete").addEventListener("click", () => stylesDelete().catch((e) => { $("styles-status").textContent = t(String(e)); }));
+  $("styles-delete").addEventListener("click", () => stylesDelete().catch((e) => { lineError($("styles-status"), e); }));
   $("styles-close").addEventListener("click", () => $("styles-dialog").close());
   $("styles-amount").addEventListener("input", () => { $("styles-amount-value").textContent = $("styles-amount").value; });
   $("match-save-style").addEventListener("click", () => {

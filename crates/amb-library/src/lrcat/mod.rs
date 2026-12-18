@@ -452,9 +452,9 @@ pub(crate) fn open_db(catalog: &Path) -> Result<Connection, String> {
         .map_err(|e| format!("{}: {e}", catalog.display()))
 }
 
-/// The sidecar text for `photo` (and what went wrong reading a part of it),
-/// read from the catalogue now: one photo's two texts at a time, by row.
-pub(crate) fn photo_text(db: &Connection, photo: &Photo) -> (String, Option<String>) {
+/// A photo's two catalogue texts (its XMP, its develop settings), read by
+/// row now. Cheap, so a shared connection is held only for this.
+pub(crate) fn photo_rows(db: &Connection, photo: &Photo) -> (Option<String>, Option<String>) {
     let get = |sql: &str, row: Option<i64>| -> Option<String> {
         let row = row?;
         db.query_row(sql, [row, photo.id], |r| r.get::<_, Sql>(0))
@@ -472,7 +472,22 @@ pub(crate) fn photo_text(db: &Connection, photo: &Photo) -> (String, Option<Stri
         "SELECT text FROM Adobe_imageDevelopSettings WHERE id_local = ?1 AND image = ?2",
         photo.develop_row,
     );
+    (xmp, develop)
+}
+
+/// The sidecar text for `photo` (and what went wrong reading a part of it),
+/// read from the catalogue now.
+pub(crate) fn photo_text(db: &Connection, photo: &Photo) -> (String, Option<String>) {
+    let (xmp, develop) = photo_rows(db, photo);
     sidecar_text(&photo.info, xmp.as_deref(), develop.as_deref())
+}
+
+/// [`photo_text`] from rows read earlier by [`photo_rows`].
+pub(crate) fn photo_text_of(
+    photo: &Photo,
+    rows: &(Option<String>, Option<String>),
+) -> (String, Option<String>) {
+    sidecar_text(&photo.info, rows.0.as_deref(), rows.1.as_deref())
 }
 
 fn plan_contents(catalog: &Path, contents: Contents, options: &Options) -> Result<Plan, String> {

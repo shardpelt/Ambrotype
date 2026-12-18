@@ -92,7 +92,8 @@ async function presetEditSave(e) {
       fromPhoto: $("preset-edit-photo").checked,
     });
   } catch (err) {
-    presetEditError(String(err));
+    lineError($("preset-edit-error"), err);
+    $("preset-edit-error").hidden = false;
     return;
   }
   $("preset-edit-dialog").close("ok");

@@ -133,7 +133,8 @@ function renderPluginDetail() {
       : t("Asks to: {list}.", { list: p.permissions.join("; ") })
     : t("Asks for no permissions: it sees only the photo's settings.");
   $("plugin-error").hidden = !p.error;
-  $("plugin-error").textContent = p.error ?? "";
+  if (p.error) lineError($("plugin-error"), p.error);
+  else $("plugin-error").textContent = "";
   renderRecipes(p);
   renderPluginParams(p);
   const effect = m?.kind === "effect";

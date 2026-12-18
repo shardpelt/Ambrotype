@@ -122,7 +122,8 @@ async function stylesApplyMany() {
       requestPreview(false);
     }
     const done = t("Styled {photos}", { photos: plural(r.changed.length, "photo") });
-    line.textContent = r.errors.length ? t("{text}; {n} could not be read: {error}", { text: done, n: r.errors.length, error: r.errors[0] }) : done;
+    if (r.errors.length) lineError(line, t("{text}; {n} could not be read: {error}", { text: done, n: r.errors.length, error: r.errors[0] }));
+    else line.textContent = done;
   });
   styles.busy = false;
   stylesRender();

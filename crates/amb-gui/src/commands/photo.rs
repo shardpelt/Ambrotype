@@ -524,7 +524,9 @@ mod tests {
     fn a_spare_undo_or_redo_is_quiet() {
         let (state, _) = with_photo("spare");
         for cmd in [Command::Undo, Command::Redo] {
-            let r = execute_on(&state, &[cmd], None, None, None).ok().expect("quiet");
+            let r = execute_on(&state, &[cmd], None, None, None)
+                .ok()
+                .expect("quiet");
             assert!(r.notes.is_empty() && !r.state.can_undo && !r.state.can_redo);
         }
         // Not alone, it keeps its error.

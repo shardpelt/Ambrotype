@@ -47,7 +47,7 @@ await t.step("a model installs once however often Install is clicked, and a fail
     await installModel({ ...m, id: "ui-test-model-2" });
     t.expect(models.progress["ui-test-model-2"] == null, "no row stuck at Downloading… 0%");
   } finally { broken(); }
-});
+}, { expectError: /^offline$/ }); // the failed install says so in the models line
 
 await t.step("saving an export preset under a name in use asks to replace it; Enter in the name box is OK", async () => {
   await invoke("save_export_preset", { name: "UI test preset", fields: {} });

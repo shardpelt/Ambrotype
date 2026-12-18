@@ -69,7 +69,7 @@ async function svRender() {
     sv.url = url;
   } catch (e) {
     if (token === sv.token) {
-      lineError($("second-hint"), e);
+      lineError($("second-hint"), t("Couldn't show this photo: {why}", { why: tError(String(e)) }));
       $("second-hint").hidden = false;
     }
   }

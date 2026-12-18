@@ -1820,6 +1820,9 @@
  "Couldn't save the rating and keywords: {why}": [
   "develop/info.js"
  ],
+ "Couldn't show this photo: {why}": [
+  "viewer/viewer.js"
+ ],
  "Counting…": [
   "library/insights.js"
  ],

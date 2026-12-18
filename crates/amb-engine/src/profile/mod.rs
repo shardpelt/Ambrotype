@@ -813,6 +813,56 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// E5-7 (review 6): listing a camera's profiles needs a few hundred
+    /// bytes of each `.dcp` (the text tags end by byte 430 in real 1.1 MB
+    /// profiles), but the index still reads every file whole, under its
+    /// lock, with no size cap. Here one profile of 512 MB (sparse: a
+    /// header, then zeros).
+    #[test]
+    #[ignore = "E5-7: the profile index reads every .dcp whole"]
+    fn the_profile_index_reads_only_the_start_of_a_file() {
+        let dir = std::env::temp_dir().join(format!("amb-dcp-big-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("big.dcp");
+        std::fs::write(&path, sample(vec![])).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(512 << 20)
+            .unwrap();
+        let lib = ProfileLibrary::scan(std::slice::from_ref(&dir));
+        let t = std::time::Instant::now();
+        let found = lib.for_camera("Nikon", "D750");
+        let took = t.elapsed();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(found.len(), 1);
+        assert!(took.as_millis() < 50, "{took:?}");
+    }
+
+    /// Z1-68 (review 6): the index reads only the camera and the name, so a
+    /// `.dcp` that can't be loaded (no colour matrix) is listed, and a good
+    /// profile of the same name later in path order is never found.
+    #[test]
+    #[ignore = "Z1-68: a profile that can't be loaded hides a good one of the same name"]
+    fn a_profile_that_cant_load_doesnt_hide_a_good_one_of_its_name() {
+        let dir = std::env::temp_dir().join(format!("amb-dcp-hide-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let names_only = write_dcp(&[
+            (UNIQUE_CAMERA_MODEL, 2, vec![], Some("Nikon D750")),
+            (PROFILE_NAME, 2, vec![], Some("Test Standard")),
+        ]);
+        assert!(Dcp::parse(&names_only).is_err());
+        std::fs::write(dir.join("a.dcp"), names_only).unwrap();
+        std::fs::write(dir.join("b.dcp"), sample(vec![])).unwrap();
+        let lib = ProfileLibrary::scan(std::slice::from_ref(&dir));
+        let found = lib.find("Nikon", "D750", "Test Standard");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(found.is_some());
+    }
+
     #[test]
     fn library_finds_profiles_by_camera_and_name() {
         let dir = std::env::temp_dir().join(format!("amb-dcp-{}", std::process::id()));

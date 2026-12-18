@@ -518,7 +518,47 @@ pub struct LcpLibrary {
     pub files: Vec<PathBuf>,
     cache: Mutex<HashMap<PathBuf, Arc<LcpFile>>>,
     /// `find`'s answers, so each photo of a shoot doesn't scan the folder.
-    found: Mutex<HashMap<FindKey, Option<LcpMatch>>>,
+    found: Mutex<HashMap<FindKey, Answer>>,
+    /// The folders `files` came from, looked at again when a lens had no
+    /// profile and a folder has changed since.
+    dirs: Vec<PathBuf>,
+    /// Files that appeared in `dirs` after the scan.
+    added: Mutex<Vec<PathBuf>>,
+}
+
+/// A remembered `find` answer. A miss is kept only while the folders'
+/// newest modified time is `stamp`: a profile added while running is then
+/// found without a restart.
+#[derive(Debug, Clone)]
+struct Answer {
+    hit: Option<LcpMatch>,
+    stamp: Option<std::time::SystemTime>,
+}
+
+/// The newest modified time of the folders under `dirs` (a file added or
+/// removed changes its folder's). Files are not looked at.
+fn dirs_stamp(dirs: &[PathBuf]) -> Option<std::time::SystemTime> {
+    fn walk(dir: &Path, depth: usize, newest: &mut Option<std::time::SystemTime>) {
+        if depth > 16 {
+            return;
+        }
+        if let Some(t) = std::fs::metadata(dir).and_then(|m| m.modified()).ok() {
+            *newest = (*newest).max(Some(t));
+        }
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in entries.flatten() {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                walk(&e.path(), depth + 1, newest);
+            }
+        }
+    }
+    let mut newest = None;
+    for d in dirs {
+        walk(d, 0, &mut newest);
+    }
+    newest
 }
 
 /// What `LcpFile::score` reads of a shot: the answer of `find` for equal
@@ -564,8 +604,9 @@ impl LcpLibrary {
     /// Collect `*.lcp` paths under the directories, recursively, without
     /// parsing them. Missing directories are skipped.
     pub fn scan<P: AsRef<Path>>(dirs: impl IntoIterator<Item = P>) -> LcpLibrary {
+        let dirs: Vec<P> = dirs.into_iter().collect();
         let mut files = Vec::new();
-        for dir in dirs {
+        for dir in &dirs {
             collect_lcp(dir.as_ref(), &mut files, 0);
         }
         files.sort();
@@ -574,6 +615,8 @@ impl LcpLibrary {
             files,
             cache: Mutex::default(),
             found: Mutex::default(),
+            dirs: dirs.iter().map(|d| d.as_ref().to_path_buf()).collect(),
+            added: Mutex::default(),
         }
     }
 
@@ -633,16 +676,44 @@ impl LcpLibrary {
             shot.crop_factor.map(f64::to_bits),
         );
         let lock = || self.found.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(hit) = lock().get(&key) {
-            return hit.clone();
-        }
+        let known = lock().get(&key).cloned();
+        let stamp = match known {
+            Some(a) if a.hit.is_some() => return a.hit,
+            Some(a) => {
+                let now = dirs_stamp(&self.dirs);
+                if now == a.stamp {
+                    return None;
+                }
+                self.rescan();
+                now
+            }
+            None => dirs_stamp(&self.dirs),
+        };
         let found = self.find_uncached(shot);
         let mut map = lock();
         if map.len() >= MAX_FOUND_CACHE {
             map.clear();
         }
-        map.insert(key, found.clone());
+        map.insert(
+            key,
+            Answer {
+                hit: found.clone(),
+                stamp,
+            },
+        );
         found
+    }
+
+    /// Pick up the profiles added to the folders since the scan.
+    fn rescan(&self) {
+        let mut now = Vec::new();
+        for d in &self.dirs {
+            collect_lcp(d, &mut now, 0);
+        }
+        now.retain(|p| self.files.binary_search(p).is_err());
+        now.sort();
+        now.dedup();
+        *self.added.lock().unwrap_or_else(|e| e.into_inner()) = now;
     }
 
     fn find_uncached(&self, shot: &ShotInfo) -> Option<LcpMatch> {
@@ -675,18 +746,16 @@ impl LcpLibrary {
             return None;
         }
         let has_all = |hay: &str| needles.iter().all(|n| hay.contains(n.as_str()));
-        let mut candidates: Vec<&PathBuf> = self
-            .files
-            .iter()
+        let added = self.added.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let files = || self.files.iter().chain(added.iter());
+        let mut candidates: Vec<&PathBuf> = files()
             .filter(|p| {
                 p.file_name()
                     .is_some_and(|f| has_all(&f.to_string_lossy().to_lowercase()))
             })
             .collect();
         if candidates.is_empty() {
-            candidates = self
-                .files
-                .iter()
+            candidates = files()
                 .filter(|p| {
                     amb_presets::files::read_limited(p, MAX_PROFILE_BYTES)
                         .is_ok_and(|b| has_all(&String::from_utf8_lossy(&b).to_lowercase()))

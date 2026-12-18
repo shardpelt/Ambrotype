@@ -738,3 +738,16 @@ fn time_lookups() {
     eprintln!("1000 lookups {:?}", t.elapsed());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_profile_added_while_running_is_found_after_a_miss() {
+    let dir = lcp_copies("added", 0);
+    let lib = LcpLibrary::scan([&dir]);
+    assert!(lib.find(&zoomar("FF-1", 35.0)).is_none());
+    std::fs::copy(fixtures().join("lcp").join(ZOOMAR_LCP), dir.join("new.lcp")).unwrap();
+    // A coarse clock may leave the folder's time as it was: move it on.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    std::fs::File::open(&dir).unwrap().set_modified(later).unwrap();
+    assert!(lib.find(&zoomar("FF-1", 35.0)).is_some());
+    let _ = std::fs::remove_dir_all(&dir);
+}

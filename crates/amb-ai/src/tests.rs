@@ -257,13 +257,36 @@ fn unpack_checks_before_it_keeps_a_file() {
     assert!(e.contains("isn't in the archive"), "{e}");
     std::fs::write(&zip, &data[..data.len() - 10]).unwrap();
     assert!(crate::archive::unpack(&zip, &part("a.txt", 5, HELLO_SHA)).is_err());
-    assert!(!to.exists() && !to.with_extension("part").exists());
+    let names = || {
+        let mut v: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        v
+    };
+    assert_eq!(names(), ["two.zip"], "a failed check leaves nothing");
     // A leftover .part from a cut-off run does not get in the way.
     std::fs::write(&zip, data).unwrap();
     std::fs::write(to.with_extension("part"), b"junk").unwrap();
     crate::archive::unpack(&zip, &part("a.txt", 5, HELLO_SHA)).unwrap();
     assert_eq!(std::fs::read(&to).unwrap(), b"hello");
-    assert!(!to.with_extension("part").exists());
+    assert_eq!(names(), ["a.bin", "a.part", "two.zip"], "no temp file left");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn unpack_does_not_share_a_temp_name() {
+    // The old shared `<file>.part` name: anything there (another install's
+    // file, here a folder) must not stop this install.
+    let dir = scratch("unpack-shared");
+    let zip = dir.join("two.zip");
+    std::fs::write(&zip, include_bytes!("../tests/two.zip")).unwrap();
+    let to = dir.join("a.bin");
+    std::fs::create_dir(to.with_extension("part")).unwrap();
+    let parts = vec![(to.clone(), "a.txt".to_string(), 5, HELLO_SHA.to_string())];
+    crate::archive::unpack(&zip, &parts).unwrap();
+    assert_eq!(std::fs::read(&to).unwrap(), b"hello");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

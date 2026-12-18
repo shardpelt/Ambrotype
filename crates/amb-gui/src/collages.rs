@@ -251,6 +251,14 @@ pub fn open_project(path: &Path) -> Result<OpenedProject, String> {
     })
 }
 
+/// A collage's page is exported at the canvas size, with no border of its own.
+fn page_settings(settings: &amb_export::ExportSettings) -> amb_export::ExportSettings {
+    let mut settings = settings.clone();
+    settings.resize = amb_export::Resize::None;
+    settings.border = None;
+    settings
+}
+
 /// Render a collage to `out`: each photo developed with its sidecar edits
 /// (one at a time), then the canvas exported with `settings` (no resize).
 /// `progress(done, total)` is called after each photo.
@@ -276,11 +284,13 @@ pub fn render(
         done += 1;
         progress(done, total);
     }
-    let mut settings = settings.clone();
-    settings.resize = amb_export::Resize::None;
-    settings.border = None;
-    amb_export::export(&canvas.image, &Default::default(), &settings, out)
-        .map_err(|e| format!("{}: {e}", out.display()))
+    amb_export::export(
+        &canvas.image,
+        &Default::default(),
+        &page_settings(settings),
+        out,
+    )
+    .map_err(|e| format!("{}: {e}", out.display()))
 }
 
 /// What `render_batch` made: the pages written, and a line for each page that
@@ -314,9 +324,7 @@ pub fn render_batch(
         .collect();
     let stem = stem.trim_matches('-');
     let stem = if stem.is_empty() { "collage" } else { stem };
-    let mut export = settings.clone();
-    export.resize = amb_export::Resize::None;
-    export.border = None;
+    let export = page_settings(settings);
     let develop = |path: &str| -> Result<amb_engine::buffer::Image, String> {
         Ok(crate::session::Session::open(Path::new(path))?.render_upright(lens))
     };

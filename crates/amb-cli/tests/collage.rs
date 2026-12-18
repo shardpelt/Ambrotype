@@ -15,7 +15,9 @@ fn json_with_a_failed_page_exits_one() {
     std::fs::write(dir.join("bad.jpg"), "not a picture").unwrap();
     // Layout 3 has more cells than photos, so the shapes aren't measured and
     // the one page fails on the bad photo.
-    let out = run(&["collage", "3", "good.dng", "bad.jpg", "--out", "c.jpg", "--json"]);
+    let out = run(&[
+        "collage", "3", "good.dng", "bad.jpg", "--out", "c.jpg", "--json",
+    ]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("bad.jpg"), "{stderr}");

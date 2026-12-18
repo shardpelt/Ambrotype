@@ -87,3 +87,30 @@ await t.step("Guess places lists a few guesses, Show more lists the rest, and OK
     if ($("guess-dialog").open) $("guess-dialog").close("cancel");
   }
 });
+
+// Review 5 (U2-6): the filmstrip shows a window of a big folder; the cells the
+// window lets go when it moves must free their pictures too.
+await t.step("the filmstrip frees the pictures of the cells its window lets go", async () => {
+  const saved = strip.photos;
+  const revoked = [];
+  const real = URL.revokeObjectURL;
+  URL.revokeObjectURL = (u) => (revoked.push(u), real(u));
+  try {
+    strip.photos = Array.from({ length: PHOTO_ROW_MAX_CELLS + 50 }, (_, i) => ({ path: `/x/strip-${i}.dng`, name: `s${i}` }));
+    renderStrip();
+    t.expect(strip.cells.has(strip.photos[0].path), "the window starts at the first photo");
+    const urls = [...strip.cells.values()].slice(0, 5).map((cell) => {
+      const url = URL.createObjectURL(new Blob([new Uint8Array([3])], { type: "image/jpeg" }));
+      setPicture(cell.querySelector("img"), url);
+      return url;
+    });
+    strip.row.reveal(strip.photos.at(-1).path);
+    t.expect(!strip.cells.has(strip.photos[0].path), "the window moved to the end");
+    const freed = urls.filter((u) => revoked.includes(u)).length;
+    t.expect(freed === urls.length, `the pictures of the cells let go are freed: ${freed} of ${urls.length}`);
+  } finally {
+    URL.revokeObjectURL = real;
+    strip.photos = saved;
+    renderStrip();
+  }
+});

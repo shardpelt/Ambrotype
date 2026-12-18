@@ -164,3 +164,21 @@ await t.step("Settings has the two background boxes, on, and they persist", asyn
   idx.dispatchEvent(new Event("change"));
   await t.until("saved on", async () => (await invoke("library_background")).auto_index);
 });
+
+// Review 5 (U4-9): kwtRender emptied the list before it read the ticks, so a
+// change (Add to the selection, Synonyms…) unticked every keyword.
+await t.step("a ticked keyword stays ticked when the list is read again", async () => {
+  select(first, "only");
+  await libraryChange({ add_keywords: ["ui-tick"] });
+  t.click("#lib-keyword-list");
+  const box = () => document.querySelector('#keywords-list input[value="ui-tick"]');
+  await t.until("the keyword", () => box());
+  box().checked = true;
+  await kwtRender();
+  t.expect(box()?.checked, "still ticked after the list is read again");
+}, {
+  cleanup: async () => {
+    $("keywords-dialog").close();
+    await libraryChange({ remove_keywords: ["ui-tick"] });
+  },
+});

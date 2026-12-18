@@ -81,16 +81,19 @@ pub fn list_many(dirs: &[PathBuf], subfolders: bool) -> Result<Vec<LibraryPhoto>
 /// The catalogue's photos in `dir` (and its subfolders), named as a folder
 /// listing names them, each marked offline when `dir` can't be reached.
 pub fn catalog_folder(dir: &Path, subfolders: bool) -> Vec<LibraryPhoto> {
+    let mut cache = amb_engine::RawNamesCache::new();
     folder::catalog()
         .entries_in(dir, subfolders)
         .into_iter()
         .filter_map(|e| {
-            let parent = amb_engine::source_path(&e.path).parent()?.to_path_buf();
+            let source = amb_engine::virtual_copy_cached(&e.path, &mut cache)
+                .map_or_else(|| e.path.clone(), |(p, _)| p);
+            let parent = source.parent()?.to_path_buf();
             let rel = parent.strip_prefix(dir).ok()?.to_path_buf();
             if !subfolders && !rel.as_os_str().is_empty() {
                 return None;
             }
-            let (mut photo, shot) = folder::from_record(&e.path, e.record);
+            let (mut photo, shot) = folder::from_record(&e.path, e.record, &mut cache);
             if !rel.as_os_str().is_empty() {
                 photo.name = format!("{}/{}", rel.display(), photo.name);
             }
@@ -145,12 +148,14 @@ pub fn smart_photos(s: &amb_library::smart::SmartCollection) -> Vec<LibraryPhoto
 /// Every photo the catalogue knows (every folder shown in the library so
 /// far), newest first, each named with its folder (`2026-07/IMG_1.nef`).
 pub fn all_photos() -> Vec<LibraryPhoto> {
+    let mut cache = amb_engine::RawNamesCache::new();
     folder::catalog()
         .all()
         .into_iter()
         .map(|e| {
-            let (mut photo, shot) = folder::from_record(&e.path, e.record);
-            let parent = amb_engine::source_path(&e.path);
+            let (mut photo, shot) = folder::from_record(&e.path, e.record, &mut cache);
+            let parent = amb_engine::virtual_copy_cached(&e.path, &mut cache)
+                .map_or_else(|| e.path.clone(), |(p, _)| p);
             if let Some(f) = parent.parent().and_then(|d| d.file_name()) {
                 photo.name = format!("{}/{}", f.to_string_lossy(), photo.name);
             }

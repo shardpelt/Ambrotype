@@ -557,13 +557,15 @@ fn list_photos(dir: &Path, args: &Value) -> Result<Value, String> {
         .filter(|p| amb_engine::raw::is_raw_path(p))
         .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_lowercase()))
         .collect();
+    let mut cache = amb_engine::RawNamesCache::new();
     let all: Vec<&PathBuf> = files
         .iter()
         .filter(|p| {
             let jpeg_of_raw = amb_engine::raster::is_raster(p)
                 && p.file_stem()
                     .is_some_and(|s| raw_stems.contains(&s.to_string_lossy().to_lowercase()));
-            (is_photo(p) && !jpeg_of_raw) || amb_engine::virtual_copy_of(p).is_some()
+            (is_photo(p) && !jpeg_of_raw)
+                || amb_engine::virtual_copy_cached(p, &mut cache).is_some()
         })
         .collect();
     let total = all.len();
@@ -584,7 +586,7 @@ fn list_photos(dir: &Path, args: &Value) -> Result<Value, String> {
                 .is_some_and(|s| !s.is_empty());
             json!({
                 "photo": p.display().to_string(),
-                "copy_of": amb_engine::virtual_copy_of(p).map(|(raw, _)| raw.display().to_string()),
+                "copy_of": amb_engine::virtual_copy_cached(p, &mut cache).map(|(raw, _)| raw.display().to_string()),
                 "rating": info.rating,
                 "label": info.label,
                 "flag": info.flag,

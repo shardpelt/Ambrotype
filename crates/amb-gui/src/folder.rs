@@ -86,13 +86,18 @@ pub fn list_tree(dir: &Path) -> Result<Vec<FolderPhoto>, String> {
 
 /// A photo's name as shown: its file name, and "Copy N" for a virtual copy.
 pub fn display_name(path: &Path) -> String {
+    display_name_of(path, amb_engine::virtual_copy_of(path))
+}
+
+/// [`display_name`] when the copy lookup is already done.
+fn display_name_of(path: &Path, copy: Option<(PathBuf, u32)>) -> String {
     let file = |p: &Path| {
         p.file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned()
     };
-    match amb_engine::virtual_copy_of(path) {
+    match copy {
         Some((photo, n)) => format!("{} · Copy {n}", file(&photo)),
         None => file(path),
     }
@@ -132,10 +137,11 @@ pub fn describe(paths: Vec<PathBuf>) -> Vec<FolderPhoto> {
 /// As [`describe`], with what the raw's header says about each shot.
 pub fn describe_with(paths: Vec<PathBuf>) -> Vec<(FolderPhoto, amb_library::catalog::Shot)> {
     let records = catalog().records(&paths);
+    let mut cache = amb_engine::RawNamesCache::new();
     paths
         .into_iter()
         .zip(records)
-        .map(|(p, r)| from_record(&p, r))
+        .map(|(p, r)| from_record(&p, r, &mut cache))
         .collect()
 }
 
@@ -143,14 +149,16 @@ pub fn describe_with(paths: Vec<PathBuf>) -> Vec<(FolderPhoto, amb_library::cata
 pub fn from_record(
     p: &Path,
     r: amb_library::catalog::Record,
+    cache: &mut amb_engine::RawNamesCache,
 ) -> (FolderPhoto, amb_library::catalog::Shot) {
     let gps = r.info.place().map(|(a, b)| [a, b]);
     let info = r.info;
     let (size, modified) = file_facts(p);
+    let found = amb_engine::virtual_copy_cached(p, cache);
     let photo = FolderPhoto {
         gps,
-        name: display_name(p),
-        copy: amb_engine::virtual_copy_of(p).map(|(_, n)| n),
+        copy: found.as_ref().map(|(_, n)| *n),
+        name: display_name_of(p, found),
         path: p.display().to_string(),
         rating: info.rating,
         label: info.label,

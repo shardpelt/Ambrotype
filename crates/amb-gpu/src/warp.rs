@@ -253,7 +253,15 @@ mod tests {
         let off_grid: Vec<bool> = (0..plan.width * plan.height)
             .map(|i| plan.grid.at(i % plan.width, i / plan.width).is_none())
             .collect();
-        assert_eq!(gb, off_grid, "GPU black is exactly where the grid leaves");
+        // Not assert_eq! on the two maps: a failure would print both (~800 KB).
+        let wrong: Vec<usize> = (0..gb.len()).filter(|&i| gb[i] != off_grid[i]).collect();
+        assert!(
+            wrong.is_empty(),
+            "GPU black is exactly where the grid leaves: {} pixels differ, first at {:?} (of {})",
+            wrong.len(),
+            &wrong[..wrong.len().min(5)],
+            gb.len()
+        );
         let missed = cb.iter().zip(&gb).filter(|(c, g)| **c && !**g).count();
         assert_eq!(missed, 0, "CPU-black pixels the GPU draws");
         let gpu_only = gb.iter().zip(&cb).filter(|(g, c)| **g && !**c).count();

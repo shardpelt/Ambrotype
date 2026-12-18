@@ -384,7 +384,11 @@ mod tests {
     fn a_placed_pixel_effect_matches_its_serial_form_bit_for_bit() {
         let (w, h) = (97, 61);
         let photo = Image::from_fn(w, h, |x, y| {
-            [x as f32 / w as f32, y as f32 / h as f32, (x ^ y) as f32 / 128.0]
+            [
+                x as f32 / w as f32,
+                y as f32 / h as f32,
+                (x ^ y) as f32 / 128.0,
+            ]
         });
         let (to_srgb, _) = crate::pipeline::srgb_matrices();
         for (amount, place) in [(0.6f32, "shadows"), (1.5, "highlights"), (1.5, "")] {

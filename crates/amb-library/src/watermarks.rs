@@ -45,7 +45,10 @@ pub fn save(dir: &Path, name: &str, mark: &Watermark) -> Result<PathBuf, String>
     let slug = slug(name);
     // Two names can slug alike; the second must not overwrite the first.
     let path = dir.join(format!("{slug}.json"));
-    if let Ok(held) = load(&path) {
+    // A file there that doesn't load (newer format, bad JSON, no access) is
+    // someone's data, not ours to replace.
+    if path.exists() {
+        let held = load(&path).map_err(|e| format!("{e}; not replacing it"))?;
         if held.name != name {
             return Err(format!(
                 "the name “{name}” is too close to “{}”, which is saved; pick another name",
@@ -223,6 +226,20 @@ mod tests {
         assert!(err.contains("My Mark"), "{err}");
         assert_eq!(load(&path).unwrap().mark, Watermark::text("one"));
         save(&dir, "My Mark", &Watermark::text("three")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_does_not_load_is_not_overwritten() {
+        let dir = temp("badslug");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("my-mark.json"), "{ not json").unwrap();
+        let err = save(&dir, "My Mark", &Watermark::text("one")).unwrap_err();
+        assert!(err.contains("not replacing"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("my-mark.json")).unwrap(),
+            "{ not json"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1,6 +1,9 @@
 use super::model::{fingerprint, try_model};
 use super::spec::catalogue;
-use super::store::{choose, chosen, file_of, is_installed, known_task, list, part_path, remove};
+use super::store::{
+    STALE_PART_AGE, choose, chosen, file_of, is_installed, known_task, list, part_path, remove,
+    remove_stale_parts,
+};
 use super::*;
 use std::path::PathBuf;
 
@@ -282,4 +285,24 @@ fn a_download_s_temp_file_belongs_to_its_process() {
     // Another process has another pid, so another file: they never share one.
     let name = format!("yolo.onnx.{}.part", std::process::id());
     assert_eq!(part, PathBuf::from("/m").join(name));
+}
+
+#[test]
+fn a_cut_off_download_s_part_file_is_removed_but_a_running_one_stays() {
+    let dir = std::env::temp_dir().join(format!("amb-ai-stale-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let write = |name: &str, age: std::time::Duration| {
+        let f = std::fs::File::create(dir.join(name)).unwrap();
+        f.set_modified(std::time::SystemTime::now() - age).unwrap();
+    };
+    let day = std::time::Duration::from_secs(86_400);
+    write("m.onnx.111.part", day * 2); // cut off long ago
+    write("m.onnx.222.part", std::time::Duration::ZERO); // another process, running
+    write("other.onnx.333.part", day * 2); // another model's
+    remove_stale_parts(&dir.join("m.onnx"), STALE_PART_AGE);
+    assert!(!dir.join("m.onnx.111.part").exists());
+    assert!(dir.join("m.onnx.222.part").exists());
+    assert!(dir.join("other.onnx.333.part").exists());
+    let _ = std::fs::remove_dir_all(&dir);
 }

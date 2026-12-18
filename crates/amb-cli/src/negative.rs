@@ -195,17 +195,32 @@ pub(crate) fn negative_sync(
     let plan = roll(&analyzed.analyses, &o);
     let apply = options.contains_key("--apply");
     let mut written = Vec::new();
+    let mut failed = 0;
     if apply {
         for (photo, frame) in paths.iter().zip(&plan) {
-            crate::edit::photo_exists(photo)?;
-            let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
-            edit.state
-                .execute_grouped("Sync negative roll", &commands(&frame.settings))
-                .map_err(|e| e.to_string())?;
-            edit.save().map_err(|e| e.to_string())?;
-            written.push(edit.sidecar.display().to_string());
+            // One photo's error doesn't stop the roll.
+            let one = || -> Result<String, String> {
+                crate::edit::photo_exists(photo)?;
+                let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
+                edit.state
+                    .execute_grouped("Sync negative roll", &commands(&frame.settings))
+                    .map_err(|e| e.to_string())?;
+                edit.save().map_err(|e| e.to_string())?;
+                Ok(edit.sidecar.display().to_string())
+            };
+            match one() {
+                Ok(sidecar) => written.push(sidecar),
+                Err(e) => {
+                    eprintln!("{e}");
+                    failed += 1;
+                }
+            }
         }
     }
+    let outcome = || match failed {
+        0 => Ok(()),
+        n => Err(format!("{n} photo(s) not written")),
+    };
     if json {
         let frames: Vec<serde_json::Value> = paths
             .iter()
@@ -226,7 +241,7 @@ pub(crate) fn negative_sync(
             )
             .map_err(|e| e.to_string())?
         );
-        return Ok(());
+        return outcome();
     }
     for (p, f) in paths.iter().zip(&plan) {
         println!(
@@ -244,7 +259,7 @@ pub(crate) fn negative_sync(
             "not applied (add --apply)".into()
         }
     );
-    Ok(())
+    outcome()
 }
 
 /// `amb negative probe`: the range and clipping of a negative as its edit

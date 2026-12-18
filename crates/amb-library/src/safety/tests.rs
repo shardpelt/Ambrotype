@@ -244,6 +244,31 @@ fn a_backup_leaves_another_programs_partial_alone() {
 }
 
 #[test]
+fn a_backup_leaves_a_fixed_name_partial_alone_and_keeps_the_old_copy_when_it_fails() {
+    let dir = temp_dir("fixed-partial");
+    let cat = Catalog::open(&dir.join("catalog.sqlite")).unwrap();
+    let backups = dir.join("backups");
+    let today_copy = backups.join(format!("catalog-{}.db", today()));
+    backup_catalogue(&cat).unwrap();
+    std::fs::write(&today_copy, b"older backup").unwrap();
+    // A leftover under the fixed name an older version used.
+    let fixed = backups.join("catalog.partial");
+    std::fs::write(&fixed, b"half").unwrap();
+    backup_catalogue(&cat).unwrap();
+    assert_eq!(std::fs::read(&fixed).unwrap(), b"half");
+    assert_ne!(std::fs::read(&today_copy).unwrap(), b"older backup");
+
+    // The copy can't be made (a folder sits at this process's partial name):
+    // the previous backup is still there, untouched. A delete between the
+    // copy and the rename can't be seen from here, only one before it.
+    std::fs::write(&today_copy, b"older backup").unwrap();
+    let partial = backups.join(format!("catalog-{}.partial", std::process::id()));
+    std::fs::create_dir_all(partial.join("x")).unwrap();
+    assert!(backup_catalogue(&cat).is_err());
+    assert_eq!(std::fs::read(&today_copy).unwrap(), b"older backup");
+}
+
+#[test]
 fn a_failed_rename_keeps_what_was_there_and_leaves_no_partial() {
     let dir = temp_dir("rename");
     let cat = Catalog::open(&dir.join("catalog.sqlite")).unwrap();

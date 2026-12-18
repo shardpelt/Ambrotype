@@ -253,6 +253,35 @@ pub(crate) fn part_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// A `.part` file not written for this long is a cut-off download, not a
+/// running one (a live download writes every few seconds). Age, not process
+/// id: it is the same on every system, and safe with two downloads at once.
+pub(crate) const STALE_PART_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// Delete the `.part` files of `path`'s model that nothing has written to
+/// for `max_age`: what a download that was cut off leaves behind.
+pub(crate) fn remove_stale_parts(path: &Path, max_age: std::time::Duration) {
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return;
+    };
+    let prefix = format!("{}.", name.to_string_lossy());
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age >= max_age);
+        if file.starts_with(&prefix) && file.ends_with(".part") && old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Fetch one file from the first of `urls` that gives the expected one
 /// (`bytes` long, with this sha256) into `path`.
 pub(super) fn download(
@@ -264,6 +293,7 @@ pub(super) fn download(
     progress: &dyn Fn(u64),
 ) -> Result<(), String> {
     amb_presets::ai_free::check_use(model_use)?;
+    remove_stale_parts(path, STALE_PART_AGE);
     let part = part_path(path);
     let mut problems = Vec::new();
     for url in urls {

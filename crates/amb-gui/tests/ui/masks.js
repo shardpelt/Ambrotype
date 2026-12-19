@@ -161,11 +161,10 @@ await t.step("rename, hide and invert a mask, each one step", async () => {
   box.value = "Sky grad";
   box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   await t.until("renamed", () => maskList()[i].name === "Sky grad" && t.historyLength() === steps + 1);
-  // Hide: the eye box.
+  // Hide: the eye box, clicked (the row's own click once redrew the list
+  // before the box's change came, and the click did nothing).
   steps = t.historyLength();
-  const eye = row().querySelector('input[type="checkbox"]');
-  eye.checked = false;
-  eye.dispatchEvent(new Event("change", { bubbles: true }));
+  row().querySelector('input[type="checkbox"]').click();
   await t.until("hidden", () => maskList()[i].active === false && t.historyLength() === steps + 1);
   // Invert the part.
   steps = t.historyLength();

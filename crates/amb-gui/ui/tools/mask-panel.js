@@ -74,6 +74,8 @@ function renderMaskPanel() {
   const rows = list.map((mask) => {
     const sel = mask.index === mk.selected;
     const eye = el("input", { type: "checkbox", title: t("Show this mask's effect"), checked: mask.active });
+    // The row's click redraws the list: the box would be gone before its change.
+    eye.addEventListener("click", (e) => e.stopPropagation());
     eye.addEventListener("change", () => run([{ cmd: "set_mask", mask: mask.index, values: { active: eye.checked } }]));
     const name = el("span", { class: "mask-name", title: t("Double-click to rename"), translate: "no" }, mask.name);
     name.addEventListener("dblclick", (e) => {

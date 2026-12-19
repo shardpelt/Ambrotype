@@ -86,7 +86,7 @@ Mask curves (`MainCurve`, `RedCurve`, `GreenCurve`, `BlueCurve`) apply after the
 
 Not rendered yet (kept in the file, reported): Moire. `LocalPointColors` holds swatches written as the global `PointColors` are, and renders like them. Lightroom's scales (trial, 2026-12-07): `LocalHue` −1 to 1 for −180° to 180°, `LocalGrain` and `LocalGlow` fractions (0.25, 0.5 and 1 were held; whole numbers were dropped, and we ignore them too), colour grading in a mask (`LocalColorGrade…`) in whole numbers ([lightroom-trial-plan.md](../lightroom-trial-plan.md), Last batch). Strengths are in `Calibration.masks` (`MaskStrengths`) for fitting.
 
-**Overlay.** The editor's preview can tint one mask red (`DevelopSettings.masks.overlay`, by its position in `MaskGroupBasedCorrections`), after everything else, as Lightroom's overlay does.
+**Overlay.** The editor's preview can tint one mask red (`DevelopSettings.masks.overlay`, by its position in `MaskGroupBasedCorrections`), after everything else, as Lightroom's overlay does. The editor asks for the mask itself (`masks.overlay_alpha`) and paints the red on the finished picture after it has measured the histogram and the vectorscope, so the red is never measured; `amb` and the tests get the red from the pipeline.
 
 ## Commands
 

@@ -757,3 +757,20 @@ fn a_preview_picture_beside_a_preset_does_not_hide_it() {
     assert_eq!(found, ["Moody"]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_mask_overlay_is_shown_but_not_in_the_histogram() {
+    let path = synthetic("colorchecker");
+    let lens = LensSources::default();
+    let mut s = Session::open(&path).unwrap();
+    let add: Command =
+        serde_json::from_value(serde_json::json!({"cmd": "add_mask", "kind": "radial"})).unwrap();
+    s.execute(&[add], None).unwrap();
+    let none = BTreeMap::new();
+    let plain = s.preview_masked(512, &none, false, false, &lens, None, None);
+    let shown = s.preview_masked(512, &none, false, false, &lens, Some(0), None);
+    assert_eq!(shown.histogram, plain.histogram, "the red is not measured");
+    assert_eq!(shown.vectorscope, plain.vectorscope);
+    assert_ne!(shown.jpeg, plain.jpeg, "the red is shown");
+    let _ = std::fs::remove_file(&path);
+}

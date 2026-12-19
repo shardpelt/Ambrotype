@@ -135,7 +135,10 @@ pub fn draw_in(
         }
         let alpha = Arc::new(draw_correction(c, &frame, &reference, &mut targets));
         if shown {
-            overlay = Some(alpha.clone());
+            match &masks.overlay_alpha {
+                Some(out) => out.put(alpha.clone()),
+                None => overlay = Some(alpha.clone()),
+            }
         }
         if let Some(k) = &c.curves {
             curves.push((k.clone(), alpha.clone()));
@@ -614,6 +617,26 @@ impl Drawn {
                 }
             });
     }
+}
+
+/// The overlay's red on screen (sRGB bytes), and how much of it a fully
+/// masked pixel takes: close to how [`Drawn::apply_overlay`] looks.
+const OVERLAY_SRGB: [f32; 3] = [230.0, 20.0, 30.0];
+const OVERLAY_OPACITY: f32 = 0.5;
+
+/// Tint `rgb` (8-bit RGB, one pixel per weight of `alpha`) red where the
+/// shown mask is: the overlay drawn after the picture was measured, so the
+/// red stays out of its histogram (see [`super::OverlayAlpha`]).
+pub fn tint_overlay(rgb: &mut [u8], alpha: &[f32]) {
+    rgb.par_chunks_mut(3)
+        .zip(alpha.par_iter())
+        .for_each(|(p, &m)| {
+            let a = OVERLAY_OPACITY * m.clamp(0.0, 1.0);
+            for c in 0..3 {
+                let v = f32::from(p[c]);
+                p[c] = (v + (OVERLAY_SRGB[c] - v) * a).round() as u8;
+            }
+        });
 }
 
 #[cfg(test)]

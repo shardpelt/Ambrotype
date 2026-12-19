@@ -237,7 +237,7 @@ amb-engine pipeline (linear float RGB, rayon-parallel passes over one buffer):
   5  Color Grading (grading.rs) → parametric + point curves
      → a .cube LUT (amb:LUT, lut.rs)
   6  noise reduction → sharpening (then local Noise, Sharpness)
-  7  grain → mask overlay (editor) → paint blank lens areas
+  7  grain → mask overlay (editor; painted after the scopes) → paint blank lens areas
                                        ▼
 amb-export: orient upright → resize (Lanczos-3, linear) → output colour space
             → transfer curve → output sharpening → 8/16/32-bit → encoder + ICC + EXIF

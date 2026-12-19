@@ -145,6 +145,8 @@ impl Session {
         let settings = self.effective_settings(overrides, before);
         let mut develop = self.develop(&settings, lens);
         develop.masks.overlay = overlay;
+        // The red goes on after the histogram is measured (RenderJob::render).
+        develop.masks.overlay_alpha = overlay.map(|_| Default::default());
         // `max_edge` is for what is shown: a crop needs a larger source to
         // come out at that size.
         let long = self.full.width.max(self.full.height);
@@ -548,6 +550,27 @@ fn mark_gamut(bytes: &mut [u8], out: &[bool]) {
         .for_each(|(p, _)| p.copy_from_slice(&[230, 40, 210]));
 }
 
+/// The shown mask in red on `bytes` (the upright picture), from `alpha`, one
+/// weight per pixel of `developed` before it was turned upright.
+fn tint_overlay(
+    bytes: &mut [u8],
+    alpha: &[f32],
+    developed: &amb_engine::buffer::Image,
+    orientation: u16,
+) {
+    if alpha.len() != developed.width * developed.height {
+        return;
+    }
+    let plane = amb_engine::buffer::Image {
+        width: developed.width,
+        height: developed.height,
+        rgb: alpha.iter().flat_map(|&a| [a, 0.0, 0.0]).collect(),
+    };
+    let upright = amb_export::geometry::orient(&plane, orientation);
+    let alpha: Vec<f32> = upright.rgb.iter().step_by(3).copied().collect();
+    amb_engine::mask::tint_overlay(bytes, &alpha);
+}
+
 /// Lightroom-style clipping warning: clipped highlights red, crushed shadows blue.
 fn mark_clipping(bytes: &mut [u8]) {
     bytes.par_chunks_mut(3).for_each(|p| {
@@ -595,6 +618,7 @@ impl RenderJob {
             start,
         } = self;
         let src = &*src;
+        let overlay = develop.masks.overlay_alpha.clone();
         let lens_profile =
             (develop.lens.for_image(&src.shot).active_profile()).map(|c| c.description.clone());
         // On the GPU when there is one and the edit allows it.
@@ -611,6 +635,9 @@ impl RenderJob {
         let (mut bytes, gamut) = display(proof, &upright);
         let histogram = amb_engine::scopes::histogram(&bytes);
         let vectorscope = amb_engine::scopes::vectorscope(&bytes);
+        if let Some(alpha) = overlay.and_then(|o| o.take()) {
+            tint_overlay(&mut bytes, &alpha, &developed, orientation);
+        }
         if let Some(out) = &gamut {
             mark_gamut(&mut bytes, out);
         }

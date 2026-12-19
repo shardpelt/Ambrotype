@@ -18,12 +18,13 @@ mod geometry;
 mod polygon;
 mod sky;
 
-pub use apply::{Drawn, draw, draw_in, reach};
+pub use apply::{Drawn, draw, draw_in, reach, tint_overlay};
 pub(crate) use geometry::Frame;
 use geometry::{Reference, Targets, draw_correction};
 use sky::{sky_colour, sky_map};
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use amb_presets::Value;
 use amb_presets::limits::{
@@ -470,6 +471,38 @@ pub struct Masks {
     /// Draw this correction's mask (its index in `MaskGroupBasedCorrections`)
     /// over the photo in red, as well as applying its adjustments.
     pub overlay: Option<usize>,
+    /// Leave that mask here instead of drawing it red, for a caller that
+    /// measures the photo (its histogram) before showing the red itself.
+    pub overlay_alpha: Option<OverlayAlpha>,
+}
+
+/// Where a render leaves the overlay's mask: one weight (0..1) per pixel of
+/// the rendered picture, before it is turned upright.
+#[derive(Clone, Default)]
+pub struct OverlayAlpha(Arc<Mutex<Option<Arc<Vec<f32>>>>>);
+
+impl OverlayAlpha {
+    /// The mask the render left, if it drew one.
+    pub fn take(&self) -> Option<Arc<Vec<f32>>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    fn put(&self, alpha: Arc<Vec<f32>>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(alpha);
+    }
+}
+
+// Where the mask goes is not part of the edit: two edits are alike without it.
+impl PartialEq for OverlayAlpha {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for OverlayAlpha {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OverlayAlpha")
+    }
 }
 
 impl Masks {

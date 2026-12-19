@@ -342,6 +342,8 @@ function setZoom(on, u = 0.5, v = 0.5, box = null, quiet = false) {
   if (!on) {
     $("viewer").classList.remove("actual");
     img.style.visibility = "";
+    // The whole photo at once, not the zoomed crop stretched until it renders.
+    if (ui.preview.fitUrl && ui.preview.fitPath === ui.info?.path) img.src = ui.preview.fitUrl;
   }
   $("btn-zoom").classList.toggle("active", on);
   if (!on) for (const k of ["width", "height", "left", "top"]) img.style[k] = "";
@@ -376,7 +378,15 @@ function zoomBy(factor, x, y) {
   const dy = (y - (r.top + r.height / 2)) * dpr;
   const [pu, pv] = ui.zoom.on ? [ui.zoom.cx + dx / (s * fw), ui.zoom.cy + dy / (s * fh)] : photoAt(x, y);
   const box = { w: (r.width * dpr * 0.96) / (s2 * fw), h: (r.height * dpr * 0.96) / (s2 * fh) };
-  setZoom(true, pu - dx / (s2 * fw), pv - dy / (s2 * fh), box, true);
+  const [u, v] = [pu - dx / (s2 * fw), pv - dy / (s2 * fh)];
+  if (ui.zoom.on) {
+    // Already zoomed (a pinch sends one event a frame): scale and move what
+    // shows, the sharp crop on the enlarged photo. setZoom would drop the
+    // crop and reload the enlarged photo each time, and the picture flickered.
+    ui.zoom.box = box;
+    [ui.zoom.cx, ui.zoom.cy] = clampZoomCentre(u, v);
+    placeRegion();
+  } else setZoom(true, u, v, box, true);
   clearTimeout(zoomStep.timer);
   zoomStep.timer = setTimeout(() => requestPreview(false), 160);
   status(t("Zoom {zoom}", { zoom: zoomLabel() }), true);

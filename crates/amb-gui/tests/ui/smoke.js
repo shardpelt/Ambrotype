@@ -66,6 +66,37 @@ await t.step("zoom: a wheel or pinch zooms at the pointer, Ctrl − and 0; F is 
   await t.until("the preview again", () => !ui.preview.inFlight, 20000);
 });
 
+await t.step("a pinch while zoomed scales the sharp crop; nothing reloads or blinks", async () => {
+  const v = $("viewer").getBoundingClientRect();
+  const pinch = (dy) => $("viewer").dispatchEvent(new WheelEvent("wheel", { clientX: v.left + v.width * 0.4, clientY: v.top + v.height * 0.4, deltaY: dy, ctrlKey: true, bubbles: true, cancelable: true }));
+  pinch(-100);
+  await t.until("the sharp crop", () => ui.zoom.meta && !ui.preview.inFlight && t.visible("#preview"), 20000);
+  // A pinch is one event a frame: the enlarged photo isn't loaded again and
+  // the sharp crop isn't hidden for each one.
+  let reloads = 0;
+  let hidden = 0;
+  // Setting the same src again reloads too: watch the attribute, not its value.
+  const seen = new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.attributeName === "src") reloads++;
+      else if (!t.visible("#preview")) hidden++;
+    }
+  });
+  seen.observe($("preview"), { attributes: true, attributeFilter: ["style"] });
+  seen.observe($("zoom-under"), { attributes: true, attributeFilter: ["src"] });
+  const s1 = zoomScale();
+  for (let i = 0; i < 20; i++) {
+    pinch(i < 10 ? -5 : 4);
+    await t.sleep(16);
+  }
+  seen.disconnect();
+  t.expect(reloads === 0 && hidden === 0, `reloaded ${reloads}×, hidden ${hidden}×`);
+  t.expect(ui.zoom.on && ui.zoom.meta && zoomScale() !== s1, "still zoomed, at a new scale, the crop kept");
+  t.key("Ctrl+0");
+  t.expect(!ui.zoom.on, "Ctrl 0 fits");
+  await t.until("the preview again", () => !ui.preview.inFlight, 20000);
+});
+
 await t.step("search: the Search button opens it; a setting's name and a number sets it", async () => {
   t.expect(t.visible("#btn-search"), "a Search button in the toolbar");
   t.click("#btn-search");

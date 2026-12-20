@@ -33,6 +33,7 @@ const mk = {
   tool: null,           // creating: "linear" | "radial" | "brush" | "color"
   addMode: "add",       // how a new part joins the selected mask
   overlay: true,
+  sliding: false,       // a develop slider is being dragged: the overlay hides
   frame: null,          // mask_frame result
   sliders: [],          // mask_sliders result
   ranges: [],           // mask_field_ranges result: the panel's own sliders
@@ -65,7 +66,7 @@ function selectedPart() {
 
 // The overlay index for previews (preview.js renderLoop).
 function maskOverlayIndex() {
-  return mk.on && mk.overlay && mk.selected != null ? mk.selected : null;
+  return mk.on && mk.overlay && !mk.sliding && mk.selected != null ? mk.selected : null;
 }
 
 // A deep copy of the stored corrections (strings, as the state holds them).
@@ -456,6 +457,18 @@ function wireMasks() {
     mk.overlay = $("mask-overlay").checked;
     requestPreview(false);
   });
+  // The red steps aside while a develop slider moves, so the edit shows
+  // (not for a brush stroke or a handle: those draw the mask itself).
+  window.addEventListener("pointerdown", (e) => {
+    if (e.target.closest?.("input[type=range], .knob, .bar, .scrub")) mk.sliding = true;
+  }, true);
+  for (const type of ["pointerup", "pointercancel"]) {
+    window.addEventListener(type, () => {
+      if (!mk.sliding) return;
+      mk.sliding = false;
+      if (maskOverlayIndex() != null) requestPreview(false);
+    }, true);
+  }
   $("mask-done").addEventListener("click", () => exitMasks());
   $("preview").addEventListener("load", () => drawMasks());
   new ResizeObserver(() => drawMasks()).observe($("viewer"));

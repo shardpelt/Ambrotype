@@ -740,11 +740,11 @@ fn prints_20k() {
 /// editor then describes them through `Catalog::records`, whose `stamp`
 /// finds each copy's photo with `source_path` and its sidecar with
 /// `sidecar_stamp`: each lists the folder and stats every raw in it, so
-/// a folder with copies is still described in time that grows with its
+/// a folder with copies was described in time that grows with its
 /// square (debug build: 150 raws with two copies each 0.04 s, 900 raws
-/// 1.55 s; 36 times for 6 times the photos).
+/// 1.55 s; 36 times for 6 times the photos). The engine now lists a
+/// folder once while it is unchanged.
 #[test]
-#[ignore = "E2-8: Catalog::records lists the folder again for each virtual copy"]
 fn a_folder_with_copies_is_described_in_linear_time() {
     let time = |n: usize| {
         let dir = temp_dir(&format!("copies-records-{n}"));

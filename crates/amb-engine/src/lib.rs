@@ -125,19 +125,64 @@ pub fn virtual_copy_of(path: &std::path::Path) -> Option<(std::path::PathBuf, u3
     if let Some(direct) = raster_base(dir, base) {
         return Some((direct, n));
     }
-    virtual_copy_in(path, &raw_names(dir))
+    cached_raw(dir, base).map(|p| (p, n))
 }
 
-/// [`virtual_copy_of`] for many sidecars of one folder: `raws` is that
-/// folder's one listing ([`raw_names`]), so it is read once, not per copy.
-pub fn virtual_copy_in(
-    path: &std::path::Path,
-    raws: &std::collections::HashMap<String, std::path::PathBuf>,
-) -> Option<(std::path::PathBuf, u32)> {
-    let (dir, base, n) = copy_parts(path)?;
-    raster_base(dir, base)
-        .or_else(|| raws.get(base).cloned())
-        .map(|p| (p, n))
+/// A folder's raws as last listed, for [`cached_raw`].
+struct Listing {
+    /// The folder's modified time when it was listed.
+    dir_mtime: std::time::SystemTime,
+    /// When the listing was made.
+    listed_at: std::time::SystemTime,
+    raws: std::collections::HashMap<String, std::path::PathBuf>,
+}
+
+/// Seconds a listing must be newer than its folder's mtime to be trusted
+/// as complete: FAT and exFAT store mtimes in 2 s steps, so an entry added
+/// in the same step as the listing leaves the mtime unchanged.
+const RACY_SECS: u64 = 2;
+/// Folders whose listing is kept. Only folders with copies are listed.
+const MAX_CACHED_FOLDERS: usize = 256;
+
+static RAW_LISTINGS: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, Listing>>,
+> = std::sync::LazyLock::new(Default::default);
+
+/// The raw named `base` in `dir`, from a listing kept while the folder is
+/// unchanged. A folder's mtime changes when an entry is added, removed or
+/// renamed, which is all [`raw_names`] reads, so it tells when the listing
+/// is stale. Every caller shares it: a folder with many copies is listed
+/// once, not once per copy.
+fn cached_raw(dir: &std::path::Path, base: &str) -> Option<std::path::PathBuf> {
+    let Some(dir_mtime) = std::fs::metadata(dir).and_then(|m| m.modified()).ok() else {
+        return raw_names(dir).get(base).cloned();
+    };
+    let lock = || RAW_LISTINGS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(l) = lock().get(dir).filter(|l| l.dir_mtime == dir_mtime) {
+        if let Some(p) = l.raws.get(base) {
+            return Some(p.clone());
+        }
+        let settled = l.listed_at >= dir_mtime + std::time::Duration::from_secs(RACY_SECS);
+        if settled {
+            return None;
+        }
+    }
+    // Listed outside the lock: a slow disk must not hold up other folders.
+    let raws = raw_names(dir);
+    let found = raws.get(base).cloned();
+    let mut map = lock();
+    if map.len() >= MAX_CACHED_FOLDERS && !map.contains_key(dir) {
+        map.clear();
+    }
+    map.insert(
+        dir.to_path_buf(),
+        Listing {
+            dir_mtime,
+            listed_at: std::time::SystemTime::now(),
+            raws,
+        },
+    );
+    found
 }
 
 /// The raws of each folder looked at, by [`virtual_copy_cached`].
@@ -290,6 +335,33 @@ mod copy_tests {
         assert!(cache.is_empty());
         assert_eq!(virtual_copy_cached(&copy, &mut cache), Some((raw, 2)));
         assert_eq!(cache.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_raw_that_appears_after_a_lookup_is_found() {
+        let dir = std::env::temp_dir().join(format!("amb-copies-late-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (raw, copy) = (dir.join("L.NEF"), dir.join("L.copy-2.xmp"));
+        std::fs::write(&copy, b"x").unwrap();
+        assert_eq!(virtual_copy_of(&copy), None);
+        std::fs::write(&raw, b"raw").unwrap();
+        assert_eq!(virtual_copy_of(&copy), Some((raw, 2)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_raw_that_goes_away_ends_its_copies() {
+        let dir = std::env::temp_dir().join(format!("amb-copies-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (raw, copy) = (dir.join("G.NEF"), dir.join("G.copy-2.xmp"));
+        std::fs::write(&raw, b"raw").unwrap();
+        std::fs::write(&copy, b"x").unwrap();
+        assert_eq!(virtual_copy_of(&copy), Some((raw.clone(), 2)));
+        std::fs::remove_file(&raw).unwrap();
+        assert_eq!(virtual_copy_of(&copy), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

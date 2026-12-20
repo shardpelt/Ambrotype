@@ -158,14 +158,19 @@ fn cached_raw(dir: &std::path::Path, base: &str) -> Option<std::path::PathBuf> {
         return raw_names(dir).get(base).cloned();
     };
     let lock = || RAW_LISTINGS.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(l) = lock().get(dir).filter(|l| l.dir_mtime == dir_mtime) {
-        if let Some(p) = l.raws.get(base) {
-            return Some(p.clone());
-        }
-        let settled = l.listed_at >= dir_mtime + std::time::Duration::from_secs(RACY_SECS);
-        if settled {
-            return None;
-        }
+    let cached = lock()
+        .get(dir)
+        .filter(|l| l.dir_mtime == dir_mtime)
+        .map(|l| {
+            let settled = l.listed_at >= dir_mtime + std::time::Duration::from_secs(RACY_SECS);
+            (l.raws.get(base).cloned(), settled)
+        });
+    match cached {
+        // A listing in the folder's last clock step may hold a raw removed
+        // or renamed in that same step, so the raw is checked (one stat).
+        Some((Some(p), settled)) if settled || p.is_file() => return Some(p),
+        Some((None, true)) => return None,
+        _ => {}
     }
     // Listed outside the lock: a slow disk must not hold up other folders.
     let raws = raw_names(dir);
@@ -338,6 +343,28 @@ mod copy_tests {
         std::fs::write(&copy, b"x").unwrap();
         assert_eq!(virtual_copy_of(&copy), Some((raw.clone(), 2)));
         std::fs::remove_file(&raw).unwrap();
+        assert_eq!(virtual_copy_of(&copy), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A raw removed in the same clock step as the listing leaves the
+    /// folder's mtime as it was (FAT, HFS+): the cached raw is not trusted.
+    #[test]
+    fn a_raw_removed_in_the_listings_clock_step_ends_its_copies() {
+        let dir = std::env::temp_dir().join(format!("amb-copies-racy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (raw, copy) = (dir.join("R.NEF"), dir.join("R.copy-2.xmp"));
+        std::fs::write(&raw, b"raw").unwrap();
+        std::fs::write(&copy, b"x").unwrap();
+        assert_eq!(virtual_copy_of(&copy), Some((raw.clone(), 2)));
+        let listed = std::fs::metadata(&dir).unwrap().modified().unwrap();
+        std::fs::remove_file(&raw).unwrap();
+        // A coarse clock: the removal doesn't move the folder's mtime.
+        std::fs::File::open(&dir)
+            .unwrap()
+            .set_modified(listed)
+            .unwrap();
         assert_eq!(virtual_copy_of(&copy), None);
         let _ = std::fs::remove_dir_all(&dir);
     }

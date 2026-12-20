@@ -561,9 +561,18 @@ async function settingsFlow(tab = "keys") {
   const onLicence = settingsShowText("licence");
   const onNotice = settingsShowText("notice");
   const onSource = () => invoke("open_source_page").catch(showError);
+  // A click outside the dialog closes it; a drag that only ends outside doesn't.
+  const outside = (e) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  const onDown = (e) => { ks.downOutside = outside(e); };
+  const onBackdrop = (e) => { if (ks.downOutside && outside(e) && !ks.capturing) dlg.close(); };
 
   window.addEventListener("keydown", onKey, true);
   dlg.addEventListener("cancel", onCancel);
+  dlg.addEventListener("pointerdown", onDown);
+  dlg.addEventListener("click", onBackdrop);
   tabs.forEach((t) => t.addEventListener("click", onTab));
   $("keys-reset-all").addEventListener("click", resetAll);
   $("keys-save").addEventListener("click", saveSet);
@@ -601,6 +610,8 @@ async function settingsFlow(tab = "keys") {
 
   window.removeEventListener("keydown", onKey, true);
   dlg.removeEventListener("cancel", onCancel);
+  dlg.removeEventListener("pointerdown", onDown);
+  dlg.removeEventListener("click", onBackdrop);
   tabs.forEach((t) => t.removeEventListener("click", onTab));
   $("keys-reset-all").removeEventListener("click", resetAll);
   $("keys-save").removeEventListener("click", saveSet);

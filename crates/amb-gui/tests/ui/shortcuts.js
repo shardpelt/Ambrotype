@@ -37,3 +37,21 @@ await t.step("opening Settings twice still runs Save shortcuts once per click", 
   } finally { keysSave = real; }
   t.expect(saved === 1, `Save shortcuts ran ${saved} times for one click (two opens)`);
 });
+
+await t.step("a click outside Settings closes it; a drag that ends outside doesn't", async () => {
+  const done = settingsFlow();
+  const dlg = $("settings-dialog");
+  await t.until("the settings dialog", () => dlg.open);
+  const r = dlg.getBoundingClientRect();
+  const at = (type, x, y) => dlg.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
+  const inside = [r.left + 20, r.top + 20];
+  const out = [Math.max(1, r.left - 5), Math.max(1, r.top - 5)];
+  at("pointerdown", ...inside);
+  dlg.dispatchEvent(new MouseEvent("click", { clientX: out[0], clientY: out[1], bubbles: true }));
+  t.expect(dlg.open, "a drag from inside that ends outside leaves it open");
+  at("pointerdown", ...out);
+  dlg.dispatchEvent(new MouseEvent("click", { clientX: out[0], clientY: out[1], bubbles: true }));
+  t.expect(!dlg.open, "a click outside closes it");
+  if (dlg.open) dlg.close();
+  await done;
+});

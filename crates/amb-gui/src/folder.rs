@@ -137,11 +137,10 @@ pub fn describe(paths: Vec<PathBuf>) -> Vec<FolderPhoto> {
 /// As [`describe`], with what the raw's header says about each shot.
 pub fn describe_with(paths: Vec<PathBuf>) -> Vec<(FolderPhoto, amb_library::catalog::Shot)> {
     let records = catalog().records(&paths);
-    let mut cache = amb_engine::RawNamesCache::new();
     paths
         .into_iter()
         .zip(records)
-        .map(|(p, r)| from_record(&p, r, &mut cache))
+        .map(|(p, r)| from_record(&p, r))
         .collect()
 }
 
@@ -149,12 +148,11 @@ pub fn describe_with(paths: Vec<PathBuf>) -> Vec<(FolderPhoto, amb_library::cata
 pub fn from_record(
     p: &Path,
     r: amb_library::catalog::Record,
-    cache: &mut amb_engine::RawNamesCache,
 ) -> (FolderPhoto, amb_library::catalog::Shot) {
     let gps = r.info.place().map(|(a, b)| [a, b]);
     let info = r.info;
     let (size, modified) = file_facts(p);
-    let found = amb_engine::virtual_copy_cached(p, cache);
+    let found = amb_engine::virtual_copy_of(p);
     let photo = FolderPhoto {
         gps,
         copy: found.as_ref().map(|(_, n)| *n),

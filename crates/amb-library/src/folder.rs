@@ -276,14 +276,13 @@ fn hidden(p: &Path) -> bool {
 /// `<photo>.copy-N.xmp`), each with the photo it belongs to.
 fn copies_in(dir: &Path, photos: &[PathBuf]) -> Vec<(PathBuf, PathBuf, u32)> {
     let photos: std::collections::HashSet<&PathBuf> = photos.iter().collect();
-    let mut cache = amb_engine::RawNamesCache::new();
     std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.path())
         .filter_map(|p| {
-            let (photo, n) = amb_engine::virtual_copy_cached(&p, &mut cache)?;
+            let (photo, n) = amb_engine::virtual_copy_of(&p)?;
             photos.contains(&photo).then_some((p, photo, n))
         })
         .collect()

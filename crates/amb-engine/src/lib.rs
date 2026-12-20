@@ -185,33 +185,10 @@ fn cached_raw(dir: &std::path::Path, base: &str) -> Option<std::path::PathBuf> {
     found
 }
 
-/// The raws of each folder looked at, by [`virtual_copy_cached`].
-pub type RawNamesCache = std::collections::HashMap<
-    std::path::PathBuf,
-    std::collections::HashMap<String, std::path::PathBuf>,
->;
-
-/// [`virtual_copy_of`] for many paths: a folder's raws are listed once, and
-/// only when one of its paths is a copy's name (so a folder without copies
-/// costs no listing and no stat).
-pub fn virtual_copy_cached(
-    path: &std::path::Path,
-    cache: &mut RawNamesCache,
-) -> Option<(std::path::PathBuf, u32)> {
-    let (dir, base, n) = copy_parts(path)?;
-    if let Some(direct) = raster_base(dir, base) {
-        return Some((direct, n));
-    }
-    let raws = cache
-        .entry(dir.to_path_buf())
-        .or_insert_with(|| raw_names(dir));
-    raws.get(base).cloned().map(|p| (p, n))
-}
-
 /// The raws of `dir` by file stem. The raw's name is read from the folder,
 /// not guessed: on a case-insensitive disk (macOS, Windows) `IMG.nef` would
 /// also "exist" for `IMG.NEF`.
-pub fn raw_names(dir: &std::path::Path) -> std::collections::HashMap<String, std::path::PathBuf> {
+fn raw_names(dir: &std::path::Path) -> std::collections::HashMap<String, std::path::PathBuf> {
     let mut out = std::collections::HashMap::new();
     for p in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = p.path();
@@ -330,11 +307,11 @@ mod copy_tests {
         let (raw, copy) = (dir.join("A.NEF"), dir.join("A.copy-2.xmp"));
         std::fs::write(&raw, b"raw").unwrap();
         std::fs::write(&copy, b"x").unwrap();
-        let mut cache = RawNamesCache::new();
-        assert_eq!(virtual_copy_cached(&raw, &mut cache), None);
-        assert!(cache.is_empty());
-        assert_eq!(virtual_copy_cached(&copy, &mut cache), Some((raw, 2)));
-        assert_eq!(cache.len(), 1);
+        let listed = || RAW_LISTINGS.lock().unwrap().contains_key(&dir);
+        assert_eq!(virtual_copy_of(&raw), None);
+        assert!(!listed());
+        assert_eq!(virtual_copy_of(&copy), Some((raw, 2)));
+        assert!(listed());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

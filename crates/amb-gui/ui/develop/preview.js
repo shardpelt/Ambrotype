@@ -79,7 +79,7 @@ async function renderLoop() {
         overrides,
         before: ui.before,
         clipping: ui.clipping,
-        maskOverlay,
+        mask: maskOverlay == null ? null : { index: maskOverlay, outline: mk.outline },
         vectorscope: scope.mode === "vectorscope",
       });
       const { meta, jpeg } = splitFramed(buf);

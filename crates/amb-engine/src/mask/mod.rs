@@ -18,7 +18,7 @@ mod geometry;
 mod polygon;
 mod sky;
 
-pub use apply::{Drawn, draw, draw_in, reach, tint_overlay};
+pub use apply::{Drawn, draw, draw_in, outline_overlay, reach, tint_overlay};
 pub(crate) use geometry::Frame;
 use geometry::{Reference, Targets, draw_correction};
 use sky::{sky_colour, sky_map};

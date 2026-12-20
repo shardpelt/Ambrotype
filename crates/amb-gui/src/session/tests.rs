@@ -768,9 +768,13 @@ fn the_mask_overlay_is_shown_but_not_in_the_histogram() {
     s.execute(&[add], None).unwrap();
     let none = BTreeMap::new();
     let plain = s.preview_masked(512, &none, false, false, &lens, None, None);
-    let shown = s.preview_masked(512, &none, false, false, &lens, Some(0), None);
+    let shown = s.preview_masked(512, &none, false, false, &lens, Some((0, false)), None);
     assert_eq!(shown.histogram, plain.histogram, "the red is not measured");
     assert_eq!(shown.vectorscope, plain.vectorscope);
     assert_ne!(shown.jpeg, plain.jpeg, "the red is shown");
+    let line = s.preview_masked(512, &none, false, false, &lens, Some((0, true)), None);
+    assert_eq!(line.histogram, plain.histogram);
+    assert_ne!(line.jpeg, plain.jpeg, "the outline is shown");
+    assert_ne!(line.jpeg, shown.jpeg, "the outline is not the tint");
     let _ = std::fs::remove_file(&path);
 }

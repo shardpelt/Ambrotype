@@ -34,7 +34,7 @@ async function renderBefore(maxEdge, region = null) {
   const path = ui.info.path;
   const { meta, jpeg } = splitFramed(await (region
     ? invoke("region", { ...region, before: true, clipping: false })
-    : invoke("preview", { maxEdge, overrides: {}, before: true, clipping: false, maskOverlay: null })));
+    : invoke("preview", { maxEdge, overrides: {}, before: true, clipping: false })));
   if (!ui.split && !sbs.layout) return;
   const img = $("preview-before");
   const old = img.src;

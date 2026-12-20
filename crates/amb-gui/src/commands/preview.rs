@@ -18,6 +18,14 @@ pub(crate) struct PreviewMeta {
     pub(crate) cpu_reason: Option<String>,
 }
 
+/// The mask the editor shows in red on the photo: its position, and whether
+/// as an outline rather than a tint.
+#[derive(serde::Deserialize)]
+pub(crate) struct MaskShown {
+    index: usize,
+    outline: bool,
+}
+
 /// Preview JPEG with a JSON header: `[u32 LE header length][header JSON][JPEG]`.
 #[tauri::command]
 pub(crate) async fn preview(
@@ -25,7 +33,7 @@ pub(crate) async fn preview(
     overrides: BTreeMap<String, serde_json::Value>,
     before: bool,
     clipping: bool,
-    mask_overlay: Option<usize>,
+    mask: Option<MaskShown>,
     vectorscope: Option<bool>,
     state: tauri::State<'_, AppState>,
 ) -> Res<Response> {
@@ -47,7 +55,7 @@ pub(crate) async fn preview(
             before,
             clipping,
             lens,
-            mask_overlay,
+            mask.map(|m| (m.index, m.outline)),
             gpu,
         );
         let meta = serde_json::to_vec(&PreviewMeta {

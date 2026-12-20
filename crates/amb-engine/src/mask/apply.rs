@@ -639,6 +639,40 @@ pub fn tint_overlay(rgb: &mut [u8], alpha: &[f32]) {
         });
 }
 
+/// Where the mask's weight crosses this, the outline runs.
+const OUTLINE_LEVEL: f32 = 0.5;
+
+/// Paint a red line, 2 pixels wide, along the edge of the shown mask on
+/// `rgb`: a pixel is on it when its weight and a neighbour's lie on different
+/// sides of [`OUTLINE_LEVEL`]. Every other pixel is left as it is, so the edit
+/// inside the mask stays visible. Wrong-sized buffers paint nothing.
+pub fn outline_overlay(rgb: &mut [u8], alpha: &[f32], width: usize, height: usize) {
+    if alpha.len() != width * height || rgb.len() != width * height * 3 {
+        return;
+    }
+    let on = |i: usize| alpha[i] >= OUTLINE_LEVEL;
+    // Both sides of each crossing, one pixel each: the line is 2 across.
+    let mut edge = vec![false; alpha.len()];
+    for y in 0..height {
+        for x in 0..width {
+            let i = y * width + x;
+            if x + 1 < width && on(i) != on(i + 1) {
+                edge[i] = true;
+                edge[i + 1] = true;
+            }
+            if y + 1 < height && on(i) != on(i + width) {
+                edge[i] = true;
+                edge[i + width] = true;
+            }
+        }
+    }
+    for (p, _) in rgb.chunks_exact_mut(3).zip(&edge).filter(|(_, e)| **e) {
+        for c in 0..3 {
+            p[c] = OVERLAY_SRGB[c] as u8;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -831,5 +865,27 @@ mod tests {
         let soft = edit(&[("LocalGrain", "1")], &[("GrainFrequency", "100")]);
         let plain = edit(&[("LocalGrain", "1")], &[]);
         assert!(most_apart(&render(&img, &soft), &render(&img, &plain)) > 0.01);
+    }
+
+    #[test]
+    fn the_outline_runs_round_the_mask_and_nothing_else() {
+        let (w, h) = (20, 20);
+        let mut alpha = vec![0.0f32; w * h];
+        for y in 5..15 {
+            for x in 5..15 {
+                alpha[y * w + x] = 1.0;
+            }
+        }
+        let mut rgb = vec![100u8; w * h * 3];
+        outline_overlay(&mut rgb, &alpha, w, h);
+        let px = |x: usize, y: usize| rgb[(y * w + x) * 3..][..3].to_vec();
+        let red = vec![230, 20, 30];
+        assert_eq!(px(5, 10), red, "the border");
+        assert_eq!(px(4, 10), red, "the outside of the border");
+        assert_eq!(px(10, 10), vec![100; 3], "inside is untouched");
+        assert_eq!(px(1, 1), vec![100; 3], "far outside is untouched");
+        let mut other = vec![100u8; 10];
+        outline_overlay(&mut other, &alpha, w, h);
+        assert_eq!(other, vec![100u8; 10], "a mismatched length paints nothing");
     }
 }

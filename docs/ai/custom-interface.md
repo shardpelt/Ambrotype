@@ -53,7 +53,7 @@ Arguments are named in camelCase (`maxEdge`, not `max_edge`). A failed call reje
 | `pick_photo` | | A path from the system's file dialog, or `null`. |
 | `open_photo` | `path` | `{info, state}`: `info` has `name`, `path`, `camera`, `width`, `height`, `as_shot_temperature`, `as_shot_tint`, `defaults`; `state` as below. Opening the photo that's already open keeps its edits and history. |
 | `execute` | `commands`, `group` (optional), `path` (optional) | `{state, notes}`. Every edit goes through here: one call is one undo step. `path` names the photo the commands were made for: when another photo is open by the time they arrive, they are refused. Pass it when the commands were worked out after an `await`. |
-| `preview` | `maxEdge`, `overrides`, `before`, `clipping`, `maskOverlay` | The rendered photo, framed (below). Pass `overrides: {}`, `before: false`, `clipping: false`, `maskOverlay: null` for the plain edit. |
+| `preview` | `maxEdge`, `overrides`, `before`, `clipping`, `mask` | The rendered photo, framed (below). Pass `overrides: {}`, `before: false`, `clipping: false`, `mask: null` for the plain edit. |
 | `save_sidecar` | | The `.xmp` path written. |
 | `editor_schema` | | Every setting by panel and section, with `name`, `label`, `kind`, `min`, `max`, `step`, `default`. Build controls from this; don't copy ranges into your code. |
 | `library_list` | `dir`, `more` (optional list of folders), `subfolders` | The photos in folders, with capture details. |
@@ -78,7 +78,7 @@ Settings use Lightroom's names (`Exposure2012`, `Temperature`, `SplitToningShado
 `preview` returns bytes: a 4-byte little-endian length, that much JSON (`width`, `height`, `millis`, `histogram`, …), then a JPEG.
 
 ```js
-const buf = new Uint8Array(await invoke("preview", { maxEdge: 1600, overrides: {}, before: false, clipping: false, maskOverlay: null }));
+const buf = new Uint8Array(await invoke("preview", { maxEdge: 1600, overrides: {}, before: false, clipping: false, mask: null }));
 const len = new DataView(buf.buffer, buf.byteOffset, 4).getUint32(0, true);
 const meta = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len)));
 img.src = URL.createObjectURL(new Blob([buf.subarray(4 + len)], { type: "image/jpeg" }));

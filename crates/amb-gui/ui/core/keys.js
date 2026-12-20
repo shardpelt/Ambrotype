@@ -108,6 +108,7 @@ const KEY_ACTIONS = [
   { id: "mask-polygon", group: tKey("Masks"), label: "New polygon mask", hint: "Click the corners; click the first one or double-click to close.", keys: ["Shift+L"], when: "masks", run: () => startTool("polygon", true) },
   { id: "mask-auto", isOn: () => Boolean(mk.brush.auto), group: tKey("Masks"), label: "Auto mask", hint: "Brush strokes keep to the colour they start on, so they stop at edges.", keys: ["A"], when: "masks", run: () => maskAutoToggle() },
   { id: "mask-overlay", group: tKey("Masks"), label: "Show or hide the mask overlay", keys: ["O"], when: "masks", run: () => toggleMaskOverlay() },
+  { id: "mask-outline", group: tKey("Masks"), label: "Show the mask as an outline", keys: ["Shift+O"], when: "masks", run: () => toggleMaskOutline() },
   { id: "mask-smaller", group: tKey("Masks"), label: "Smaller brush", keys: ["["], when: "masks", run: () => brushSize(-1) },
   { id: "mask-bigger", group: tKey("Masks"), label: "Bigger brush", keys: ["]"], when: "masks", run: () => brushSize(1) },
   { id: "mask-delete", group: tKey("Masks"), label: "Delete the selected part (or mask)", keys: ["Delete", "Backspace"], when: "masks", run: (e) => (onControl(e) ? false : mk.tool === "polygon" ? maskPolyBack() : deleteMaskPart()) },

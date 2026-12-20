@@ -5212,6 +5212,9 @@
  "Outer border": [
   "index.html"
  ],
+ "Outline": [
+  "index.html"
+ ],
  "Output": [
   "index.html"
  ],
@@ -6860,6 +6863,9 @@
  "Show the left column (Ctrl+[)": [
   "looks/columns.js"
  ],
+ "Show the mask as an outline": [
+  "core/keys.js"
+ ],
  "Show the menu bar in the window (every command by name, with its keys)": [
   "index.html"
  ],
@@ -6880,6 +6886,9 @@
  ],
  "Show the scan as it is, without the conversion (Shift+N). Not saved.": [
   "develop/print-aids.js"
+ ],
+ "Show the selected mask as a red outline, so the edit inside stays visible (Shift+O)": [
+  "index.html"
  ],
  "Show the selected mask in red (O)": [
   "index.html"

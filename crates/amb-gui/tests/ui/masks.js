@@ -351,6 +351,33 @@ await t.step("double-clicking a mask slider puts the setting's default back", as
   await undoTo(steps0);
 });
 
+await t.step("Shift+O shows the mask as an outline; a slider drag hides the overlay, a mask drag does not", async () => {
+  await drawMask("Shift+R", [0.5, 0.5], [0.7, 0.7], "radial");
+  const calls = [];
+  const core = tauri.core;
+  tauri.core = { ...core, invoke: (cmd, args) => (cmd === "preview" && calls.push(args), core.invoke(cmd, args)) };
+  try {
+    t.key("Shift+O");
+    await t.until("outline on, overlay on", () => mk.outline && mk.overlay && $("mask-outline").checked);
+    await t.until("a preview asks for the outline", () => calls.some((a) => a.mask?.outline === true && a.mask.index === mk.selected), 30000);
+    t.expect(maskOverlayIndex() === mk.selected, "the overlay shows");
+    // A mask slider is a develop slider: the red steps aside while it is held.
+    const input = [...$("mask-panel").querySelectorAll('input[type="range"]')][0];
+    input.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 3, button: 0 }));
+    t.expect(maskOverlayIndex() === null, "the overlay hides while a slider is held");
+    input.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 3, button: 0 }));
+    t.expect(maskOverlayIndex() === mk.selected, "the overlay is back on release");
+    // A drag on the photo (a handle or a brush) does not hide it.
+    await maskDrag([0.55, 0.5], [0.6, 0.5]);
+    t.expect(maskOverlayIndex() === mk.selected, "a drag on the photo keeps the overlay");
+  } finally {
+    tauri.core = core;
+    t.key("Shift+O");
+  }
+  await t.until("outline off", () => !mk.outline);
+  await undoTo(steps0);
+});
+
 await t.step("Esc leaves the Masking panel", async () => {
   t.key("Escape");
   await t.until("closed", () => !mk.on && !t.visible("#mask-panel"));

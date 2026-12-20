@@ -33,6 +33,7 @@ const mk = {
   tool: null,           // creating: "linear" | "radial" | "brush" | "color"
   addMode: "add",       // how a new part joins the selected mask
   overlay: true,
+  outline: store.get("amb.maskOutline", false), // the overlay as a line round the mask
   sliding: false,       // a develop slider is being dragged: the overlay hides
   frame: null,          // mask_frame result
   sliders: [],          // mask_sliders result
@@ -457,6 +458,7 @@ function wireMasks() {
     mk.overlay = $("mask-overlay").checked;
     requestPreview(false);
   });
+  $("mask-outline").addEventListener("change", () => maskOutlineSet($("mask-outline").checked));
   // The red steps aside while a develop slider moves, so the edit shows
   // (not for a brush stroke or a handle: those draw the mask itself).
   window.addEventListener("pointerdown", (e) => {
@@ -519,6 +521,7 @@ async function enterMasks() {
   await loadMaskFrame();
   mk.on = true;
   mk.overlay = $("mask-overlay").checked;
+  $("mask-outline").checked = mk.outline;
   if (mk.selected == null && maskList().length) selectMask(0);
   $("mask-canvas").hidden = false;
   $("mask-panel").hidden = false;
@@ -558,6 +561,22 @@ function toggleMaskOverlay() {
   mk.overlay = !mk.overlay;
   $("mask-overlay").checked = mk.overlay;
   requestPreview(false);
+}
+
+// Outline on shows the overlay too (remembered).
+function maskOutlineSet(on) {
+  mk.outline = on;
+  store.set("amb.maskOutline", on);
+  $("mask-outline").checked = on;
+  if (on && !mk.overlay) {
+    mk.overlay = true;
+    $("mask-overlay").checked = true;
+  }
+  requestPreview(false);
+}
+
+function toggleMaskOutline() {
+  maskOutlineSet(!mk.outline);
 }
 
 function deleteMaskPart() {

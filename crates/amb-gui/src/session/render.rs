@@ -112,7 +112,8 @@ impl Session {
     }
 
     /// [`preview`](Self::preview), with mask `overlay` (its position in
-    /// `MaskGroupBasedCorrections`) tinted red as the mask tool shows it.
+    /// `MaskGroupBasedCorrections`, and whether to draw it as an outline
+    /// rather than a tint) in red as the mask tool shows it.
     #[allow(clippy::too_many_arguments)]
     pub fn preview_masked(
         &mut self,
@@ -121,7 +122,7 @@ impl Session {
         before: bool,
         clipping: bool,
         lens: &LensSources,
-        overlay: Option<usize>,
+        overlay: Option<(usize, bool)>,
         gpu: Option<&amb_gpu::Gpu>,
     ) -> Preview {
         self.preview_job(max_edge, overrides, before, clipping, lens, overlay)
@@ -139,14 +140,15 @@ impl Session {
         before: bool,
         clipping: bool,
         lens: &LensSources,
-        overlay: Option<usize>,
+        overlay: Option<(usize, bool)>,
     ) -> RenderJob {
         let start = Instant::now();
         let settings = self.effective_settings(overrides, before);
         let mut develop = self.develop(&settings, lens);
-        develop.masks.overlay = overlay;
+        develop.masks.overlay = overlay.map(|(i, _)| i);
         // The red goes on after the histogram is measured (RenderJob::render).
         develop.masks.overlay_alpha = overlay.map(|_| Default::default());
+        let outline = overlay.is_some_and(|(_, o)| o);
         // `max_edge` is for what is shown: a crop needs a larger source to
         // come out at that size.
         let long = self.full.width.max(self.full.height);
@@ -167,6 +169,7 @@ impl Session {
             proof: self.proof,
             on_screen: self.on_screen,
             clipping,
+            outline,
             start,
         }
     }
@@ -550,13 +553,14 @@ fn mark_gamut(bytes: &mut [u8], out: &[bool]) {
         .for_each(|(p, _)| p.copy_from_slice(&[230, 40, 210]));
 }
 
-/// The shown mask in red on `bytes` (the upright picture), from `alpha`, one
+/// The shown mask in red (or its outline) on `bytes` (the upright picture), from `alpha`, one
 /// weight per pixel of `developed` before it was turned upright.
 fn tint_overlay(
     bytes: &mut [u8],
     alpha: &[f32],
     developed: &amb_engine::buffer::Image,
     orientation: u16,
+    outline: bool,
 ) {
     if alpha.len() != developed.width * developed.height {
         return;
@@ -568,7 +572,11 @@ fn tint_overlay(
     };
     let upright = amb_export::geometry::orient(&plane, orientation);
     let alpha: Vec<f32> = upright.rgb.iter().step_by(3).copied().collect();
-    amb_engine::mask::tint_overlay(bytes, &alpha);
+    if outline {
+        amb_engine::mask::outline_overlay(bytes, &alpha, upright.width, upright.height);
+    } else {
+        amb_engine::mask::tint_overlay(bytes, &alpha);
+    }
 }
 
 /// Lightroom-style clipping warning: clipped highlights red, crushed shadows blue.
@@ -603,6 +611,7 @@ pub struct RenderJob {
     proof: Option<(amb_color::space::OutputSpace, bool)>,
     on_screen: bool,
     clipping: bool,
+    outline: bool,
     start: Instant,
 }
 
@@ -615,6 +624,7 @@ impl RenderJob {
             proof,
             on_screen,
             clipping,
+            outline,
             start,
         } = self;
         let src = &*src;
@@ -636,7 +646,7 @@ impl RenderJob {
         let histogram = amb_engine::scopes::histogram(&bytes);
         let vectorscope = amb_engine::scopes::vectorscope(&bytes);
         if let Some(alpha) = overlay.and_then(|o| o.take()) {
-            tint_overlay(&mut bytes, &alpha, &developed, orientation);
+            tint_overlay(&mut bytes, &alpha, &developed, orientation, outline);
         }
         if let Some(out) = &gamut {
             mark_gamut(&mut bytes, out);

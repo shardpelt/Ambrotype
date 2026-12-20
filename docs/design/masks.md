@@ -86,7 +86,7 @@ Mask curves (`MainCurve`, `RedCurve`, `GreenCurve`, `BlueCurve`) apply after the
 
 Not rendered yet (kept in the file, reported): Moire. `LocalPointColors` holds swatches written as the global `PointColors` are, and renders like them. Lightroom's scales (trial, 2026-12-07): `LocalHue` −1 to 1 for −180° to 180°, `LocalGrain` and `LocalGlow` fractions (0.25, 0.5 and 1 were held; whole numbers were dropped, and we ignore them too), colour grading in a mask (`LocalColorGrade…`) in whole numbers ([lightroom-trial-plan.md](../lightroom-trial-plan.md), Last batch). Strengths are in `Calibration.masks` (`MaskStrengths`) for fitting.
 
-**Overlay.** The editor's preview can tint one mask red (`DevelopSettings.masks.overlay`, by its position in `MaskGroupBasedCorrections`), after everything else, as Lightroom's overlay does. The editor asks for the mask itself (`masks.overlay_alpha`) and paints the red on the finished picture after it has measured the histogram and the vectorscope, so the red is never measured; `amb` and the tests get the red from the pipeline.
+**Overlay.** The editor's preview can tint one mask red (`DevelopSettings.masks.overlay`, by its position in `MaskGroupBasedCorrections`), after everything else, as Lightroom's overlay does. The editor asks for the mask itself (`masks.overlay_alpha`) and paints the red on the finished picture after it has measured the histogram and the vectorscope, so the red is never measured; as an outline (`outline_overlay`, Shift+O) only the two-pixel line round the mask, where its weight crosses one half, is red, so the edit inside stays visible; the editor hides the overlay while a develop slider is held; `amb` and the tests get the red from the pipeline.
 
 ## Commands
 
@@ -111,7 +111,7 @@ Applying a preset with masks *adds* them to the photo's own (replacing one with 
 - Dragging a handle (a linear's ends or line, a radial's centre or axis ends) or a slider previews live with an edited copy of the tag as an override; release runs one command, so each change is one undo step with a readable history line ("Mask 2: edit part 1").
 - Duplicate, ↑ and ↓ above the parts copy and move the selected mask; dragging a mask's row onto another moves it there too. Each part's own ↑ and ↓ move it among the parts.
 - **Effect** above the sliders sets them all at once from a named effect (others go to 0), as Lightroom's Effect menu does: ten of our own (Dodge, Burn, Soften skin, Teeth whitening, Iris enhance, Sharpen detail, Darken sky, Clear haze, Warm light, Cool shadows; `crates/amb-gui/data/mask-effects.json`, our own values) and the user's, saved from a mask with Save… (kept in the app's settings).
-- O shows or hides the red overlay of the selected mask (on by default while drawing). Delete removes the selected part, or the mask with its last part. Esc stops drawing, then leaves.
+- O shows or hides the red overlay of the selected mask; Shift+O draws it as an outline (on by default while drawing). Delete removes the selected part, or the mask with its last part. Esc stops drawing, then leaves.
 
 ## Open questions (for the Lightroom trial)
 

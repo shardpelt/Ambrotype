@@ -55,3 +55,9 @@ await t.step("a click outside Settings closes it; a drag that ends outside doesn
   if (dlg.open) dlg.close();
   await done;
 });
+
+await t.step("File has New Preset from This Photo, next to Save and Export", async () => {
+  const file = MENU_BAR.find(([name]) => name === "File")[1];
+  t.expect(file.indexOf("save-preset") === file.indexOf("save") + 1 && file.includes("export"), `File: ${file.join(", ")}`);
+  t.expect(MENU_BAR.flatMap(([, items]) => items.flat(2)).filter((id) => id === "save-preset").length === 1, "in one menu only");
+});

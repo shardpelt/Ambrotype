@@ -11,14 +11,14 @@
 // Windows and Linux list there (macOS has it in the app's own menu).
 const MENU_BAR = [
   ["Ambrotype", ["#about", "|", "settings", "|", "#services", "|", "#hide", "#hide_others", "#show_all", "|", "#quit"], "mac"],
-  [tKey("File"), ["open", "open-folder", "import", "|", "save", "export", "export-master", "convert-raws", "batch-export", "print", "share-compare", "replay", "edit-in", "|", "collage", "watermark-maker", "|", "~settings", "|", "#close_window", "~#quit"]],
+  [tKey("File"), ["open", "open-folder", "import", "|", "save", "save-preset", "export", "export-master", "convert-raws", "batch-export", "print", "share-compare", "replay", "edit-in", "|", "collage", "watermark-maker", "|", "~settings", "|", "#close_window", "~#quit"]],
   [tKey("Edit"), ["undo", "undo-all", "redo", "reset-all", "explain-last", "|", "#cut", "#copy", "#paste", "lib-all", "lib-none", "|", "lib-copy", "lib-paste"]],
   [tKey("Photo"), [
     "crop", "masks", "spots", "red-eye", "wb", "|",
     [tKey("Rating"), ["rate-1", "rate-2", "rate-3", "rate-4", "rate-5", "|", "rate-0"]],
     [tKey("Colour Label"), ["label-red", "label-yellow", "label-green", "label-blue"]],
     [tKey("Flag"), ["flag-pick", "flag-reject", "flag-none"]],
-    "keywords", "|", "rotate-left", "rotate-right", "flip-horizontal", "|", "save-preset", "styles", "style-new", "virtual-copy", "quick-collection", "|", "assistant", "plugins",
+    "keywords", "|", "rotate-left", "rotate-right", "flip-horizontal", "|", "styles", "style-new", "virtual-copy", "quick-collection", "|", "assistant", "plugins",
   ]],
   [tKey("Library"), ["library", "|", "lib-loupe", "lib-compare", "|", "slideshow", "|", "lib-stack", "lib-unstack", "|", "merge-focus", "|", "prev-photo", "next-photo"]],
   [tKey("View"), ["before", "split", "side-by-side", "side-by-side-fill", "above-below", "touch", "zoom", "loupe", "proof", "clipping", "zone-overlay", "peek-negative", "scope-toggle", "frame", "|", "filmstrip", "fold-left", "fold-right", "|", "#fullscreen"]],

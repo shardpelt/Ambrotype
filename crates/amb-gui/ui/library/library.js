@@ -43,7 +43,9 @@ const lib = {
 
 const libraryOn = () => lib.on;
 const libIndex = {};
-const libPhoto = (path) => photoByPath(libIndex, lib.photos, path);
+const libTwinIndex = {};
+// A raw's JPEG twin, shown in its place, is not in the listing itself.
+const libPhoto = (path) => photoByPath(libIndex, lib.photos, path) ?? photoByPath(libTwinIndex, lib.twins?.photos ?? [], path);
 // The photos an action is for: the library's selection, or in the editor
 // the filmstrip's (Ctrl- and Shift-click there).
 const selectedPhotos = () => (lib.on ? lib.shown.filter((p) => lib.selected.has(p.path)) : stripSelected());

@@ -22,6 +22,10 @@ mkdir -p "$dir/more" "$dir/.eyes"
 target/debug/amb testimage ramp "$dir/more/other.dng"
 # A red and a pet eye (red-eye.js), hidden for the same reason as the settings below.
 target/debug/amb testimage eyes "$dir/.eyes/eyes.dng"
+# A raw and its JPEG twin (browse.js: "JPEG if there is one"), hidden too.
+mkdir -p "$dir/.twin"
+target/debug/amb testimage ramp "$dir/.twin/twin.dng"
+target/debug/amb render "$dir/.twin/twin.dng" "$dir/.twin/twin.jpg" >/dev/null
 # A Lightroom catalogue, for browse.js to open in place.
 target/debug/amb lrcat sample "$dir/more/Sample.lrcat" "$dir/more/other.dng"
 # Hidden, so the app's own thumbnails are not photos of the folder (batch-export.js).

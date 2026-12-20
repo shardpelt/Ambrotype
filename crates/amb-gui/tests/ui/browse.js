@@ -307,6 +307,21 @@ await t.step("Filter → File: raws only, or JPEGs only (a raw's JPEG twin in it
   t.expect(!$("lib-prefer-jpeg").checked && !$("strip-prefer-jpeg").checked && lib.shown.length === all, "off again");
 });
 
+await t.step("JPEG if there is one: the twin JPEG shows its thumbnail", async () => {
+  const home = lib.dir;
+  const sep = home.includes("\\") ? "\\" : "/";
+  // tools/ui-tests.sh makes it: .twin/twin.dng and its twin.jpg.
+  await openFolder(`${home}${sep}.twin`);
+  await t.until("the twin's folder", () => lib.photos.some((p) => p.path.endsWith("twin.dng")));
+  if (!$("lib-prefer-jpeg").checked) t.click("#lib-prefer-jpeg");
+  await t.until("the twin in its raw's place", () => lib.shown.some((p) => p.path.endsWith("twin.jpg")));
+  const twin = lib.shown.find((p) => p.path.endsWith("twin.jpg")).path;
+  await t.until("its thumbnail", () => lib.cells.get(twin)?.querySelector("img")?.getAttribute("src"), 30000);
+  t.click("#lib-prefer-jpeg");
+  await openFolder(home);
+  await t.until("back home", () => lib.dir === home);
+});
+
 await t.step("a Lightroom catalogue opens in place: its folder and collection, with its edits, nothing written", async () => {
   const dir = lib.dir;
   const sep = dir.includes("\\") ? "\\" : "/";

@@ -139,6 +139,32 @@ fn theme_css_may_not_load_anything() {
 }
 
 #[test]
+fn theme_css_that_can_hide_the_editor_warns() {
+    let theme =
+        |css: &str| json!({ "format": THEME_FORMAT, "name": "x", "tokens": {}, "css": css });
+    let count = |css: &str| {
+        let p = check_theme(&theme(css));
+        (
+            p.iter().filter(|p| !p.error).count(),
+            p.iter().filter(|p| p.error).count(),
+        )
+    };
+    assert_eq!(count("h2 { color: red }"), (0, 0));
+    for css in [
+        "#panel { display: none }",
+        "body{visibility:hidden}",
+        ".x { position : FIXED }",
+        ".x { position:/**/fixed }",
+        ".x { z-index: 9 }",
+        "#a { display: none } #b { display: none }",
+    ] {
+        assert_eq!(count(css), (1, 0), "{css}");
+    }
+    let all = "a { display: none; visibility: hidden; position: fixed; z-index: 1 }";
+    assert_eq!(count(all), (4, 0));
+}
+
+#[test]
 fn theme_problems() {
     let p = check_theme(&json!({
         "format": THEME_FORMAT, "name": "x", "scheme": "dim",

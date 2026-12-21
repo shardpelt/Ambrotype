@@ -234,6 +234,15 @@ pub const THEME_CSS_BANNED: [&str; 8] = [
     "src(",
     "element(",
 ];
+/// What a theme's `css` may use, but the checker warns about: each can hide or
+/// cover the editor's controls. Pairs of (needle in CSS with comments and
+/// whitespace removed, name shown to the person).
+pub const THEME_CSS_RISKY: [(&str, &str); 4] = [
+    ("display:", "display"),
+    ("visibility:", "visibility"),
+    ("position:fixed", "position: fixed"),
+    ("z-index:", "z-index"),
+];
 /// The widest a side column may be, in px.
 const MAX_WIDTH: f64 = 800.0;
 

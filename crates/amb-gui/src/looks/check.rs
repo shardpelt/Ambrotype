@@ -515,6 +515,27 @@ fn check_theme_css(c: &mut Checker, css: &Value) {
             ));
         }
     }
+    let squashed = squash_css(&lower);
+    for (needle, name) in THEME_CSS_RISKY {
+        if squashed.contains(needle) {
+            c.warn(format!(
+                "\"css\" sets {name}, which can hide or cover the editor's controls; if the editor becomes unusable, Ctrl+Alt+L brings back the built-in look"
+            ));
+        }
+    }
+}
+
+/// CSS without `/* … */` comments and whitespace, so `position /**/: fixed` matches.
+fn squash_css(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let mut rest = css;
+    while let Some(i) = rest.find("/*") {
+        out.push_str(&rest[..i]);
+        rest = rest[i + 2..].split_once("*/").map_or("", |(_, r)| r);
+    }
+    out.push_str(rest);
+    out.retain(|ch| !ch.is_ascii_whitespace());
+    out
 }
 
 /// Parse `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` into 0–255 RGB (alpha is dropped).

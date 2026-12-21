@@ -389,7 +389,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-17 | Nice | open | The folder tree is rebuilt every 30 seconds for ever | `library/folders.js:26-27,268` | R21 |
 | U4-1 | Must | fixed 3a51e64 | In the viewer, a rating, reject or turn can land on a photo that is not the one on screen | `ui/library/slideshow.js:173-204` | R22 |
 | U4-2 | Must | fixed 9390616 | Rating, labelling or keywording a big selection freezes the editor (quadratic work) | `ui/core/core.js:145-148` | R22 |
-| U4-3 | Must | partly fixed 6c197b1: Ctrl+Alt+L brings back the built-in look, and `cross-fade(`, `src(` and `element(` are refused; the checker still doesn't warn on `display`, `visibility`, `position: fixed` or `z-index` in a theme's CSS | A theme's own CSS can make the editor unusable, and nothing brings it back | `crates/amb-gui/src/looks/check.rs:502-518` | R22 |
+| U4-3 | Must | fixed 6c197b1, 6c43cf21 (Ctrl+Alt+L, banned functions, and warnings on display, visibility, position: fixed, z-index) | A theme's own CSS can make the editor unusable, and nothing brings it back | `crates/amb-gui/src/looks/check.rs:502-518` | R22 |
 | U4-4 | Should | fixed d5bb64c | Auto-advance: two quick rating keys both land on the first photo | `ui/library/library.js:340-383` | R22 |
 | U4-5 | Should | fixed d5bb64c | "Move", "Rename" and "Sort into dated folders" can run an out-of-date plan | `ui/library/organise.js:98-130` | R22 |
 | U4-6 | Should | fixed d5bb64c | A metadata template is deleted, or overwritten, with no question | `ui/library/organise.js:286-297` | R22 |

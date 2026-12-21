@@ -518,10 +518,18 @@ mod tests {
         let p = temp_file("open", &PACKET.as_bytes()[..PACKET.len() - 4]);
         assert_eq!(read_embedded_xmp(&p).unwrap(), None);
         let mut big = b"<x:xmpmeta>".to_vec();
-        big.resize(limits::MAX_PRESET_BYTES as usize + 100, b' ');
+        big.resize(limits::MAX_PACKET_BYTES as usize + 100, b' ');
         big.extend_from_slice(b"</x:xmpmeta>");
         std::fs::write(&p, &big).unwrap();
         assert_eq!(read_embedded_xmp(&p).unwrap(), None);
+        // An edit with many brush strokes, past a preset's size, is kept.
+        big.clear();
+        big.extend_from_slice(b"<x:xmpmeta>");
+        big.resize(limits::MAX_PRESET_BYTES as usize + 100, b' ');
+        big.extend_from_slice(b"</x:xmpmeta>");
+        std::fs::write(&p, &big).unwrap();
+        let got = read_embedded_xmp(&p).unwrap();
+        assert!(got.is_some() && got.as_deref() == find_embedded_xmp(&big));
         let _ = std::fs::remove_file(&p);
     }
 

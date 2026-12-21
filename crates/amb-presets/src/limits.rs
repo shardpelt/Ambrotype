@@ -52,6 +52,11 @@ pub const MAX_PRESET_BYTES: u64 = 4 << 20;
 /// (a DNG or a JPEG with the settings embedded): raw files are big.
 pub const MAX_EMBEDDED_BYTES: u64 = 1 << 30;
 
+/// Largest XMP packet taken out of a photo. Far more than a preset's: it can
+/// be the photo's own edit, with every brush stroke, and one passed over
+/// would open as no edit at all.
+pub const MAX_PACKET_BYTES: u64 = 64 << 20;
+
 /// Largest lens profile file (an `.lcp` or a lensfun `.xml`) read. Real ones
 /// are under 1 MB; lensfun's largest database file is a few MB.
 pub const MAX_PROFILE_BYTES: u64 = 32 << 20;

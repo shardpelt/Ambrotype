@@ -37,7 +37,7 @@ pub fn read_embedded_xmp(path: &Path) -> std::io::Result<Option<String>> {
 }
 
 /// The bytes a TIFF's first directory names as its packet (tag 700), when
-/// they lie inside the file and are no more than `MAX_PRESET_BYTES`.
+/// they lie inside the file and are no more than `MAX_PACKET_BYTES`.
 fn tiff_named(file: &mut std::fs::File, len: u64) -> std::io::Result<Option<Vec<u8>>> {
     let mut head = [0u8; 8];
     if file.read_exact(&mut head).is_err() {
@@ -87,7 +87,7 @@ fn tiff_named(file: &mut std::fs::File, len: u64) -> std::io::Result<Option<Vec<
             return Ok(None);
         }
         let (count, at) = (u32_of(&entry[4..]), u32_of(&entry[8..]));
-        if count > limits::MAX_PRESET_BYTES || at.saturating_add(count) > len {
+        if count > limits::MAX_PACKET_BYTES || at.saturating_add(count) > len {
             return Ok(None);
         }
         file.seek(SeekFrom::Start(at))?;
@@ -128,12 +128,12 @@ fn scan(file: &mut std::fs::File) -> std::io::Result<Option<String>> {
         }
         if let Some(at) = window[from..].windows(END.len()).position(|w| w == END) {
             let end = from + at + END.len();
-            if end as u64 > limits::MAX_PRESET_BYTES {
+            if end as u64 > limits::MAX_PACKET_BYTES {
                 return Ok(None);
             }
             return Ok(std::str::from_utf8(&window[..end]).ok().map(String::from));
         }
-        if window.len() as u64 > limits::MAX_PRESET_BYTES {
+        if window.len() as u64 > limits::MAX_PACKET_BYTES {
             return Ok(None);
         }
         from = window.len().saturating_sub(END.len() - 1);

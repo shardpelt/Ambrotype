@@ -221,6 +221,23 @@ fn folder(args: &Value) -> Result<PathBuf, String> {
     Ok(p)
 }
 
+/// Every `apply_preset` path in an edit's commands must pass the same
+/// library check as a photo: a preset file is read from disk.
+fn presets_allowed(text: &str, compact: bool) -> Result<(), String> {
+    let commands = if compact {
+        amb_protocol::compact::parse(text)
+    } else {
+        amb_protocol::parse_commands(text)
+    }
+    .map_err(|e| e.to_string())?;
+    for c in &commands {
+        if let amb_protocol::Command::ApplyPreset { path, .. } = c {
+            allowed(Path::new(path))?;
+        }
+    }
+    Ok(())
+}
+
 fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
     match name {
         "describe_photo" => describe(&photo(args)?).map(|v| vec![json_text(&v)]),
@@ -235,6 +252,7 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
                     .ok_or("give commands (an array of command objects) or do (a compact line)")?
                     .to_string(),
             };
+            presets_allowed(&commands, line.is_some())?;
             let commands = amb_library::edit::Commands {
                 text: &commands,
                 compact: line.is_some(),
@@ -783,8 +801,55 @@ mod tests {
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
     }
 
+    /// The path switch and the config folder are global; tests that change
+    /// them take turns.
+    static PATH_SWITCH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn edit_photo_checks_a_preset_path_like_a_photo() {
+        let _g = PATH_SWITCH.lock().unwrap_or_else(|e| e.into_inner());
+        crate::mcp_paths::set_any_path(false);
+        let dir = std::env::temp_dir().join(format!("amb-mcp-preset-{}", std::process::id()));
+        let (lib, cfg) = (dir.join("lib"), dir.join("cfg"));
+        std::fs::create_dir_all(&lib).unwrap();
+        std::fs::create_dir_all(&cfg).unwrap();
+        let old = std::env::var_os("XDG_CONFIG_HOME");
+        // SAFETY: the other tests that read the environment hold PATH_SWITCH.
+        unsafe { std::env::set_var("XDG_CONFIG_HOME", &cfg) };
+        let file = amb_library::roots::default_path().unwrap();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        amb_library::roots::add(&file, &lib).unwrap();
+        let photo = lib.join("a.nef");
+        std::fs::write(&photo, b"x").unwrap();
+        let inside = lib.join("in.xmp");
+        let outside = dir.join("outside.xmp");
+        let line = format!("preset:{}", outside.display());
+        let json = json!([{ "cmd": "apply_preset", "path": outside }]);
+        for args in [json!({ "do": line }), json!({ "commands": json })] {
+            let call = json!({ "name": "edit_photo", "arguments": { "photo": photo, "do": args.get("do"), "commands": args.get("commands") } });
+            let r = handle(&req(1, "tools/call", call)).unwrap()["result"].clone();
+            assert_eq!(r["isError"], true, "{r}");
+            let msg = r["content"][0]["text"].as_str().unwrap();
+            assert!(msg.contains("outside.xmp: not in your library"), "{msg}");
+            assert!(!amb_engine::sidecar_path(&photo).exists());
+        }
+        std::fs::write(&inside, b"x").unwrap();
+        assert!(presets_allowed(&format!("preset:{}", inside.display()), true).is_ok());
+        assert!(presets_allowed("exp=+0.5", true).is_ok());
+        // SAFETY: as above.
+        unsafe {
+            match old {
+                Some(v) => std::env::set_var("XDG_CONFIG_HOME", v),
+                None => std::env::remove_var("XDG_CONFIG_HOME"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn edit_photo_refuses_a_first_ai_part_without_ai_ok() {
+        let _g = PATH_SWITCH.lock().unwrap_or_else(|e| e.into_inner());
         crate::mcp_paths::set_any_path(true);
         let dir = std::env::temp_dir().join(format!("amb-mcp-aiok-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

@@ -391,3 +391,38 @@ fn bad_input_gets_an_error_and_the_server_goes_on() {
     let _ = s.child.wait();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_reader_keeps_reading_while_a_call_runs() {
+    let mut s = Server::start();
+    // A call and a ping in one write: both are answered, whichever first.
+    s.send(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": "settings_reference", "arguments": {} } }));
+    s.send(json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" }));
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let mut line = String::new();
+        s.out.read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        ids.push(reply["id"].as_u64().unwrap());
+    }
+    ids.sort();
+    assert_eq!(ids, [1, 2]);
+}
+
+#[test]
+fn calls_sent_before_stdin_closes_are_still_answered() {
+    let mut s = Server::start();
+    for id in 1..=6 {
+        s.send(json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": { "name": "settings_reference", "arguments": {} } }));
+    }
+    drop(s.child.stdin.take());
+    let mut ids: Vec<u64> = (&mut s.out)
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(&l.unwrap()).unwrap())
+        .map(|reply| reply["id"].as_u64().unwrap())
+        .collect();
+    ids.sort();
+    assert_eq!(ids, [1, 2, 3, 4, 5, 6]);
+}

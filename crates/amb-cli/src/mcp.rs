@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::editor_control;
+use crate::mcp_calls::{Calls, MAX_RUNNING_CALLS, cancelled};
 use crate::mcp_paths::allowed;
 use crate::mcp_tools::tools;
 
@@ -32,21 +33,32 @@ resource ambrotype://core-card first (the compact syntax and common settings); \
 ambrotype://ai-guide and the settings_reference tool have the rest, with intent-to-settings \
 recipes.";
 
+/// The error for a write the client cancelled before it began.
+const CANCELLED: &str = "cancelled by the client; nothing was written";
+
 /// A line for the server log (stderr). A closed stderr (some clients don't
 /// read it) must not stop the server, which `eprintln!` would.
-fn log(line: &str) {
+pub(crate) fn log(line: &str) {
     let _ = writeln!(std::io::stderr(), "{line}");
+}
+
+/// One reply, one line, written under the stdout lock (workers reply too).
+fn send(reply: &Value) {
+    let mut out = std::io::stdout().lock();
+    if let Err(e) = writeln!(out, "{reply}").and_then(|_| out.flush()) {
+        log(&format!("[amb mcp] couldn't write a reply: {e}"));
+    }
 }
 
 /// Run the server until stdin closes.
 pub fn serve() -> Result<(), String> {
     let stdin = std::io::stdin();
-    let mut stdout = std::io::stdout().lock();
     crate::mcp_paths::init();
     log(&format!(
         "[amb mcp] ready (Ambrotype {})",
         env!("CARGO_PKG_VERSION")
     ));
+    let calls = Calls::start(MAX_RUNNING_CALLS, call, |reply| send(&reply));
     // Bytes, not `lines()`: a line that isn't UTF-8 is a parse error to answer,
     // not the end of the server.
     for line in stdin.lock().split(b'\n') {
@@ -55,18 +67,30 @@ pub fn serve() -> Result<(), String> {
             continue;
         }
         let reply = match serde_json::from_str::<Value>(&line) {
+            // Batches stay sequential, their calls included.
             Ok(Value::Array(batch)) => {
                 let out: Vec<Value> = batch.iter().filter_map(handle).collect();
                 (!out.is_empty()).then_some(Value::Array(out))
+            }
+            Ok(msg) if msg["method"] == "tools/call" && msg.get("id").is_some() => {
+                let params = &msg["params"];
+                let name = params["name"].as_str().unwrap_or("").to_string();
+                let args = params.get("arguments").cloned().unwrap_or(json!({}));
+                calls.submit(msg["id"].clone(), name, args);
+                None
+            }
+            Ok(msg) if msg["method"] == "notifications/cancelled" => {
+                calls.cancel(&msg["params"]["requestId"]);
+                None
             }
             Ok(msg) => handle(&msg),
             Err(e) => Some(error(Value::Null, -32700, &format!("parse error: {e}"))),
         };
         if let Some(reply) = reply {
-            writeln!(stdout, "{reply}").map_err(|e| e.to_string())?;
-            stdout.flush().map_err(|e| e.to_string())?;
+            send(&reply);
         }
     }
+    calls.finish();
     Ok(())
 }
 
@@ -81,7 +105,7 @@ fn error(id: Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
-fn ok(id: Value, result: Value) -> Value {
+pub(crate) fn ok(id: Value, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "result": result })
 }
 
@@ -115,18 +139,7 @@ pub fn handle(msg: &Value) -> Option<Value> {
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
-            // AI-free mode read fresh: it may have been switched on since the
-            // server started (`amb ai-free on`, or the editor's setting).
-            amb_presets::ai_free::set(amb_library::ai_free::load());
-            log(&format!("[amb mcp] {name} {}", short(&args)));
-            let result = match guarded(|| call(name, &args)) {
-                Ok(content) => json!({ "content": content }),
-                Err(e) => {
-                    log(&format!("[amb mcp]   error: {e}"));
-                    json!({ "content": [text(&e)], "isError": true })
-                }
-            };
-            ok(id, result)
+            ok(id, tool_result(call, name, &args))
         }
         "resources/list" => {
             let mut resources = vec![
@@ -174,6 +187,25 @@ pub fn handle(msg: &Value) -> Option<Value> {
         "prompts/list" => ok(id, json!({ "prompts": [] })),
         _ => error(id, -32601, &format!("unknown method {method:?}")),
     })
+}
+
+/// What `tools/call` answers with: the tool's content, or an error as content.
+pub(crate) fn tool_result(
+    run: fn(&str, &Value) -> Result<Vec<Value>, String>,
+    name: &str,
+    args: &Value,
+) -> Value {
+    // AI-free mode read fresh: it may have been switched on since the
+    // server started (`amb ai-free on`, or the editor's setting).
+    amb_presets::ai_free::set(amb_library::ai_free::load());
+    log(&format!("[amb mcp] {name} {}", short(args)));
+    match guarded(|| run(name, args)) {
+        Ok(content) => json!({ "content": content }),
+        Err(e) => {
+            log(&format!("[amb mcp]   error: {e}"));
+            json!({ "content": [text(&e)], "isError": true })
+        }
+    }
 }
 
 /// A short, one-line view of a tool's arguments for the log.
@@ -262,6 +294,9 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
                     .unwrap_or(false),
                 ai_ok: args.get("ai_ok").and_then(Value::as_bool).unwrap_or(false),
             };
+            if !commands.dry_run && cancelled() {
+                return Err(CANCELLED.into());
+            }
             let report = amb_library::edit::run(&p, &commands).map_err(|e| e.to_string())?;
             let brief = args
                 .get("brief")
@@ -660,6 +695,9 @@ fn set_info(p: &Path, args: &Value) -> Result<Value, String> {
         copyright: text("copyright"),
         ..Default::default()
     };
+    if cancelled() {
+        return Err(CANCELLED.into());
+    }
     let back = amb_library::info::change_info(p, &change)?;
     Ok(
         json!({ "sidecar": amb_engine::sidecar_path(p).display().to_string(), "rating": back.rating, "label": back.label,

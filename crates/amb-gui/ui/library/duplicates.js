@@ -11,7 +11,7 @@
 const SHOWN_GROUPS = 200;
 const shownCap = { groups: SHOWN_GROUPS };
 
-const dupes = { groups: [], scope: [], shown: SHOWN_GROUPS };
+const dupes = { groups: [], scope: [], shown: SHOWN_GROUPS, seq: 0 }; // seq: bumped when the window opens or closes, so a late answer is dropped
 const DUPE_KINDS = { same: tKey("Same file"), similar: tKey("Alike"), burst: tKey("Burst") };
 
 function dupesScope() {
@@ -29,23 +29,32 @@ function openDuplicates() {
     : all ? t("in all {n} shown photos", { n }) : t("in the {n} shown photos", { n });
   $("dupes-status").textContent = "";
   dupes.groups = [];
+  dupes.seq++;
   renderDupes();
   $("dupes-dialog").showModal();
 }
 
 async function findDuplicates() {
   $("dupes-status").textContent = t("Looking…");
+  const mine = dupes.seq;
   await withStop($("dupes-find"), $("dupes-status"), "duplicates", async () => {
-    dupes.groups = await invoke("library_find_duplicates", {
-      paths: dupes.scope,
-      burstSeconds: Number($("dupes-burst").value) || 0,
-      maxBits: Number($("dupes-alike").value),
-    });
+    try {
+      const groups = await invoke("library_find_duplicates", {
+        paths: dupes.scope,
+        burstSeconds: Number($("dupes-burst").value) || 0,
+        maxBits: Number($("dupes-alike").value),
+      });
+      if (mine === dupes.seq) dupes.groups = groups;
+    } catch (e) {
+      if (mine === dupes.seq) throw e; // a closed window shows no error
+    }
+    if (mine !== dupes.seq) return;
     const n = dupes.groups.reduce((k, g) => k + g.photos.length - 1, 0);
     $("dupes-status").textContent = dupes.groups.length
       ? t("{groups}: {photos} you may not need", { groups: plural(dupes.groups.length, "group"), photos: plural(n, "photo") })
       : t("Nothing alike found.");
   });
+  if (mine !== dupes.seq) return;
   dupes.shown = shownCap.groups;
   renderDupes();
 }
@@ -146,6 +155,7 @@ async function dupesReject(indices) {
 function wireDuplicates() {
   $("lib-duplicates").addEventListener("click", openDuplicates);
   $("dupes-find").addEventListener("click", findDuplicates);
+  $("dupes-dialog").addEventListener("close", () => dupes.seq++);
   $("dupes-close").addEventListener("click", () => $("dupes-dialog").close());
   $("dupes-stack-all").addEventListener("click", () => dupesStack(dupes.groups.map((_, i) => i)));
   $("dupes-reject-all").addEventListener("click", () => dupesReject(dupes.groups.map((_, i) => i)));

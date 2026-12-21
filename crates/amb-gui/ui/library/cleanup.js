@@ -6,7 +6,8 @@
 // or Delete (D) each, then they go to the trash together, or are rejected.
 "use strict";
 
-const clean = { scope: [], found: [], at: 0, keep: new Set(), row: null }; // row: the photoRow under the photo, made by wireCleanup
+// row: the photoRow under the photo, made by wireCleanup; seq: bumped when the window opens or closes, so a late answer is dropped
+const clean = { scope: [], found: [], at: 0, keep: new Set(), row: null, seq: 0 };
 const CLEAN_TESTS = [
   ["dupes", tKey("Copies and alike pictures")],
   ["bursts", tKey("Weaker frames of bursts")],
@@ -33,6 +34,7 @@ function openCleanup() {
   clean.scope = (sel.length > 1 ? sel : lib.shown).map((p) => p.path);
   if (!clean.scope.length) return toast(t("Open a folder first."), true);
   clean.found = [];
+  clean.seq++;
   const n = clean.scope.length;
   $("clean-scope").textContent = sel.length > 1
     ? t("Looks through the {n} selected photos. Photos you picked or rated are left out.", { n })
@@ -59,10 +61,16 @@ function cleanStage(stage) {
 async function findCleanup() {
   const skip = [...$("clean-tests").querySelectorAll("input:not(:checked)")].map((b) => b.value);
   $("clean-status").textContent = t("Looking…");
+  const mine = clean.seq;
   const ok = await withStop($("clean-find"), $("clean-status"), "cleanup", async () => {
-    clean.found = await invoke("library_cleanup", { paths: clean.scope, skip });
+    try {
+      const found = await invoke("library_cleanup", { paths: clean.scope, skip });
+      if (mine === clean.seq) clean.found = found;
+    } catch (e) {
+      if (mine === clean.seq) throw e; // a closed window shows no error
+    }
   });
-  if (!ok) return;
+  if (!ok || mine !== clean.seq) return;
   if (!clean.found.length) {
     $("clean-status").textContent = t("Nothing to clean up here.");
     return;
@@ -196,6 +204,7 @@ function wireCleanup() {
     if (i >= 0) { clean.at = i; showCleanPhoto(); }
   });
   $("clean-dialog").addEventListener("keydown", cleanKey);
+  $("clean-dialog").addEventListener("close", () => clean.seq++);
   tauri.event.listen("cleanup-progress", (e) => {
     const [done, total] = e.payload;
     if ($("clean-dialog").open && total) $("clean-status").textContent = t("Looking at the pictures… {done} of {total}", { done, total });

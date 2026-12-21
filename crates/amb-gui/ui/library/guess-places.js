@@ -11,6 +11,9 @@ function guessFor(paths, within, offset) {
   return invoke("library_guess_places", { paths, within, offset });
 }
 
+// seq: each flow and each roll takes a number; only the latest answer counts, and closing the window ends them all.
+const guess = { seq: 0 };
+
 async function guessPlacesFlow() {
   const targets = selectedPhotos().length > 1 ? selectedPhotos() : lib.shown;
   if (!targets.some((p) => p.gps || p.camera_gps)) {
@@ -19,15 +22,20 @@ async function guessPlacesFlow() {
   const dlg = $("guess-dialog");
   const list = $("guess-list");
   let guesses = [];
+  guess.seq++;
   const roll = async () => {
     $("guess-count").textContent = t("Guessing…");
     $("guess-ok").disabled = true;
+    const mine = ++guess.seq;
+    let found;
     try {
-      guesses = await guessFor(targets.map((p) => p.path), Number($("guess-within").value) || 30, (Number($("guess-clock").value) || 0) * 60);
+      found = await guessFor(targets.map((p) => p.path), Number($("guess-within").value) || 30, (Number($("guess-clock").value) || 0) * 60);
     } catch (e) {
-      lineError($("guess-count"), e);
+      if (mine === guess.seq) lineError($("guess-count"), e);
       return;
     }
+    if (mine !== guess.seq) return;
+    guesses = found;
     const without = targets.filter((p) => !(p.gps || p.camera_gps)).length;
     $("guess-count").textContent = guesses.length
       ? t("{n} of the {without} without a place have a guess.", { n: guesses.length, without })
@@ -79,6 +87,7 @@ async function guessPlacesFlow() {
     for (const g of guesses) g.on = true;
     list.querySelectorAll("input").forEach((b) => { b.checked = true; });
   };
+  dlg.addEventListener("close", () => guess.seq++, { once: true }); // at once, so a reopened window is not hit later
   const asked = askDialog(dlg);
   await roll();
   const answer = await asked;

@@ -65,3 +65,100 @@ await t.step("the preset library makes its pictures again for a new Amount, and 
     closePresetLibrary();
   }
 });
+
+// Closing a window ends what it was waiting for: the answer of a closed run
+// must not show in the window opened next (U3-11).
+const heldCall = () => {
+  let release;
+  const held = new Promise((r) => (release = r));
+  let calls = 0;
+  return { release, next: (fast) => (calls++ === 0 ? held : fast) };
+};
+
+await t.step("a late Clean up answer does not fill a window opened again", async () => {
+  await toggleLibrary(true);
+  await t.until("the grid", () => libPhoto(ui.info.path));
+  const h = heldCall();
+  const old = { path: ui.info.path, reasons: [{ kind: "rejected" }] };
+  const restore = stubCommands({ library_cleanup: () => h.next(new Promise(() => {})) });
+  try {
+    openCleanup();
+    const run = findCleanup();
+    $("clean-dialog").close();
+    openCleanup();
+    h.release([old]);
+    await run;
+    await t.sleep(100);
+    t.expect(clean.found.length === 0 && $("clean-review").hidden, `the new window shows nothing from the old run: ${clean.found.length} found`);
+    t.expect($("clean-status").textContent === "", `status stays empty: "${$("clean-status").textContent}"`);
+  } finally { restore(); $("clean-dialog").close(); }
+});
+
+await t.step("a late duplicates answer does not fill a window opened again", async () => {
+  const h = heldCall();
+  const restore = stubCommands({ library_find_duplicates: () => h.next(new Promise(() => {})) });
+  try {
+    openDuplicates();
+    const run = findDuplicates();
+    $("dupes-dialog").close();
+    openDuplicates();
+    h.release([{ kind: "same", photos: [ui.info.path, "/x/b.dng"] }]);
+    await run;
+    await t.sleep(100);
+    t.expect(dupes.groups.length === 0 && $("dupes-list").children.length === 0, `no groups from the old run: ${dupes.groups.length}`);
+    t.expect($("dupes-status").textContent === "", `status stays empty: "${$("dupes-status").textContent}"`);
+  } finally { restore(); $("dupes-dialog").close(); }
+});
+
+await t.step("a late duplicates error does not show in a window opened again", async () => {
+  const h = heldCall();
+  const restore = stubCommands({ library_find_duplicates: () => h.next(new Promise(() => {})) });
+  try {
+    openDuplicates();
+    const run = findDuplicates();
+    $("dupes-dialog").close();
+    openDuplicates();
+    h.release(Promise.reject("old run failed"));
+    await run;
+    await t.sleep(100);
+    t.expect($("dupes-status").textContent === "", `no error line from the old run: "${$("dupes-status").textContent}"`);
+  } finally { restore(); $("dupes-dialog").close(); }
+});
+
+const guessCase = async (name, again) => {
+  const was = [window.guessFor, lib.photos[0].gps];
+  const h = heldCall();
+  const g = (p) => [{ path: `/x/${p}.dng`, lat: 1, lon: 2, by: "time", why: "same minute" }];
+  window.guessFor = () => h.next(Promise.resolve(g("new")));
+  lib.photos[0].gps = [1, 2];
+  let first, second;
+  try {
+    first = guessPlacesFlow();
+    await t.until("the dialog", () => $("guess-dialog").open);
+    second = again(first);
+    await t.until("the new guesses", () => $("guess-list").textContent.includes("new.dng"));
+    h.release(g("old"));
+    await t.sleep(100);
+    t.expect(!$("guess-list").textContent.includes("old.dng"), `${name}: the old answer is not listed`);
+    t.expect(!$("guess-ok").disabled, `${name}: OK is on for the newer guesses`);
+  } finally {
+    [window.guessFor, lib.photos[0].gps] = was;
+    if ($("guess-dialog").open) $("guess-dialog").close("cancel");
+    await first;
+    await second;
+  }
+};
+
+await t.step("a late Guess places answer does not fill a window opened again", async () => {
+  await guessCase("reopened", async (first) => {
+    $("guess-dialog").close("cancel");
+    return guessPlacesFlow();
+  });
+});
+
+await t.step("two quick option changes in Guess places end on the last answer", async () => {
+  await guessCase("changed", async () => {
+    $("guess-within").value = "45";
+    $("guess-within").dispatchEvent(new Event("change"));
+  });
+});

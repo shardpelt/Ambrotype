@@ -408,9 +408,12 @@ fn blank(p: &Print) -> bool {
 
 /// A JPEG (such as a cached thumbnail) as a picture.
 pub fn decode_jpeg(bytes: &[u8]) -> Option<image::RgbImage> {
-    image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
-        .ok()
-        .map(|i| i.to_rgb8())
+    amb_engine::guarded("picture", || {
+        image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
+            .map_err(|e| amb_engine::Error::Decode(e.to_string()))
+    })
+    .ok()
+    .map(|i| i.into_rgb8())
 }
 
 /// Bytes read from each end of a file for its quick hash.

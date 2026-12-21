@@ -22,7 +22,7 @@ pub(crate) const MAX_DECODE_SAMPLES: u64 = MAX_DECODE_PIXELS * 3;
 
 /// Run `f`, turning a panic inside it (a decoder library's `todo!()` or an
 /// index past a crafted size) into an error. `what` names the kind of file.
-pub(crate) fn guarded<T>(what: &str, f: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+pub fn guarded<T>(what: &str, f: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
         Err(Error::Decode(format!(
             "Couldn't read this {what}: the file looks damaged."

@@ -660,3 +660,30 @@ fn safety_counts_may_only_fall() {
             .collect(),
     );
 }
+
+/// A decoder library that panics on a crafted file must end in an error, not
+/// take the program (or an export's thread) with it.
+#[test]
+fn every_picture_decoder_runs_guarded() {
+    let decoders = [
+        "image::open(",
+        "image::load_from_memory",
+        "ImageReader::open(",
+        "ImageReader::new(",
+        "ImageReader::with_format(",
+        "jpeg_decoder::Decoder::new(",
+        "exif::Reader::new(",
+    ];
+    let mut open = Vec::new();
+    for (path, _, quiet) in production_sources() {
+        let uses: usize = decoders.iter().map(|d| quiet.matches(d).count()).sum();
+        let guards = quiet.matches("guarded(").count();
+        if uses > guards {
+            open.push(format!("{path}: {uses} decoder calls, {guards} guarded"));
+        }
+    }
+    assert!(
+        open.is_empty(),
+        "wrap them in amb_engine::guarded: {open:#?}"
+    );
+}

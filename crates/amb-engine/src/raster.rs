@@ -16,6 +16,10 @@ use crate::Error;
 use crate::decode::{check_size, guarded, image_limits};
 use crate::raw::{CameraImage, Gps, PhotoMetadata, Ratio};
 
+/// A file longer than this (64 MB) waits for its turn to have its EXIF read.
+const BIG_FILE_BYTES: u64 = 64 << 20;
+static BIG_FILE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// File extensions opened as rendered images (lower case).
 pub const EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "tif", "tiff", "webp"];
 
@@ -197,9 +201,18 @@ pub fn profile(path: &Path) -> RgbProfile {
 pub fn read_metadata(path: &Path) -> Result<(amb_lens::ShotInfo, PhotoMetadata), Error> {
     use exif::{In, Tag, Value};
     let file = std::fs::File::open(path).map_err(|e| Error::Decode(e.to_string()))?;
-    let exif = exif::Reader::new()
-        .read_from_container(&mut std::io::BufReader::new(file))
-        .map_err(|e| Error::Decode(e.to_string()))?;
+    // shortcut: the EXIF reader loads a TIFF whole, so big files take turns
+    // and a folder of scans holds one at a time; read only its directories
+    // when even one is too much.
+    let _turn = file
+        .metadata()
+        .is_ok_and(|m| m.len() > BIG_FILE_BYTES)
+        .then(|| BIG_FILE.lock().unwrap_or_else(|e| e.into_inner()));
+    let exif = guarded("picture", || {
+        exif::Reader::new()
+            .read_from_container(&mut std::io::BufReader::new(file))
+            .map_err(|e| Error::Decode(e.to_string()))
+    })?;
     let field = |t: Tag| exif.get_field(t, In::PRIMARY).map(|f| &f.value);
     let text = |t: Tag| match field(t) {
         Some(Value::Ascii(v)) => v

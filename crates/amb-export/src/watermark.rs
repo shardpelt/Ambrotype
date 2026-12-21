@@ -326,9 +326,12 @@ fn make_image_layer(
 ) -> Result<Layer, String> {
     #[cfg(test)]
     DECODES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let logo = image::open(path)
-        .map_err(|e| format!("{}: {e}", path.display()))?
-        .to_rgba32f();
+    // `image::open` refuses a picture past 512 MB itself.
+    let logo = amb_engine::guarded("picture", || {
+        image::open(path).map_err(|e| amb_engine::Error::Decode(e.to_string()))
+    })
+    .map_err(|e| format!("{}: {e}", path.display()))?
+    .into_rgba32f();
     let (sw, sh) = (logo.width() as usize, logo.height() as usize);
     if sw == 0 || sh == 0 {
         return Err(format!("{}: empty image", path.display()));

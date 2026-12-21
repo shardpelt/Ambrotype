@@ -29,7 +29,7 @@ fn folders() -> Vec<std::path::PathBuf> {
         .and_then(|f| amb_library::roots::load(&f).ok())
         .unwrap_or_default();
     if let Some(file) = amb_library::catalog::default_path().filter(|f| f.is_file()) {
-        if let Ok(cat) = amb_library::catalog::Catalog::open(&file) {
+        if let Ok(cat) = crate::organise::open_catalog_at(&file) {
             folders.extend(cat.folders().into_iter().map(|f| f.folder));
         }
     }

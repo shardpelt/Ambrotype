@@ -35,13 +35,7 @@ pub(crate) fn search(
         );
     }
     let model = amb_ai::search::Embedder::load(&dir, &spec)?;
-    let cat_path = match options.get("--catalog") {
-        Some(p) => PathBuf::from(p),
-        None => {
-            amb_library::catalog::default_path().ok_or("no config folder: give --catalog FILE")?
-        }
-    };
-    let cat = amb_library::catalog::Catalog::open(&cat_path)?;
+    let cat = crate::organise::open_catalog(options)?;
     let embed = |px: &amb_library::search::Pixels| model.image(&px.0, px.1, px.2);
     let mut all = photos.clone();
     if let Some(l) = &like {

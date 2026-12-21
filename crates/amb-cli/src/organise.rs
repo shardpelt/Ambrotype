@@ -57,11 +57,27 @@ pub(crate) fn photos(args: &[&str]) -> Result<Vec<PathBuf>, String> {
 }
 
 pub(crate) fn open_catalog(options: &Options) -> Result<Catalog, String> {
-    let path = match options.get("--catalog") {
-        Some(p) => PathBuf::from(p),
-        None => catalog::default_path().ok_or("no config folder: give --catalog FILE")?,
-    };
-    Catalog::open(&path)
+    open_catalog_at(&catalog_path(options)?)
+}
+
+/// `--catalog FILE`, or the editor's own catalogue.
+pub(crate) fn catalog_path(options: &Options) -> Result<PathBuf, String> {
+    match options.get("--catalog") {
+        Some(p) => Ok(PathBuf::from(p)),
+        None => {
+            catalog::default_path().ok_or_else(|| "no config folder: give --catalog FILE".into())
+        }
+    }
+}
+
+/// Open the catalogue at `path`; when it was damaged and a new one started,
+/// say so. Every command opens it here, so none does it without a word.
+pub(crate) fn open_catalog_at(path: &Path) -> Result<Catalog, String> {
+    let cat = Catalog::open(path)?;
+    if let Some(line) = cat.damaged_notice() {
+        eprintln!("{line}");
+    }
+    Ok(cat)
 }
 
 fn collections_dir(options: &Options) -> Result<PathBuf, String> {

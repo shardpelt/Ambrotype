@@ -55,6 +55,7 @@ pub fn literal_end(b: &[u8], i: usize, rust: bool) -> Option<usize> {
     }
     if !rust {
         return match b[i] {
+            b'/' => js_regex_end(b, i),
             b'`' => quoted(i, true),
             b'\'' | b'"' => quoted(i, false),
             _ => None,
@@ -79,6 +80,11 @@ pub fn literal_end(b: &[u8], i: usize, rust: bool) -> Option<usize> {
     match b[q] {
         b'"' => quoted(q, true),
         // A character literal ('x', '\n'), not a lifetime ('a).
+        // '\u{7b}' is longer than the one-letter escapes ('\n').
+        b'\'' if b.get(q + 1) == Some(&b'\\') && b.get(q + 2) == Some(&b'u') => {
+            let end = b[q + 3..].iter().take(10).position(|&c| c == b'\'')?;
+            Some(q + 4 + end)
+        }
         b'\'' if b.get(q + 1) == Some(&b'\\') => (b.get(q + 3) == Some(&b'\'')).then_some(q + 4),
         b'\'' => {
             let len = match b.get(q + 1)? {
@@ -93,10 +99,50 @@ pub fn literal_end(b: &[u8], i: usize, rust: bool) -> Option<usize> {
     }
 }
 
+/// Where a JS regex literal that starts at the `/` at `i` ends: a `/` after
+/// `( , = : [ ! & | ? { } ;` or first on its line, closed by an unescaped `/`
+/// on the same line (a `/` inside `[...]` doesn't close it). Else a division.
+fn js_regex_end(b: &[u8], i: usize) -> Option<usize> {
+    let prev = b[..i].iter().rev().find(|c| **c != b' ' && **c != b'\t');
+    if !matches!(
+        prev,
+        None | Some(
+            b'\n'
+                | b'('
+                | b','
+                | b'='
+                | b':'
+                | b'['
+                | b'!'
+                | b'&'
+                | b'|'
+                | b'?'
+                | b'{'
+                | b'}'
+                | b';'
+        )
+    ) {
+        return None;
+    }
+    let (mut j, mut class) = (i + 1, false);
+    while j < b.len() {
+        match b[j] {
+            b'\\' => j += 1,
+            b'\n' => return None,
+            b'[' => class = true,
+            b']' => class = false,
+            b'/' if !class => return Some(j + 1),
+            _ => {}
+        }
+        j += 1;
+    }
+    None
+}
+
 /// The lines of `text` without its `#[cfg(test)]` items. An item is the
-/// attribute line, the attribute lines after it, then one line ending in `;`
-/// or everything up to the brace that closes it (counted on quieted text, so
-/// braces, and a `#[cfg(test)]` inside a string, don't count). Lines come back as written.
+/// attribute line, the attribute, comment and blank lines after it, then
+/// lines up to the first where `{ [ (` are closed and the line ends in `;`,
+/// `}` or `,` (counted on quieted text, so brackets in strings don't count). Lines come back as written.
 pub fn production_lines(text: &str) -> Vec<&str> {
     let lines: Vec<&str> = text.lines().collect();
     let q = quiet(text, true);
@@ -111,23 +157,20 @@ pub fn production_lines(text: &str) -> Vec<&str> {
             continue;
         }
         i += 1;
-        while i < lines.len() && quiet_lines[i].trim_start().starts_with("#[") {
+        // Comments are blank on the quieted lines, so they skip with the blanks.
+        while i < lines.len() && {
+            let l = quiet_lines[i].trim_start();
+            l.is_empty() || l.starts_with("#[")
+        } {
             i += 1;
         }
-        if i >= lines.len() {
-            break;
-        }
-        if quiet_lines[i].trim_end().ends_with(';') {
-            i += 1;
-            continue;
-        }
-        let (mut depth, mut started) = (0i64, false);
+        let mut depth = 0i64;
         while i < lines.len() {
             let l = quiet_lines[i];
-            depth += l.matches('{').count() as i64 - l.matches('}').count() as i64;
-            started |= l.contains('{');
+            depth += l.matches(['{', '[', '(']).count() as i64
+                - l.matches(['}', ']', ')']).count() as i64;
             i += 1;
-            if started && depth <= 0 {
+            if depth <= 0 && l.trim_end().ends_with([';', '}', ',']) {
                 break;
             }
         }

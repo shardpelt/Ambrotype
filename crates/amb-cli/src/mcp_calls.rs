@@ -2,11 +2,14 @@
 //! The MCP server's tool calls run on a few worker threads, so one slow call
 //! doesn't hold up the rest, and a call the client cancelled
 //! (`notifications/cancelled`) stops before it writes and gets no reply.
+//! Calls on one photo run one at a time, in the order they came: a save
+//! refuses an edit that changed under it, and an undo must follow its edit.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::collections::{HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::JoinHandle;
 
 use serde_json::Value;
 
@@ -17,7 +20,60 @@ pub(crate) const MAX_RUNNING_CALLS: usize = 4;
 /// A tool: its name and arguments in, the reply's content out.
 pub(crate) type Run = fn(&str, &Value) -> Result<Vec<Value>, String>;
 
-type Job = (Value, String, Value);
+struct Job {
+    id: Value,
+    name: String,
+    args: Value,
+    /// The sidecar of the photo it names, if any.
+    sidecar: Option<PathBuf>,
+}
+
+#[derive(Default)]
+struct Waiting {
+    jobs: VecDeque<Job>,
+    /// The sidecars of the calls running now.
+    busy: HashSet<PathBuf>,
+    /// No more calls will come: the workers end once the queue is empty.
+    closed: bool,
+}
+
+#[derive(Default)]
+struct Queue {
+    waiting: Mutex<Waiting>,
+    changed: Condvar,
+}
+
+impl Queue {
+    fn change(&self, f: impl FnOnce(&mut Waiting)) {
+        f(&mut self.waiting.lock().unwrap_or_else(PoisonError::into_inner));
+        self.changed.notify_all();
+    }
+
+    /// The oldest call whose photo no other call is working on; waits for
+    /// one. `None` when the queue is closed and empty.
+    fn next(&self) -> Option<Job> {
+        let mut w = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            let free = |j: &Job| j.sidecar.as_ref().is_none_or(|s| !w.busy.contains(s));
+            if let Some(job) = w.jobs.iter().position(free).and_then(|i| w.jobs.remove(i)) {
+                w.busy.extend(job.sidecar.clone());
+                return Some(job);
+            }
+            if w.closed && w.jobs.is_empty() {
+                return None;
+            }
+            w = self.changed.wait(w).unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+}
+
+/// The sidecar a call's `photo` argument leads to, the same for every way to
+/// write its path.
+fn sidecar(args: &Value) -> Option<PathBuf> {
+    let photo = Path::new(args.get("photo")?.as_str()?);
+    let real = photo.canonicalize().unwrap_or_else(|_| photo.to_path_buf());
+    Some(amb_library::edit::sidecar_of(&real))
+}
 
 /// Request ids (as text) that are queued or running, and those cancelled.
 /// Global because `cancelled()` is asked from deep inside a tool.
@@ -50,7 +106,8 @@ pub(crate) fn cancelled() -> bool {
 }
 
 pub(crate) struct Calls {
-    queue: Sender<Job>,
+    queue: Arc<Queue>,
+    workers: Vec<JoinHandle<()>>,
 }
 
 impl Calls {
@@ -60,26 +117,46 @@ impl Calls {
         run: Run,
         reply: impl Fn(Value) + Send + Sync + 'static,
     ) -> Calls {
-        let (queue, jobs) = channel::<Job>();
-        let jobs: Arc<Mutex<Receiver<Job>>> = Arc::new(Mutex::new(jobs));
+        let queue = Arc::new(Queue::default());
         let reply = Arc::new(reply);
-        for _ in 0..n {
-            let (jobs, reply) = (jobs.clone(), reply.clone());
-            std::thread::spawn(move || {
-                loop {
-                    // The lock is held only while waiting for the next job.
-                    let job = jobs.lock().unwrap_or_else(|e| e.into_inner()).recv();
-                    let Ok((id, name, args)) = job else { return };
-                    work(id, &name, &args, run, &*reply);
-                }
-            });
+        let workers = (0..n)
+            .map(|_| {
+                let (queue, reply) = (queue.clone(), reply.clone());
+                std::thread::spawn(move || {
+                    while let Some(job) = queue.next() {
+                        let sidecar = job.sidecar.clone();
+                        work(job, run, &*reply);
+                        queue.change(|w| {
+                            if let Some(s) = &sidecar {
+                                w.busy.remove(s);
+                            }
+                        });
+                    }
+                })
+            })
+            .collect();
+        Calls { queue, workers }
+    }
+
+    /// Answer every call already sent, then stop the workers.
+    pub(crate) fn finish(self) {
+        self.queue.change(|w| w.closed = true);
+        for w in self.workers {
+            let _ = w.join();
         }
-        Calls { queue }
     }
 
     pub(crate) fn submit(&self, id: Value, name: String, args: Value) {
         with_state(|s| s.live.insert(id.to_string()));
-        let _ = self.queue.send((id, name, args));
+        let sidecar = sidecar(&args);
+        self.queue.change(|w| {
+            w.jobs.push_back(Job {
+                id,
+                name,
+                args,
+                sidecar,
+            });
+        });
     }
 
     /// Mark a queued or running call cancelled; an id nobody is running
@@ -94,12 +171,13 @@ impl Calls {
     }
 }
 
-fn work(id: Value, name: &str, args: &Value, run: Run, reply: &dyn Fn(Value)) {
+fn work(job: Job, run: Run, reply: &dyn Fn(Value)) {
+    let Job { id, name, args, .. } = job;
     let key = id.to_string();
     let was_cancelled = |key: &String| with_state(|s| s.cancelled.contains(key));
     if !was_cancelled(&key) {
         CURRENT.with(|c| *c.borrow_mut() = Some(key.clone()));
-        let result = crate::mcp::tool_result(run, name, args);
+        let result = crate::mcp::tool_result(run, &name, &args);
         CURRENT.with(|c| *c.borrow_mut() = None);
         if !was_cancelled(&key) {
             reply(crate::mcp::ok(id, result));
@@ -196,6 +274,34 @@ pub(crate) mod tests {
             with_state(|s| !s.live.contains("3001"))
         }));
         assert!(got.lock().unwrap().is_empty());
+    }
+
+    static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    /// Logs when a call starts and ends, and takes a moment.
+    fn logged(name: &str, _args: &Value) -> Result<Vec<Value>, String> {
+        LOG.lock().unwrap().push(format!("{name} starts"));
+        std::thread::sleep(Duration::from_millis(30));
+        LOG.lock().unwrap().push(format!("{name} ends"));
+        Ok(vec![])
+    }
+
+    #[test]
+    fn calls_on_one_photo_run_in_order_and_finish_answers_them_all() {
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let sink = got.clone();
+        let calls = Calls::start(4, logged, move |v| sink.lock().unwrap().push(v));
+        for i in 0..6 {
+            // Two ways to write one path.
+            let photo = ["/no-such/a.jpg", "/no-such/./a.jpg"][i % 2];
+            calls.submit(json!(4000 + i), i.to_string(), json!({ "photo": photo }));
+        }
+        calls.finish();
+        let want: Vec<String> = (0..6)
+            .flat_map(|i| [format!("{i} starts"), format!("{i} ends")])
+            .collect();
+        assert_eq!(*LOG.lock().unwrap(), want);
+        assert_eq!(got.lock().unwrap().len(), 6);
     }
 
     #[test]

@@ -409,3 +409,20 @@ fn the_reader_keeps_reading_while_a_call_runs() {
     ids.sort();
     assert_eq!(ids, [1, 2]);
 }
+
+#[test]
+fn calls_sent_before_stdin_closes_are_still_answered() {
+    let mut s = Server::start();
+    for id in 1..=6 {
+        s.send(json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": { "name": "settings_reference", "arguments": {} } }));
+    }
+    drop(s.child.stdin.take());
+    let mut ids: Vec<u64> = (&mut s.out)
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(&l.unwrap()).unwrap())
+        .map(|reply| reply["id"].as_u64().unwrap())
+        .collect();
+    ids.sort();
+    assert_eq!(ids, [1, 2, 3, 4, 5, 6]);
+}

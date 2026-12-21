@@ -90,6 +90,7 @@ pub fn serve() -> Result<(), String> {
             send(&reply);
         }
     }
+    calls.finish();
     Ok(())
 }
 

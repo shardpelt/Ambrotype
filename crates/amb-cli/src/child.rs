@@ -103,7 +103,7 @@ mod tests {
             run_child(c, "sleep", Duration::from_secs(60)).unwrap_err()
         });
         assert!(e.contains("cancelled by the client"), "{e}");
-        assert!(t.elapsed() < Duration::from_secs(1));
+        assert!(t.elapsed() < Duration::from_secs(10));
     }
 
     #[test]

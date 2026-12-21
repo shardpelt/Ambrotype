@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::editor_control;
 use crate::mcp_calls::{Calls, MAX_RUNNING_CALLS, cancelled};
-use crate::mcp_paths::allowed;
+use crate::mcp_paths::{allowed, allowed_for_edit};
 use crate::mcp_tools::tools;
 
 const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -253,9 +253,12 @@ fn folder(args: &Value) -> Result<PathBuf, String> {
     Ok(p)
 }
 
-/// Every `apply_preset` path in an edit's commands must pass the same
-/// library check as a photo: a preset file is read from disk.
-fn presets_allowed(text: &str, compact: bool) -> Result<(), String> {
+/// The settings whose value is a file the engine reads.
+const FILE_SETTINGS: [&str; 2] = ["amb:LUT", "amb:FlatField"];
+
+/// Every file an edit's commands name (a preset, a LUT, a flat-field) must
+/// pass the library check, as a photo does: each is read from disk.
+fn files_allowed(text: &str, compact: bool) -> Result<(), String> {
     let commands = if compact {
         amb_protocol::compact::parse(text)
     } else {
@@ -263,9 +266,15 @@ fn presets_allowed(text: &str, compact: bool) -> Result<(), String> {
     }
     .map_err(|e| e.to_string())?;
     for c in &commands {
-        if let amb_protocol::Command::ApplyPreset { path, .. } = c {
-            allowed(Path::new(path))?;
-        }
+        let path = match c {
+            amb_protocol::Command::ApplyPreset { path, .. } => path,
+            amb_protocol::Command::SetParam {
+                name,
+                value: Value::String(path),
+            } if FILE_SETTINGS.contains(&name.as_str()) && !path.is_empty() => path,
+            _ => continue,
+        };
+        allowed_for_edit(Path::new(path))?;
     }
     Ok(())
 }
@@ -284,7 +293,7 @@ fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
                     .ok_or("give commands (an array of command objects) or do (a compact line)")?
                     .to_string(),
             };
-            presets_allowed(&commands, line.is_some())?;
+            files_allowed(&commands, line.is_some())?;
             let commands = amb_library::edit::Commands {
                 text: &commands,
                 compact: line.is_some(),
@@ -845,7 +854,7 @@ mod tests {
 
     #[test]
     #[cfg(target_os = "linux")]
-    fn edit_photo_checks_a_preset_path_like_a_photo() {
+    fn edit_photo_checks_the_files_it_names_like_a_photo() {
         let _g = PATH_SWITCH.lock().unwrap_or_else(|e| e.into_inner());
         crate::mcp_paths::set_any_path(false);
         let dir = std::env::temp_dir().join(format!("amb-mcp-preset-{}", std::process::id()));
@@ -864,7 +873,14 @@ mod tests {
         let outside = dir.join("outside.xmp");
         let line = format!("preset:{}", outside.display());
         let json = json!([{ "cmd": "apply_preset", "path": outside }]);
-        for args in [json!({ "do": line }), json!({ "commands": json })] {
+        let set = |name: &str| json!({ "commands": [{ "cmd": "set_param", "name": name, "value": outside }] });
+        for args in [
+            json!({ "do": line }),
+            json!({ "commands": json }),
+            json!({ "do": format!("exp=1 amb:lut={}", outside.display()) }),
+            set("amb:LUT"),
+            set("amb:FlatField"),
+        ] {
             let call = json!({ "name": "edit_photo", "arguments": { "photo": photo, "do": args.get("do"), "commands": args.get("commands") } });
             let r = handle(&req(1, "tools/call", call)).unwrap()["result"].clone();
             assert_eq!(r["isError"], true, "{r}");
@@ -873,8 +889,22 @@ mod tests {
             assert!(!amb_engine::sidecar_path(&photo).exists());
         }
         std::fs::write(&inside, b"x").unwrap();
-        assert!(presets_allowed(&format!("preset:{}", inside.display()), true).is_ok());
-        assert!(presets_allowed("exp=+0.5", true).is_ok());
+        assert!(files_allowed(&format!("preset:{}", inside.display()), true).is_ok());
+        assert!(files_allowed("exp=+0.5", true).is_ok());
+        // The app's own folders of presets, LUTs and flat-fields; not the
+        // rest of its config folder.
+        let app = amb_library::editor_config_dir().unwrap();
+        for (path, ok) in [
+            ("presets/p.xmp", true),
+            ("luts/l.cube", true),
+            ("s.json", false),
+        ] {
+            let path = app.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"x").unwrap();
+            let line = format!("preset:{}", path.display());
+            assert_eq!(files_allowed(&line, true).is_ok(), ok, "{line}");
+        }
         // SAFETY: as above.
         unsafe {
             match old {

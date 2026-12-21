@@ -59,6 +59,21 @@ pub(crate) fn allowed(path: &Path) -> Result<(), String> {
     ))
 }
 
+/// Folders in the app's config folder that hold what an edit may name.
+const APP_FOLDERS: [&str; 3] = ["presets", "luts", "flat-fields"];
+
+/// [`allowed`] for a file an edit names (a preset, a LUT, a flat-field): the
+/// ones saved in the app itself pass too.
+pub(crate) fn allowed_for_edit(path: &Path) -> Result<(), String> {
+    let own: Vec<_> = amb_library::editor_config_dir()
+        .map(|d| APP_FOLDERS.iter().map(|f| d.join(f)).collect())
+        .unwrap_or_default();
+    if within(path, &own) {
+        return Ok(());
+    }
+    allowed(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

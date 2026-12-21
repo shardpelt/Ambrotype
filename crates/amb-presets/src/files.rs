@@ -50,16 +50,13 @@ pub fn read_existing(path: &Path) -> std::io::Result<Option<String>> {
     }
 }
 
-/// A file named from outside (by a sidecar, a preset or an agent), read
-/// whole. Only a regular file is opened (a folder, a named pipe or a device
-/// such as `/dev/zero` is refused, before any read that could hang), and
-/// more than `max_bytes` is an error, so an endless file can't fill memory.
-pub fn read_limited(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
-    let name = path.display();
+/// Opens `path` only if it is a regular file (a folder, a named pipe or a
+/// device is refused before any read that could hang).
+pub(crate) fn open_regular(path: &Path) -> std::io::Result<std::fs::File> {
     let not_regular = || {
         std::io::Error::new(
             ErrorKind::InvalidInput,
-            format!("{name}: not a regular file"),
+            format!("{}: not a regular file", path.display()),
         )
     };
     // Before opening: opening a named pipe waits for a writer.
@@ -70,14 +67,32 @@ pub fn read_limited(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
     if !file.metadata()?.is_file() {
         return Err(not_regular());
     }
+    Ok(file)
+}
+
+/// The error for a file longer than `max_bytes`.
+pub(crate) fn too_large(path: &Path, max_bytes: u64) -> std::io::Error {
+    std::io::Error::new(
+        ErrorKind::InvalidData,
+        format!(
+            "{}: larger than {} MB",
+            path.display(),
+            max_bytes.div_ceil(1 << 20)
+        ),
+    )
+}
+
+/// A file named from outside (by a sidecar, a preset or an agent), read
+/// whole. Only a regular file is opened (a folder, a named pipe or a device
+/// such as `/dev/zero` is refused, before any read that could hang), and
+/// more than `max_bytes` is an error, so an endless file can't fill memory.
+pub fn read_limited(path: &Path, max_bytes: u64) -> std::io::Result<Vec<u8>> {
+    let file = open_regular(path)?;
     let mut bytes = Vec::new();
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > max_bytes {
-        return Err(std::io::Error::new(
-            ErrorKind::InvalidData,
-            format!("{name}: larger than {} MB", max_bytes.div_ceil(1 << 20)),
-        ));
+        return Err(too_large(path, max_bytes));
     }
     Ok(bytes)
 }

@@ -50,9 +50,7 @@ pub fn inside(target: &Path) -> Option<String> {
     if !(amb_engine::raster::is_raster(&photo) || has_extension(&photo, "dng")) {
         return None;
     }
-    let bytes =
-        amb_presets::files::read_limited(&photo, amb_presets::limits::MAX_EMBEDDED_BYTES).ok()?;
-    let packet = amb_presets::find_embedded_xmp(&bytes)?;
+    let packet = &amb_presets::read_embedded_xmp(&photo).ok()??;
     let applied = amb_presets::Preset::parse_xmp(packet).is_ok_and(|p| p.already_applied());
     if applied {
         // The packet with no Camera Raw settings, and everything else in it.

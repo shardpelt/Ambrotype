@@ -114,20 +114,22 @@ const boxTipNow = () => (tipsOn("boxes") && Math.random() < BOX_TIP_CHANCE && ui
 
 // Empty boxes: now and then, a suggestion where the hint text is (the
 // search box and the library and hub filters ask for it each time
-// they open). Without `plain`, the box's own hint text is kept.
-function boxTip(input, plain = (input.dataset.plain ||= input.placeholder)) {
+// they open). `plain` is the English; without it, the box's own hint text is kept.
+function boxTip(input, plain = (input.dataset.plain ||= langEnglish(input.placeholder, LANG_SHOWN.get(input)?.placeholder))) {
   const tip = boxTipNow();
   input.placeholder = tip ? t("{text}… try “{feature}”", { text: t(plain), feature: tipWords(tip) }) : t(plain);
 }
 
-// An empty list's hint line: its plain text, and now and then a second line
+// An empty list's hint line: `plain` as `t` gave it (a second `t` would lose
+// its English for a switch of language), and now and then a second line
 // with a suggestion, chosen once per list so it stays as the list is redrawn.
 function emptyTip(list, plain) {
-  if (list.dataset.tip === undefined) {
+  if (list.dataset.suggest === undefined) {
     const tip = boxTipNow();
-    list.dataset.tip = tip ? t("Try: {feature}", { feature: tipWords(tip) }) : "";
+    list.dataset.suggest = tip ? tipWords(tip) : "";
   }
-  list.append(el("li", { class: "hint" }, t(plain), ...(list.dataset.tip ? [el("br"), list.dataset.tip] : [])));
+  const feature = list.dataset.suggest;
+  list.append(el("li", { class: "hint" }, plain, ...(feature ? [el("br"), t("Try: {feature}", { feature })] : [])));
 }
 
 function wireTips() {

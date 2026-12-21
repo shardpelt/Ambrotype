@@ -77,6 +77,17 @@ function langEnglish(now, saved) {
   return saved && saved.shown === now ? saved.en : now;
 }
 
+// How to make `now` again, when `t` made it: not for a text translateDom
+// showed itself (`saved`), but for one a script set over that. A text of
+// several lines (a tooltip of joined `t`s) is made again line by line.
+function langAgain(now, saved) {
+  if (saved?.shown === now) return undefined;
+  const lines = now.trim().split("\n");
+  const whole = LANG_MADE.get(now.trim());
+  if (whole || !lines.some((l) => LANG_MADE.has(l))) return whole;
+  return () => lines.map((l) => LANG_MADE.get(l)?.() ?? l).join("\n");
+}
+
 // Swap the text, `title`, `placeholder` and `aria-label` under `root` for the
 // language's, when its text is in the table, and back to English for a text
 // it isn't in (after a switch of language). A text `t` made is made again in
@@ -91,8 +102,9 @@ function translateDom(root) {
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     if (LANG_SKIP.has(n.parentElement?.tagName) || langOwn(n.parentElement)) continue;
-    const again = !LANG_SHOWN.has(n) && LANG_MADE.get(n.nodeValue.trim());
+    const again = langAgain(n.nodeValue, LANG_SHOWN.get(n));
     if (again) {
+      LANG_SHOWN.delete(n);
       const value = n.nodeValue.replace(/\S(?:[\s\S]*\S)?/, () => again());
       if (value !== n.nodeValue) n.nodeValue = value;
       continue;
@@ -109,8 +121,9 @@ function translateDom(root) {
     const saved = LANG_SHOWN.get(e) ?? {};
     for (const a of LANG_ATTRS) {
       if (!e.hasAttribute(a)) continue;
-      const again = !saved[a] && LANG_MADE.get(e.getAttribute(a).trim());
+      const again = langAgain(e.getAttribute(a), saved[a]);
       if (again) {
+        delete saved[a];
         e.setAttribute(a, again());
         continue;
       }

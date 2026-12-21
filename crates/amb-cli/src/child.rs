@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Runs a child `amb` for the MCP server with a time limit, so one stuck
-//! photo can't block the server's single thread for ever.
+//! photo can't block the server's worker for ever.
 
 use std::io::Read;
 use std::process::{Command, Output, Stdio};
@@ -54,6 +54,13 @@ pub(crate) fn run_child(mut cmd: Command, what: &str, limit: Duration) -> Result
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
+            Ok(None) if crate::mcp_calls::cancelled() => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "{what} was cancelled by the client; nothing was written"
+                ));
+            }
             Ok(None) if start.elapsed() >= limit => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -85,6 +92,18 @@ mod tests {
         let e = run_child(c, "sleep", Duration::from_millis(200)).unwrap_err();
         assert!(e.contains("was stopped"), "{e}");
         assert!(t.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn cancelled_child_is_killed() {
+        let t = Instant::now();
+        let mut c = Command::new("sleep");
+        c.arg("30");
+        let e = crate::mcp_calls::tests::as_cancelled(|| {
+            run_child(c, "sleep", Duration::from_secs(60)).unwrap_err()
+        });
+        assert!(e.contains("cancelled by the client"), "{e}");
+        assert!(t.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

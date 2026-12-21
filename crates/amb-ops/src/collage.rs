@@ -9,6 +9,7 @@ use amb_export::collage::{self, Canvas, Placement, Template};
 use amb_export::{ExportSettings, Format};
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Develops one photo (by path) to an upright picture.
 pub type Develop<'a> = dyn Fn(&str) -> Result<Image, String> + 'a;
@@ -33,6 +34,9 @@ pub struct Options<'a> {
     /// Number a single page too (`<stem>-001.<ext>`), as the editor does.
     pub always_number: bool,
     pub develop: Option<&'a Develop<'a>>,
+    /// Set to end after the photo under way: the page it is on isn't
+    /// written, the pages before it are kept.
+    pub stop: Option<&'a AtomicBool>,
 }
 
 impl Default for Options<'_> {
@@ -47,6 +51,7 @@ impl Default for Options<'_> {
             out: PathBuf::new(),
             always_number: false,
             develop: None,
+            stop: None,
         }
     }
 }
@@ -96,6 +101,7 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
         ..Report::default()
     };
     let mut done = 0;
+    let stopped = || opts.stop.is_some_and(|s| s.load(Ordering::Relaxed));
     for (i, page) in pages.iter().enumerate() {
         let file = if pages.len() == 1 && !opts.always_number {
             opts.out.clone()
@@ -107,6 +113,9 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
             let mut canvas = Canvas::new(template).map_err(|e| e.to_string())?;
             for (cell, photo) in page.iter().enumerate() {
                 let Some(p) = photo else { continue };
+                if stopped() {
+                    return Ok(false);
+                }
                 let img = develop(&opts.photos[*p])?;
                 canvas
                     .place(cell, &img, &Placement::default())
@@ -115,10 +124,12 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
                 progress(done, total);
             }
             amb_export::export(&canvas.image, &Default::default(), &opts.export, &file)
+                .map(|_| true)
                 .map_err(|e| format!("{}: {e}", file.display()))
         })();
         match made {
-            Ok(_) => report.pages.push(Page {
+            Ok(false) => break,
+            Ok(true) => report.pages.push(Page {
                 file,
                 width: template.width,
                 height: template.height,
@@ -224,6 +235,26 @@ mod tests {
         // Told once for the shape, once for the page that holds it.
         assert_eq!(r.errors, ["p0: unreadable", "p0: unreadable"]);
         assert_eq!(r.pages.len(), 1);
+        let _ = std::fs::remove_file(&r.pages[0].file);
+    }
+
+    #[test]
+    fn stop_keeps_the_pages_done_and_starts_no_other_photo() {
+        let n = collage::builtin_templates()[0].cells.len();
+        let stop = AtomicBool::new(false);
+        let calls = std::cell::Cell::new(0);
+        let develop = |p: &str| {
+            calls.set(calls.get() + 1);
+            // Pressed while the second page's first photo develops.
+            stop.store(calls.get() == n + 1, Ordering::Relaxed);
+            grey(p)
+        };
+        let mut o = opts(3 * n, &develop, "s.jpg");
+        o.stop = Some(&stop);
+        let r = run(&o, &|_, _| {}).unwrap();
+        assert!(n > 1, "the layout has a photo left on the page");
+        assert_eq!((r.pages.len(), calls.get()), (1, n + 1));
+        assert_eq!(r.errors, Vec::<String>::new());
         let _ = std::fs::remove_file(&r.pages[0].file);
     }
 

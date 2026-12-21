@@ -277,7 +277,9 @@ pub(crate) async fn export_collage_batch(
     };
     let lens = state.lens.clone();
     let slot = state.session.clone();
+    let running = jobs::COLLAGE.start()?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _running = running;
         save_open_edits(&slot)?;
         template.validate()?;
         let s = export_settings(&options)?;

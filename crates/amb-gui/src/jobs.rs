@@ -63,6 +63,7 @@ pub(crate) static EXPORT: Job = Job::new();
 pub(crate) static BATCH_EXPORT: Job = Job::new();
 pub(crate) static IMPORT: Job = Job::new();
 pub(crate) static PLACES: Job = Job::new();
+pub(crate) static COLLAGE: Job = Job::new();
 
 /// The job a page names (`stop_job`); only the kinds whose loops read the flag.
 pub(crate) fn stoppable(kind: &str) -> Option<&'static Job> {
@@ -70,6 +71,7 @@ pub(crate) fn stoppable(kind: &str) -> Option<&'static Job> {
         "duplicates" => Some(&DUPLICATES),
         "bursts" => Some(&BURSTS),
         "cleanup" => Some(&CLEANUP),
+        "collage" => Some(&COLLAGE),
         _ => None,
     }
 }

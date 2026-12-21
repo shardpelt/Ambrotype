@@ -7274,6 +7274,9 @@
  "Stop marking (nothing is changed)": [
   "index.html"
  ],
+ "Stopped": [
+  "collage/collage.js"
+ ],
  "Stopped before the end": [
   "library/safety.js"
  ],

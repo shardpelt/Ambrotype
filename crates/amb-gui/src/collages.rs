@@ -306,6 +306,7 @@ pub struct BatchPages {
 /// of the upright photo), each placed with the default fit; the pages are
 /// made by `amb_ops::collage::run`, as `amb collage` does.
 /// `progress(done, total)` is called after each photo, over all pages.
+/// Stop (`jobs::COLLAGE`) keeps the pages already written.
 /// `groups` (indexes into `photos`): one page per group instead of the
 /// photos in order (`amb_export::collage::group_pages`).
 pub fn render_batch(
@@ -338,6 +339,7 @@ pub fn render_batch(
             out: dir.join(format!("{stem}.{}", settings.format.extension())),
             always_number: true,
             develop: Some(&develop),
+            stop: Some(crate::jobs::COLLAGE.stop_flag()),
             ..Default::default()
         },
         progress,

@@ -743,8 +743,9 @@ pub(crate) async fn batch_export(
     .await?
 }
 
-/// Stop a running Find duplicates, Best in bursts or Clean up (`kind`: `duplicates`,
-/// `bursts` or `cleanup`); the job ends with "Stopped" after the photo under way.
+/// Stop a running Find duplicates, Best in bursts, Clean up or collage pages (`kind`: `duplicates`,
+/// `bursts`, `cleanup` or `collage`) after the photo under way. The first three end with "Stopped";
+/// collage pages already written are kept and reported.
 #[tauri::command]
 pub(crate) fn stop_job(kind: String) -> Res<()> {
     let job = jobs::stoppable(&kind).ok_or("that job can't be stopped")?;

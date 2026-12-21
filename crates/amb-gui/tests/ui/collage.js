@@ -83,3 +83,36 @@ await t.step("Removing a photo from the collage tray keeps the others' pictures"
   collage.dirty = false;
   closeCollage();
 });
+
+// Z1-62: Batch looks at every photo's shape before the first page; for a whole library that takes long.
+await t.step("Batch's button is a Stop while it measures the photos, and no page is made after it", async () => {
+  await collageFlow();
+  await t.until("the collage maker", () => $("collage-dialog").open && collage.templates.length);
+  setTray(Array.from({ length: 200 }, (_, i) => ({ path: `/nowhere/${i}.dng`, name: String(i) })));
+  const core = tauri.core;
+  let measured = 0;
+  let pages = 0;
+  const answers = {
+    thumbnail: async () => { measured++; await t.sleep(20); throw new Error("no such photo"); },
+    export_collage_batch: async () => { pages++; return null; },
+  };
+  tauri.core = { ...core, invoke: (c, args) => (Object.hasOwn(answers, c) ? answers[c](args) : core.invoke(c, args)) };
+  const button = $("col-batch");
+  const label = button.textContent;
+  try {
+    const run = exportBatch();
+    await t.until("a few measured", () => measured >= 8);
+    t.expect(!button.disabled && button.textContent === "Stop", `the button is a live Stop: ${button.textContent}`);
+    button.click();
+    await run;
+    t.expect(measured < 100 && pages === 0, `it stopped: ${measured} measured, ${pages} pages`);
+    t.expect(button.textContent === label && !button.disabled, `and the button is back: ${button.textContent}`);
+    await exportBatch();
+    t.expect(pages === 1, `the next run goes through: ${pages}`);
+  } finally {
+    tauri.core = core;
+  }
+  setTray([]);
+  collage.dirty = false;
+  closeCollage();
+});

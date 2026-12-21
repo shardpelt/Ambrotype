@@ -34,6 +34,7 @@ const collage = {
   gridCells: null,      // the grid cells before "Arrange freely", to go back to
   snap: { x: null, y: null }, // the guide lines (canvas px) a dragged frame holds to
   busy: false,
+  batch: "",            // "run" while Batch works, "stop" once its Stop was pressed
   trayRow: null,       // the tray's photoRow, made by renderTray
   trayGroupOf: new Map(), // path -> group number while grouped (renderTray)
   queue: loadQueue(3, (item) => trayLoadThumb(item)),
@@ -98,14 +99,30 @@ async function exportCollage() {
 async function exportBatch() {
   const photos = batchPhotos();
   if (!photos.length) return;
+  const button = $("col-batch");
+  const stop = () => { collage.batch = "stop"; };
+  collage.batch = "run";
   setBusy(true, t("Measuring photos…"));
+  // Before withStop's own listener, which lets no other run.
+  button.addEventListener("click", stop, true);
+  try {
+    await withStop(button, $("col-progress"), "collage", () => exportPages(photos));
+  } finally {
+    button.removeEventListener("click", stop, true);
+    collage.batch = "";
+    setBusy(false);
+  }
+}
+
+// Batch's work: the photos' shapes, then the pages. Stop ends either after the photos under way.
+async function exportPages(photos) {
   try {
     // The page planner matches photo shapes to cell shapes.
     let done = 0;
     const shapes = new Array(photos.length);
     const queue = photos.map((p, i) => [p, i]);
     const worker = async () => {
-      while (queue.length) {
+      while (queue.length && collage.batch === "run") {
         const [p, i] = queue.shift();
         try {
           const r = await smallSize(p.path);
@@ -117,6 +134,7 @@ async function exportBatch() {
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
+    if (collage.batch === "stop") return status(t("Stopped"));
     $("col-progress").textContent = t("Choose a folder…");
     const batch = await invoke("export_collage_batch", {
       template: templateForExport(),
@@ -135,8 +153,6 @@ async function exportBatch() {
     }
   } catch (e) {
     showError(e);
-  } finally {
-    setBusy(false);
   }
 }
 

@@ -383,14 +383,14 @@ function updateBatchNote() {
     const small = groups.length - pages;
     const left = small === 1 ? t("1 group has fewer than {per} photos and is left out.", { per }) : t("{n} groups have fewer than {per} photos and are left out.", { n: small, per });
     $("col-batch-note").textContent = t("{pages}, one per group: its best {per}.", { pages: plural(pages, "page"), per }) + (small ? ` ${left}` : "");
-    $("col-batch").disabled = !pages || collage.busy;
+    $("col-batch").disabled = !collage.batch && (!pages || collage.busy); // its Stop stays live
     return;
   }
   const pages = Math.ceil(n / per);
   $("col-batch-note").textContent = n
     ? t("{photos} → {pages} of {per} cells.", { photos: plural(n, "photo"), pages: plural(pages, "page"), per })
     : t("No photos to batch.");
-  $("col-batch").disabled = !n || collage.busy;
+  $("col-batch").disabled = !collage.batch && (!n || collage.busy);
 }
 
 function fillEmpty() {

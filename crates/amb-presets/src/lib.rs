@@ -10,6 +10,7 @@ pub mod ai_free;
 pub mod amount;
 pub mod color_grading;
 pub mod curve;
+mod embedded;
 pub mod files;
 pub mod limits;
 pub mod linked;
@@ -33,6 +34,7 @@ use std::path::Path;
 
 use serde::Serialize;
 
+pub use embedded::read_embedded_xmp;
 pub use value::{Value, curve_points};
 
 #[derive(Debug, thiserror::Error)]
@@ -159,6 +161,13 @@ impl Preset {
         } else {
             limits::MAX_EMBEDDED_BYTES
         };
+        // A big photo is searched in chunks for its packet, never read whole.
+        if !text_preset && std::fs::metadata(path)?.len() > limits::MAX_PRESET_BYTES {
+            return match read_embedded_xmp(path)? {
+                Some(packet) => Self::parse_xmp(&packet),
+                None => Err(Error::NotText),
+            };
+        }
         let bytes = files::read_limited(path, cap)?;
         if let Ok(text) = std::str::from_utf8(&bytes) {
             return Self::parse(text);
@@ -236,10 +245,13 @@ pub fn find_embedded_xmp(bytes: &[u8]) -> Option<&str> {
 
 /// The first XMP packet in `bytes`, by its `<x:xmpmeta` marker.
 fn first_packet(bytes: &[u8]) -> Option<&str> {
-    const START: &[u8] = b"<x:xmpmeta";
-    const END: &[u8] = b"</x:xmpmeta>";
-    let start = bytes.windows(START.len()).position(|w| w == START)?;
-    let len = bytes[start..].windows(END.len()).position(|w| w == END)? + END.len();
+    let start = bytes
+        .windows(embedded::START.len())
+        .position(|w| w == embedded::START)?;
+    let len = bytes[start..]
+        .windows(embedded::END.len())
+        .position(|w| w == embedded::END)?
+        + embedded::END.len();
     std::str::from_utf8(&bytes[start..start + len]).ok()
 }
 
@@ -442,5 +454,99 @@ mod tests {
             bytes[offset..offset + 4].copy_from_slice(&u32_of(u32::MAX - 4));
             assert_eq!(vibrance(&bytes), Some(12.0), "little endian: {little}");
         }
+    }
+
+    /// A temp file named for this process, holding `bytes`.
+    fn temp_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("amb-embedded-{name}-{}", std::process::id()));
+        std::fs::write(&p, bytes).unwrap();
+        p
+    }
+
+    const PACKET: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="7"/></rdf:RDF></x:xmpmeta>"#;
+
+    #[test]
+    fn read_embedded_xmp_matches_find_embedded_xmp() {
+        let mut jpeg = vec![0xffu8, 0xd8, 0x00];
+        jpeg.extend_from_slice(PACKET.as_bytes());
+        jpeg.extend_from_slice(&[0x00, 0xff]);
+        let p = temp_file("jpeg", &jpeg);
+        let got = read_embedded_xmp(&p).unwrap();
+        assert_eq!(got.as_deref(), find_embedded_xmp(&jpeg));
+        assert_eq!(got.as_deref(), Some(PACKET));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn a_packet_across_a_chunk_boundary_is_found() {
+        let mut bytes = vec![b'.'; 1 << 20];
+        bytes.truncate((1 << 20) - 3);
+        bytes.extend_from_slice(PACKET.as_bytes());
+        let p = temp_file("boundary", &bytes);
+        assert_eq!(read_embedded_xmp(&p).unwrap().as_deref(), Some(PACKET));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn a_tiffs_tag_wins_in_a_big_file() {
+        let (old, new) = (PACKET.replace("7", "1"), PACKET.replace("7", "2"));
+        // Header, a preview's older packet, filler past a chunk, the named
+        // packet, then the directory.
+        let mut bytes = b"II*\0".to_vec();
+        let new_at = 8 + old.len() + (3 << 20);
+        let directory = new_at + new.len();
+        bytes.extend((directory as u32).to_le_bytes());
+        bytes.extend(old.bytes());
+        bytes.resize(new_at, b'.');
+        bytes.extend(new.bytes());
+        bytes.extend(1u16.to_le_bytes());
+        for v in [700u16, 1] {
+            bytes.extend(v.to_le_bytes());
+        }
+        bytes.extend((new.len() as u32).to_le_bytes());
+        bytes.extend((new_at as u32).to_le_bytes());
+        bytes.extend(0u32.to_le_bytes());
+        let p = temp_file("tiff", &bytes);
+        let got = read_embedded_xmp(&p).unwrap();
+        assert_eq!(got.as_deref(), Some(new.as_str()));
+        assert_eq!(got.as_deref(), find_embedded_xmp(&bytes));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn an_open_or_too_big_packet_is_none() {
+        let p = temp_file("open", &PACKET.as_bytes()[..PACKET.len() - 4]);
+        assert_eq!(read_embedded_xmp(&p).unwrap(), None);
+        let mut big = b"<x:xmpmeta>".to_vec();
+        big.resize(limits::MAX_PACKET_BYTES as usize + 100, b' ');
+        big.extend_from_slice(b"</x:xmpmeta>");
+        std::fs::write(&p, &big).unwrap();
+        assert_eq!(read_embedded_xmp(&p).unwrap(), None);
+        // An edit with many brush strokes, past a preset's size, is kept.
+        big.clear();
+        big.extend_from_slice(b"<x:xmpmeta>");
+        big.resize(limits::MAX_PRESET_BYTES as usize + 100, b' ');
+        big.extend_from_slice(b"</x:xmpmeta>");
+        std::fs::write(&p, &big).unwrap();
+        let got = read_embedded_xmp(&p).unwrap();
+        assert!(got.is_some() && got.as_deref() == find_embedded_xmp(&big));
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn a_file_over_the_cap_is_refused_and_a_big_photo_reads() {
+        let p = temp_file("sparse", b"");
+        let f = std::fs::OpenOptions::new().write(true).open(&p).unwrap();
+        f.set_len(limits::MAX_EMBEDDED_BYTES + 1).unwrap();
+        assert!(read_embedded_xmp(&p).is_err());
+        assert!(Preset::from_path(&p).is_err());
+        let _ = std::fs::remove_file(&p);
+        // Over the preset size, so `from_path` takes the chunked way.
+        let mut big = vec![b'.'; limits::MAX_PRESET_BYTES as usize + 10];
+        big.extend_from_slice(PACKET.as_bytes());
+        let p = temp_file("bigjpg", &big);
+        let preset = Preset::from_path(&p).unwrap();
+        assert_eq!(preset.get("Vibrance").unwrap().as_f64(), Some(7.0));
+        let _ = std::fs::remove_file(&p);
     }
 }

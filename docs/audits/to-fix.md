@@ -464,7 +464,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-10 | Should | open | A test named "fall back to defaults" only checks that the output is finite | `crates/amb-engine/src/detail/tests.rs:619-638` | R25 |
 | Z1-11 | Should | open | No test pins `noise_reduction_reach` or `sharpening_reach` | `crates/amb-engine/src/detail/mod.rs:352-415` | R25 |
 | Z1-12 | Should | open | Decoders outside `decode.rs` run unguarded and uncapped | `crates/amb-export/src/watermark.rs:294` | R25 |
-| Z1-13 | Should | open | `MAX_EMBEDDED_BYTES` (1 GiB) is read whole into memory to find a packet of a few KB | `crates/amb-presets/src/limits.rs:38-40` | R25 |
+| Z1-13 | Should | fixed fd3180ca, 849669d9 | `MAX_EMBEDDED_BYTES` (1 GiB) is read whole into memory to find a packet of a few KB | `crates/amb-presets/src/limits.rs:38-40` | R25 |
 | Z1-14 | Nice | open | A shadowed `before` makes the "Detail 0" assertion compare with the wrong number | `crates/amb-engine/src/detail/tests.rs:775-797` | R25 |
 | Z1-15 | Nice | open | The 129-point LUT arithmetic in `limits.rs` is wrong, and the cap refuses real cubes | `crates/amb-presets/src/limits.rs:31-33` | R25 |
 | Z1-16 | Nice | open | `theme-css.js` has a dead guard and no precondition | `crates/amb-gui/tests/ui/theme-css.js:20-21` | R25 |

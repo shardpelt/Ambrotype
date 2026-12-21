@@ -78,6 +78,9 @@ const MIN_SIMILAR_VARIANCE: f32 = 0.0005;
 /// Alike pictures further apart in time than this (seconds) must be in the
 /// same folder to be grouped.
 const SIMILAR_WITHIN: i64 = 24 * 3600;
+/// A fingerprint whose rows differ by at most this many of its 64 bits is a
+/// smooth gradient's (see [`plain`]).
+const PLAIN_BITS: u32 = 4;
 
 /// The groups among `photos`, in time order. `progress(done, total)` is
 /// called as files are measured.
@@ -215,10 +218,14 @@ fn group(
             .as_deref()
             .and_then(crate::gpx::local_seconds)
     };
-    // Close in time, or shot into one folder.
+    // Close in time, or shot into one folder. Plain frames only when close
+    // in time: every sky or wall in a camera roll looks like the others.
     let near = |a: usize, b: usize| match (time(a), time(b)) {
         (Some(ta), Some(tb)) if (tb - ta).abs() <= SIMILAR_WITHIN => true,
-        _ => photos[a].parent() == photos[b].parent(),
+        _ => {
+            photos[a].parent() == photos[b].parent()
+                && ![a, b].iter().any(|&i| prints[i].dhash.is_some_and(plain))
+        }
     };
     let mut order: Vec<usize> = (0..n).filter(|&i| !copy[i]).collect();
     order.sort_by_cached_key(|&i| (time(i).unwrap_or(i64::MAX), photos[i].clone()));
@@ -404,6 +411,18 @@ pub(crate) fn grey_variance(grey: &image::GrayImage) -> f32 {
 /// (kept from before this was measured) counts as not blank.
 fn blank(p: &Print) -> bool {
     p.variance.is_some_and(|v| v < MIN_SIMILAR_VARIANCE)
+}
+
+/// The fingerprint of a frame that is only a smooth gradient (sky, a wall
+/// with vignetting): each of its 8 rows is about the same, whatever the photo.
+fn plain(dhash: u64) -> bool {
+    let differ: u32 = (0..8)
+        .map(|column| {
+            let ones = (dhash >> column & 0x0101_0101_0101_0101).count_ones();
+            ones.min(8 - ones)
+        })
+        .sum();
+    differ <= PLAIN_BITS
 }
 
 /// A JPEG (such as a cached thumbnail) as a picture.
@@ -784,10 +803,9 @@ mod tests {
     /// Z1-52 (review 4): a plain frame with a smooth gradient (sky, a wall
     /// with vignetting) spreads well past `MIN_SIMILAR_VARIANCE`, and its
     /// fingerprint is the same as every other such frame's. In one folder
-    /// (a phone's camera roll, a folder a year) frames months apart are
-    /// one "similar" group again.
+    /// (a phone's camera roll, a folder a year) frames months apart were
+    /// one "similar" group.
     #[test]
-    #[ignore = "Z1-52: fails until plain gradient frames are left out of similar"]
     fn plain_frames_months_apart_in_one_folder_are_not_similar() {
         let sky = |top: u32, bottom: u32| {
             image::GrayImage::from_fn(256, 170, |_, y| {
@@ -823,5 +841,24 @@ mod tests {
         assert!(prints.iter().all(|p| !blank(p)), "{prints:?}");
         let groups = group(&photos, &records, &prints, &[1; 4], Options::default());
         assert!(groups.is_empty(), "{groups:?}");
+        // Taken minutes apart they still are: one scene, shot twice.
+        let same_day = vec![
+            record("2026-01-05 10:00:00", 0),
+            record("2026-01-05 10:05:00", 0),
+        ];
+        let groups = group(
+            &photos[..2],
+            &same_day,
+            &prints[..2],
+            &[1; 2],
+            Options::default(),
+        );
+        assert_eq!(groups.len(), 1, "{groups:?}");
+        // A picture with things in it isn't plain.
+        let chart = image::GrayImage::from_fn(60, 40, |x, y| {
+            let c = amb_testkit::patterns::COLORCHECKER_SRGB8[((y / 10) * 6 + x / 10) as usize];
+            image::Luma([((u32::from(c[0]) + u32::from(c[1]) + u32::from(c[2])) / 3) as u8])
+        });
+        assert!(!plain(dhash(&chart)));
     }
 }

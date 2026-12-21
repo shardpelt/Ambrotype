@@ -10,15 +10,9 @@ pub(crate) fn catalog(
     options: &BTreeMap<&str, &str>,
     json: bool,
 ) -> Result<(), String> {
-    use amb_library::catalog::{self, Catalog, Query};
-    let path = match options.get("--catalog") {
-        Some(p) => PathBuf::from(p),
-        None => catalog::default_path().ok_or("no config folder: give --catalog FILE")?,
-    };
-    let cat = Catalog::open(&path)?;
-    if let Some(line) = cat.damaged_notice() {
-        eprintln!("{line}");
-    }
+    use amb_library::catalog::Query;
+    let path = crate::organise::catalog_path(options)?;
+    let cat = crate::organise::open_catalog_at(&path)?;
     match args {
         ["scan", dirs @ ..] if !dirs.is_empty() => {
             // Absolute, as the editor keeps them.
@@ -597,9 +591,9 @@ pub(crate) fn insights(
     use amb_library::insights;
     let photos = crate::organise::photos(places)?;
     let records = match options.get("--catalog") {
-        Some(p) => amb_library::catalog::Catalog::open(Path::new(p))?.records(&photos),
+        Some(p) => crate::organise::open_catalog_at(Path::new(p))?.records(&photos),
         None => match amb_library::catalog::default_path() {
-            Some(p) => amb_library::catalog::Catalog::open(&p)?.records(&photos),
+            Some(p) => crate::organise::open_catalog_at(&p)?.records(&photos),
             None => photos
                 .iter()
                 .map(|p| amb_library::catalog::read(p))

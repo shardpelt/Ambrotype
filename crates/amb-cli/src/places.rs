@@ -3,7 +3,7 @@
 //! guessed from the photos that have a place (`--guess`), and the names of
 //! the places (`--names`, from OpenStreetMap, only when asked).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::organise::{Options, photos, report_errors};
 use crate::print_json;
@@ -79,12 +79,7 @@ fn guess_places(
     };
     let within = number("--within", 30.0)?;
     let clock = number("--clock", 0.0)?;
-    let cat = match options.get("--catalog") {
-        Some(p) => amb_library::catalog::Catalog::open(Path::new(p))?,
-        None => amb_library::catalog::Catalog::open(
-            &amb_library::catalog::default_path().ok_or("no config folder: give --catalog FILE")?,
-        )?,
-    };
+    let cat = crate::organise::open_catalog(options)?;
     let records = cat.records(&photos);
     let model = crate::models::models_dir()
         .ok()

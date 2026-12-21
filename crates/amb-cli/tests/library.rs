@@ -448,3 +448,32 @@ fn import_can_move_and_pick_photos() {
     assert!(!lib.has("p/IMG_1.dng") && !lib.has("p/IMG_3.dng"));
     assert!(lib.has("p/IMG_2.dng"));
 }
+
+#[test]
+fn a_damaged_catalogue_is_said_by_every_command_that_reads_it() {
+    let lib = Lib::new("damaged");
+    for args in [
+        &["duplicates", "p"][..],
+        &["insights", "p"],
+        &["place", "p", "--guess"],
+        &["catalog", "find"],
+    ] {
+        std::fs::write(
+            lib.dir.join("catalog.sqlite"),
+            "not a database, ".repeat(100),
+        )
+        .unwrap();
+        let out = launch::amb()
+            .args(args)
+            .args(["--catalog", "catalog.sqlite"])
+            .current_dir(&lib.dir)
+            .env("XDG_CONFIG_HOME", lib.dir.join("config"))
+            .env("HOME", &lib.dir)
+            .env("APPDATA", lib.dir.join("config"))
+            .output()
+            .expect("amb runs");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{args:?}: {err}");
+        assert!(err.contains("The catalogue was damaged"), "{args:?}: {err}");
+    }
+}

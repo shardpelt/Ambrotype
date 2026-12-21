@@ -195,8 +195,8 @@ async function hubFlow(initial = "all") {
   const same = () => mine === hubOpen.seq;
   const status = (text, error = false) => {
     if (!same()) return;
-    $("hub-status").textContent = text;
-    $("hub-status").classList.toggle("error", error);
+    if (error) lineError($("hub-status"), text);
+    else $("hub-status").textContent = text;
   };
 
   function render() {
@@ -267,7 +267,7 @@ async function hubFlow(initial = "all") {
               }
               e.update = false;
             } catch (err) {
-              status(String(err), true);
+              status(err, true);
             }
             render();
           });
@@ -316,7 +316,7 @@ async function hubFlow(initial = "all") {
       $("hub-link").value = "";
       status(t('Installed and using "{name}". Appearance (Ctrl+L) switches back.', { name: findLook(r.kind, r.id)?.name ?? r.id }));
     } catch (err) {
-      status(String(err), true);
+      status(err, true);
     }
     $("hub-link-install").disabled = false;
   };

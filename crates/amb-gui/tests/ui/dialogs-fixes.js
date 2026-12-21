@@ -104,6 +104,17 @@ await t.step("Enter in the Hub's search box keeps the Hub open", async () => {
   } finally { restore(); }
 });
 
+await t.step("a Hub that can't be reached says so in a line-error line", async () => {
+  const restore = stubCommands({ hub_browse: () => Promise.reject("offline") });
+  try {
+    const flow = hubFlow();
+    await t.until("the line", () => $("hub-status").classList.contains("line-error"));
+    t.expect($("hub-status").textContent.includes("offline"), `says why: ${$("hub-status").textContent}`);
+    $("hub-dialog").close();
+    await flow;
+  } finally { restore(); }
+}, { expectError: /offline/ });
+
 await t.step("a Hub answer that comes after a close and reopen is dropped", async () => {
   let release;
   const held = new Promise((r) => (release = r));

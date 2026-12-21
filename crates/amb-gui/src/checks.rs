@@ -179,6 +179,8 @@ const LOCAL_STORAGE_LIMIT: usize = 0;
 const CREATE_ELEMENT_LIMIT: usize = 0;
 const RETURN_VALUE_LIMIT: usize = 0;
 const LINE_ERROR_LIMIT: usize = 0;
+// Comparisons and toasts that still spell out `String(e)`; an error line takes the error itself.
+const STRING_ERROR_LIMIT: usize = 7;
 
 #[test]
 fn old_idioms_may_only_fall() {
@@ -251,6 +253,12 @@ fn old_idioms_may_only_fall() {
                 + count(".textContent = tError(", "core/core.js"),
             LINE_ERROR_LIMIT,
             "`lineError`",
+        ),
+        (
+            "String(e) / String(err) outside core/core.js",
+            count("String(e)", "core/core.js") + count("String(err)", "core/core.js"),
+            STRING_ERROR_LIMIT,
+            "`lineError` or `showError`, which take the error itself",
         ),
     ];
     let mut problems = Vec::new();

@@ -186,7 +186,7 @@ async function askAssistant() {
     }
     assistantStatus();
   } catch (e) {
-    assistantMessage("app", String(e));
+    lineError(assistantMessage("app", ""), e);
     assistantStatus();
   } finally {
     asst.busy = false;

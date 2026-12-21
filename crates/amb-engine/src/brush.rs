@@ -93,6 +93,15 @@ fn kernel(rho2: f32, half_m: f32, n: f32) -> f32 {
     (1.0 - rho2.powf(half_m)).max(0.0).powf(n)
 }
 
+/// What `strokes` stamp in all, in frames.
+pub fn area(strokes: &[Stroke]) -> f64 {
+    strokes
+        .iter()
+        .flat_map(|s| &s.dabs)
+        .map(|d| masks::dab_area(d.radius))
+        .sum()
+}
+
 /// Read one `Mask/Paint` entry. `density` overrides its `MaskValue` (erasing
 /// strokes stamp at full strength).
 pub fn stroke(entry: &BTreeMap<String, Value>, density: f64, erase: bool) -> Stroke {

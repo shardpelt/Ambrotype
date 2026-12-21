@@ -23,6 +23,13 @@ pub const MAX_MASK_PARTS: usize = 64;
 /// past an edit of 25 masks with a few parts each.
 pub const MAX_MASK_PASSES: usize = 256;
 
+/// Most area the brush strokes of one edit's masks may stamp together, and
+/// those of its spots, in frames (see `masks::dab_area`). A count alone
+/// doesn't bound the work: a dab may cover the whole photo, about 12 ms at
+/// preview size on 4 cores, so this is about a minute. A thousand strokes
+/// across the photo with a brush a fifth of its width come to about 2,000.
+pub const MAX_BRUSH_AREA: f64 = 5_000.0;
+
 /// Most corners one polygon mask may have. Every pixel tests every edge.
 pub const MAX_POLYGON_POINTS: usize = 2_000;
 

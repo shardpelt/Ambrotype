@@ -41,7 +41,7 @@ pub const ADD_KINDS: &[&str] = &[
 ];
 
 pub(crate) use amb_presets::limits::{
-    MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_DABS, MAX_MASK_PARTS, MAX_MASK_PASSES,
+    MAX_BRUSH_AREA, MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_DABS, MAX_MASK_PARTS, MAX_MASK_PASSES,
     MAX_POLYGON_POINTS,
 };
 
@@ -82,6 +82,33 @@ fn room_for_parts(list: &[Value], adding: usize) -> Result<(), Error> {
         return Err(invalid(
             "mask",
             format!("an edit's masks may have at most {MAX_MASK_PASSES} parts in all"),
+        ));
+    }
+    Ok(())
+}
+
+/// `adding` more painted frames keep all the brushes under
+/// [`MAX_BRUSH_AREA`]: past it a render leaves the mask out.
+fn room_for_paint(list: &[Value], adding: f64) -> Result<(), Error> {
+    let entries = list.iter().flat_map(|v| match v {
+        Value::Struct(c) => masks::components(c),
+        _ => &[],
+    });
+    let used: f64 = entries
+        .filter_map(|v| match v {
+            Value::Struct(e) => Some(masks::brush_strokes(&[e])),
+            _ => None,
+        })
+        .flatten()
+        .map(|s| match s.get("Dabs") {
+            Some(Value::Seq(d)) => masks::dabs_area(d, masks::num(s, "Radius").unwrap_or(0.05)),
+            _ => 0.0,
+        })
+        .sum();
+    if used + adding > MAX_BRUSH_AREA {
+        return Err(invalid(
+            "mask",
+            "this photo's brush masks hold as many strokes as an edit may; remove one, or use a gradient for a large area",
         ));
     }
     Ok(())
@@ -421,6 +448,7 @@ pub fn paint(
     };
 
     let mut list = corrections(next);
+    room_for_paint(&list, masks::dabs_area(&tokens, size))?;
     let index = mask.unwrap_or(list.len());
     if mask.is_none() {
         room_for_mask(&list)?;

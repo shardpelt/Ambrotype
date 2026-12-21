@@ -37,7 +37,7 @@ mod source;
 #[cfg(test)]
 mod tests;
 
-use amb_presets::limits::MAX_SPOTS;
+use amb_presets::limits::{MAX_BRUSH_AREA, MAX_SPOTS};
 use heal::{heal_one, search_offset};
 pub use inpaint::{INPAINT_SIZE, Inpainter, set_inpainter};
 use inpaint::{fill_one, inpainter};
@@ -86,6 +86,7 @@ impl Spots {
             return (out, notes);
         }
         let mut synthesised = 0;
+        let mut painted = 0.0;
         for item in retouch::areas(settings).iter().take(MAX_SPOTS) {
             let Value::Struct(a) = item else { continue };
             let Some(kind) = SpotKind::of(a) else {
@@ -107,6 +108,14 @@ impl Spots {
                     if strokes.is_empty() {
                         continue;
                     }
+                    let area = brush::area(&strokes);
+                    if painted + area > MAX_BRUSH_AREA {
+                        notes.push(format!(
+                            "{RETOUCH_TAG}: spots with more brush strokes than one edit may hold are left out"
+                        ));
+                        continue;
+                    }
+                    painted += area;
                     SpotShape::Brush(strokes)
                 }
             };

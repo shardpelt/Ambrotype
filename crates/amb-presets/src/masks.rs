@@ -549,6 +549,26 @@ pub fn parse_dab_token(s: &str) -> Option<DabToken> {
     Some(t)
 }
 
+/// The part of the frame one dab of `radius` (in frame widths) stamps: its
+/// square, a whole frame at most.
+pub fn dab_area(radius: f64) -> f64 {
+    (4.0 * radius * radius).min(1.0)
+}
+
+/// What a stroke's `Dabs` stamp in all, in frames. `radius` is the stroke's,
+/// until an `r` token changes it.
+pub fn dabs_area(tokens: &[Value], mut radius: f64) -> f64 {
+    let mut area = 0.0;
+    for t in tokens.iter().filter_map(Value::as_str) {
+        match parse_dab_token(t) {
+            Some(DabToken::Radius(r)) => radius = r,
+            Some(DabToken::Dab(..)) => area += dab_area(radius),
+            _ => {}
+        }
+    }
+    area
+}
+
 /// One brush dab, `"d x y"`, in image fractions.
 pub fn parse_dab(s: &str) -> Option<(f64, f64)> {
     match parse_dab_token(s)? {

@@ -28,7 +28,8 @@ use std::sync::{Arc, Mutex};
 
 use amb_presets::Value;
 use amb_presets::limits::{
-    MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_MASK_PARTS, MAX_MASK_PASSES, MAX_POLYGON_POINTS,
+    MAX_BRUSH_AREA, MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_MASK_PARTS, MAX_MASK_PASSES,
+    MAX_POLYGON_POINTS,
 };
 use amb_presets::masks::{
     self, Combination, LEGACY_TAGS, MASK_ENABLE_TAG, MASK_TAG, MaskKind, Mode, flag, num,
@@ -516,6 +517,7 @@ impl Masks {
             .chain(LEGACY_TAGS)
             .filter(|(tag, enable)| enabled(enable) && settings.contains_key(*tag));
         let mut passes = 0;
+        let mut painted = 0.0;
         for (tag, _) in lists {
             let Some(Value::Seq(items)) = settings.get(tag) else {
                 continue;
@@ -541,8 +543,16 @@ impl Masks {
                     }
                     continue;
                 }
-                passes += parts;
                 let mut correction = read_correction(tag, c, &mut notes);
+                let area = correction.brush_area();
+                if painted + area > MAX_BRUSH_AREA {
+                    notes.push(format!(
+                        "{tag}: masks with more brush strokes than one edit may hold are left out"
+                    ));
+                    continue;
+                }
+                passes += parts;
+                painted += area;
                 correction.index = (tag == MASK_TAG).then_some(i);
                 out.corrections.push(correction);
             }
@@ -604,6 +614,19 @@ impl Masks {
         self.corrections.iter().any(|c| {
             c.parts.iter().any(|p| f(&p.shape)) || c.range.as_ref().is_some_and(|(s, _)| f(s))
         })
+    }
+}
+
+impl Correction {
+    /// What its brushes stamp in all, in frames.
+    fn brush_area(&self) -> f64 {
+        self.parts
+            .iter()
+            .map(|p| match &p.shape {
+                Shape::Brush(strokes) => brush::area(strokes),
+                _ => 0.0,
+            })
+            .sum()
     }
 }
 

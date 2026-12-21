@@ -369,3 +369,28 @@ fn a_spot_on_a_one_pixel_picture() {
         );
     }
 }
+
+#[test]
+fn brushed_spots_past_the_paint_budget_are_left_out() {
+    let spot = |dabs: usize| {
+        let mut a = area("heal", 0.5, 0.5, 0.1, Some((0.2, 0.2)));
+        let stroke: BTreeMap<String, Value> = [
+            ("What".to_string(), text("Mask/Paint")),
+            ("Radius".to_string(), text("0.5")),
+            (
+                "Dabs".to_string(),
+                Value::Seq(vec![text("d 0.5 0.5"); dabs]),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        if let Value::Struct(m) = &mut a {
+            m.insert("Masks".into(), Value::Seq(vec![Value::Struct(stroke)]));
+        }
+        a
+    };
+    let cap = MAX_BRUSH_AREA as usize;
+    let (s, notes) = Spots::from_settings(&settings(vec![spot(cap + 1), spot(cap), spot(1)]));
+    assert_eq!(s.spots.len(), 1);
+    assert!(notes.iter().any(|n| n.contains("left out")), "{notes:?}");
+}

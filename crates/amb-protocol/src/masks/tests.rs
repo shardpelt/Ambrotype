@@ -622,3 +622,19 @@ fn set_param_cannot_write_the_mask_or_spot_lists() {
         assert!(e.to_string().contains("their own commands"), "{e}");
     }
 }
+
+#[test]
+fn a_brush_past_the_paint_budget_is_refused() {
+    // 5,000 full-frame dabs fill the budget; one more stroke is refused and
+    // changes nothing, rather than making the whole mask vanish from a render.
+    let dabs = vec![[0.5, 0.5, 0.5]; MAX_BRUSH_AREA as usize];
+    let mut stroke = stroke_of(&[]);
+    stroke.dabs = Some(&dabs);
+    let mut s = BTreeMap::new();
+    paint(&mut s, None, None, None, &stroke, &mut Vec::new()).unwrap();
+    let before = s.clone();
+    let more = stroke_of(&[[0.5, 0.5]]);
+    let e = paint(&mut s, Some(0), Some(0), None, &more, &mut Vec::new()).unwrap_err();
+    assert!(e.to_string().contains("as many strokes"), "{e}");
+    assert_eq!(s, before);
+}

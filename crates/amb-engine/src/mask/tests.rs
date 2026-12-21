@@ -1013,3 +1013,31 @@ fn empty_masks_24mp_timing() {
     );
     eprintln!("5 empty masks 24MP: {:?}", t.elapsed());
 }
+
+#[test]
+fn a_mask_past_the_brush_budget_is_left_out_whole() {
+    let brush = |strokes: usize, dabs: usize| {
+        let stroke = st(&[
+            ("What", text("Mask/Paint")),
+            ("MaskSyncID", text("S")),
+            ("MaskValue", text("1")),
+            ("Radius", text("0.5")),
+            ("Dabs", Value::Seq(vec![text("d 0.5 0.5"); dabs])),
+        ]);
+        correction(vec![stroke; strokes])
+    };
+    // One part of many strokes, each far under a stroke's own cap: past the
+    // budget by one full-frame dab. A smaller mask after it still fits.
+    let full = MAX_BRUSH_AREA as usize / 100;
+    let mut past = brush(full, 100);
+    if let Value::Struct(c) = &mut past
+        && let Some(Value::Seq(parts)) = c.get_mut("CorrectionMasks")
+        && let Value::Struct(one) = brush(1, 1)
+    {
+        parts.extend(masks::components(&one).iter().cloned());
+    }
+    let (m, notes) = Masks::from_settings(&settings(vec![past, brush(full, 100)]));
+    assert_eq!(m.corrections.len(), 1);
+    assert_eq!(m.corrections[0].index, Some(1));
+    assert!(notes.iter().any(|n| n.contains("left out")), "{notes:?}");
+}

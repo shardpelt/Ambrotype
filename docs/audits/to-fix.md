@@ -455,7 +455,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-1 | Must | fixed bf4d1fd7 | `raw_size` decodes a whole DNG before the size check, so "checked before decoding" is false for DNG | `crates/amb-engine/src/raw/preview.rs:32-49` | R25 |
 | Z1-2 | Must | fixed d458aea7 | The new preset size cap is bypassed: `from_path` reads the whole file first, with no limit | `crates/amb-presets/src/lib.rs:136-139` | R25 |
 | Z1-3 | Must | fixed b34bd0fa | The mask caps multiply into gigabytes and hours | `crates/amb-presets/src/limits.rs:9-15,22` | R25 |
-| Z1-4 | Should | open | The 400-million-pixel decode cap is too high for what the loader then allocates | `crates/amb-engine/src/decode.rs:13-17` | R25 |
+| Z1-4 | Should | partly fixed 9b3b89f7: the pixels are made linear in place, with no second full-size copy (peak not measured). Left: the cap itself, for the owner (about 150 M protects memory, but panoramas and scans past it would no longer open), and a lower one for thumbnails | The 400-million-pixel decode cap is too high for what the loader then allocates | `crates/amb-engine/src/decode.rs:13-17` | R25 |
 | Z1-5 | Should | open | The guard reader drops production code after a `#[cfg(test)]` item with no `;` and no brace on its first line | `crates/amb-cli/tests/common/mod.rs:113-133` | R25 |
 | Z1-6 | Should | open | `quiet` in JS mode reads a `//` inside a regex as a comment, so a function's length is measured wrongly | `crates/amb-cli/tests/common/mod.rs:50-52` | R25 |
 | Z1-7 | Should | open | `MAX_DABS`, `MAX_EFFECTS`, `MAX_POLYGON_POINTS` and `MAX_COLOR_SAMPLES` have no test past the cap in the engine | `crates/amb-engine/src/brush.rs:116` | R25 |

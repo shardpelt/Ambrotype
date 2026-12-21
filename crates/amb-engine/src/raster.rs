@@ -30,6 +30,20 @@ pub fn is_raster(path: &Path) -> bool {
         .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
+/// A rendered image's width and height, from its header.
+pub fn size(path: &Path) -> Option<(usize, usize)> {
+    guarded("picture", || {
+        let reader = image::ImageReader::open(path).map_err(|e| Error::Decode(e.to_string()))?;
+        let size = reader
+            .with_guessed_format()
+            .map_err(|e| Error::Decode(e.to_string()))?
+            .into_dimensions();
+        size.map_err(|e| Error::Decode(e.to_string()))
+    })
+    .ok()
+    .map(|(w, h)| (w as usize, h as usize))
+}
+
 pub fn load(path: &Path) -> Result<CameraImage, Error> {
     guarded("picture", || load_unguarded(path))
 }

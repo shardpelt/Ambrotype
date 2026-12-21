@@ -30,9 +30,14 @@ const FRAME_BYTES_PER_PIXEL: u64 = 12;
 /// [`MAX_MERGE_BYTES`]; only the files' headers are read.
 fn check_frames_fit(photos: &[PathBuf]) -> Result<(), String> {
     frames_fit(
-        photos
-            .iter()
-            .map(|p| amb_engine::raw::raw_size(&amb_engine::source_path(p))),
+        photos.iter().map(|p| {
+            let source = amb_engine::source_path(p);
+            if amb_engine::raster::is_raster(&source) {
+                amb_engine::raster::size(&source)
+            } else {
+                amb_engine::raw::raw_size(&source)
+            }
+        }),
         photos.len(),
     )
 }
@@ -42,9 +47,7 @@ fn frames_fit(
     sizes: impl Iterator<Item = Option<(usize, usize)>>,
     count: usize,
 ) -> Result<(), String> {
-    // shortcut: a photo whose size can't be read counts nothing; it fails at
-    // load anyway, or is a small rendered image. Revisit if rendered images
-    // become big merge inputs.
+    // A photo whose size can't be read counts nothing: it fails at load.
     let total = sizes.flatten().fold(0u64, |acc, (w, h)| {
         let pixels = (w as u64).saturating_mul(h as u64);
         acc.saturating_add(pixels.saturating_mul(FRAME_BYTES_PER_PIXEL))
@@ -412,6 +415,19 @@ mod tests {
         assert!(frames_fit(few.into_iter(), 3).is_ok());
         // Sizes that overflow are refused, not wrapped.
         assert!(frames_fit([Some((usize::MAX, usize::MAX))].into_iter(), 1).is_err());
+    }
+
+    #[test]
+    fn rendered_images_count_in_the_memory_cap() {
+        let dir = std::env::temp_dir().join(format!("amb-merge-fit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("scan.png");
+        image::GrayImage::new(4_000, 4_000).save(&photo).unwrap();
+        // 16 MP each: 40 are 7.2 GiB, 50 are 8.9 GiB.
+        assert!(check_frames_fit(&vec![photo.clone(); 40]).is_ok());
+        let e = check_frames_fit(&vec![photo; 50]).unwrap_err();
+        assert!(e.contains("about 9 GB"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

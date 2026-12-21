@@ -49,13 +49,14 @@ fn load_unguarded(path: &Path) -> Result<CameraImage, Error> {
         .unwrap_or_else(icc::srgb);
     let image = image::DynamicImage::from_decoder(decoder).map_err(decode)?;
     let (width, height) = (image.width() as usize, image.height() as usize);
-    let encoded = image.into_rgb32f();
+    // Made linear in place: a second copy is gigabytes for a big panorama.
+    let mut rgb = image.into_rgb32f().into_raw();
     let luts = profile.curves.clone().map(|c| Lut::new(&c));
-    let rgb: Vec<f32> = encoded
-        .as_raw()
-        .chunks_exact(3)
-        .flat_map(|p| [luts[0].get(p[0]), luts[1].get(p[1]), luts[2].get(p[2])])
-        .collect();
+    for p in rgb.chunks_exact_mut(3) {
+        for (v, lut) in p.iter_mut().zip(&luts) {
+            *v = lut.get(*v);
+        }
+    }
 
     let (shot, metadata) = read_metadata(path).unwrap_or_else(|_| {
         let none = PhotoMetadata {

@@ -134,7 +134,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S5-12 | Nice | open | A 32-bit TIFF export copies the whole picture twice | `lib.rs:439` | R6 |
 | S6-1 | Must | fixed 2026-12-01 (91309eb) | The export tool can overwrite the original photo | `crates/amb-cli/src/mcp.rs:609-634` | R7 |
 | S6-2 | Must | fixed 2026-12-01 (e03a7e4) | `list_photos` has no limit, so a big folder breaks it | `crates/amb-cli/src/mcp.rs:636-685` | R7 |
-| S6-3 | Must | fixed 5494bbd, 08fde9bf: calls run on up to 4 workers; `notifications/cancelled` stops a child and an edit before it writes | A slow tool call blocks the whole server, and a call the client gave up on still writes later | `crates/amb-cli/src/mcp.rs:34-57` | R7 |
+| S6-3 | Must | fixed 5494bbd, 08fde9bf, cf01f4cc: calls run on up to 4 workers, those on one photo in order; `notifications/cancelled` stops a child and an edit before it writes | A slow tool call blocks the whole server, and a call the client gave up on still writes later | `crates/amb-cli/src/mcp.rs:34-57` | R7 |
 | S6-4 | Must | fixed 2026-12-01 (d5d3704, 12accda) | `--dry-run` is accepted by every command, and many that write ignore it | `crates/amb-cli/src/main.rs:117-129` | R7 |
 | S6-5 | Must | fixed 2026-12-01 (346413f) | AI-free switched on after `amb mcp` started is not seen | `crates/amb-cli/src/main.rs:104` | R7 |
 | S6-6 | Should | fixed 1cfd6ed | MCP can read or write any path on the disk | `crates/amb-cli/src/mcp.rs:317-323` | R7 |

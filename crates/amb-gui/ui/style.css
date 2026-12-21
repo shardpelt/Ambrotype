@@ -600,7 +600,6 @@ kbd { display: inline-flex; align-items: center; gap: 4px; font: inherit; font-s
 .hub-link { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--muted); }
 .hub-link input { flex: 1; }
 .hub-status { min-height: 18px; margin: 8px 0 0; font-size: 12px; color: var(--muted); }
-.hub-status.error { color: var(--danger); }
 /* An error in a dialog's own line (lineError in core/core.js); the UI tests watch for text in it. */
 .line-error { color: var(--danger); }
 #hub-address { word-break: break-all; }

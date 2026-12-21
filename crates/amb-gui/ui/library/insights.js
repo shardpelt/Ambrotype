@@ -111,7 +111,9 @@ async function renderInsights(box) {
     try {
       insights.fields = await invoke("insights_fields");
     } catch (e) {
-      box.replaceChildren(el("p", { class: "hint browse-empty" }, String(e)));
+      const p = el("p", { class: "hint browse-empty" });
+      box.replaceChildren(p);
+      lineError(p, e);
       return;
     }
     if (cull.view !== "insights") return;
@@ -258,7 +260,7 @@ async function insightNotes(photos, box) {
     const send = photos.map((p) => ({ captured: p.captured, camera: p.camera, lens: p.lens, iso: p.iso, aperture: p.aperture, shutter: p.shutter, focal: p.focal, rating: p.rating ?? null, flag: p.flag ?? null }));
     insights.pending = invoke("insights_advice", { photos: send }).then(
       (n) => { if (insights.notesOf === key) insights.notes = n; },
-      (e) => { if (insights.notesOf === key) insights.notes = { summary: null, advice: [], gear: [], challenges: [], error: String(e) }; },
+      (e) => { if (insights.notesOf === key) insights.notes = { summary: null, advice: [], gear: [], challenges: [], error: e }; },
     );
   }
   // A second draw of the same set waits for the call in flight and fills its own box.
@@ -280,7 +282,12 @@ async function insightNotes(photos, box) {
   // The summary leads: a heading and its one paragraph.
   const lead = n.summary && el("section", { class: "in-card in-advice in-summary" }, el("h4", {}, t("What the numbers say you shoot")), el("p", {}, n.summary.text));
   box.replaceChildren(...[lead, part(tKey("What it suggests"), n.advice, "in-suggest"), part(tKey("Gear to think about"), n.gear, "in-gear"), part(tKey("Try this week"), n.challenges, "in-try")].filter(Boolean));
-  if (!box.children.length) box.append(el("p", { class: "hint" }, n.error ?? t("Advice and challenges come with 20 or more photos that say how they were shot.")));
+  if (!box.children.length) {
+    const p = el("p", { class: "hint" });
+    box.append(p);
+    if (n.error != null) lineError(p, n.error);
+    else p.textContent = t("Advice and challenges come with 20 or more photos that say how they were shot.");
+  }
 }
 
 // The most common aperture, focal length, shutter and ISO, together.

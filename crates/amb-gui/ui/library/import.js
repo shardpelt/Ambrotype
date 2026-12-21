@@ -254,12 +254,12 @@ async function importStart() {
         await invoke("import_eject", { source });
         toast(t("The card can be taken out"));
       } catch (e) {
-        again = t(String(e));
+        again = e;
         againBad = true;
       }
     }
   } catch (e) {
-    again = t(String(e));
+    again = e;
     againBad = true;
     showError(e);
   } finally {

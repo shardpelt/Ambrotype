@@ -252,6 +252,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_sidecar_that_is_away_is_never_replaced() {
+        let dir = folder("away");
+        let (photo, sidecar) = (dir.join("x.nef"), dir.join("x.xmp"));
+        std::fs::write(&photo, b"raw").unwrap();
+        let target = dir.join("drive/x.xmp");
+        std::os::unix::fs::symlink(&target, &sidecar).unwrap();
+        let commands = Commands {
+            text: "exp=+1",
+            compact: true,
+            ..Commands::default()
+        };
+        let edit = run(&photo, &commands).unwrap_err().to_string();
+        let info = crate::info::update_info(&photo, |i| i.rating = Some(3)).unwrap_err();
+        for e in [edit, info] {
+            assert!(e.contains("can't be reached"), "{e}");
+        }
+        assert_eq!(std::fs::read_link(&sidecar).unwrap(), target);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A folder for one test, empty.
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("amb-edit-{name}-{}", std::process::id()));

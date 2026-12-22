@@ -119,7 +119,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S4-17 | Should | fixed d506b9e | Tests missing for the risky paths of this crate | `crates/amb-ops/src/convert.rs` | R5 |
 | S4-18 | Nice | open | Slow first phase shows no progress | `crates/amb-ops/src/cleanup.rs:184` | R5 |
 | S4-19 | Nice | open | A guard that the other crates have is missing here: file headers | `crates/amb-ops/src/object/tests.rs:1` | R5 |
-| S4-20 | Nice | open | Moving an object by a huge distance can overflow | `crates/amb-ops/src/object/remove.rs:346` | R5 |
+| S4-20 | Nice | fixed 4ff85011 | Moving an object by a huge distance can overflow | `crates/amb-ops/src/object/remove.rs:346` | R5 |
 | S5-1 | Must | fixed 2fdcd4e | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
 | S5-2 | Must | fixed 3c47a7f | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
 | S5-3 | Must | fixed 6003b0f | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
@@ -128,9 +128,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S5-6 | Should | fixed d506b9e | Metadata that does not fit is dropped without a word, or fails the whole export | `embed/mod.rs:156-162,181,346` | R6 |
 | S5-7 | Should | fixed d506b9e | A bad font or logo is parsed again for every label and every photo | `watermark.rs:171-175` | R6 |
 | S5-8 | Should | fixed 81c4c9c | No test exports a tiny photo through the writers | `lib.rs:742` | R6 |
-| S5-9 | Nice | open | The AV1 colour patch trusts the header's own size | `embed/avif.rs:346-357` | R6 |
-| S5-10 | Nice | open | MP4 sizes and the picture width wrap silently | `video.rs:300-301,326,350,356` | R6 |
-| S5-11 | Nice | open | `draw_caption` can write past the canvas edge on a very narrow frame | `border.rs:554-566` | R6 |
+| S5-9 | Nice | fixed 4ff85011 | The AV1 colour patch trusts the header's own size | `embed/avif.rs:346-357` | R6 |
+| S5-10 | Nice | fixed 4ff85011 | MP4 sizes and the picture width wrap silently | `video.rs:300-301,326,350,356` | R6 |
+| S5-11 | Nice | fixed 4ff85011; its test only shows that nothing crashes, the old code passes it too | `draw_caption` can write past the canvas edge on a very narrow frame | `border.rs:554-566` | R6 |
 | S5-12 | Nice | open | A 32-bit TIFF export copies the whole picture twice | `lib.rs:439` | R6 |
 | S6-1 | Must | fixed 2026-12-01 (91309eb) | The export tool can overwrite the original photo | `crates/amb-cli/src/mcp.rs:609-634` | R7 |
 | S6-2 | Must | fixed 2026-12-01 (e03a7e4) | `list_photos` has no limit, so a big folder breaks it | `crates/amb-cli/src/mcp.rs:636-685` | R7 |
@@ -167,7 +167,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-11 | Should | fixed f520e8f | Install and unpack have no tests for the paths that matter | `crates/amb-ai/src/tests.rs` | R8 |
 | S7-12 | Nice | open | The zip reader allocates and inflates by the header's size | `crates/amb-ai/src/archive.rs:140-142` | R8 |
 | S7-13 | Nice | open | Small JSON files in the models folder are written in place and read leniently | `crates/amb-ai/src/store.rs:76-80` | R8 |
-| S7-14 | Nice | open | AI Denoise computes `w - ox` before it checks the size | `crates/amb-ai/src/denoise.rs:216-220` | R8 |
+| S7-14 | Nice | fixed 4ff85011, without a test (it needs a model) | AI Denoise computes `w - ox` before it checks the size | `crates/amb-ai/src/denoise.rs:216-220` | R8 |
 | S7-15 | Nice | open | The preset reader reads each preset file twice | `crates/amb-presets/src/lib.rs:280-285` | R8 |
 | S7-16 | Nice | open | The preset report calls a mask "AI" because of a name the user typed | `crates/amb-presets/src/report.rs:73-90` | R8 |
 | S7-17 | Nice | open | Select Object loads one decoder for each number of points and keeps them all | `crates/amb-ai/src/objects.rs:110-117` | R8 |
@@ -185,7 +185,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S8-12 | Nice | open | `film-r.sh` trusts file names from the network | `tools/film-r.sh:19-24` | R9 |
 | S8-13 | Nice | open | The SDK casts a byte buffer to `f32` | `crates/amb-plugin-sdk/src/lib.rs:400-404` | R9 |
 | S8-14 | Nice | open | `docs/ai/plugins.md` says Film recipe uses `photo-info`; it does not | `plugins/film-recipe/plugin.json` | R9 |
-| S8-15 | Nice | open | A `wasm` name like `C:x.wasm` passes the manifest check | `crates/amb-plugin/src/manifest.rs:344-352` | R9 |
+| S8-15 | Nice | fixed 4ff85011 | A `wasm` name like `C:x.wasm` passes the manifest check | `crates/amb-plugin/src/manifest.rs:344-352` | R9 |
 | E1-1 | Must | fixed (F13a) | A broken ICC profile or colour matrix crashes the loader | `crates/amb-color/src/matrix.rs:147` | R10 |
 | E1-2 | Must | fixed (F3a) | A crop with huge edges asks for an unbounded picture | `crates/amb-engine/src/crop.rs:455-493` | R10 |
 | E1-3 | Must | fixed (F13a) | A linear DNG can hang the loader through a gain map's plane count | `crates/amb-engine/src/dng_opcodes.rs:216-222` | R10 |
@@ -196,7 +196,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E1-8 | Should | fixed c2e92c4 (+ c87f285, 36633e6) | The same plane helpers are written three times | `crates/amb-engine/src/dehaze/filters.rs:10-36` | R10 |
 | E1-9 | Nice | open | A typo in a calibration file is silently ignored | `crates/amb-engine/src/calibration.rs:213-240` | R10 |
 | E1-10 | Nice | open | Dehaze's blur radius is not capped like Detail's | `crates/amb-engine/src/dehaze/mod.rs:298-300` | R10 |
-| E1-11 | Nice | open | `soft_proof` panics on a buffer whose length is not a multiple of 3 | `crates/amb-color/src/space.rs:175` | R10 |
+| E1-11 | Nice | fixed 4ff85011 | `soft_proof` panics on a buffer whose length is not a multiple of 3 | `crates/amb-color/src/space.rs:175` | R10 |
 | E1-12 | Nice | open | `Image::from_fn` with width 0 panics; `Image::new` multiplies unchecked | `crates/amb-engine/src/buffer.rs:126-149` | R10 |
 | E1-13 | Nice | open | Luminance noise reduction keeps about 7 full-size planes alive at once | `crates/amb-engine/src/detail/luminance_nr.rs:335-376` | R10 |
 | E2-1 | Must | fixed d4b5776 | A focus stack holds every photo in memory at once | `crates/amb-engine/src/focus.rs:89-114` | R11 |
@@ -241,7 +241,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E5-9 | Should | fixed b85d5af (cap already existed as MAX_EFFECTS = 64; unknown `where` now a note) | The effects list has no cap, and a misspelt `where` quietly applies the effect everywhere | `plugin_effects.rs:115-120` | R13 |
 | E5-10 | Should | fixed b85d5af | A very thin picture gives a zero-size copy or a panic, and the code exists twice | `raw/mod.rs:373-398` | R13 |
 | E5-11 | Should | fixed d2ce930 | Retouch edges and the decoders have no tests | `retouch/tests.rs` | R13 |
-| E5-12 | Nice | open | `rolloff::apply` turns the picture to NaN for a NaN amount | `rolloff.rs:286-290` | R13 |
+| E5-12 | Nice | fixed 4ff85011 | `rolloff::apply` turns the picture to NaN for a NaN amount | `rolloff.rs:286-290` | R13 |
 | E5-13 | Nice | open | Locks that panic or give up when poisoned | `plan.rs:337` | R13 |
 | E5-14 | Nice | open | Upright can be solved again for every tile | `plan.rs:188` | R13 |
 | E5-15 | Nice | open | `stats::measure` repeats `stats::lab` | `stats.rs:56-65` | R13 |
@@ -329,7 +329,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A22-10 | Should | fixed 1a2b690 | Undo and redo apply the stored history without checking it | `state/files.rs:27-48` | R18 |
 | A22-11 | Should | fixed b234fb2, 93d988c | `read_info` treats an empty element as an open one | `sidecar/read.rs:66-90` | R18 |
 | A22-12 | Should | fixed aa092ee, 74c590b (the two-writers test is F26) | The data-loss and untrusted-input paths of this crate have no tests | `tests/protocol.rs` | R18 |
-| A22-13 | Nice | open | A foreign attribute with an unknown entity makes every save of that sidecar fail | `sidecar/write.rs:377` | R18 |
+| A22-13 | Nice | fixed 4ff85011 | A foreign attribute with an unknown entity makes every save of that sidecar fail | `sidecar/write.rs:377` | R18 |
 | A22-14 | Nice | open | The undo history stores the full local path of a preset in the sidecar | `command.rs` | R18 |
 | A22-15 | Nice | open | `write_atomic` drops the sidecar's permissions and replaces a symlinked sidecar | `crates/amb-presets/src/files.rs:28-38` | R18 |
 | U1-1 | Must | fixed f33ea32 | An edit made for photo A can land on photo B | `ui/core/app.js:162-187` | R19 |

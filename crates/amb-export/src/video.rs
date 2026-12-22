@@ -49,11 +49,23 @@ pub struct Encoder {
     samples: Vec<(Vec<u8>, bool)>,
 }
 
+/// The largest side an MP4's `av01` entry can say (16 bits), even.
+const MAX_SIDE: usize = 65_534;
+/// The most picture data the MP4's 32-bit offsets reach, less 16 MB for its
+/// index.
+const MAX_VIDEO_BYTES: u64 = u32::MAX as u64 - (16 << 20);
+
 impl Encoder {
     pub fn new(s: VideoSettings) -> Result<Encoder, String> {
         if s.width < 16 || s.height < 16 || s.width % 2 != 0 || s.height % 2 != 0 {
             return Err(format!(
                 "video size {}x{} must be even, 16 or more",
+                s.width, s.height
+            ));
+        }
+        if s.width.max(s.height) > MAX_SIDE {
+            return Err(format!(
+                "video size {}x{} is too large: at most {MAX_SIDE} on a side",
                 s.width, s.height
             ));
         }
@@ -121,6 +133,10 @@ impl Encoder {
         self.drain()?;
         if self.samples.is_empty() {
             return Err("no frames".into());
+        }
+        let bytes: usize = self.samples.iter().map(|(d, _)| d.len()).sum();
+        if bytes as u64 > MAX_VIDEO_BYTES {
+            return Err("the video is over 4 GB: make it shorter or smaller".into());
         }
         let av1c = self.ctx.container_sequence_header();
         let bytes = mp4(&self.settings, &av1c, &self.samples);
@@ -422,6 +438,16 @@ mod tests {
         let find = |t: &[u8]| bytes.windows(4).any(|w| w == t);
         assert!(find(b"moov") && find(b"av01") && find(b"av1C") && find(b"mdat"));
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_side_an_mp4_cannot_say_is_refused() {
+        let s = VideoSettings {
+            width: 65_536,
+            height: 16,
+            ..Default::default()
+        };
+        assert!(Encoder::new(s).err().unwrap().contains("too large"));
     }
 
     #[test]

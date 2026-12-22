@@ -133,6 +133,21 @@ fn avif_colour_is_named_in_the_box_and_the_av1_data() {
         // Writing what is there changes nothing.
         assert_eq!(av1_set_colour(&mut obus, 12, 13), 1);
         assert_eq!(obus, &named[start..start + len]);
+        // The sequence header (type 1) cut off at any length, with what
+        // follows it: never written past its end.
+        let mut at = start;
+        while named[at] >> 3 & 15 != 1 {
+            at += 2 + usize::from(named[at + 1]);
+        }
+        let size = usize::from(named[at + 1]);
+        assert!(named[at] & 2 != 0 && size < 128, "a one-byte size");
+        for cut in 0..size {
+            let mut short = named[at..at + 2 + cut].to_vec();
+            short[1] = cut as u8;
+            short.extend([0; 8]);
+            av1_set_colour(&mut short, 1, 1);
+            assert_eq!(&short[2 + cut..], [0; 8], "cut at {cut} of {size}");
+        }
     }
     let image = avif(true);
     let (old, _) = items(&image);

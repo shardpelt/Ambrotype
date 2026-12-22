@@ -481,12 +481,18 @@ fn a_second_top_level_description_keeps_its_metadata() {
 }
 
 #[test]
-fn a_foreign_attribute_with_an_unknown_entity_is_an_error_not_a_loss() {
-    // A22-13 (open): the save is refused with a message; nothing is written.
+fn a_foreign_attribute_with_an_unknown_entity_is_kept() {
     let src = format!(
         r#"{PACKET_HEAD}<rdf:Description rdf:about="" {NS} xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" photoshop:Credit="&copy; Ann"/>{PACKET_TAIL}"#
     );
     let mut settings = BTreeMap::new();
     settings.insert("Vibrance".to_string(), Value::Number(10.0));
-    assert!(merge(&src, &settings).is_err());
+    let once = merge(&src, &settings).unwrap();
+    // As valid XML that reads as the text the other app wrote, however often saved.
+    assert!(once.contains(r#"Credit="&amp;copy; Ann""#), "{once}");
+    let twice = merge(&once, &settings).unwrap();
+    assert_eq!(
+        collect_foreign(&twice).unwrap().attributes,
+        [("photoshop:Credit".to_string(), "&copy; Ann".to_string())]
+    );
 }

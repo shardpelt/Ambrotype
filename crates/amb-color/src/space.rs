@@ -175,7 +175,7 @@ impl OutputSpace {
     pub fn soft_proof(self, rgb: &mut [f32]) -> Vec<bool> {
         let to = self.from_prophoto();
         let back = invert3_or_identity(&to);
-        rgb.chunks_mut(3)
+        rgb.chunks_exact_mut(3)
             .map(|p| {
                 let d = crate::matrix::apply3(&to, [p[0].into(), p[1].into(), p[2].into()]);
                 let (lo, hi) = (d[0].min(d[1]).min(d[2]), d[0].max(d[1]).max(d[2]));
@@ -416,6 +416,8 @@ mod tests {
         let green = [0.1f32, 0.6, 0.05];
         let grey = [0.18f32, 0.18, 0.18];
         let mut px: Vec<f32> = green.iter().chain(&grey).copied().collect();
+        // A cut-off pixel at the end is left alone.
+        assert!(OutputSpace::Srgb.soft_proof(&mut [0.5, 0.5]).is_empty());
         let out = OutputSpace::Srgb.soft_proof(&mut px);
         assert_eq!(out, [true, false]);
         // The grey is untouched; the green now fits sRGB.

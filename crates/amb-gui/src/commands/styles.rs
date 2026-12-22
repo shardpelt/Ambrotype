@@ -162,11 +162,15 @@ pub(crate) async fn styles_apply_batch(
                     Ok(())
                 },
             );
-            match applied {
-                // Another photo was opened meanwhile: this one is done with
-                // the rest, in its sidecar (its edits were saved above).
-                Err(e) if e.text() == session::PHOTO_CHANGED => open = None,
-                applied => applied?,
+            let still_open = locked(&slot)
+                .as_ref()
+                .is_some_and(|s| s.path == Path::new(&path));
+            if still_open {
+                applied?;
+            } else if applied.is_err() {
+                // It was closed meanwhile: it is done with the rest, in its
+                // sidecar (its edits were saved above).
+                open = None;
             }
         }
         if open.is_some() {

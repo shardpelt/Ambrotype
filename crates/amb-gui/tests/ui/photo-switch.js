@@ -8,8 +8,6 @@
 const a = await t.until("the photo", () => ui.info?.path, 60000);
 const b = a.replace(/[^/]+$/, "more/other.dng");
 const steps0 = t.historyLength();
-// Auto started on A: it lands on A or is refused, never on B.
-let auto = null;
 
 await t.step("a run for a photo that is not open is refused and changes nothing", async () => {
   const ok = await run([{ cmd: "set_param", name: "Exposure2012", value: 1 }], null, { path: "/not/open.dng" });
@@ -18,12 +16,13 @@ await t.step("a run for a photo that is not open is refused and changes nothing"
 });
 
 await t.step("Auto on A, then opening B at once, leaves B alone", async () => {
-  auto = autoFlow(true, false);
+  // It lands on A or is refused, never on B.
+  const auto = autoFlow(true, false);
   const opened = openPath(b);
   await opened;
   await t.until("B open", () => ui.info?.path === b, 60000);
   const steps = t.historyLength();
-  await new Promise((r) => setTimeout(r, 1500));
+  await auto; // refused without a word: its photo isn't open any more
   t.expect(t.historyLength() === steps && steps === 0, `B has ${t.historyLength()} steps`);
 });
 
@@ -37,7 +36,6 @@ await t.step("info saved for A is refused while B is open", async () => {
 await t.step("A is put back for the next script", async () => {
   await openPath(a);
   await t.until("A open", () => ui.info?.path === a, 60000);
-  await auto;
   // Auto's step, if it landed (it may have been refused, as B opened first),
   // is saved with A. Undoing it would leave a redo list in the
   // sidecar that the next script trips over, so reset what Auto set instead.

@@ -280,10 +280,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E7-7 | Should | fixed db2f327 | A zoom outside its calibrated range gets the nearest entry, at any distance | `crates/amb-lens/src/interp.rs:292-297` | R16 |
 | E7-8 | Should | reviewed b9797eb (2026-12-17-review-1.md) | The GPU warp's "beyond the horizon" branch is never compared with the CPU, and the GPU tests can pass without a GPU | `crates/amb-gpu/src/warp.rs:396-526` | R16 |
 | E7-9 | Should | fixed cab1aff | The synthetic dust "curved hair" is half straight | `crates/amb-testkit/src/patterns.rs:286` | R16 |
-| E7-10 | Nice | open | A named profile that is broken silently falls back to another | `crates/amb-lens/src/lib.rs:88-96` | R16 |
+| E7-10 | Nice | fixed 8b855524 | A named profile that is broken silently falls back to another | `crates/amb-lens/src/lib.rs:88-96` | R16 |
 | E7-11 | Nice | fixed 422ecdd9 (each folder is read once, by its real path) | A symlink loop can fan out | `crates/amb-lens/src/lcp.rs:667-687` | R16 |
 | E7-12 | Nice | fixed 422ecdd9 | `Distortion::Knots` can panic in `Display` | `crates/amb-lens/src/model.rs:507` | R16 |
-| E7-13 | Nice | open | Stale text and names in the testkit | `crates/amb-testkit/src/lib.rs:32` | R16 |
+| E7-13 | Nice | fixed 8b855524 | Stale text and names in the testkit | `crates/amb-testkit/src/lib.rs:32` | R16 |
 | E7-14 | Nice | fixed 0037315e | The DNG writer clips quietly | `crates/amb-testkit/src/dng.rs:159-163` | R16 |
 | E7-15 | Nice | open | Dead and pass-through code | `crates/amb-lens/src/lib.rs:65-68` | R16 |
 | L3 | Should | reviewed 2e239536 (2026-12-17-review-2.md) | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |

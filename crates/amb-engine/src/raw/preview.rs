@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The previews cameras embed in raw files, and the raw's size.
 
+use super::claimed::oversized;
 use super::metadata::read_metadata;
 use crate::Error;
 use crate::decode::guarded;
@@ -13,10 +14,6 @@ const MAX_SAMPLES_PER_PIXEL: usize = 4;
 /// A lossless JPEG frame up to this many values (32 MB) is never too large:
 /// some cameras store small extra pictures beside a small one.
 const MIN_LJPEG_SAMPLES: u64 = 16_000_000;
-
-/// How many of a TIFF-based raw's pictures are looked at for their size
-/// (cameras store a handful; a damaged list can go round for ever).
-const MAX_IFDS: usize = 32;
 
 /// A small thumbnail from the preview the camera embedded in the raw (no raw
 /// decoding, so it's quick), upright and at most `max_edge` pixels on its long
@@ -39,7 +36,10 @@ pub fn embedded_thumbnail(path: &Path, max_edge: u32) -> Result<Option<image::Rg
 /// The raw's sensor size in pixels, read without decoding it (None for a
 /// raster file or what can't be read).
 pub fn raw_size(path: &Path) -> Option<(usize, usize)> {
-    header_size(path).map(|h| (h.width, h.height))
+    header_size(path)
+        .ok()
+        .flatten()
+        .map(|h| (h.width, h.height))
 }
 
 /// What a raw's header says rawler will allocate for it.
@@ -50,12 +50,14 @@ struct Header {
     /// A tiled DNG's tile width and length: rawler decodes whole tiles, so
     /// it allocates the picture padded up to them.
     tile: Option<(usize, usize)>,
+    /// The most values a lossless JPEG frame in the file claims.
+    frame: u64,
 }
 
 /// Refuse a raw whose header claims more pixels than we open, or more
 /// samples per pixel than a raw has, before rawler allocates for them.
 pub(super) fn check_header(path: &Path) -> Result<(), Error> {
-    let Some(h) = header_size(path) else {
+    let Some(h) = header_size(path)? else {
         return Ok(());
     };
     crate::decode::check_size(h.width as u64, h.height as u64)?;
@@ -80,13 +82,16 @@ pub(super) fn check_header(path: &Path) -> Result<(), Error> {
     let part = h.tile.map_or(samples, |(tw, tl)| {
         (tw as u64 * h.samples as u64).saturating_mul(tl as u64)
     });
-    if largest_ljpeg(path) > part.saturating_mul(4).max(MIN_LJPEG_SAMPLES) {
-        return Err(Error::Decode(
-            "Couldn't read this raw file: a part of it claims to be larger than the picture."
-                .into(),
-        ));
+    if h.frame > part.saturating_mul(4).max(MIN_LJPEG_SAMPLES) {
+        return Err(part_too_large());
     }
     Ok(())
+}
+
+fn part_too_large() -> Error {
+    Error::Decode(
+        "Couldn't read this raw file: a part of it claims to be larger than the picture.".into(),
+    )
 }
 
 /// The most values one lossless JPEG frame in the file claims to hold (0
@@ -94,11 +99,7 @@ pub(super) fn check_header(path: &Path) -> Result<(), Error> {
 /// frame's marker can't turn up inside compressed data (there an `FF` is
 /// always followed by `00`), but can by chance in data stored another way:
 /// only a frame rawler would decode counts (1 to 4 components, 10 to 16 bits).
-fn largest_ljpeg(path: &Path) -> u64 {
-    let Ok(src) = rawler::rawsource::RawSource::new(path) else {
-        return 0;
-    };
-    let bytes = src.buf();
+fn largest_ljpeg(bytes: &[u8]) -> u64 {
     let mut largest = 0;
     let mut at = 0;
     while let Some(i) = bytes[at..].iter().position(|&b| b == 0xC3) {
@@ -128,17 +129,19 @@ fn padded(side: usize, tile: usize) -> Result<u64, Error> {
         .saturating_mul(tile as u64))
 }
 
-/// What the raw's header says about its size.
-fn header_size(path: &Path) -> Option<Header> {
+/// What the raw's header says about its size. An error is a file that must
+/// not reach rawler's decoder.
+fn header_size(path: &Path) -> Result<Option<Header>, Error> {
     use rawler::decoders::{FormatHint, WellKnownIFD};
     use rawler::tags::TiffCommonTag;
     if crate::raster::is_raster(path) {
-        return None;
+        return Ok(None);
     }
     guarded("raw file", || {
         let src = rawler::rawsource::RawSource::new(path).ok();
         let size = src.and_then(|src| {
             let decoder = rawler::get_decoder(&src).ok()?;
+            let frame = largest_ljpeg(src.buf());
             if matches!(decoder.format_hint(), FormatHint::DNG) {
                 // rawler's DNG decoder ignores `dummy` and decodes every
                 // pixel, so the size comes from the raw IFD's tags.
@@ -153,55 +156,43 @@ fn header_size(path: &Path) -> Option<Header> {
                         ))
                     })
                     .flatten();
-                return Some(Header {
+                return Some(Ok(Header {
                     width: tag(TiffCommonTag::ImageWidth)?,
                     height: tag(TiffCommonTag::ImageLength)?,
                     samples: tag(TiffCommonTag::SamplesPerPixel).unwrap_or(1),
                     tile,
-                });
+                    frame,
+                }));
             }
-            // `dummy` still reserves room for the size the header claims.
+            // `dummy` still reserves room for the size the file claims.
             if let Some((width, height)) = oversized(src.buf()) {
-                return Some(Header {
+                return Some(Ok(Header {
                     width,
                     height,
                     samples: 1,
                     tile: None,
-                });
+                    frame,
+                }));
+            }
+            // A lossless JPEG raw reserves for its frame's size.
+            if frame > crate::decode::MAX_DECODE_SAMPLES {
+                return Some(Err(part_too_large()));
             }
             let img = decoder
                 .raw_image(&src, &rawler::decoders::RawDecodeParams::default(), true)
                 .ok()?;
-            Some(Header {
+            Some(Ok(Header {
                 width: img.width,
                 height: img.height,
                 samples: img.cpp,
                 tile: None,
-            })
+                frame,
+            }))
         });
-        Ok(size)
+        Ok(size.transpose())
     })
-    .ok()
-    .flatten()
-}
-
-/// The first picture past the size we open among those a TIFF-based raw
-/// lists (`None` too for a raw of another kind, whose size only its own
-/// decoder knows).
-fn oversized(bytes: &[u8]) -> Option<(usize, usize)> {
-    use rawler::formats::tiff::{GenericTiffReader, reader::TiffReader};
-    use rawler::tags::TiffCommonTag;
-    let tiff = GenericTiffReader::new_with_buffer(bytes, 0, 0, Some(MAX_IFDS)).ok()?;
-    tiff.find_ifds_with_tag(TiffCommonTag::ImageWidth)
-        .into_iter()
-        .filter_map(|ifd| {
-            let tag = |t| ifd.get_entry(t)?.value.get_usize(0).ok()?;
-            Some((
-                tag(TiffCommonTag::ImageWidth)?,
-                tag(TiffCommonTag::ImageLength)?,
-            ))
-        })
-        .find(|&(w, h)| crate::decode::check_size(w as u64, h as u64).is_err())
+    // A panic in rawler's parsers: left to the open itself.
+    .unwrap_or(Ok(None))
 }
 
 /// The camera's own JPEG inside a raw, as large as it stores one, upright:
@@ -440,15 +431,5 @@ mod tests {
         let opened = crate::raw::load(&path);
         std::fs::remove_file(path).expect("the test made this file");
         assert!(opened.is_ok(), "{:?}", opened.err());
-    }
-
-    #[test]
-    fn a_huge_size_is_found_before_a_decoder_reserves_for_it() {
-        let mut bytes = small_dng();
-        assert_eq!(oversized(&bytes), None);
-        set(&mut bytes, IMAGE_WIDTH, 100_000);
-        set(&mut bytes, IMAGE_LENGTH, 100_000);
-        assert_eq!(oversized(&bytes), Some((100_000, 100_000)));
-        assert_eq!(oversized(b"FUJIFILMCCD-RAW"), None);
     }
 }

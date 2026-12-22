@@ -3563,6 +3563,9 @@
  "Item": [
   "looks/editor-keys.js"
  ],
+ "Its buttons run these editor commands:": [
+  "dialogs/plugins.js"
+ ],
  "Its photos in the library.": [
   "core/keys.js"
  ],

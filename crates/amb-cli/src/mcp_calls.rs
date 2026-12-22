@@ -3,11 +3,11 @@
 //! a slow call doesn't hold up the rest, and a call the client cancelled
 //! (`notifications/cancelled`) stops before it writes and gets no reply.
 //!
-//! A call runs in a lane: renders, model downloads, and the quick rest. Each
-//! lane takes one call at a time, in the order they came, and so do calls
-//! that name the same file: an undo must follow its edit, and a second
-//! export to one name must see the first. One render at a time is also what
-//! the memory of a full-size one allows.
+//! A call runs in a lane: renders, model downloads, reads of the open editor,
+//! and the quick rest. Each lane takes one call at a time, in the order they
+//! came, and so do calls that name the same file: an undo must follow its
+//! edit, and a second export to one name must see the first. One render at a
+//! time is also what the memory of a full-size one allows.
 
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
@@ -30,10 +30,11 @@ enum Lane {
     Quick,
     Render,
     Models,
+    Editor,
 }
 
 /// The workers it takes to keep every lane busy.
-pub(crate) const LANES: usize = 3;
+pub(crate) const LANES: usize = 4;
 
 /// A tool: its name and arguments in, the reply's content out.
 pub(crate) type Run = fn(&str, &Value) -> Result<Vec<Value>, String>;
@@ -99,8 +100,11 @@ impl Queue {
 fn keys(name: &str, args: &Value) -> HashSet<Key> {
     let lanes: &[Lane] = match name {
         "render_preview" | "photo_stats" | "match_look" | "export_photo" => &[Lane::Render],
-        // What the editor saves, a render that comes after must see.
-        "editor_actions" | "editor_run" | "editor_state" => &[Lane::Quick, Lane::Render],
+        // These two only read what the page shows, so they wait for no render.
+        "editor_actions" | "editor_state" => &[Lane::Editor],
+        // Changes the edit: it keeps the order with everything, as what the
+        // editor saves, a render that comes after must see.
+        "editor_run" => &[Lane::Editor, Lane::Quick, Lane::Render],
         // A model chosen or removed changes the masks of the next render.
         "ai_models" if matches!(args["action"].as_str(), Some("use" | "remove")) => {
             &[Lane::Models, Lane::Render]
@@ -334,6 +338,34 @@ pub(crate) mod tests {
         RELEASE.store(true, SeqCst);
         assert!(until(Duration::from_secs(3), || replied(&got, 1001)));
         assert!(!replied(&got, 1004));
+    }
+
+    static HELD: AtomicBool = AtomicBool::new(true);
+
+    fn held(name: &str, _args: &Value) -> Result<Vec<Value>, String> {
+        if name == "export_photo" {
+            until(Duration::from_secs(5), || !HELD.load(SeqCst));
+        }
+        Ok(vec![])
+    }
+
+    #[test]
+    fn reading_the_editor_does_not_wait_for_a_render() {
+        let (got, reply) = sink();
+        let calls = Calls::start(LANES, held);
+        for (id, name) in [
+            (5001, "export_photo"),
+            (5002, "editor_state"),
+            (5003, "describe_photo"),
+        ] {
+            calls.submit(json!(id), name.into(), json!({}), reply.clone());
+        }
+        for id in [5002, 5003] {
+            assert!(until(Duration::from_secs(3), || replied(&got, id)), "{id}");
+        }
+        assert!(!replied(&got, 5001), "the export must still be held");
+        HELD.store(false, SeqCst);
+        calls.finish();
     }
 
     #[test]

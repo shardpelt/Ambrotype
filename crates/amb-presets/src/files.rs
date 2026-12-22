@@ -14,11 +14,32 @@ fn temp_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
         .file_name()
         .ok_or_else(|| std::io::Error::new(ErrorKind::InvalidInput, "not a file path"))?;
     Ok(path.with_file_name(format!(
-        ".{}.amb-tmp-{}-{}",
-        name.to_string_lossy(),
-        std::process::id(),
+        "{}{}",
+        temp_prefix(name, std::process::id()),
         COUNTER.fetch_add(1, Ordering::Relaxed)
     )))
+}
+
+fn temp_prefix(name: &std::ffi::OsStr, process: u32) -> String {
+    format!(".{}.amb-tmp-{process}-", name.to_string_lossy())
+}
+
+/// Delete the temp files that `process`, which was killed, left of a
+/// [`write_atomic`] to `path`.
+pub fn remove_temp_of(path: &Path, process: u32) {
+    let Some(name) = path.file_name() else {
+        return;
+    };
+    let prefix = temp_prefix(name, process);
+    let dir = match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir,
+        _ => Path::new("."),
+    };
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Write `bytes` to `path` through a synced temp file in the same folder,

@@ -17,11 +17,14 @@ curl -fsSL https://api.figshare.com/v2/articles/21803304 -o "$dir/figshare.json"
 python3 -I -c '
 import json, sys
 for f in json.load(open(sys.argv[1]))["files"]:
-    print(f["name"], f["download_url"])
-' "$dir/figshare.json" | while read -r name url; do
+    # A plain file name only: the list comes from the network.
+    print(f["name"].replace("\\", "/").split("/")[-1], f["computed_md5"], f["download_url"], sep="\t")
+' "$dir/figshare.json" | while IFS=$'\t' read -r name md5 url; do
   if [ ! -s "$dir/$name" ]; then
     echo "downloading $name"
-    curl -fsSL -o "$dir/$name" "$url"
+    curl -fsSL -o "$dir/$name.part" "$url"
+    echo "$md5  $dir/$name.part" | md5sum -c --quiet
+    mv "$dir/$name.part" "$dir/$name"
   fi
 done
 echo "FILM-R is in $dir (CC BY 4.0; credit Ivanova, Williamson and Henderson, Eurographics 2023)"

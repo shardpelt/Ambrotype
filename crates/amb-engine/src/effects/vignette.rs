@@ -333,6 +333,10 @@ pub fn apply_vignette_in(
         return;
     }
     let full = (tile.full_width, tile.full_height);
+    // The mask holds the frame's own columns and rows only.
+    if tile.x + w > full.0 || tile.y + h > full.1 {
+        return;
+    }
     let Some(VignettePlan { mask, light, op }) = vignette_plan(p, k, full, white) else {
         return;
     };

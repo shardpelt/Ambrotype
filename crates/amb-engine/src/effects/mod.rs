@@ -697,6 +697,20 @@ mod tests {
     }
 
     #[test]
+    fn a_tile_past_the_frame_is_left_alone() {
+        let mut img = busy(10, 10);
+        let before = img.rgb.clone();
+        let tile = Tile {
+            x: 100,
+            y: 0,
+            full_width: 100,
+            full_height: 100,
+        };
+        apply_vignette_in(&mut img, &vig(-80.0), &k(), &tile, 1.0);
+        assert_eq!(img.rgb, before);
+    }
+
+    #[test]
     fn film_grain_follows_density() {
         // By print lightness: none at black and white, a peak in the light
         // midtones, more in a light tone than in the matching dark one.

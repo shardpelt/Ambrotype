@@ -160,6 +160,10 @@ fn flatten(m: &[[f64; 3]; 3]) -> Vec<f64> {
 /// Encode `image` as a DNG file.
 pub fn encode(image: &LinearImage, opts: &DngOptions) -> Vec<u8> {
     let (w, h) = (image.width, image.height);
+    debug_assert!(
+        image.data.iter().all(|v| (0.0..=1.0).contains(v)),
+        "a value outside 0..1 would be clipped quietly"
+    );
     let pixels: Vec<u8> = image
         .data
         .iter()

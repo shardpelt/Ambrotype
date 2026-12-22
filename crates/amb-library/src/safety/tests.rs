@@ -403,3 +403,18 @@ fn verify_counts_a_folder_it_could_not_read() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_disk_and_the_ordinary_read_agree() {
+    let dir = std::env::temp_dir().join(format!("amb-on-disk-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("a.bin");
+    for len in [0, 1, 511, 4096, 4097, CHUNK_BYTES, CHUNK_BYTES + 1] {
+        let bytes: Vec<u8> = (0..len).map(|i| (i * 31 % 251) as u8).collect();
+        std::fs::write(&f, bytes).unwrap();
+        let plain = sha256_file(&f, &AtomicBool::new(false)).unwrap().unwrap();
+        assert_eq!(sha256_on_disk(&f).unwrap(), plain, "{len} bytes");
+    }
+    assert!(sha256_on_disk(&dir.join("none")).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}

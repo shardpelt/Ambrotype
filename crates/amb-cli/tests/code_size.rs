@@ -353,6 +353,12 @@ mod reader {
     }
 
     #[test]
+    fn test_code_for_one_system_is_test_code() {
+        let src = "fn a() {}\n#[cfg(all(test, unix))]\nmod tests {\n    fn b() {}\n}\nfn c() {}";
+        assert_eq!(kept(src), ["fn a() {}", "fn c() {}"]);
+    }
+
+    #[test]
     fn a_js_regex_is_blanked_and_its_brace_is_kept() {
         let line = r#"if (/^[a-z]+:\/\//i.test(t) || t.includes("maps")) {"#;
         let q = quiet(&format!("{line}\n}}\n"), false);

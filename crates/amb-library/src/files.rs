@@ -252,6 +252,10 @@ fn move_file(from: &Path, to: &Path) -> Result<(), String> {
         return Ok(());
     }
     import::copy_file(from, to)?;
+    if let Err(e) = import::verify_copy(from, to) {
+        let _ = std::fs::remove_file(to);
+        return Err(e);
+    }
     // Not in both places: if the original can't go, the copy goes.
     std::fs::remove_file(from).map_err(|e| {
         let _ = std::fs::remove_file(to);

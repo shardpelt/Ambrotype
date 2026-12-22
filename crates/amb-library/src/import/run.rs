@@ -18,16 +18,30 @@ pub(super) fn is_leftover(name: &str) -> bool {
     name.starts_with('.') && name.ends_with(TEMP_SUFFIX)
 }
 
+/// The name a temporary copy was going to get: `.IMG_1.NEF.4711.amb-import`
+/// (or without the number, as older versions wrote it) is `IMG_1.NEF`.
+fn copy_of(temp: &str) -> Option<&str> {
+    let name = temp.strip_prefix('.')?.strip_suffix(TEMP_SUFFIX)?;
+    Some(match name.rsplit_once('.') {
+        Some((n, pid)) if pid.bytes().all(|b| b.is_ascii_digit()) => n,
+        _ => name,
+    })
+}
+
 /// Delete the temporary copies an earlier, stopped import left in the
-/// folders `plan` writes to (only those older than `LEFTOVER_MIN_AGE_SECS`).
-/// How many.
+/// folders `plan` writes to (only those older than `LEFTOVER_MIN_AGE_SECS`,
+/// and only of files this plan has the originals of: another one may be all
+/// that is left of a photo). How many.
 fn clear_leftovers(plan: &[Planned]) -> usize {
-    let dirs: HashSet<&Path> = plan
-        .iter()
-        .flat_map(|p| p.files.iter().filter_map(|(_, to)| to.parent()))
-        .collect();
+    let mut dirs: BTreeMap<&Path, HashSet<String>> = BTreeMap::new();
+    for (_, to) in plan.iter().flat_map(|p| &p.files) {
+        if let (Some(dir), Some(name)) = (to.parent(), to.file_name()) {
+            let names = dirs.entry(dir).or_default();
+            names.insert(name.to_string_lossy().into_owned());
+        }
+    }
     let mut cleared = 0;
-    for dir in dirs {
+    for (dir, names) in dirs {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let old = |m: &std::fs::Metadata| {
                 m.modified()
@@ -35,7 +49,9 @@ fn clear_leftovers(plan: &[Planned]) -> usize {
                     .and_then(|t| t.elapsed().ok())
                     .is_some_and(|age| age.as_secs() >= LEFTOVER_MIN_AGE_SECS)
             };
-            let leftover = is_leftover(&e.file_name().to_string_lossy())
+            let name = e.file_name().to_string_lossy().into_owned();
+            let leftover = is_leftover(&name)
+                && copy_of(&name).is_some_and(|n| names.contains(n))
                 && e.metadata().is_ok_and(|m| m.is_file() && old(&m));
             if leftover && std::fs::remove_file(e.path()).is_ok() {
                 cleared += 1;
@@ -175,17 +191,32 @@ fn back_up(from: &Path, dir: &Path) -> Result<(), String> {
     unreachable!("some name is free")
 }
 
-/// Prove `to` is a true copy of `from`: both files are hashed and the
-/// hashes must match. Run before a Move deletes an original; the size
-/// check in `copy_file` alone misses a copy whose bytes went wrong.
-/// `copy_file` has already synced the copy to disk; it isn't flushed again
-/// here, because Windows refuses to flush a file opened only for reading.
-pub(super) fn verify_copy(from: &Path, to: &Path) -> Result<(), String> {
+/// Get a file's name onto the disk (its bytes are synced already): after a
+/// power cut a renamed copy could otherwise still have its temporary name.
+/// Windows writes names by itself and has no way to ask.
+fn sync_name(file: &Path) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    let Some(dir) = file.parent().filter(|_| cfg!(unix)) else {
+        return Ok(());
+    };
+    match std::fs::File::open(dir)?.sync_all() {
+        // A file system without it (some network drives).
+        Err(e) if matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported) => Ok(()),
+        done => done,
+    }
+}
+
+/// Prove `to` is a true copy of `from`: both files are hashed as they are on
+/// the disk and the hashes must match. Run before a Move deletes an
+/// original; the size check in `copy_file` alone misses a copy whose bytes
+/// went wrong. `copy_file` has already synced the copy's bytes; they aren't
+/// flushed again here, because Windows refuses to flush a file opened only
+/// for reading.
+pub(crate) fn verify_copy(from: &Path, to: &Path) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", to.display());
-    let never = AtomicBool::new(false);
-    let a =
-        crate::safety::sha256_file(from, &never).map_err(|e| format!("{}: {e}", from.display()))?;
-    let b = crate::safety::sha256_file(to, &never).map_err(err)?;
+    sync_name(to).map_err(err)?;
+    let a = crate::safety::sha256_on_disk(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    let b = crate::safety::sha256_on_disk(to).map_err(err)?;
     if a != b {
         return Err(format!(
             "{}: the copy doesn't match the original",
@@ -213,9 +244,12 @@ pub(super) fn copies_verified(p: &Planned, name: &str, report: &mut Report) -> b
 /// Delete a moved photo's originals, each only if its copy is in place (it
 /// was verified right after it was copied; a sidecar may have grown since,
 /// with keywords or a preset). A file that can't be deleted is reported,
-/// not fatal.
+/// not fatal. One that is its own copy stays.
 fn remove_originals(p: &Planned, name: &str, report: &mut Report) {
     for (from, to) in &p.files {
+        if one_file(from, to) {
+            continue;
+        }
         if !to.is_file() {
             report.errors.push(format!(
                 "{name}: {} left where it was, its copy isn't there",

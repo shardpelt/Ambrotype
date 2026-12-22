@@ -157,7 +157,7 @@ pub(super) fn prepare<'a>(input: &CameraInput<'a>) -> (Cow<'a, [f32]>, Option<Le
 
     // 2. Lateral chromatic aberration model.
     let auto_ca = if lc.auto_ca {
-        estimate_ca(&src, width, height, k.ca_max_shift)
+        estimate_ca(&src, width, height, k.ca_max_shift.clamp(0.5, 16.0))
     } else {
         None
     };

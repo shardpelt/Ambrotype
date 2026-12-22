@@ -5,6 +5,7 @@
 use crate::*;
 use amb_engine::matching::{Focus, MatchOptions};
 use amb_library::styles;
+use commands::select::long_job_on;
 
 /// A saved style as the dialog lists it.
 #[derive(Serialize)]
@@ -63,16 +64,15 @@ pub(crate) fn style_delete(name: String) -> Res<()> {
 
 /// The match for the open photo (its own lens, camera profile and Upright).
 fn solve_open(
-    s: &mut Session,
+    w: &session::DevelopedWork,
     style: &styles::Style,
-    lens: &LensSources,
 ) -> amb_engine::matching::MatchResult {
     let opts = MatchOptions {
         parts: style.focus.parts(),
         weights: style.focus.weights(),
         ..Default::default()
     };
-    s.match_look(&style.look, opts, lens)
+    w.match_look(&style.look, &opts)
 }
 
 /// The commands that take the open photo to the style at `amount` (1.0 =
@@ -87,11 +87,13 @@ pub(crate) async fn style_apply(
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let style = find(&name)?;
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        let result = solve_open(s, &style, lens);
-        Ok(styles::commands(s.state.settings(), &result, amount))
+        long_job_on(
+            &slot,
+            |s| s.developed_work(lens),
+            |w| Ok(solve_open(w, &style)),
+            |_, w, result| Ok(styles::commands(&w.work.settings, &result, amount)),
+        )
     })
     .await?
 }
@@ -128,21 +130,27 @@ pub(crate) async fn styles_apply_batch(
             report: Default::default(),
             state: None,
         };
-        let open = {
+        let mut open = {
             let guard = locked(&slot);
             guard
                 .as_ref()
                 .and_then(|s| photos.iter().find(|p| Path::new(p) == s.path).cloned())
         };
-        if let Some(open) = &open {
-            let mut guard = locked(&slot);
-            if let Some(s) = guard.as_mut().filter(|s| s.path == Path::new(open)) {
-                let lens = lens.get().unwrap_or_else(|| empty_lens());
-                let result = solve_open(s, &style, lens);
-                let cmds = styles::commands(s.state.settings(), &result, amount);
-                if cmds.is_empty() {
-                    batch.report.unchanged.push(PathBuf::from(open));
-                } else {
+        if let Some(path) = open.clone() {
+            let lens = lens.get().unwrap_or_else(|| empty_lens());
+            let applied = long_job_on(
+                &slot,
+                |s| s.developed_work(lens),
+                |w| Ok(solve_open(w, &style)),
+                |s, w, result| {
+                    if s.path != Path::new(&path) {
+                        return Err(session::PHOTO_CHANGED.into());
+                    }
+                    let cmds = styles::commands(&w.work.settings, &result, amount);
+                    if cmds.is_empty() {
+                        batch.report.unchanged.push(PathBuf::from(&path));
+                        return Ok(());
+                    }
                     s.execute_asking(
                         &cmds,
                         Some(&format!("Style: {}", style.name)),
@@ -150,9 +158,22 @@ pub(crate) async fn styles_apply_batch(
                     )?;
                     s.save_sidecar()?;
                     batch.state = Some(s.state_info());
-                    batch.report.changed.push(PathBuf::from(open));
-                }
+                    batch.report.changed.push(PathBuf::from(&path));
+                    Ok(())
+                },
+            );
+            let still_open = locked(&slot)
+                .as_ref()
+                .is_some_and(|s| s.path == Path::new(&path));
+            if still_open {
+                applied?;
+            } else if applied.is_err() {
+                // It was closed meanwhile: it is done with the rest, in its
+                // sidecar (its edits were saved above).
+                open = None;
             }
+        }
+        if open.is_some() {
             progress(1, total);
         }
         let rest: Vec<PathBuf> = photos

@@ -56,7 +56,9 @@ fn clamps(v: f32, lo: f32, hi: f32) -> f32 {
 pub fn demosaic(input: &[f32], width: usize, height: usize, pattern: &Pattern) -> Vec<f32> {
     assert_eq!(input.len(), width * height);
     let mut out = vec![0.0f32; width * height * 3];
-    if width < 2 * EDGE || height < 2 * EDGE {
+    // Smaller, the mirrored padding and its 3 x 3 average reach past the picture.
+    let least = PAD as usize + 2;
+    if width < least || height < least {
         border(&mut out, input, width, height, pattern, width.max(height));
         return out;
     }
@@ -575,6 +577,16 @@ mod tests {
             .flat_map(|y| (0..w).map(move |x| (y, x)))
             .map(|(y, x)| f(x, y)[fc(y as i32, x as i32, &XTRANS)])
             .collect()
+    }
+
+    #[test]
+    fn tiny_pictures_do_not_read_outside() {
+        for (w, h) in [(12, 12), (13, 40), (40, 13), (14, 14)] {
+            let input = mosaic(w, h, |_, _| [0.4, 0.3, 0.2]);
+            for p in demosaic(&input, w, h, &XTRANS).chunks(3) {
+                assert!((p[1] - 0.3).abs() < 1e-4, "{w} x {h}: {p:?}");
+            }
+        }
     }
 
     #[test]

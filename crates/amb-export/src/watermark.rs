@@ -285,6 +285,10 @@ fn text_layer(w: &Watermark, target_width: usize, colour: [f32; 3]) -> Option<La
     })
 }
 
+/// The most pixels a logo may have: 800 MB decoded, for a file shown at a
+/// few hundred pixels.
+const MAX_LOGO_PIXELS: usize = 50_000_000;
+
 /// The logo layer last made, for the next photo of a batch: the same file
 /// at the same width in the same colours is not decoded and scaled again.
 /// One entry: a batch uses one logo.
@@ -326,7 +330,14 @@ fn make_image_layer(
 ) -> Result<Layer, String> {
     #[cfg(test)]
     DECODES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    // `image::open` refuses a picture past 512 MB itself.
+    // Its header first: decoded, every pixel takes 16 bytes.
+    if amb_engine::raster::size(path).is_some_and(|(w, h)| w.saturating_mul(h) > MAX_LOGO_PIXELS) {
+        return Err(format!(
+            "{}: the logo is larger than {} megapixels; make a smaller copy of it",
+            path.display(),
+            MAX_LOGO_PIXELS / 1_000_000
+        ));
+    }
     let logo = amb_engine::guarded("picture", || {
         image::open(path).map_err(|e| amb_engine::Error::Decode(e.to_string()))
     })
@@ -665,6 +676,20 @@ mod tests {
             .validate()
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_huge_logo_is_refused_before_it_is_decoded() {
+        let path = std::env::temp_dir().join(format!("amb-wm-huge-{}.png", std::process::id()));
+        // Only a header, of 10,000 x 10,000 grey pixels (0x2710 a side).
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        png.extend([0, 0, 0x27, 0x10, 0, 0, 0x27, 0x10, 8, 0, 0, 0, 0]);
+        png.extend([159, 37, 61, 251]);
+        png.extend(b"\0\0\x10\0IDAT");
+        std::fs::write(&path, png).unwrap();
+        let e = make_image_layer(&path, 100, &|_| [0.0; 3]).err().unwrap();
+        assert!(e.contains("megapixels"), "{e}");
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

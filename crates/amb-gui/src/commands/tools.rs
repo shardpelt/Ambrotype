@@ -3,6 +3,7 @@
 
 use crate::*;
 use commands::photo::Executed;
+use commands::select::long_job_on;
 
 /// The committed crop, upright on the uncropped photo (the crop tool's start).
 #[tauri::command(async)]
@@ -240,10 +241,13 @@ pub(crate) async fn level_angle(state: tauri::State<'_, AppState>) -> Res<Option
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        Ok(s.level_angle(lens))
+        long_job_on(
+            &slot,
+            |s| s.developed_work(lens),
+            |w| Ok(w.level_angle()),
+            |_, _, angle| Ok(angle),
+        )
     })
     .await?
 }
@@ -254,10 +258,13 @@ pub(crate) async fn guide_lines(state: tauri::State<'_, AppState>) -> Res<Vec<[f
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        Ok(s.guide_lines(lens))
+        long_job_on(
+            &slot,
+            |s| s.developed_work(lens),
+            |w| Ok(w.guide_lines()),
+            |_, _, lines| Ok(lines),
+        )
     })
     .await?
 }

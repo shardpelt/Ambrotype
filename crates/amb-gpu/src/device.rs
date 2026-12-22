@@ -251,6 +251,9 @@ impl Kernel {
         buffers: &[&wgpu::Buffer],
         items: usize,
     ) {
+        if items == 0 {
+            return;
+        }
         let entries: Vec<wgpu::BindGroupEntry> = buffers
             .iter()
             .enumerate()
@@ -267,7 +270,9 @@ impl Kernel {
         let mut pass = encoder.begin_compute_pass(&Default::default());
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &bind, &[]);
-        let groups = (items as u32).div_ceil(GROUP);
+        let groups = u32::try_from(items)
+            .expect("a buffer holds fewer than 4 G items")
+            .div_ceil(GROUP);
         // Large dispatches wrap into a second dimension (65535 groups per axis).
         let x = groups.min(65535);
         pass.dispatch_workgroups(x, groups.div_ceil(x), 1);

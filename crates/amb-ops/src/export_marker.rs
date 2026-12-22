@@ -37,7 +37,7 @@ pub(crate) struct Made {
 const SAME_TIME_SECS: u64 = 2;
 
 /// A file's length and modified time (seconds since 1970).
-fn stamp(p: &Path) -> Option<(u64, u64)> {
+pub(crate) fn stamp(p: &Path) -> Option<(u64, u64)> {
     let m = std::fs::metadata(p).ok()?;
     let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
     Some((m.len(), t.ok()?.as_secs()))
@@ -74,6 +74,34 @@ impl Marker {
 
     pub fn record(&mut self, file: String, made: Made) {
         self.files.insert(file, made);
+    }
+
+    /// The files among `stem.ext`, `stem-2.ext`, … made from `source` (with
+    /// `settings`, if given), the lowest number first.
+    pub fn made_from(
+        &self,
+        source: &str,
+        stem: &str,
+        ext: &str,
+        settings: Option<&str>,
+    ) -> Vec<&String> {
+        let mut own: Vec<(u64, &String)> = (self.files.iter())
+            .filter(|(_, m)| m.source == source && settings.is_none_or(|s| m.settings == s))
+            .filter_map(|(name, _)| Some((number(name, stem, ext)?, name)))
+            .collect();
+        own.sort();
+        own.into_iter().map(|(_, name)| name).collect()
+    }
+
+    /// `out`, in this marker's folder, is still the file it noted: not one
+    /// put there since, or changed in another program.
+    pub fn unchanged(&self, out: &Path) -> bool {
+        let noted = self.files.get(&file_name(out)).and_then(|m| m.file);
+        noted
+            .zip(stamp(out))
+            .is_some_and(|((len, t), (now_len, now_t))| {
+                len == now_len && t.abs_diff(now_t) <= SAME_TIME_SECS
+            })
     }
 }
 
@@ -132,17 +160,14 @@ impl OutFolder {
     ) -> Place {
         let source = full_path(source);
         // Its own file first: a name before it may have become free.
-        let mut own: Vec<(u64, &String)> = (self.marker.files.iter())
-            .filter(|(_, m)| m.source == source && (replace_own || m.settings == settings))
-            .filter_map(|(name, _)| Some((number(name, stem, ext)?, name)))
-            .collect();
-        own.sort();
-        let own = (own.into_iter())
-            .map(|(_, name)| self.dir.join(name))
+        let settings = (!replace_own).then_some(settings);
+        let own = (self.marker.made_from(&source, stem, ext, settings))
+            .into_iter()
+            .map(|name| self.dir.join(name))
             .find(|p| {
                 p.exists()
                     && self.free(p)
-                    && (!replace_own || self.unchanged(p))
+                    && (!replace_own || self.marker.unchanged(p))
                     && (!small || self.small_free(p, &source, replace_own))
             });
         if let Some(out) = own {
@@ -173,24 +198,13 @@ impl OutFolder {
         !self.taken.contains(&key(out)) && !self.sources.contains(&full_path(out))
     }
 
-    /// `out` is still the file the marker noted: not one put there since, or
-    /// changed in another program.
-    fn unchanged(&self, out: &Path) -> bool {
-        let noted = (self.marker.files.get(&file_name(out))).and_then(|m| m.file);
-        noted
-            .zip(stamp(out))
-            .is_some_and(|((len, t), (now_len, now_t))| {
-                len == now_len && t.abs_diff(now_t) <= SAME_TIME_SECS
-            })
-    }
-
     /// The smaller copy beside `out` is free too: nothing there, or this
     /// photo's own, and unchanged if it will be written over.
     fn small_free(&self, out: &Path, source: &str, over: bool) -> bool {
         let small = small_path(out);
         let own = || {
             (self.marker.files.get(&file_name(&small))).is_some_and(|m| m.source == source)
-                && (!over || self.unchanged(&small))
+                && (!over || self.marker.unchanged(&small))
         };
         self.free(&small) && (!small.exists() || own())
     }

@@ -366,8 +366,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-12 | Nice | open | The Frame writes its whole table on every keystroke and never prunes it | `ui/develop/frame.js:22-28` | R20 |
 | U2-13 | Nice | open | The colour wheel's picture cache grows with every size | `ui/develop/wheels.js:48-72` | R20 |
 | U2-14 | Nice | open | Scope and Touch read the whole picture again and again | `ui/develop/scope.js:54-76` | R20 |
-| U2-15 | Nice | open | Ctrl-drag and Touch can go on after the mouse button is gone | `ui/develop/speed-edit.js:72-75` | R20 |
-| U2-16 | Nice | open | Last click does not win when opening photos | `ui/develop/photo.js:38-80` | R20 |
+| U2-15 | Nice | fixed a97e78a2 | Ctrl-drag and Touch can go on after the mouse button is gone | `ui/develop/speed-edit.js:72-75` | R20 |
+| U2-16 | Nice | fixed a97e78a2 | Last click does not win when opening photos | `ui/develop/photo.js:38-80` | R20 |
 | U2-17 | Nice | open | The vectorscope, Frame and Border previews keep their own copies of Rust maths | `ui/dialogs/borders.js:101-140` | R20 |
 | U2-18 | Nice | open | AI-free: the badge's page-wide observer, and a UI that starts "off" when it cannot read the switch | `ui/dialogs/ai-free.js:132-133` | R20 |
 | U3-1 | Must | fixed 65905b8 | Escape counts as "OK" in any dialog that was confirmed once before | see the report | R21 |
@@ -385,7 +385,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-13 | Should | fixed d5bb64c | "Stack all" and "Best, reject the rest" loop with no error handling and no progress | see the report | R21 |
 | U3-14 | Should | fixed 60a89d1 (single export; the library export in `ui/library/library-actions.js` stays) | A failed single export shows only a 6-second toast, after its dialog has gone | see the report | R21 |
 | U3-15 | Should | fixed 60a89d1 | Installing a model twice, and a failed start that never recovers | see the report | R21 |
-| U3-16 | Nice | open | Copied command text can be wrong for a path with `$` in it | `dialogs/connect.js:22` | R21 |
+| U3-16 | Nice | fixed a97e78a2 | Copied command text can be wrong for a path with `$` in it | `dialogs/connect.js:22` | R21 |
 | U3-17 | Nice | open | The folder tree is rebuilt every 30 seconds for ever | `library/folders.js:26-27,268` | R21 |
 | U4-1 | Must | fixed 3a51e64 | In the viewer, a rating, reject or turn can land on a photo that is not the one on screen | `ui/library/slideshow.js:173-204` | R22 |
 | U4-2 | Must | fixed 9390616 | Rating, labelling or keywording a big selection freezes the editor (quadratic work) | `ui/core/core.js:145-148` | R22 |
@@ -400,11 +400,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U4-11 | Should | fixed ef4d80d | A drag of a pin that stands for many photos rewrites all their places, with no question and no undo | `ui/library/map-pins.js:11-53` | R22 |
 | U4-12 | Should | fixed d5bb64c | Insights loses its advice box when the view is drawn again while it is loading | `ui/library/insights.js:253-283` | R22 |
 | U4-13 | Should | reviewed e8279c6 (2026-12-17-review-5.md) | Thumbnails: object URLs are dropped without being freed | `ui/library/library-grid.js:453-463` | R22 |
-| U4-14 | Nice | open | Shift+arrow never shrinks the selection | `ui/library/library.js:219-229` | R22 |
+| U4-14 | Nice | fixed a97e78a2 | Shift+arrow never shrinks the selection | `ui/library/library.js:219-229` | R22 |
 | U4-15 | Nice | open | CSS: one variable that does not exist, and colours that ignore the theme | `ui/style.css:391` | R22 |
-| U4-16 | Nice | open | Drags with no pointer capture or cancel handling | `ui/library/viewer-zoom.js:254-304` | R22 |
-| U4-17 | Nice | open | Lightroom move: the Write button keeps an old plan for 400 ms after a field changes | `ui/library/lrcat.js:181-189` | R22 |
-| U4-18 | Nice | open | Place search shows an old answer | `ui/library/place-picker.js:296-316` | R22 |
+| U4-16 | Nice | fixed a97e78a2 | Drags with no pointer capture or cancel handling | `ui/library/viewer-zoom.js:254-304` | R22 |
+| U4-17 | Nice | fixed a97e78a2 | Lightroom move: the Write button keeps an old plan for 400 ms after a field changes | `ui/library/lrcat.js:181-189` | R22 |
+| U4-18 | Nice | fixed a97e78a2 | Place search shows an old answer | `ui/library/place-picker.js:296-316` | R22 |
 | U5-1 | Must | fixed 11c2b7c | Select object and Guided Upright stay open on the next photo, with the last photo's data | `ui/develop/photo.js:46-48` | R23 |
 | U5-2 | Should | fixed 6bc1186 | A brush stroke or spot that leaves the photo, or is long, is refused whole, with a message nobody can act on | `crates/amb-protocol/src/masks/mod.rs:48` | R23 |
 | U5-3 | Should | fixed 0029714 | Escape does not cancel a drag in progress; releasing the button then adds the mask or part | `ui/tools/masks.js:168-176` | R23 |
@@ -417,12 +417,12 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U5-10 | Should | fixed 55f3441 | A click is dropped without a word while the tool is busy | `ui/tools/spots.js:338-340` | R23 |
 | U5-11 | Should | reviewed a9c2002 (2026-12-17-review-1.md) | The widgets demo page is broken, and the style it carries is a copy | `ui/widgets-demo.html:56-58` | R23 |
 | U5-12 | Should | reviewed 541286e (2026-12-17-review-5.md) | The example interface teaches an edit loop that goes out of order and hides refusals | `examples/interfaces/minimal/app.js:28-29` | R23 |
-| U5-13 | Nice | open | The second window keeps an old photo under an error, and an old error under "no photo" | `ui/viewer/viewer.js:52-76` | R23 |
+| U5-13 | Nice | fixed a97e78a2 | The second window keeps an old photo under an error, and an old error under "no photo" | `ui/viewer/viewer.js:52-76` | R23 |
 | U5-14 | Nice | open | Strokes keep every pointer sample | `ui/tools/masks.js:282` | R23 |
 | U5-15 | Nice | open | Visualise Spots computes on the main thread on every slider tick, and keeps the picture | `ui/tools/spots.js:154-185` | R23 |
-| U5-16 | Nice | open | Guided Upright: a failed read of the saved guides is hidden, then overwritten; a failed Apply loses the guides | `ui/tools/guided.js:112-118` | R23 |
+| U5-16 | Nice | fixed a97e78a2 | Guided Upright: a failed read of the saved guides is hidden, then overwritten; a failed Apply loses the guides | `ui/tools/guided.js:112-118` | R23 |
 | U5-17 | Nice | open | "Trip me" and "Back to normal" depend on a plugin list that may not be loaded | `ui/tools/trip.js:12` | R23 |
-| U5-18 | Nice | open | Reset and Level wait for Rust before they take their place in the undo queue | `ui/tools/croptool.js:259` | R23 |
+| U5-18 | Nice | fixed a97e78a2 | Reset and Level wait for Rust before they take their place in the undo queue | `ui/tools/croptool.js:259` | R23 |
 | X1-1 | Should | fixed 7bea092 | The built-in plugin test compares the wrong id | `crates/amb-plugin/tests/builtin.rs:26-32` | R24 |
 | X1-2 | Should | fixed 7bea092 | The same test skips a plugin folder that has no readable `plugin.json`, though its header says it fails | `crates/amb-plugin/tests/builtin.rs:3-5` | R24 |
 | X1-3 | Should | fixed eed806c | The collage "background" test cannot tell a painted background from an empty canvas | `crates/amb-export/src/collage.rs:631-650` | R24 |

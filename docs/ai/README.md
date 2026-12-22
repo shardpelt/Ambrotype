@@ -99,7 +99,7 @@ These come from [docs/design/ai-control.md](../design/ai-control.md). An assista
 Practical consequences:
 - `amb edit` is a transaction: if any command in the list fails, **nothing** is written. Fix the command and rerun the whole list.
 - When unsure, write to a new file with `--out` instead of overwriting the sidecar.
-- `amb edit` keeps everything in the sidecar that is not a Camera Raw setting (rating, labels, keywords, EXIF copies, history) and writes atomically. With `--out` to another `.xmp`, that metadata is copied from the source sidecar (an existing file at the `--out` path is replaced, not merged).
+- `amb edit` keeps everything in the sidecar that is not a Camera Raw setting (rating, labels, keywords, EXIF copies, history) and writes atomically. With `--out` to another `.xmp`, that metadata is copied from the source sidecar (another photo's sidecar is refused; any other existing file at the `--out` path is replaced, not merged).
 
 ## The loop: inspect, edit, render, iterate
 

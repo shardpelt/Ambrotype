@@ -92,7 +92,8 @@ pub(super) fn check_header(path: &Path) -> Result<(), Error> {
 /// The most values one lossless JPEG frame in the file claims to hold (0
 /// without one). rawler allocates that for each tile before it decodes it. A
 /// frame's marker can't turn up inside compressed data (there an `FF` is
-/// always followed by `00`).
+/// always followed by `00`), but can by chance in data stored another way:
+/// only a frame rawler would decode counts (1 to 4 components, 10 to 16 bits).
 fn largest_ljpeg(path: &Path) -> u64 {
     let Ok(src) = rawler::rawsource::RawSource::new(path) else {
         return 0;
@@ -108,7 +109,7 @@ fn largest_ljpeg(path: &Path) -> u64 {
         };
         let two = |i: usize| u64::from(u16::from_be_bytes([f[i], f[i + 1]]));
         let parts = u64::from(f[7]);
-        if two(0) == 8 + 3 * parts && (2..=16).contains(&f[2]) {
+        if two(0) == 8 + 3 * parts && (1..=4).contains(&parts) && (10..=16).contains(&f[2]) {
             largest = largest.max(two(3) * two(5) * parts);
         }
     }
@@ -418,6 +419,20 @@ mod tests {
         bytes.extend([0xFF, 0xFF, 0xFF, 0xFF, 1, 0, 0x11, 0]);
         let e = open_error("ljpeg-huge", &bytes);
         assert!(e.contains("larger than the picture"), "{e}");
+        // The same bytes as rawler would never decode them: chance, no frame.
+        for (from_end, value) in [(9, 8), (4, 9)] {
+            let mut chance = bytes.clone();
+            let at = chance.len() - from_end;
+            chance[at] = value;
+            if from_end == 4 {
+                // Nine components need a length to match.
+                chance[at - 6] = 8 + 3 * 9;
+            }
+            let path = save("ljpeg-chance", &chance);
+            let opened = crate::raw::load(&path);
+            std::fs::remove_file(path).expect("the test made this file");
+            assert!(opened.is_ok(), "{:?}", opened.err());
+        }
         // One of the picture's own size is fine.
         let at = bytes.len() - 8;
         bytes[at..at + 4].copy_from_slice(&[0, 4, 0, 4]);

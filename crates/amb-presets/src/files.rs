@@ -61,10 +61,11 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
-        // The file keeps who may read and write it.
+        // The file keeps who may read and write it, where the drive can: some
+        // network and phone mounts refuse it, and the save matters more.
         #[cfg(unix)]
         if let Ok(old) = std::fs::metadata(path) {
-            std::fs::set_permissions(&tmp, old.permissions())?;
+            let _ = std::fs::set_permissions(&tmp, old.permissions());
         }
         std::fs::rename(&tmp, path)
     })();

@@ -407,6 +407,7 @@ mod tests {
     /// with noise comes out smoother and as bright.
     #[test]
     fn the_bayer_network_smooths_and_keeps_brightness() {
+        let _g = amb_presets::ai_free::test_lock();
         let Ok(path) = std::env::var("AMB_DENOISE_MODEL") else {
             return;
         };

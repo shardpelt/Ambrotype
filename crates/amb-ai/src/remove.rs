@@ -195,6 +195,7 @@ mod tests {
     #[test]
     #[ignore]
     fn lama_continues_stripes_through_the_hole() {
+        let _g = amb_presets::ai_free::test_lock();
         let Some(path) = std::env::var_os("AMB_LAMA") else {
             return;
         };

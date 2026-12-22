@@ -252,6 +252,7 @@ mod tests {
     #[test]
     #[ignore]
     fn a_click_selects_the_disc_it_is_on() {
+        let _g = amb_presets::ai_free::test_lock();
         let Some(dir) = std::env::var_os("AMB_MODELS") else {
             return;
         };

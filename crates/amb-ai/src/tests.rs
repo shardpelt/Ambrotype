@@ -119,6 +119,7 @@ fn choosing_needs_an_installed_model_and_removing_goes_back_to_the_default() {
 #[test]
 #[ignore]
 fn installed_models_find_a_bright_disc() {
+    let _g = amb_presets::ai_free::test_lock();
     let dir = PathBuf::from(std::env::var("AMB_MODELS").unwrap());
     let (w, h) = (640, 480);
     let img: Vec<f32> = (0..w * h)
@@ -163,6 +164,7 @@ fn own(task: &str) -> CustomModel {
 
 #[test]
 fn own_models_are_for_masks_only() {
+    let _g = amb_presets::ai_free::test_lock();
     let dir = scratch("own-task");
     let file = dir.join("m.onnx");
     std::fs::write(&file, b"not a model").unwrap();
@@ -175,6 +177,7 @@ fn own_models_are_for_masks_only() {
 
 #[test]
 fn a_broken_or_huge_own_file_is_an_error() {
+    let _g = amb_presets::ai_free::test_lock();
     let dir = scratch("own-file");
     let file = dir.join("m.onnx");
     std::fs::write(&file, b"\x08\x07 truncated").unwrap();
@@ -192,6 +195,7 @@ fn a_broken_or_huge_own_file_is_an_error() {
 
 #[test]
 fn a_planted_description_with_a_bad_id_or_size_is_ignored() {
+    let _g = amb_presets::ai_free::test_lock();
     let dir = scratch("own-planted");
     std::fs::create_dir_all(dir.join("custom")).unwrap();
     let base = catalogue().into_iter().find(|s| s.id == "u2netp").unwrap();
@@ -227,6 +231,7 @@ fn a_planted_description_with_a_bad_id_or_size_is_ignored() {
 
 #[test]
 fn installing_after_a_not_installed_error_works_at_once() {
+    let _g = amb_presets::ai_free::test_lock();
     use amb_engine::subject::MapKind;
     let dir = scratch("finder");
     let find = finder(dir.clone());

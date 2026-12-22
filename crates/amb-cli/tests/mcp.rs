@@ -392,22 +392,102 @@ fn bad_input_gets_an_error_and_the_server_goes_on() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The call `id` of tool `name`.
+fn call(id: u64, name: &str, arguments: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call",
+        "params": { "name": name, "arguments": arguments } })
+}
+
 #[test]
-fn the_reader_keeps_reading_while_a_call_runs() {
+fn a_batch_doesnt_block_the_server_and_its_cancelled_call_writes_nothing() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-batch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    // A stand-in for the editor, which answers when told to: a slow call.
+    let editor = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let file = launch::editor_dir(&dir).join("agent-control.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let port = editor.local_addr().unwrap().port();
+    std::fs::write(&file, json!({ "port": port, "token": "t" }).to_string()).unwrap();
+    let photo = photo_in(&dir);
+
+    let mut s = Server::start_in(Some(&dir));
+    s.send(json!([
+        call(1, "editor_state", json!({})),
+        call(2, "edit_photo", json!({ "photo": photo, "do": "exp=1" })),
+        call(3, "settings_reference", json!({})),
+    ]));
+    let (mut held, _) = editor.accept().unwrap();
+    // The first call runs now, and the server still answers and listens.
+    s.request("ping", json!({}));
+    s.send(
+        json!({ "jsonrpc": "2.0", "method": "notifications/cancelled",
+        "params": { "requestId": 2 } }),
+    );
+    s.request("ping", json!({}));
+    let mut asked = String::new();
+    BufReader::new(&held).read_line(&mut asked).unwrap();
+    writeln!(held, "{}", json!({ "ok": true })).unwrap();
+    let mut line = String::new();
+    s.out.read_line(&mut line).unwrap();
+    let replies: Value = serde_json::from_str(&line).unwrap();
+    let ids: Vec<&Value> = replies
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| &r["id"])
+        .collect();
+    assert_eq!(ids, [&json!(1), &json!(3)], "{replies}");
+    assert!(!dir.join("a.xmp").exists());
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn of_two_exports_to_one_name_the_second_is_refused() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-twice-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = photo_in(&dir);
+    let b = dir.join("b.dng").display().to_string();
+    std::fs::copy(&a, &b).unwrap();
+    let out = dir.join("out.jpg");
     let mut s = Server::start();
-    // A call and a ping in one write: both are answered, whichever first.
-    s.send(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": { "name": "settings_reference", "arguments": {} } }));
-    s.send(json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" }));
-    let mut ids = Vec::new();
-    for _ in 0..2 {
+    for (id, photo) in [(1, &a), (2, &b)] {
+        let args = json!({ "photo": photo, "out": out, "long_edge": 64 });
+        s.send(call(id, "export_photo", args));
+    }
+    for id in [1, 2] {
         let mut line = String::new();
         s.out.read_line(&mut line).unwrap();
         let reply: Value = serde_json::from_str(&line).unwrap();
-        ids.push(reply["id"].as_u64().unwrap());
+        assert_eq!(reply["id"], id, "{reply}");
+        assert_eq!(reply["result"]["isError"] == true, id == 2, "{reply}");
     }
-    ids.sort();
-    assert_eq!(ids, [1, 2]);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_render_ends_with_the_server_that_started_it() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-tied-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("out.png");
+    // A child as the server starts one; its stdin closes, as when the server
+    // is killed.
+    let mut child = launch::amb()
+        .env("AMB_ENDS_WITH_PARENT", "1")
+        .args(["render", &photo_in(&dir)])
+        .arg(&out)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    drop(child.stdin.take());
+    assert_eq!(child.wait().unwrap().code(), Some(1));
+    assert!(!out.exists());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

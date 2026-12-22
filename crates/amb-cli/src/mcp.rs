@@ -13,11 +13,12 @@
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
 
 use crate::editor_control;
-use crate::mcp_calls::{Calls, MAX_RUNNING_CALLS, cancelled};
+use crate::mcp_calls::{Calls, LANES, Reply, cancelled};
 use crate::mcp_paths::{allowed, allowed_for_edit};
 use crate::mcp_tools::tools;
 
@@ -50,6 +51,34 @@ fn send(reply: &Value) {
     }
 }
 
+/// The replies to a batch, sent as one line when the last of its calls is done
+/// with it (each holds it through its [`Reply`]).
+#[derive(Default)]
+struct Batch(Mutex<Vec<Value>>);
+
+impl Drop for Batch {
+    fn drop(&mut self) {
+        let replies = self.0.get_mut().unwrap_or_else(PoisonError::into_inner);
+        if !replies.is_empty() {
+            send(&Value::Array(std::mem::take(replies)));
+        }
+    }
+}
+
+/// Act on one message: queue a tool call, pass on a cancel, answer the rest.
+fn receive(calls: &Calls, msg: &Value, reply: &Reply) {
+    if msg["method"] == "tools/call" && msg.get("id").is_some() {
+        let params = &msg["params"];
+        let name = params["name"].as_str().unwrap_or("").to_string();
+        let args = params.get("arguments").cloned().unwrap_or(json!({}));
+        calls.submit(msg["id"].clone(), name, args, reply.clone());
+    } else if msg["method"] == "notifications/cancelled" {
+        calls.cancel(&msg["params"]["requestId"]);
+    } else if let Some(answer) = handle(msg) {
+        reply(answer);
+    }
+}
+
 /// Run the server until stdin closes.
 pub fn serve() -> Result<(), String> {
     let stdin = std::io::stdin();
@@ -58,7 +87,8 @@ pub fn serve() -> Result<(), String> {
         "[amb mcp] ready (Ambrotype {})",
         env!("CARGO_PKG_VERSION")
     ));
-    let calls = Calls::start(MAX_RUNNING_CALLS, call, |reply| send(&reply));
+    let calls = Calls::start(LANES, call);
+    let single: Reply = Arc::new(|reply| send(&reply));
     // Bytes, not `lines()`: a line that isn't UTF-8 is a parse error to answer,
     // not the end of the server.
     for line in stdin.lock().split(b'\n') {
@@ -66,28 +96,19 @@ pub fn serve() -> Result<(), String> {
         if line.trim().is_empty() {
             continue;
         }
-        let reply = match serde_json::from_str::<Value>(&line) {
-            // Batches stay sequential, their calls included.
-            Ok(Value::Array(batch)) => {
-                let out: Vec<Value> = batch.iter().filter_map(handle).collect();
-                (!out.is_empty()).then_some(Value::Array(out))
+        match serde_json::from_str::<Value>(&line) {
+            Ok(Value::Array(messages)) => {
+                let batch = Batch::default();
+                let reply: Reply = Arc::new(move |reply| {
+                    let mut replies = batch.0.lock().unwrap_or_else(PoisonError::into_inner);
+                    replies.push(reply);
+                });
+                for msg in &messages {
+                    receive(&calls, msg, &reply);
+                }
             }
-            Ok(msg) if msg["method"] == "tools/call" && msg.get("id").is_some() => {
-                let params = &msg["params"];
-                let name = params["name"].as_str().unwrap_or("").to_string();
-                let args = params.get("arguments").cloned().unwrap_or(json!({}));
-                calls.submit(msg["id"].clone(), name, args);
-                None
-            }
-            Ok(msg) if msg["method"] == "notifications/cancelled" => {
-                calls.cancel(&msg["params"]["requestId"]);
-                None
-            }
-            Ok(msg) => handle(&msg),
-            Err(e) => Some(error(Value::Null, -32700, &format!("parse error: {e}"))),
-        };
-        if let Some(reply) = reply {
-            send(&reply);
+            Ok(msg) => receive(&calls, &msg, &single),
+            Err(e) => send(&error(Value::Null, -32700, &format!("parse error: {e}"))),
         }
     }
     calls.finish();

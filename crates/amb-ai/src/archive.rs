@@ -21,12 +21,12 @@ pub(crate) fn unpack(zip: &Path, parts: &[(PathBuf, String, u64, String)]) -> Re
     use sha2::{Digest, Sha256};
     let data = std::fs::read(zip).map_err(|e| format!("{}: {e}", zip.display()))?;
     for (to, name, bytes, sha256) in parts {
-        let body = member_of(&data, name)?;
+        let body = member_of(&data, name, *bytes)?;
         let sum: String = Sha256::digest(&body)
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        if body.len() as u64 != *bytes || sum != *sha256 {
+        if sum != *sha256 {
             return Err(format!("{name} isn't the expected file"));
         }
         amb_presets::files::write_atomic(to, &body)
@@ -43,7 +43,9 @@ fn u32_at(d: &[u8], i: usize) -> Option<usize> {
     Some(u32::from_le_bytes(d.get(i..i + 4)?.try_into().ok()?) as usize)
 }
 
-fn member_of(d: &[u8], name: &str) -> Result<Vec<u8>, String> {
+/// The member `name`, which should be `bytes` long: an archive that says
+/// otherwise is refused before anything is unpacked.
+fn member_of(d: &[u8], name: &str, bytes: u64) -> Result<Vec<u8>, String> {
     let bad = || "not a zip archive this can read".to_string();
     // The end of central directory record, searched from the end (a comment
     // may follow it).
@@ -75,6 +77,9 @@ fn member_of(d: &[u8], name: &str) -> Result<Vec<u8>, String> {
         if !d.get(local..).is_some_and(|r| r.starts_with(b"PK\x03\x04")) {
             return Err(bad());
         }
+        if size as u64 != bytes {
+            return Err(format!("{name} isn't the expected file"));
+        }
         let start = local
             + 30
             + u16_at(d, local + 26).ok_or_else(bad)?
@@ -85,6 +90,7 @@ fn member_of(d: &[u8], name: &str) -> Result<Vec<u8>, String> {
             8 => {
                 let mut out = Vec::with_capacity(size);
                 flate2::read::DeflateDecoder::new(body)
+                    .take(bytes + 1)
                     .read_to_end(&mut out)
                     .map_err(|e| format!("{name}: {e}"))?;
                 out
@@ -108,9 +114,30 @@ mod tests {
         // Made with Python's zipfile: a.txt stored ("hello"), b.txt
         // deflated ("hello hello hello hello").
         let zip: &[u8] = include_bytes!("../tests/two.zip");
-        assert_eq!(member_of(zip, "a.txt").unwrap(), b"hello");
-        assert_eq!(member_of(zip, "b.txt").unwrap(), b"hello hello hello hello");
-        assert!(member_of(zip, "c.txt").unwrap_err().contains("isn't in"));
-        assert!(member_of(b"not a zip at all, sorry", "a.txt").is_err());
+        assert_eq!(member_of(zip, "a.txt", 5).unwrap(), b"hello");
+        assert_eq!(
+            member_of(zip, "b.txt", 23).unwrap(),
+            b"hello hello hello hello"
+        );
+        assert!(member_of(zip, "c.txt", 5).unwrap_err().contains("isn't in"));
+        assert!(member_of(b"not a zip at all, sorry", "a.txt", 5).is_err());
+    }
+
+    #[test]
+    fn a_size_that_is_not_the_lists_is_refused_unread() {
+        let mut zip = include_bytes!("../tests/two.zip").to_vec();
+        let entry = (zip.windows(4).enumerate())
+            .filter(|(_, w)| w == b"PK\x01\x02")
+            .map(|(i, _)| i)
+            .nth(1)
+            .unwrap();
+        // The directory claims 4 GB for b.txt: nothing is reserved for it.
+        zip[entry + 24..entry + 28].copy_from_slice(&u32::MAX.to_le_bytes());
+        let e = member_of(&zip, "b.txt", 23).unwrap_err();
+        assert!(e.contains("isn't the expected file"), "{e}");
+        // It claims 4 bytes and holds 23: unpacking stops just past them.
+        zip[entry + 24..entry + 28].copy_from_slice(&4u32.to_le_bytes());
+        let e = member_of(&zip, "b.txt", 4).unwrap_err();
+        assert!(e.contains("not the size"), "{e}");
     }
 }

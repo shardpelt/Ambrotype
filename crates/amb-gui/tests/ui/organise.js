@@ -12,6 +12,16 @@ await t.step("the library shows the photo", async () => {
   select(first, "only");
 });
 
+await t.step("a folder that can't be read is told, and the others still show", async () => {
+  const dir = lib.dir;
+  $("toast").hidden = true;
+  await loadLibrary(dir, ["/no-such-folder"]);
+  await t.until("the message", () => !$("toast").hidden && $("toast").textContent.includes("no-such-folder"));
+  t.expect(libPhoto(first), "the other folder's photos");
+  await loadLibrary(dir, []);
+  $("toast").hidden = true;
+}, { expectError: /no-such-folder/ });
+
 await t.step("Rename shows the new name and reopens the photo, Undo puts the name back", async () => {
   t.click("#lib-organise-menu summary");
   t.click("#lib-rename");

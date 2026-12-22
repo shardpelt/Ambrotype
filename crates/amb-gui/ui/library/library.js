@@ -410,6 +410,7 @@ function wireLibrary() {
   });
   if (lib.wired) return;
   lib.wired = true;
+  tauri.event.listen("library-unread", (e) => toast(t("Couldn't read the folder: {error}", { error: e.payload }), true));
   wireBrowse();
   wireDuplicates();
   wireCleanup();

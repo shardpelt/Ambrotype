@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::masks::MaskKind;
 use crate::registry::{Registry, Status};
 use crate::value::Value;
 use crate::{Preset, SourceFormat};
@@ -65,33 +66,16 @@ fn status_key(status: Option<Status>) -> String {
     }
 }
 
-/// Mask kinds that depend on Adobe's AI models; we must regenerate these ourselves.
+/// The AI masks in a correction, by what they are, never by the name a
+/// person gave them; we must regenerate these ourselves.
 fn ai_mask_kinds(value: &Value, out: &mut Vec<String>) {
     match value {
         Value::Struct(map) => {
-            for (k, v) in map {
-                if k == "What" || k == "MaskSubType" || k == "MaskName" {
-                    if let Some(s) = v.as_str() {
-                        let lower = s.to_ascii_lowercase();
-                        if [
-                            "subject",
-                            "sky",
-                            "person",
-                            "people",
-                            "background",
-                            "object",
-                            "landscape",
-                            "depth",
-                        ]
-                        .iter()
-                        .any(|w| lower.contains(w))
-                        {
-                            out.push(s.to_string());
-                        }
-                    }
-                }
-                ai_mask_kinds(v, out);
+            let kind = MaskKind::of(map);
+            if matches!(kind, MaskKind::Ai(_) | MaskKind::Depth) {
+                out.push(kind.label());
             }
+            map.values().for_each(|v| ai_mask_kinds(v, out));
         }
         Value::Seq(items) => items.iter().for_each(|v| ai_mask_kinds(v, out)),
         _ => {}
@@ -227,5 +211,23 @@ mod tests {
         assert!(joined.contains("Adobe Color"));
         assert!(joined.contains("Exposure2012"));
         assert_eq!(report.counts["unknown"], 1);
+    }
+
+    #[test]
+    fn a_mask_is_ai_by_its_kind_not_by_its_name() {
+        let warnings = |what: &str, name: &str| {
+            let lua = format!(
+                r#"s = {{ title = "T", value = {{ settings = {{ ProcessVersion = "15.4",
+                MaskGroupBasedCorrections = {{ {{ What = "Correction", CorrectionMasks = {{
+                    {{ What = "{what}", MaskSubType = "1", MaskName = "{name}" }},
+                }} }} }} }} }} }}"#
+            );
+            let preset = Preset::parse(&lua).unwrap();
+            inspect(&preset, Registry::builtin()).warnings.join("\n")
+        };
+        let brush = warnings("Mask/Aggregate", "Subject glow");
+        assert!(!brush.contains("AI-dependent"), "{brush}");
+        let subject = warnings("Mask/Image", "My cat");
+        assert!(subject.contains("(Select Subject)"), "{subject}");
     }
 }

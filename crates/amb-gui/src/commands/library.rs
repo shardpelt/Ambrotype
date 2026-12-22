@@ -2,6 +2,7 @@
 //! The library: folders, thumbnails, info edits, virtual copies.
 
 use crate::*;
+use tauri::Emitter;
 
 /// The raws in the open photo's folder, for the filmstrip.
 #[tauri::command]
@@ -135,19 +136,26 @@ pub(crate) fn watch_folders(
 }
 
 /// The raws in a folder (and any `more` folders shown with it), with
-/// ratings, labels, keywords and capture times.
+/// ratings, labels, keywords and capture times. A folder among several that
+/// can't be read is told in a `library-unread` event.
 #[tauri::command]
 pub(crate) async fn library_list(
     dir: String,
     more: Option<Vec<String>>,
     subfolders: Option<bool>,
+    app: tauri::AppHandle,
 ) -> Res<Vec<library::LibraryPhoto>> {
     tauri::async_runtime::spawn_blocking(move || {
         let dirs: Vec<PathBuf> = std::iter::once(dir)
             .chain(more.unwrap_or_default())
             .map(PathBuf::from)
             .collect();
-        library::list_many(&dirs, subfolders.unwrap_or(false))
+        let mut unread = Vec::new();
+        let photos = library::list_many(&dirs, subfolders.unwrap_or(false), &mut unread)?;
+        if !unread.is_empty() {
+            let _ = app.emit("library-unread", unread.join("\n"));
+        }
+        Ok::<_, String>(photos)
     })
     .await?
     .map_err(Into::into)

@@ -104,7 +104,7 @@ pub(crate) async fn assistant_ask(
                 let on_screen = std::mem::replace(&mut s.on_screen, false);
                 let p = s.preview(512, &BTreeMap::new(), false, false, lens);
                 s.on_screen = on_screen;
-                Ok(plugins::base64(&p.jpeg))
+                Ok(plugins::base64(&p.jpeg?))
             })
             .map_err(String::from)
         };

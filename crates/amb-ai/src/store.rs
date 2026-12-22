@@ -400,8 +400,15 @@ pub fn add_custom(dir: &Path, file: &Path, m: CustomModel) -> Result<ModelSpec, 
     if slug.is_empty() {
         return Err("give the model a name".into());
     }
+    let id = format!("own-{slug}");
+    if let Ok(old) = find_spec(dir, &id) {
+        return Err(format!(
+            "you already have a model called {:?} ({id}); give this one another name, or remove that one first",
+            old.name
+        ));
+    }
     let spec = ModelSpec {
-        id: format!("own-{slug}"),
+        id,
         task: m.task,
         name: m.name,
         default: false,
@@ -456,8 +463,11 @@ pub fn add_custom(dir: &Path, file: &Path, m: CustomModel) -> Result<ModelSpec, 
     std::fs::create_dir_all(dir.join("custom")).map_err(|e| e.to_string())?;
     std::fs::copy(file, file_of(dir, &spec.id)).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(&spec).expect("plain spec");
-    std::fs::write(dir.join("custom").join(format!("{}.json", spec.id)), text)
-        .map_err(|e| e.to_string())?;
+    amb_presets::files::write_atomic(
+        &dir.join("custom").join(format!("{}.json", spec.id)),
+        text.as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
     Ok(spec)
 }
 

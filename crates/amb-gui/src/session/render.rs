@@ -593,15 +593,28 @@ fn mark_clipping(bytes: &mut [u8]) {
 }
 
 /// `bytes` (sRGB) as a JPEG; for the screen, in the monitor's colours.
-fn encode_jpeg(on_screen: bool, bytes: &mut [u8], w: usize, h: usize, quality: u8) -> Vec<u8> {
+fn encode_jpeg(
+    on_screen: bool,
+    bytes: &mut [u8],
+    w: usize,
+    h: usize,
+    quality: u8,
+) -> Result<Vec<u8>, String> {
+    let side = |n: usize| {
+        u16::try_from(n).map_err(|_| {
+            format!("the preview would be {w} × {h} pixels, more than a JPEG can hold; zoom out")
+        })
+    };
+    let (jw, jh) = (side(w)?, side(h)?);
     if on_screen {
         crate::monitor::apply(bytes);
     }
     let mut jpeg = Vec::new();
     let mut enc = jpeg_encoder::Encoder::new(&mut jpeg, quality);
     enc.set_sampling_factor(jpeg_encoder::SamplingFactor::R_4_2_0);
-    let _ = enc.encode(bytes, w as u16, h as u16, jpeg_encoder::ColorType::Rgb);
-    jpeg
+    enc.encode(bytes, jw, jh, jpeg_encoder::ColorType::Rgb)
+        .map_err(|e| format!("the preview can't be made: {e}"))?;
+    Ok(jpeg)
 }
 
 /// A preview ready to render: everything [`Session::preview_job`] took from
@@ -666,5 +679,16 @@ impl RenderJob {
             lens_profile,
             gpu,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_picture_too_wide_for_a_jpeg_is_an_error() {
+        let e = super::encode_jpeg(false, &mut [0; 65_536 * 3], 65_536, 1, 80).unwrap_err();
+        assert!(e.contains("65536 × 1"), "{e}");
+        let ok = super::encode_jpeg(false, &mut [0; 48], 4, 4, 80).unwrap();
+        assert_eq!(&ok[..2], &[0xFF, 0xD8]);
     }
 }

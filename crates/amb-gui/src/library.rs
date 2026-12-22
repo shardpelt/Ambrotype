@@ -34,7 +34,13 @@ pub fn list_tree(dir: &Path) -> Result<Vec<LibraryPhoto>, String> {
 /// The photos of several folders in one grid, the first folder's first, each
 /// listed once. With more than one folder, names start with their folder's
 /// name (`2026-07/IMG_1.nef`) so photos with the same name can be told apart.
-pub fn list_many(dirs: &[PathBuf], subfolders: bool) -> Result<Vec<LibraryPhoto>, String> {
+/// A folder that can't be read goes into `unread`, as its error, and the
+/// others are listed; an error only when none can be.
+pub fn list_many(
+    dirs: &[PathBuf],
+    subfolders: bool,
+    unread: &mut Vec<String>,
+) -> Result<Vec<LibraryPhoto>, String> {
     let mut seen = std::collections::HashSet::new();
     let mut all = Vec::new();
     let mut offline = Vec::new();
@@ -57,9 +63,16 @@ pub fn list_many(dirs: &[PathBuf], subfolders: bool) -> Result<Vec<LibraryPhoto>
             }
         }
         let photos = if subfolders {
-            folder::list_tree(dir)?
+            folder::list_tree(dir)
         } else {
-            folder::list_dir(dir)?
+            folder::list_dir(dir)
+        };
+        let photos = match photos {
+            Ok(p) => p,
+            Err(e) => {
+                unread.push(e);
+                continue;
+            }
         };
         all.extend(
             photos
@@ -72,6 +85,9 @@ pub fn list_many(dirs: &[PathBuf], subfolders: bool) -> Result<Vec<LibraryPhoto>
                     p
                 }),
         );
+    }
+    if !dirs.is_empty() && unread.len() == dirs.len() {
+        return Err(unread.join("\n"));
     }
     let mut out = with_times(all);
     out.extend(offline);
@@ -418,7 +434,7 @@ mod tests {
         dng(&two, "a.dng");
         dng(&two, "b.dng");
         let names = |dirs: &[PathBuf]| -> Vec<String> {
-            list_many(dirs, false)
+            list_many(dirs, false, &mut Vec::new())
                 .unwrap()
                 .into_iter()
                 .map(|p| p.photo.name)
@@ -429,6 +445,16 @@ mod tests {
             names(&[two.clone(), one.clone(), two.clone()]),
             ["two/a.dng", "two/b.dng", "one/a.dng"]
         );
+        // One that is gone is told, and the others still come.
+        let gone = root.join("gone");
+        let mut unread = Vec::new();
+        let some = list_many(&[gone.clone(), one.clone()], false, &mut unread).unwrap();
+        assert_eq!(some.len(), 1);
+        assert!(
+            unread.len() == 1 && unread[0].contains("gone"),
+            "{unread:?}"
+        );
+        assert!(list_many(&[gone], false, &mut Vec::new()).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -436,7 +462,7 @@ mod tests {
     fn listing_carries_file_size_and_modified_time() {
         let dir = temp("facts");
         let a = dng(&dir, "a.dng");
-        let listed = list_many(std::slice::from_ref(&dir), false).unwrap();
+        let listed = list_many(std::slice::from_ref(&dir), false, &mut Vec::new()).unwrap();
         let meta = std::fs::metadata(&a).unwrap();
         assert_eq!(listed[0].photo.size, Some(meta.len()));
         let ms = meta
@@ -488,7 +514,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((info.rating, info.label), (None, None));
-        let listed = list_many(std::slice::from_ref(&dir), false).unwrap();
+        let listed = list_many(std::slice::from_ref(&dir), false, &mut Vec::new()).unwrap();
         assert_eq!(listed.len(), 2);
         assert_eq!(listed[1].photo.keywords, ["beach", "family"]);
         assert_eq!(listed[1].photo.label.as_deref(), Some("Green"));
@@ -503,7 +529,7 @@ mod tests {
             (Some(sidecar::Flag::Reject), Some(4))
         );
         assert_eq!(
-            list_many(std::slice::from_ref(&dir), false).unwrap()[1]
+            list_many(std::slice::from_ref(&dir), false, &mut Vec::new()).unwrap()[1]
                 .photo
                 .flag,
             Some(sidecar::Flag::Reject)
@@ -529,7 +555,7 @@ mod tests {
         settings.insert("Exposure2012".to_string(), amb_presets::Value::Number(1.0));
         let copy = create_virtual_copy(&a, &settings, vec!["sea".into()]).unwrap();
         assert!(copy.ends_with("a.copy-2.xmp"));
-        let listed = list_many(std::slice::from_ref(&dir), false).unwrap();
+        let listed = list_many(std::slice::from_ref(&dir), false, &mut Vec::new()).unwrap();
         let names: Vec<&str> = listed.iter().map(|p| p.photo.name.as_str()).collect();
         assert_eq!(names, ["a.dng", "a.dng · Copy 2", "b.dng"]);
         let c = &listed[1].photo;
@@ -544,7 +570,9 @@ mod tests {
         assert!(delete_virtual_copy(&b).is_err());
         delete_virtual_copy(&copy).unwrap();
         assert_eq!(
-            list_many(std::slice::from_ref(&dir), false).unwrap().len(),
+            list_many(std::slice::from_ref(&dir), false, &mut Vec::new())
+                .unwrap()
+                .len(),
             2
         );
         assert!(a.is_file());

@@ -72,10 +72,11 @@ pub(crate) async fn preview(
             gpu: p.gpu.as_ref().and_then(|g| g.as_ref().ok().cloned()),
             cpu_reason: p.gpu.and_then(Result::err),
         })?;
-        let mut out = Vec::with_capacity(4 + meta.len() + p.jpeg.len());
+        let jpeg = p.jpeg?;
+        let mut out = Vec::with_capacity(4 + meta.len() + jpeg.len());
         out.extend_from_slice(&(meta.len() as u32).to_le_bytes());
         out.extend_from_slice(&meta);
-        out.extend_from_slice(&p.jpeg);
+        out.extend_from_slice(&jpeg);
         Ok(Response::new(out))
     })
     .await?
@@ -131,10 +132,11 @@ pub(crate) fn framed_region(r: &session::Region) -> Res<Response> {
         full_height: r.full_height,
         millis: r.millis,
     })?;
-    let mut out = Vec::with_capacity(4 + meta.len() + r.jpeg.len());
+    let jpeg = r.jpeg.as_ref().map_err(Clone::clone)?;
+    let mut out = Vec::with_capacity(4 + meta.len() + jpeg.len());
     out.extend_from_slice(&(meta.len() as u32).to_le_bytes());
     out.extend_from_slice(&meta);
-    out.extend_from_slice(&r.jpeg);
+    out.extend_from_slice(jpeg);
     Ok(Response::new(out))
 }
 

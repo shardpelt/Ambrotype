@@ -3,7 +3,8 @@
 //! photo can't block the server's worker for ever.
 
 use std::io::Read;
-use std::process::{Command, Output, Stdio};
+use std::path::Path;
+use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 /// How often the wait loop looks at the child (ms scale: short enough to feel
@@ -51,7 +52,14 @@ fn plain(limit: Duration) -> String {
 }
 
 /// Run `cmd` and collect its output; past `limit` kill it and say so.
-pub(crate) fn run_child(mut cmd: Command, what: &str, limit: Duration) -> Result<Output, String> {
+/// `writes` is the file it writes, if any: a kill in the middle of that
+/// leaves no temp file beside it.
+pub(crate) fn run_child(
+    mut cmd: Command,
+    what: &str,
+    limit: Duration,
+    writes: Option<&Path>,
+) -> Result<Output, String> {
     let mut child = cmd
         .env(TIED, "1")
         .stdin(Stdio::piped())
@@ -66,20 +74,25 @@ pub(crate) fn run_child(mut cmd: Command, what: &str, limit: Duration) -> Result
         return Err(format!("couldn't read the output of {what}"));
     };
     let (out, err) = (drain(out), drain(err));
+    let stop = |child: &mut Child| {
+        let _ = child.kill();
+        let _ = child.wait();
+        if let Some(path) = writes {
+            amb_presets::files::remove_temp_of(path, child.id());
+        }
+    };
     let start = Instant::now();
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) if crate::mcp_calls::cancelled() => {
-                let _ = child.kill();
-                let _ = child.wait();
+                stop(&mut child);
                 return Err(format!(
                     "{what} was cancelled by the client; nothing was written"
                 ));
             }
             Ok(None) if start.elapsed() >= limit => {
-                let _ = child.kill();
-                let _ = child.wait();
+                stop(&mut child);
                 return Err(format!(
                     "{what} took longer than {} and was stopped; try a smaller photo or fewer references",
                     plain(limit)
@@ -105,7 +118,7 @@ mod tests {
         let t = Instant::now();
         let mut c = Command::new("sleep");
         c.arg("5");
-        let e = run_child(c, "sleep", Duration::from_millis(200)).unwrap_err();
+        let e = run_child(c, "sleep", Duration::from_millis(200), None).unwrap_err();
         assert!(e.contains("was stopped"), "{e}");
         assert!(t.elapsed() < Duration::from_secs(2));
     }
@@ -116,7 +129,7 @@ mod tests {
         let mut c = Command::new("sleep");
         c.arg("30");
         let e = crate::mcp_calls::tests::as_cancelled(|| {
-            run_child(c, "sleep", Duration::from_secs(60)).unwrap_err()
+            run_child(c, "sleep", Duration::from_secs(60), None).unwrap_err()
         });
         assert!(e.contains("cancelled by the client"), "{e}");
         assert!(t.elapsed() < Duration::from_secs(10));
@@ -126,7 +139,7 @@ mod tests {
     fn output_is_collected() {
         let mut c = Command::new("sh");
         c.args(["-c", "echo hi; echo oops >&2"]);
-        let o = run_child(c, "sh", Duration::from_secs(10)).expect("child runs");
+        let o = run_child(c, "sh", Duration::from_secs(10), None).expect("child runs");
         assert_eq!(o.stdout, b"hi\n");
         assert_eq!(o.stderr, b"oops\n");
     }
@@ -135,7 +148,24 @@ mod tests {
     fn big_output_does_not_deadlock() {
         let mut c = Command::new("head");
         c.args(["-c", "2000000", "/dev/zero"]);
-        let o = run_child(c, "head", Duration::from_secs(10)).expect("child runs");
+        let o = run_child(c, "head", Duration::from_secs(10), None).expect("child runs");
         assert_eq!(o.stdout.len(), 2_000_000);
+    }
+
+    #[test]
+    fn a_stopped_child_leaves_no_temp_file() {
+        let dir = std::env::temp_dir().join(format!("amb-child-temp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Another process still writes its own.
+        std::fs::write(dir.join(".out.jpg.amb-tmp-1-0"), "x").unwrap();
+        let mut c = Command::new("sh");
+        c.args(["-c", "echo x > .out.jpg.amb-tmp-$$-0; exec sleep 30"])
+            .current_dir(&dir);
+        let out = dir.join("out.jpg");
+        run_child(c, "sh", Duration::from_secs(1), Some(&out)).unwrap_err();
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert_eq!(left[0].file_name(), ".out.jpg.amb-tmp-1-0");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

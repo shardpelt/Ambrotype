@@ -661,6 +661,43 @@ fn safety_counts_may_only_fall() {
     );
 }
 
+/// The calls that need a guard of their own in `quiet`, and the guards there.
+/// Inside a function named `…_unguarded` none do: its callers need one.
+fn unguarded_decoders(quiet: &str, decoders: &[&str]) -> (usize, usize) {
+    let (mut uses, mut guards, mut inside) = (0, 0, false);
+    for line in quiet.lines() {
+        let calls = line.matches("_unguarded(").count();
+        if line.contains("fn ") {
+            inside = calls > 0;
+            continue;
+        }
+        if !inside {
+            uses += calls
+                + decoders
+                    .iter()
+                    .map(|d| line.matches(d).count())
+                    .sum::<usize>();
+        }
+        guards += line.matches("guarded(").count() - line.matches("_unguarded(").count();
+    }
+    (uses, guards)
+}
+
+#[test]
+fn a_guard_counts_once_and_an_unguarded_function_is_its_callers_to_guard() {
+    let count = |s: &str| unguarded_decoders(s, &["open("]);
+    let body = "fn load_unguarded() {\nopen(a);\nopen(b);\n}\n";
+    assert_eq!(
+        count(&format!("{body}fn load() {{\nguarded(load_unguarded())")),
+        (1, 1)
+    );
+    assert_eq!(
+        count(&format!("{body}fn load() {{\nload_unguarded()")),
+        (1, 0)
+    );
+    assert_eq!(count("fn a() {\nguarded(open(a));\nopen(b)"), (2, 1));
+}
+
 /// A decoder library that panics on a crafted file must end in an error, not
 /// take the program (or an export's thread) with it.
 #[test]
@@ -676,8 +713,7 @@ fn every_picture_decoder_runs_guarded() {
     ];
     let mut open = Vec::new();
     for (path, _, quiet) in production_sources() {
-        let uses: usize = decoders.iter().map(|d| quiet.matches(d).count()).sum();
-        let guards = quiet.matches("guarded(").count();
+        let (uses, guards) = unguarded_decoders(&quiet, &decoders);
         if uses > guards {
             open.push(format!("{path}: {uses} decoder calls, {guards} guarded"));
         }

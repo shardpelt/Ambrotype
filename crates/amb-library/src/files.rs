@@ -262,6 +262,9 @@ fn move_file(from: &Path, to: &Path) -> Result<(), String> {
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
+    if let Some(done) = move_relative_link(from, to) {
+        return done;
+    }
     match rename_new(from, to) {
         Ok(()) => return Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(taken()),
@@ -269,6 +272,37 @@ fn move_file(from: &Path, to: &Path) -> Result<(), String> {
         Err(_) => {}
     }
     move_by_copy(from, to)
+}
+
+/// [`move_file`] of a link with a relative target to another folder, where
+/// the link as it is would point nowhere: a new link at `to` to the same file.
+/// `None` when that isn't the case, or no link can be made there.
+fn move_relative_link(from: &Path, to: &Path) -> Option<Result<(), String>> {
+    let target = std::fs::read_link(from).ok()?;
+    let old = std::path::absolute(from).ok()?;
+    let folder = old.parent()?;
+    if !target.is_relative() || std::path::absolute(to).ok()?.parent() == Some(folder) {
+        return None;
+    }
+    match link_file(&folder.join(target), to) {
+        Ok(()) => Some(std::fs::remove_file(from).map_err(|e| {
+            let _ = std::fs::remove_file(to);
+            format!("{}: {e}", from.display())
+        })),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Some(Err(format!("{}: already exists", to.display())))
+        }
+        Err(_) => None,
+    }
+}
+
+fn link_file(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file(target, link);
+    #[cfg(not(any(unix, windows)))]
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 /// [`move_file`] across drives.
@@ -692,6 +726,22 @@ mod tests {
         assert!(why.contains("doesn't match"), "{why}");
         assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
         assert!(names(&other).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_moved_relative_link_still_reaches_its_file() {
+        let d = folder("relative-link");
+        std::fs::create_dir_all(d.join("store")).unwrap();
+        touch(&d, &["a.NEF", "store/a.xmp"]);
+        std::os::unix::fs::symlink("store/a.xmp", d.join("a.xmp")).unwrap();
+        let to = d.join("sorted");
+        let planned = plan(&[d.join("a.NEF")], &Target::Move { folder: to.clone() }).unwrap();
+        let done = apply(&planned);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert!(to.join("a.xmp").is_symlink() && !d.join("a.xmp").is_symlink());
+        assert_eq!(std::fs::read(to.join("a.xmp")).unwrap(), b"store/a.xmp");
         let _ = std::fs::remove_dir_all(&d);
     }
 

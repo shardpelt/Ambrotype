@@ -117,11 +117,15 @@ fn attempt(
     // A packet may hold no edit: only a rating, or settings that are in the
     // pixels already (a Lightroom export, which `inside` gives without them).
     let from_photo = inside.is_some() && !state.settings().is_empty();
-    if !req.ai_ok && state.adds_first_ai_part(commands) {
-        return Err(Error::AiAsk);
-    }
+    let has_ai = |s: &DevelopState| !amb_presets::ai_free::ai_parts(s.settings()).is_empty();
+    let had_ai = has_ai(&state);
     let snapshots_before = state.snapshots().to_vec();
     let results = state.execute_all(commands)?;
+    // As `adds_first_ai_part` says, without running the commands twice:
+    // nothing is written yet.
+    if !req.ai_ok && !had_ai && has_ai(&state) {
+        return Err(Error::AiAsk);
+    }
     let dest = req.out.unwrap_or(req.sidecar);
     // A snapshot is not an edit (no diff), but it is a change to save.
     let changed =

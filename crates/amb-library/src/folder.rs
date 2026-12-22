@@ -440,11 +440,14 @@ mod tests {
             assert_eq!(got.len(), 3 * n);
             took
         };
-        let (small, big) = (time(500), time(3000));
-        // Six times the photos: about six times the time if linear, 36 if not.
+        // The best of three each: a busy machine only ever adds time.
+        let best = |n| (0..3).map(|_| time(n)).fold(f64::MAX, f64::min);
+        let (small, big) = (best(300), best(6000));
+        // Twenty times the photos: about 20 times the time if linear, 400 if
+        // not. The limit leaves a busy machine room on both sides.
         assert!(
-            big < 12.0 * small,
-            "500 raws {small:.3} s, 3000 raws {big:.3} s"
+            big < 100.0 * small,
+            "300 raws {small:.3} s, 6000 raws {big:.3} s"
         );
     }
 

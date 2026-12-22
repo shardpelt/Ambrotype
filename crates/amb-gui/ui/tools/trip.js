@@ -9,7 +9,7 @@
 "use strict";
 
 // A built-in plugin that is part of a trip (its manifest's "home").
-const isTripPlugin = (id) => fx.plugins.find((p) => p.id === id)?.manifest?.home === "trip";
+const isTripPlugin = (id) => fx.plugins.some((p) => p.id === id && p.builtin && p.manifest?.home === "trip");
 
 function tripEffects() {
   return effectsOf(currentValue("amb:Effects"));

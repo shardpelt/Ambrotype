@@ -69,16 +69,22 @@ function toolEffect(tool) {
   return { recipe: tool.recipe, params: tool.params, where: tool.where, amount: tool.amount, seed: tool.seed };
 }
 
+// The editor command a tool's button runs, by its own name (null: it runs
+// none), so a plugin's own label can't hide what the click does.
+function toolCommandName(tool) {
+  if (!tool.command) return null;
+  const a = KEY_ACTIONS.find((x) => x.id === tool.command);
+  return a ? t(a.label) : tool.command;
+}
+
 // The tools block: the task on screen's buttons.
 function renderTaskTools() {
   const task = TASKS.find((x) => x.id === currentTask());
   const tools = task?.tools ?? [];
   ($("tools-title").querySelector(".fold-head") ?? $("tools-title")).textContent = task?.label ? t("{task} tools", { task: t(task.label) }) : t("Tools");
   $("tools-task").replaceChildren(...tools.map((tool, i) => {
-    // A button bound to an editor command names that command in its tooltip,
-    // so a plugin's own label can't hide what the click does.
-    const bound = tool.command ? KEY_ACTIONS.find((x) => x.id === tool.command) : null;
-    const title = [tool.hint ? t(tool.hint) : "", bound ? `(${t(bound.label)})` : ""].filter(Boolean).join(" ");
+    const bound = toolCommandName(tool);
+    const title = [tool.hint ? t(tool.hint) : "", bound ? `(${bound})` : ""].filter(Boolean).join(" ");
     const b = el("button", { type: "button", class: `tool-tile${tool.big ? " big" : ""}`, title });
     b.dataset.tool = String(i);
     b.append(el("strong", {}, t(tool.label)));

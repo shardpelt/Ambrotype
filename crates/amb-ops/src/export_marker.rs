@@ -121,8 +121,12 @@ pub enum Place {
 pub struct OutFolder {
     dir: PathBuf,
     marker: Marker,
-    /// Names given out in this run, lower-cased.
+    /// Names given out in this run, lower-cased, so no new name differs
+    /// from one of them only in letter case.
     taken: HashSet<String>,
+    /// The same names as written: a photo's own noted file is its own also
+    /// beside one that differs only in letter case.
+    given: HashSet<PathBuf>,
     /// The run's own photos, which no output may replace.
     sources: HashSet<String>,
     saved: Option<Instant>,
@@ -135,6 +139,7 @@ impl OutFolder {
             dir: dir.to_path_buf(),
             marker: Marker::load(dir),
             taken: HashSet::new(),
+            given: HashSet::new(),
             // A virtual copy's photo is a source too.
             sources: (sources.into_iter())
                 .flat_map(|p| [full_path(p), full_path(&amb_engine::source_path(p))])
@@ -166,7 +171,7 @@ impl OutFolder {
             .map(|name| self.dir.join(name))
             .find(|p| {
                 p.exists()
-                    && self.free(p)
+                    && self.not_given(p)
                     && (!replace_own || self.marker.unchanged(p))
                     && (!small || self.small_free(p, &source, replace_own))
             });
@@ -198,6 +203,11 @@ impl OutFolder {
         !self.taken.contains(&key(out)) && !self.sources.contains(&full_path(out))
     }
 
+    /// [`Self::free`] for a file that is there and is the photo's own.
+    fn not_given(&self, out: &Path) -> bool {
+        !self.given.contains(out) && !self.sources.contains(&full_path(out))
+    }
+
     /// The smaller copy beside `out` is free too: nothing there, or this
     /// photo's own, and unchanged if it will be written over.
     fn small_free(&self, out: &Path, source: &str, over: bool) -> bool {
@@ -206,13 +216,18 @@ impl OutFolder {
             (self.marker.files.get(&file_name(&small))).is_some_and(|m| m.source == source)
                 && (!over || self.marker.unchanged(&small))
         };
-        self.free(&small) && (!small.exists() || own())
+        if small.exists() {
+            self.not_given(&small) && own()
+        } else {
+            self.free(&small)
+        }
     }
 
     fn take(&mut self, out: &Path, small: bool) {
-        self.taken.insert(key(out));
-        if small {
-            self.taken.insert(key(&small_path(out)));
+        let copy = small.then(|| small_path(out));
+        for p in std::iter::once(out.to_path_buf()).chain(copy) {
+            self.taken.insert(key(&p));
+            self.given.insert(p);
         }
     }
 
@@ -292,6 +307,42 @@ mod tests {
         assert_eq!(h, settings_hash(&a.clone()));
         a.quality = 50;
         assert_ne!(h, settings_hash(&a));
+    }
+
+    #[test]
+    fn names_that_differ_only_in_case_make_no_more_copies() {
+        let dir = std::env::temp_dir().join(format!("amb-marker-case-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (big, little) = (("/a/X.dng", "X"), ("/b/x.dng", "x"));
+        // What each run wrote, with and without the smaller copy.
+        for small in [false, true] {
+            let out_dir = dir.join(small.to_string());
+            std::fs::create_dir_all(&out_dir).unwrap();
+            let run = |photos: &[(&str, &str)]| {
+                let mut folder = OutFolder::open(&out_dir, []);
+                let mut wrote = Vec::new();
+                for (source, stem) in photos {
+                    let source = Path::new(source);
+                    let place = folder.place(source, stem, "jpg", "s", false, small);
+                    if let Place::Write(out) = place {
+                        std::fs::write(&out, b"jpg").unwrap();
+                        if small {
+                            std::fs::write(small_path(&out), b"small").unwrap();
+                        }
+                        folder.made(&out, source, "s", small);
+                        wrote.push(out);
+                    }
+                }
+                folder.save().unwrap();
+                wrote
+            };
+            assert_eq!(run(&[big]).len(), 1);
+            assert_eq!(run(&[little]).len(), 1);
+            assert_eq!(run(&[big, little]), Vec::<PathBuf>::new());
+            assert_eq!(run(&[little, big]), Vec::<PathBuf>::new());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

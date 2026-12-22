@@ -95,16 +95,26 @@ pub(super) fn find_spec(dir: &Path, id: &str) -> Result<ModelSpec, String> {
 }
 
 pub(super) fn choices(dir: &Path) -> BTreeMap<String, String> {
-    std::fs::read_to_string(dir.join("choices.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+    saved_choices(dir).unwrap_or_default()
+}
+
+/// [`choices`], to change and write back: a file that can't be read is an
+/// error, so its other choices aren't lost.
+fn saved_choices(dir: &Path) -> Result<BTreeMap<String, String>, String> {
+    let path = dir.join("choices.json");
+    let at = |e: String| format!("{} can't be read ({e}); fix or delete it", path.display());
+    match amb_presets::files::read_existing(&path).map_err(|e| at(e.to_string()))? {
+        Some(text) => serde_json::from_str(&text).map_err(|e| at(e.to_string())),
+        None => Ok(BTreeMap::new()),
+    }
 }
 
 fn write_choices(dir: &Path, c: &BTreeMap<String, String>) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let text = serde_json::to_string_pretty(c).expect("plain map");
-    std::fs::write(dir.join("choices.json"), text).map_err(|e| e.to_string())
+    let path = dir.join("choices.json");
+    amb_presets::files::write_atomic(&path, text.as_bytes())
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The model `task` uses: the chosen one if it's still there, else the
@@ -152,7 +162,7 @@ pub fn choose(dir: &Path, id: &str) -> Result<ModelSpec, String> {
             spec.name
         ));
     }
-    let mut c = choices(dir);
+    let mut c = saved_choices(dir)?;
     c.insert(spec.task.clone(), spec.id.clone());
     write_choices(dir, &c)?;
     Ok(spec)
@@ -345,7 +355,7 @@ pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
     if spec.custom {
         let _ = std::fs::remove_file(dir.join("custom").join(format!("{id}.json")));
     }
-    let mut c = choices(dir);
+    let mut c = saved_choices(dir)?;
     if c.get(&spec.task) == Some(&spec.id) {
         c.remove(&spec.task);
         write_choices(dir, &c)?;

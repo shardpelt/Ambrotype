@@ -16,6 +16,21 @@ pub(crate) const RENDER_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// `amb match` renders the photo many times while it solves.
 pub(crate) const MATCH_LIMIT: Duration = Duration::from_secs(10 * 60);
 
+/// Set for the server's child, whose stdin is a pipe that only the server
+/// holds: it closes when the server ends, however it ends.
+const TIED: &str = "AMB_ENDS_WITH_PARENT";
+
+/// In a child of the server: end with it. A server that was killed can't stop
+/// its child, which would go on and write.
+pub(crate) fn end_with_parent() {
+    if std::env::var_os(TIED).is_some() {
+        std::thread::spawn(|| {
+            let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+            std::process::exit(1);
+        });
+    }
+}
+
 fn drain<R: Read + Send + 'static>(mut r: R) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
         let mut buf = Vec::new();
@@ -38,7 +53,8 @@ fn plain(limit: Duration) -> String {
 /// Run `cmd` and collect its output; past `limit` kill it and say so.
 pub(crate) fn run_child(mut cmd: Command, what: &str, limit: Duration) -> Result<Output, String> {
     let mut child = cmd
-        .stdin(Stdio::null())
+        .env(TIED, "1")
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

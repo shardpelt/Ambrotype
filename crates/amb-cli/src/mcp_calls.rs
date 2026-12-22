@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The MCP server's tool calls run on a few worker threads, so one slow call
-//! doesn't hold up the rest, and a call the client cancelled
+//! The MCP server's tool calls run beside the thread that reads messages, so
+//! a slow call doesn't hold up the rest, and a call the client cancelled
 //! (`notifications/cancelled`) stops before it writes and gets no reply.
-//! Calls on one photo run one at a time, in the order they came: a save
-//! refuses an edit that changed under it, and an undo must follow its edit.
+//!
+//! A call runs in a lane: renders, model downloads, and the quick rest. Each
+//! lane takes one call at a time, in the order they came, and so do calls
+//! that name the same file: an undo must follow its edit, and a second
+//! export to one name must see the first. One render at a time is also what
+//! the memory of a full-size one allows.
 
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
@@ -13,26 +17,43 @@ use std::thread::JoinHandle;
 
 use serde_json::Value;
 
-/// Tool calls that run at once; more wait in turn. Each render may use every
-/// core, so a few is enough.
-pub(crate) const MAX_RUNNING_CALLS: usize = 4;
+/// What a call needs to itself while it runs.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Key {
+    Lane(Lane),
+    /// A file, by its sidecar's path: a photo and its sidecar are one.
+    File(PathBuf),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Lane {
+    Quick,
+    Render,
+    Models,
+}
+
+/// The workers it takes to keep every lane busy.
+pub(crate) const LANES: usize = 3;
 
 /// A tool: its name and arguments in, the reply's content out.
 pub(crate) type Run = fn(&str, &Value) -> Result<Vec<Value>, String>;
+
+/// Where a call's reply goes.
+pub(crate) type Reply = Arc<dyn Fn(Value) + Send + Sync>;
 
 struct Job {
     id: Value,
     name: String,
     args: Value,
-    /// The sidecar of the photo it names, if any.
-    sidecar: Option<PathBuf>,
+    reply: Reply,
+    keys: HashSet<Key>,
 }
 
 #[derive(Default)]
 struct Waiting {
     jobs: VecDeque<Job>,
-    /// The sidecars of the calls running now.
-    busy: HashSet<PathBuf>,
+    /// The keys of the calls running now.
+    busy: HashSet<Key>,
     /// No more calls will come: the workers end once the queue is empty.
     closed: bool,
 }
@@ -49,14 +70,21 @@ impl Queue {
         self.changed.notify_all();
     }
 
-    /// The oldest call whose photo no other call is working on; waits for
-    /// one. `None` when the queue is closed and empty.
+    /// The oldest call that shares no key with one that runs or came before
+    /// it; waits for one. `None` when the queue is closed and empty.
     fn next(&self) -> Option<Job> {
         let mut w = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
-            let free = |j: &Job| j.sidecar.as_ref().is_none_or(|s| !w.busy.contains(s));
-            if let Some(job) = w.jobs.iter().position(free).and_then(|i| w.jobs.remove(i)) {
-                w.busy.extend(job.sidecar.clone());
+            // One the client gave up on holds up nobody.
+            w.jobs.retain(|j| !forget_if_cancelled(&j.id.to_string()));
+            let mut taken = w.busy.clone();
+            let free = w.jobs.iter().position(|j| {
+                let free = j.keys.is_disjoint(&taken);
+                taken.extend(j.keys.iter().cloned());
+                free
+            });
+            if let Some(job) = free.and_then(|i| w.jobs.remove(i)) {
+                w.busy.extend(job.keys.iter().cloned());
                 return Some(job);
             }
             if w.closed && w.jobs.is_empty() {
@@ -67,12 +95,49 @@ impl Queue {
     }
 }
 
-/// The sidecar a call's `photo` argument leads to, the same for every way to
-/// write its path.
-fn sidecar(args: &Value) -> Option<PathBuf> {
-    let photo = Path::new(args.get("photo")?.as_str()?);
-    let real = photo.canonicalize().unwrap_or_else(|_| photo.to_path_buf());
-    Some(amb_library::edit::sidecar_of(&real))
+/// The lanes and files a call needs.
+fn keys(name: &str, args: &Value) -> HashSet<Key> {
+    let lanes: &[Lane] = match name {
+        "render_preview" | "photo_stats" | "match_look" | "export_photo" => &[Lane::Render],
+        // What the editor saves, a render that comes after must see.
+        "editor_actions" | "editor_run" | "editor_state" => &[Lane::Quick, Lane::Render],
+        // A model chosen or removed changes the masks of the next render.
+        "ai_models" if matches!(args["action"].as_str(), Some("use" | "remove")) => {
+            &[Lane::Models, Lane::Render]
+        }
+        "ai_models" => &[Lane::Models],
+        _ => &[Lane::Quick],
+    };
+    let named = ["photo", "out", "preset"].iter().map(|k| &args[*k]);
+    let references = args["references"].as_array().into_iter().flatten();
+    lanes
+        .iter()
+        .map(|l| Key::Lane(*l))
+        .chain(
+            named
+                .chain(references)
+                .filter_map(Value::as_str)
+                .map(file_key),
+        )
+        .collect()
+}
+
+/// The same key for every way to write a file's path, also of one that isn't
+/// written yet. Letter case is left out: on many disks it doesn't count.
+fn file_key(path: &str) -> Key {
+    let path = Path::new(path);
+    let real = path.canonicalize().unwrap_or_else(|_| {
+        let dir = match path.parent() {
+            Some(dir) if !dir.as_os_str().is_empty() => dir,
+            _ => Path::new("."),
+        };
+        match (dir.canonicalize(), path.file_name()) {
+            (Ok(dir), Some(file)) => dir.join(file),
+            _ => path.to_path_buf(),
+        }
+    });
+    let sidecar = amb_library::edit::sidecar_of(&real);
+    Key::File(sidecar.to_string_lossy().to_lowercase().into())
 }
 
 /// Request ids (as text) that are queued or running, and those cancelled.
@@ -88,6 +153,11 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 fn with_state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
     f(g.get_or_insert_with(State::default))
+}
+
+/// Whether the client cancelled call `key`, which is then done with.
+fn forget_if_cancelled(key: &str) -> bool {
+    with_state(|s| s.cancelled.remove(key) && s.live.remove(key))
 }
 
 thread_local! {
@@ -111,26 +181,17 @@ pub(crate) struct Calls {
 }
 
 impl Calls {
-    /// Start `n` workers; each answers its calls through `reply`.
-    pub(crate) fn start(
-        n: usize,
-        run: Run,
-        reply: impl Fn(Value) + Send + Sync + 'static,
-    ) -> Calls {
+    /// Start `n` workers.
+    pub(crate) fn start(n: usize, run: Run) -> Calls {
         let queue = Arc::new(Queue::default());
-        let reply = Arc::new(reply);
         let workers = (0..n)
             .map(|_| {
-                let (queue, reply) = (queue.clone(), reply.clone());
+                let queue = queue.clone();
                 std::thread::spawn(move || {
                     while let Some(job) = queue.next() {
-                        let sidecar = job.sidecar.clone();
-                        work(job, run, &*reply);
-                        queue.change(|w| {
-                            if let Some(s) = &sidecar {
-                                w.busy.remove(s);
-                            }
-                        });
+                        let keys = job.keys.clone();
+                        work(job, run);
+                        queue.change(|w| w.busy.retain(|k| !keys.contains(k)));
                     }
                 })
             })
@@ -146,15 +207,18 @@ impl Calls {
         }
     }
 
-    pub(crate) fn submit(&self, id: Value, name: String, args: Value) {
+    /// Queue a call; its answer goes to `reply`, which is dropped unused when
+    /// the client cancels the call.
+    pub(crate) fn submit(&self, id: Value, name: String, args: Value, reply: Reply) {
         with_state(|s| s.live.insert(id.to_string()));
-        let sidecar = sidecar(&args);
+        let keys = keys(&name, &args);
         self.queue.change(|w| {
             w.jobs.push_back(Job {
                 id,
                 name,
                 args,
-                sidecar,
+                reply,
+                keys,
             });
         });
     }
@@ -168,11 +232,19 @@ impl Calls {
                 s.cancelled.insert(key);
             }
         });
+        // The calls that waited behind it may run now.
+        self.queue.change(|_| {});
     }
 }
 
-fn work(job: Job, run: Run, reply: &dyn Fn(Value)) {
-    let Job { id, name, args, .. } = job;
+fn work(job: Job, run: Run) {
+    let Job {
+        id,
+        name,
+        args,
+        reply,
+        ..
+    } = job;
     let key = id.to_string();
     let was_cancelled = |key: &String| with_state(|s| s.cancelled.contains(key));
     if !was_cancelled(&key) {
@@ -212,7 +284,7 @@ pub(crate) mod tests {
 
     fn fake(name: &str, _args: &Value) -> Result<Vec<Value>, String> {
         match name {
-            "slow" => {
+            "export_photo" => {
                 until(Duration::from_secs(5), || RELEASE.load(SeqCst));
                 Ok(vec![])
             }
@@ -228,37 +300,52 @@ pub(crate) mod tests {
         }
     }
 
-    fn pool(n: usize) -> (Calls, Arc<Mutex<Vec<Value>>>) {
-        let got = Arc::new(Mutex::new(Vec::new()));
+    type Got = Arc<Mutex<Vec<Value>>>;
+
+    /// The answers that came, and a [`Reply`] that adds to them.
+    fn sink() -> (Got, Reply) {
+        let got = Got::default();
         let sink = got.clone();
-        let calls = Calls::start(n, fake, move |v| sink.lock().unwrap().push(v));
-        (calls, got)
+        (got, Arc::new(move |v| sink.lock().unwrap().push(v)))
     }
 
-    fn replied(got: &Arc<Mutex<Vec<Value>>>, id: u64) -> bool {
+    fn replied(got: &Got, id: u64) -> bool {
         got.lock().unwrap().iter().any(|v| v["id"] == id)
     }
 
     #[test]
-    fn a_slow_call_does_not_block_a_fast_one() {
-        let (calls, got) = pool(2);
-        calls.submit(json!(1001), "slow".into(), json!({}));
-        calls.submit(json!(1002), "fast".into(), json!({}));
-        assert!(until(Duration::from_secs(3), || replied(&got, 1002)));
-        assert!(!replied(&got, 1001), "slow call must still be held");
+    fn a_slow_render_does_not_block_a_quick_call_or_a_download() {
+        let (got, reply) = sink();
+        let calls = Calls::start(LANES, fake);
+        let send = |id: u64, name: &str, args| {
+            calls.submit(json!(id), name.into(), args, reply.clone());
+        };
+        send(1001, "export_photo", json!({}));
+        send(1002, "edit_photo", json!({}));
+        send(1003, "ai_models", json!({}));
+        // Waits for the export, and is given up: what it waited with goes on.
+        send(1004, "editor_run", json!({}));
+        send(1005, "describe_photo", json!({}));
+        calls.cancel(&json!(1004));
+        for id in [1002, 1003, 1005] {
+            assert!(until(Duration::from_secs(3), || replied(&got, id)), "{id}");
+        }
+        assert!(!replied(&got, 1001), "the slow call must still be held");
         RELEASE.store(true, SeqCst);
         assert!(until(Duration::from_secs(3), || replied(&got, 1001)));
+        assert!(!replied(&got, 1004));
     }
 
     #[test]
     fn a_call_cancelled_before_it_starts_never_runs() {
-        let (calls, got) = pool(1);
-        calls.submit(json!(2001), "watch".into(), json!({}));
-        calls.submit(json!(2002), "never".into(), json!({}));
+        let (got, reply) = sink();
+        let calls = Calls::start(1, fake);
+        calls.submit(json!(2001), "watch".into(), json!({}), reply.clone());
+        calls.submit(json!(2002), "never".into(), json!({}), reply);
         calls.cancel(&json!(2002));
         calls.cancel(&json!(2001)); // frees the one worker
         assert!(until(Duration::from_secs(3), || {
-            with_state(|s| !s.live.contains("2002"))
+            with_state(|s| !s.live.contains("2002") && !s.live.contains("2001"))
         }));
         assert!(NEVER_RAN.load(SeqCst));
         assert!(got.lock().unwrap().is_empty());
@@ -266,8 +353,9 @@ pub(crate) mod tests {
 
     #[test]
     fn a_running_call_sees_the_cancel_and_gets_no_reply() {
-        let (calls, got) = pool(1);
-        calls.submit(json!(3001), "watch".into(), json!({}));
+        let (got, reply) = sink();
+        let calls = Calls::start(1, fake);
+        calls.submit(json!(3001), "watch".into(), json!({}), reply);
         std::thread::sleep(Duration::from_millis(50));
         calls.cancel(&json!(3001));
         assert!(until(Duration::from_secs(3), || {
@@ -279,29 +367,49 @@ pub(crate) mod tests {
     static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
     /// Logs when a call starts and ends, and takes a moment.
-    fn logged(name: &str, _args: &Value) -> Result<Vec<Value>, String> {
-        LOG.lock().unwrap().push(format!("{name} starts"));
+    fn logged(_name: &str, args: &Value) -> Result<Vec<Value>, String> {
+        LOG.lock().unwrap().push(format!("{} starts", args["n"]));
         std::thread::sleep(Duration::from_millis(30));
-        LOG.lock().unwrap().push(format!("{name} ends"));
+        LOG.lock().unwrap().push(format!("{} ends", args["n"]));
         Ok(vec![])
     }
 
     #[test]
-    fn calls_on_one_photo_run_in_order_and_finish_answers_them_all() {
-        let got = Arc::new(Mutex::new(Vec::new()));
-        let sink = got.clone();
-        let calls = Calls::start(4, logged, move |v| sink.lock().unwrap().push(v));
-        for i in 0..6 {
-            // Two ways to write one path.
-            let photo = ["/no-such/a.jpg", "/no-such/./a.jpg"][i % 2];
-            calls.submit(json!(4000 + i), i.to_string(), json!({ "photo": photo }));
+    fn calls_that_share_a_file_or_the_editor_run_in_the_order_sent() {
+        let (got, reply) = sink();
+        let calls = Calls::start(LANES, logged);
+        // Each shares something with the one before it: the photo (written
+        // two ways), the file it writes, the reference, a lane.
+        let sent = [
+            ("edit_photo", json!({ "photo": "/no-such/a.jpg" })),
+            ("render_preview", json!({ "photo": "/no-such/./a.jpg" })),
+            (
+                "export_photo",
+                json!({ "photo": "/no-such/b.nef", "out": "/no-such/c.jpg" }),
+            ),
+            ("set_photo_info", json!({ "photo": "/no-such/C.jpg" })),
+            ("edit_photo", json!({ "photo": "/no-such/d.jpg" })),
+            (
+                "match_look",
+                json!({ "photo": "/no-such/e.jpg", "references": ["/no-such/d.jpg"] }),
+            ),
+            ("editor_run", json!({ "id": "undo" })),
+            ("editor_run", json!({ "id": "save" })),
+            ("export_photo", json!({ "out": "/no-such/f.jpg" })),
+            ("ai_models", json!({ "action": "use" })),
+            ("ai_models", json!({ "action": "use" })),
+        ];
+        let count = sent.len();
+        for (n, (name, mut args)) in sent.into_iter().enumerate() {
+            args["n"] = json!(n);
+            calls.submit(json!(4000 + n), name.into(), args, reply.clone());
         }
         calls.finish();
-        let want: Vec<String> = (0..6)
-            .flat_map(|i| [format!("{i} starts"), format!("{i} ends")])
+        let want: Vec<String> = (0..count)
+            .flat_map(|n| [format!("{n} starts"), format!("{n} ends")])
             .collect();
         assert_eq!(*LOG.lock().unwrap(), want);
-        assert_eq!(got.lock().unwrap().len(), 6);
+        assert_eq!(got.lock().unwrap().len(), count);
     }
 
     #[test]

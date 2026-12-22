@@ -104,6 +104,7 @@ fn denoise(raws: &[&str], options: &BTreeMap<&str, &str>, json: bool) -> Result<
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    child::end_with_parent();
     // Effect plugins in edits render as in the editor: built in, or from its
     // plugins folder.
     let plugins =

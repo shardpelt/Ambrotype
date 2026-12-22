@@ -342,12 +342,11 @@ impl DevelopState {
                 let mut notes = Vec::new();
                 self.plan(cmd, &mut next, &mut clamped, &mut notes)?;
                 refuse_ai(&self.settings, &next)?;
-                let diff = diff_maps(&self.settings, &next);
+                let diff = replace_settings(&mut self.settings, next);
                 let label = cmd.label();
                 if diff.is_empty() {
                     notes.push("no change".into());
                 } else {
-                    self.settings = next;
                     self.undo
                         .push(HistoryEntry::settings_step(label.clone(), diff.clone()));
                     self.redo.clear();
@@ -366,9 +365,8 @@ impl DevelopState {
     /// edit made elsewhere (another app, or an AI agent, writing the
     /// sidecar). Returns the changes (none when nothing differs).
     pub fn adopt(&mut self, settings: BTreeMap<String, Value>, label: &str) -> Vec<Change> {
-        let diff = diff_maps(&self.settings, &settings);
+        let diff = replace_settings(&mut self.settings, settings);
         if !diff.is_empty() {
-            self.settings = settings;
             self.undo
                 .push(HistoryEntry::settings_step(label.to_string(), diff.clone()));
             self.redo.clear();
@@ -581,15 +579,29 @@ fn set_or_remove(map: &mut BTreeMap<String, Value>, name: &str, value: Option<Va
     }
 }
 
-fn diff_maps(before: &BTreeMap<String, Value>, after: &BTreeMap<String, Value>) -> Vec<Change> {
-    let names: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
-    names
+/// `settings` become `next`: what changed, sorted by name. Nothing is replaced
+/// when nothing did (float noise is not a change). The old values are moved
+/// out, not copied: a mask list can be large.
+fn replace_settings(
+    settings: &mut BTreeMap<String, Value>,
+    next: BTreeMap<String, Value>,
+) -> Vec<Change> {
+    let names: BTreeSet<&String> = settings.keys().chain(next.keys()).collect();
+    let changed: Vec<String> = names
         .into_iter()
-        .filter(|n| !convert::same(before.get(*n), after.get(*n)))
-        .map(|n| Change {
-            name: n.clone(),
-            before: before.get(n).cloned(),
-            after: after.get(n).cloned(),
+        .filter(|n| !convert::same(settings.get(*n), next.get(*n)))
+        .cloned()
+        .collect();
+    if changed.is_empty() {
+        return Vec::new();
+    }
+    let mut old = std::mem::replace(settings, next);
+    changed
+        .into_iter()
+        .map(|name| Change {
+            before: old.remove(&name),
+            after: settings.get(&name).cloned(),
+            name,
         })
         .collect()
 }

@@ -468,7 +468,7 @@ fn photo_stats(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
     if let Some(amount) = args.get("amount").and_then(Value::as_f64) {
         cmd.args(["--amount", &amount.to_string()]);
     }
-    let out = crate::child::run_child(cmd, "amb stats", crate::child::STATS_LIMIT)?;
+    let out = crate::child::run_child(cmd, "amb stats", crate::child::STATS_LIMIT, None)?;
     if out.status.success() {
         Ok(vec![text(String::from_utf8_lossy(&out.stdout).trim())])
     } else {
@@ -499,7 +499,8 @@ fn match_look(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
     if args.get("apply").and_then(Value::as_bool).unwrap_or(false) {
         cmd.arg("--apply");
     }
-    let out = crate::child::run_child(cmd, "amb match", crate::child::MATCH_LIMIT)?;
+    let sidecar = amb_engine::sidecar_path(p);
+    let out = crate::child::run_child(cmd, "amb match", crate::child::MATCH_LIMIT, Some(&sidecar))?;
     if out.status.success() {
         Ok(vec![text(String::from_utf8_lossy(&out.stdout).trim())])
     } else {
@@ -507,12 +508,17 @@ fn match_look(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
     }
 }
 
-/// Run `amb render` as a child, so its report stays off our stdout.
+/// Run `amb render` (photo, output file, options) as a child, so its report stays off our stdout.
 fn amb_render(args: &[String]) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("render").args(args);
-    let out = crate::child::run_child(cmd, "amb render", crate::child::RENDER_LIMIT)?;
+    let out = crate::child::run_child(
+        cmd,
+        "amb render",
+        crate::child::RENDER_LIMIT,
+        args.get(1).map(Path::new),
+    )?;
     let report = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if out.status.success() {
         Ok(report)

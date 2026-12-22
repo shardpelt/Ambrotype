@@ -64,6 +64,25 @@ pub struct Written {
     pub failed: Vec<(PathBuf, String)>,
 }
 
+fn is_pdf(out: &Path) -> bool {
+    out.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+}
+
+/// The files [`write`] makes at `out` for a sheet of `photos` photos: one PDF
+/// or image, else numbered pages.
+pub fn files(photos: usize, sheet: &Sheet, out: &Path) -> Vec<PathBuf> {
+    let pages = photos.div_ceil(sheet.per_page().max(1));
+    if is_pdf(out) || pages == 1 {
+        return vec![out.to_path_buf()];
+    }
+    let stem = out.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = out.extension().unwrap_or_default().to_string_lossy();
+    (1..=pages)
+        .map(|p| out.with_file_name(format!("{stem}-{p:03}.{ext}")))
+        .collect()
+}
+
 /// Write the sheets for `photos` to `out` (`name-001.jpg`, … when there is
 /// more than one page) with `export`; the pages written. When `out` ends in
 /// `.pdf` the pages go into that one file instead, each a full-page picture.
@@ -82,11 +101,8 @@ pub fn write(
     let pages = photos.len().div_ceil(per);
     // Developed at about twice the frame's size, for a sharp print.
     let edge = (sheet.width / sheet.columns.max(1) * 2).clamp(256, 2048);
-    let stem = out.file_stem().unwrap_or_default().to_string_lossy();
-    let ext = out.extension().unwrap_or_default().to_string_lossy();
-    let as_pdf = out
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    let names = files(photos.len(), sheet, out);
+    let as_pdf = is_pdf(out);
     let mut written = Written::default();
     let mut pdf_pages = Vec::new();
     for (p, chunk) in photos.chunks(per).enumerate() {
@@ -120,11 +136,7 @@ pub fn write(
             });
             continue;
         }
-        let path = if pages == 1 {
-            out.to_path_buf()
-        } else {
-            out.with_file_name(format!("{stem}-{:03}.{ext}", p + 1))
-        };
+        let path = names[p].clone();
         amb_export::export(&page.image, &Default::default(), export, &path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         written.pages.push(path);

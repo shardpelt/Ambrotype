@@ -59,6 +59,10 @@ pub(crate) fn negative_analyze(
     json: bool,
 ) -> Result<(), String> {
     use amb_engine::negative::{self, Analysis, NegativeType};
+    if let Some(out) = out {
+        let sources: Vec<&Path> = raws.iter().map(Path::new).collect();
+        amb_ops::output::refuse_own_files(&sources, out)?;
+    }
     let kind = if slides {
         NegativeType::Positive
     } else {
@@ -134,7 +138,8 @@ pub(crate) fn negative_analyze(
             amb_presets::Value::Alt(vec![("x-default".into(), "Negative roll".into())]),
         );
         let packet = amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag);
-        std::fs::write(out, packet).map_err(|e| format!("{}: {e}", out.display()))?;
+        amb_presets::files::write_atomic(out, packet.as_bytes())
+            .map_err(|e| format!("{}: {e}", out.display()))?;
         if !json {
             println!(
                 "wrote {} (apply with `amb render <RAW> <OUT> --preset {}`; add amb:FilmStock to pick a look)",
@@ -336,6 +341,7 @@ pub(crate) fn negative_aid(
     let out = options
         .get("--out")
         .ok_or("this needs --out FILE.png (the sheet)")?;
+    crate::render::refuse_own_files(photo, Path::new(out))?;
     let number = |name: &str| -> Result<Option<f64>, String> {
         options
             .get(name)
@@ -389,7 +395,8 @@ pub(crate) fn negative_aid(
             test_strip(photo, &settings, &o, &progress)?
         }
     };
-    std::fs::write(out, aid.png()?).map_err(|e| format!("{out}: {e}"))?;
+    amb_presets::files::write_atomic(Path::new(out), &aid.png()?)
+        .map_err(|e| format!("{out}: {e}"))?;
     if json {
         return serde_json::to_string_pretty(&aid).map_err(|e| e.to_string());
     }

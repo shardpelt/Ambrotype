@@ -513,6 +513,9 @@ pub(crate) async fn contact_sheet(
     let photos: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     tauri::async_runtime::spawn_blocking(move || {
         let export = amb_export::ExportSettings::new(format);
+        let sources: Vec<&Path> = photos.iter().map(PathBuf::as_path).collect();
+        let files = amb_library::contact::files(photos.len(), &sheet, &out);
+        amb_ops::output::refuse_own_outputs(&sources, &files, false)?;
         let written = amb_library::contact::write(&photos, &sheet, &export, &out)?;
         Ok(Some(
             written

@@ -91,7 +91,8 @@ const REGION_TILE: usize = 256;
 /// A 1:1 crop of the full-resolution render, for the 100% view.
 #[derive(Debug, Clone)]
 pub struct Region {
-    pub jpeg: Vec<u8>,
+    /// The picture, or why it could not be made.
+    pub jpeg: Result<Vec<u8>, String>,
     /// Top-left of the crop in the upright full-size image.
     pub x: usize,
     pub y: usize,
@@ -231,7 +232,8 @@ const CROP_TAGS: [&str; 5] = [
 
 #[derive(Debug, Clone)]
 pub struct Preview {
-    pub jpeg: Vec<u8>,
+    /// The picture, or why it could not be made.
+    pub jpeg: Result<Vec<u8>, String>,
     pub width: usize,
     pub height: usize,
     /// Per-channel 256-bin histogram of the displayed (sRGB) preview.

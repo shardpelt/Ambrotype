@@ -57,8 +57,10 @@ pub(crate) async fn watermark_preview(
         s.resize = Resize::LongEdge(PREVIEW_EDGE);
         s.metadata = MetadataPolicy::None;
         s.watermark = Some(mark);
-        let out =
-            std::env::temp_dir().join(format!("amb-watermark-preview-{}.jpg", std::process::id()));
+        let out = std::env::temp_dir().join(format!(
+            "amb-watermark-preview-{}.jpg",
+            crate::agent_control::new_token()
+        ));
         let result = {
             let mut guard = locked(&slot);
             let session = guard.as_mut().ok_or("no photo open")?;

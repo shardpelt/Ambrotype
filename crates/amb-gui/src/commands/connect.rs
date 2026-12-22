@@ -160,8 +160,12 @@ pub(crate) fn open_terminal(
         None => None,
     };
     let script = |ext: &str, text: String| -> Res<PathBuf> {
-        let file = std::env::temp_dir().join(format!("ambrotype-terminal.{ext}"));
-        std::fs::write(&file, text)?;
+        // In the app's own folder: a fixed name in the shared temp folder
+        // could be another user's file, and this one is run.
+        let own = app.path().app_data_dir()?;
+        std::fs::create_dir_all(&own)?;
+        let file = own.join(format!("ambrotype-terminal.{ext}"));
+        amb_presets::files::write_atomic(&file, text.as_bytes())?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

@@ -162,14 +162,14 @@ pub(crate) async fn edited_thumbnail(
             let mut guard = locked(&slot);
             if let Some(s) = guard.as_mut().filter(|s| s.path == Path::new(&path)) {
                 return Ok(Response::new(
-                    s.preview(edge, &none, false, false, lens).jpeg,
+                    s.preview(edge, &none, false, false, lens).jpeg?,
                 ));
             }
         }
         let mut s = Session::open(Path::new(&path))?;
         s.on_screen = true;
         Ok(Response::new(
-            s.preview(edge, &none, false, false, lens).jpeg,
+            s.preview(edge, &none, false, false, lens).jpeg?,
         ))
     })
     .await?

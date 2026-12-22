@@ -701,11 +701,8 @@ pub(crate) async fn preset_thumbnails(
         Ok(jobs
             .into_iter()
             .map(|job| {
-                let p = job?.render(None);
-                Some(format!(
-                    "data:image/jpeg;base64,{}",
-                    plugins::base64(&p.jpeg)
-                ))
+                let jpeg = job?.render(None).jpeg.ok()?;
+                Some(format!("data:image/jpeg;base64,{}", plugins::base64(&jpeg)))
             })
             .collect())
     })
@@ -765,17 +762,16 @@ pub(crate) async fn surprise(
                 })
                 .collect::<Res<Vec<_>>>()?
         };
-        Ok(jobs
-            .into_iter()
+        jobs.into_iter()
             .map(|(seed, commands, job)| {
-                let p = job.render(None);
-                Variant {
+                let jpeg = job.render(None).jpeg?;
+                Ok(Variant {
                     seed,
                     commands,
-                    image: format!("data:image/jpeg;base64,{}", plugins::base64(&p.jpeg)),
-                }
+                    image: format!("data:image/jpeg;base64,{}", plugins::base64(&jpeg)),
+                })
             })
-            .collect())
+            .collect::<Res<_>>()
     })
     .await?
 }

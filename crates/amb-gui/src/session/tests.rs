@@ -106,7 +106,7 @@ fn open_edit_preview_undo_save_export() {
         base.histogram[1].iter().sum::<u32>() as usize,
         base.width * base.height
     );
-    assert_eq!(&base.jpeg[..2], &[0xFF, 0xD8]);
+    assert_eq!(&base.jpeg.as_ref().unwrap()[..2], &[0xFF, 0xD8]);
 
     // A drag override brightens without touching history.
     let over = BTreeMap::from([("Exposure2012".to_string(), Value::Number(1.0))]);

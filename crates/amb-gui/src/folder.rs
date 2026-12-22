@@ -327,7 +327,7 @@ pub fn thumbnail(path: &Path, edge: u32, cache: Option<&Path>) -> Result<Vec<u8>
                 false,
                 &crate::LensSources::default(),
             );
-            p.jpeg
+            p.jpeg?
         }
     };
     if let Some(k) = key {
@@ -367,7 +367,7 @@ pub fn edited_thumbnail(
     let mut s = crate::session::Session::open(path)?;
     let jpeg = s
         .preview(edge as usize, &Default::default(), false, false, lens)
-        .jpeg;
+        .jpeg?;
     if let Some(k) = key {
         if let Some(dir) = k.parent() {
             let _ = std::fs::create_dir_all(dir);

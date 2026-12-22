@@ -510,7 +510,11 @@ pub fn install_plugin(dir: &Path, index_url: &str, id: &str) -> Result<String, S
         .ok_or_else(|| format!("{id} isn't in the hub any more"))?;
     let manifest = fetch_plugin_manifest(index_url, &item)?;
     let folder = item.path.rsplit_once('/').map_or("", |(f, _)| f);
-    let tmp = std::env::temp_dir().join(format!("amb-hub-{}-{}", std::process::id(), item.id));
+    let tmp = std::env::temp_dir().join(format!(
+        "amb-hub-{}-{}",
+        crate::agent_control::new_token(),
+        item.id
+    ));
     let _ = std::fs::remove_dir_all(&tmp);
     let staged = (|| -> Result<String, String> {
         std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;

@@ -423,13 +423,13 @@ pub(crate) async fn copy_image(
                     let screen = std::mem::replace(&mut s.on_screen, false);
                     let p = s.preview(COPY_EDGE, &none, false, false, lens);
                     s.on_screen = screen;
-                    p.jpeg
+                    p.jpeg?
                 }
                 None => {
                     drop(guard);
                     Session::open(Path::new(&path))?
                         .preview(COPY_EDGE, &none, false, false, lens)
-                        .jpeg
+                        .jpeg?
                 }
             }
         };

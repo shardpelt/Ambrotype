@@ -246,6 +246,9 @@ async function watchOwnFlow() {
   if (teach.watching) return;
   if (!ui.info) return toast(t("Open a photo first, then watch an edit on it."), true);
   if (ui.crop.on) await exitCrop(true);
+  // The edit is for this photo: with another one open, stop without a word.
+  const path = ui.info.path;
+  const moved = () => ui.info?.path !== path;
   status(t("Working out an edit for this photo…"));
   $("busy").hidden = false;
   const steps = [];
@@ -265,27 +268,29 @@ async function watchOwnFlow() {
       }
     }
   } catch (e) {
-    showError(e);
+    if (!moved()) showError(e);
     return;
   } finally {
     $("busy").hidden = true;
     status("");
   }
+  if (moved()) return;
   if (!steps.length) return toast(t("This photo needs nothing from Auto edit: there's nothing to watch."));
   await ghostReplay(() => {
+    if (moved()) return false;
     const step = steps.shift();
     if (!step) return null;
     return {
       name: step.name,
       caption: step.caption ?? historyLabel(`set_param ${step.name}`),
-      apply: () => run(step.commands, step.caption),
+      apply: () => run(step.commands, step.caption, { path }),
     };
   });
 }
 
 // The ghost cursor: for each step `next` gives ({ name, caption, apply }),
 // it glides to the setting's control, makes the change, and moves on, until
-// there are none or a key or click stops it.
+// there are none or a key or click stops it. `false` ends it without a word.
 async function ghostReplay(next) {
   const w = { stopped: false, timer: null, wake: null };
   teach.watching = w;
@@ -316,9 +321,9 @@ async function ghostReplay(next) {
   ghost.style.transform = `translate(${at.x}px, ${at.y}px)`;
   status(t("Watching an edit: any key or click stops it"));
 
+  let step;
   try {
     await wait(400);
-    let step;
     while (!w.stopped && (step = next())) {
       const name = step.name;
       const row = name && teachRow(name);
@@ -343,6 +348,7 @@ async function ghostReplay(next) {
     ghost.remove();
     teach.watching = null;
   }
+  if (step === false) return status("");
   status(w.stopped ? t("Stopped. What was done is in History: click a step to go back to it") : t("That's the edit. Click a History step to see it again"));
 }
 

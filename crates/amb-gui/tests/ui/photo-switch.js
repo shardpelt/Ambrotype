@@ -33,6 +33,27 @@ await t.step("info saved for A is refused while B is open", async () => {
   t.expect((await invoke("photo_info")).info.title !== "not B", "B's title unchanged");
 });
 
+await t.step("Watch an edit on A, then opening B while it works, gives B no steps", async () => {
+  await openPath(a);
+  await t.until("A open", () => ui.info?.path === a, 60000);
+  const watch = watchOwnFlow();
+  await openPath(b);
+  await t.until("B open", () => ui.info?.path === b, 60000);
+  await watch;
+  t.expect(t.historyLength() === 0, `B has ${t.historyLength()} steps`);
+});
+
+await t.step("Watch an edit on A, then opening B while the cursor works, gives B no steps", async () => {
+  await openPath(a);
+  await t.until("A open", () => ui.info?.path === a, 60000);
+  const watch = watchOwnFlow();
+  await t.until("the ghost cursor", () => document.querySelector(".ghost-cursor"), 60000);
+  await openPath(b);
+  await t.until("B open", () => ui.info?.path === b, 60000);
+  await watch;
+  t.expect(t.historyLength() === 0, `B has ${t.historyLength()} steps`);
+});
+
 await t.step("A is put back for the next script", async () => {
   await openPath(a);
   await t.until("A open", () => ui.info?.path === a, 60000);

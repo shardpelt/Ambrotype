@@ -678,3 +678,18 @@ fn dehaze_speed_24mp() {
         assert_valid(&out, "24 MP");
     }
 }
+
+#[test]
+fn a_radius_past_the_picture_is_the_whole_picture() {
+    let at = |radius: f64| {
+        let mut img = hazy(97, 61);
+        let k = DehazeStrengths {
+            patch_radius: radius,
+            refine_radius: radius,
+            ..DehazeStrengths::default()
+        };
+        apply(&mut img, 50.0, &k);
+        img.rgb
+    };
+    assert_eq!(at(1e6), at(97.0 / 61.0));
+}

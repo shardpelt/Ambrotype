@@ -15,6 +15,10 @@ use crate::buffer::Image;
 /// filters. Non-finite pixels are left as they are and skipped by the filters.
 pub(crate) const MAX_LINEAR: f32 = 1e3;
 
+/// The widest Gaussian (pixels): past any picture, and its box sizes still
+/// fit their integers.
+const MAX_SIGMA: f32 = 1e4;
+
 /// Transpose a `w × h` plane into `h × w`.
 pub(crate) fn transpose(src: &[f32], w: usize, h: usize) -> Vec<f32> {
     let mut out = vec![0.0f32; src.len()];
@@ -34,7 +38,8 @@ pub(crate) fn transpose(src: &[f32], w: usize, h: usize) -> Vec<f32> {
     out
 }
 
-/// Box blur of one row with radius `r` (window 2r+1), clamped edges, running sum.
+/// Box blur of one row with radius `r` (window 2r+1), clamped edges, running
+/// sum. A non-finite value counts as 0: in the sum it would never leave.
 fn box_row(src: &[f32], dst: &mut [f32], r: usize) {
     let n = src.len();
     if n == 0 {
@@ -44,7 +49,10 @@ fn box_row(src: &[f32], dst: &mut [f32], r: usize) {
         dst.copy_from_slice(src);
         return;
     }
-    let at = |i: isize| src[i.clamp(0, n as isize - 1) as usize];
+    let at = |i: isize| {
+        let v = src[i.clamp(0, n as isize - 1) as usize];
+        if v.is_finite() { v } else { 0.0 }
+    };
     let win = (2 * r + 1) as f32;
     let mut sum: f32 = (-(r as isize)..=r as isize).map(at).sum();
     for (i, d) in dst.iter_mut().enumerate() {
@@ -98,12 +106,13 @@ pub enum GaussianPlan {
 }
 
 pub fn gaussian_plan(sigma: f32) -> GaussianPlan {
-    if sigma.is_nan() || sigma < 0.3 {
+    if !sigma.is_finite() || sigma < 0.3 {
         return GaussianPlan::Identity;
     }
     if sigma <= 3.0 {
         return exact_gaussian_plan(sigma);
     }
+    let sigma = sigma.min(MAX_SIGMA);
     // Three box passes approximating a Gaussian (Kovesi's box sizes).
     let n = 3.0f32;
     let w_ideal = (12.0 * sigma * sigma / n + 1.0).sqrt();
@@ -368,6 +377,26 @@ mod tests {
         (0..w * h)
             .map(|i| ((i % w) as f32 * 0.37 + (i / w) as f32 * 0.11).sin())
             .collect()
+    }
+
+    #[test]
+    fn one_broken_value_spoils_only_its_own_window() {
+        let (w, h, r) = (40, 30, 3);
+        let mut p = vec![0.5f32; w * h];
+        p[10 * w + 10] = f32::INFINITY;
+        p[20 * w + 5] = f32::NAN;
+        let out = box_blur(&p, w, h, r);
+        assert!(out.iter().all(|v| v.is_finite()));
+        for at in [10 * w + 14, 14 * w + 10, 29 * w + 39] {
+            assert!((out[at] - 0.5).abs() < 1e-5, "{at}: {}", out[at]);
+        }
+    }
+
+    #[test]
+    fn a_sigma_past_any_picture_still_plans() {
+        assert_eq!(gaussian_plan(f32::INFINITY), GaussianPlan::Identity);
+        assert_eq!(gaussian_reach(f32::INFINITY), 0);
+        assert_eq!(gaussian_plan(1e30), gaussian_plan(MAX_SIGMA));
     }
 
     #[test]

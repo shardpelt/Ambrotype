@@ -4,7 +4,7 @@ The editor's preview is rendered at the size of the screen: about 2560 pixels wi
 
 ## How it works
 
-- **`amb-gpu`** is the only crate that touches wgpu (version 26, the newest that builds with the declared Rust 1.85). It works on Metal, Vulkan, DirectX 12 and OpenGL.
+- **`amb-gpu`** is the only crate that touches wgpu (version 26, the newest that builds with the declared Rust 1.85). It works on Metal, Vulkan and DirectX 12; a computer with only OpenGL uses the CPU.
 - **`amb_engine::plan`** turns a photo and its settings into a `Plan`: camera RGB after stage 0 (Lens Corrections, Transform, crop, film negative; on the CPU, since it comes first, except its resample: see below), then the stages in the CPU pipeline's order as `Step`s. Their parameters (matrices, lookup tables, colour settings) come from the same code the CPU stages use.
 - **Steps** run on the GPU, one or a few kernels each, on one image buffer that stays there. Every stage after stage 0 has its kernels now. `Step::Cpu` runs a stage without one: the image comes back, the engine's own stage runs on it, and it goes back up.
 - **CPU steps inside the GPU preview:** spot removal and masks run with the engine's own code between the GPU stages: masks are drawn once after spot removal, and each later mask stage (dehaze, tone, texture and colour, curves, detail, the overlay) runs the engine's own code right after its global stage. With masks on, Defringe is part of the mask step and stays on the CPU too. Every edit can be previewed on the GPU. 100% views stay on the CPU pipeline.

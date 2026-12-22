@@ -168,7 +168,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-12 | Nice | open | The zip reader allocates and inflates by the header's size | `crates/amb-ai/src/archive.rs:140-142` | R8 |
 | S7-13 | Nice | open | Small JSON files in the models folder are written in place and read leniently | `crates/amb-ai/src/store.rs:76-80` | R8 |
 | S7-14 | Nice | fixed 4ff85011, without a test (it needs a model) | AI Denoise computes `w - ox` before it checks the size | `crates/amb-ai/src/denoise.rs:216-220` | R8 |
-| S7-15 | Nice | open | The preset reader reads each preset file twice | `crates/amb-presets/src/lib.rs:280-285` | R8 |
+| S7-15 | Nice | fixed d458aea7 | The preset reader reads each preset file twice | `crates/amb-presets/src/lib.rs:280-285` | R8 |
 | S7-16 | Nice | open | The preset report calls a mask "AI" because of a name the user typed | `crates/amb-presets/src/report.rs:73-90` | R8 |
 | S7-17 | Nice | open | Select Object loads one decoder for each number of points and keeps them all | `crates/amb-ai/src/objects.rs:110-117` | R8 |
 | S8-1 | Must | fixed 47ff818 | The hub sync script can write outside its folder | `tools/sync-hub.py:45` | R9 |
@@ -182,9 +182,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S8-9 | Should | partly fixed abbae8b: tooltip names the command; install list and `isTripPlugin` (tools/trip.js) open (files not on card F31) | A task plugin can bind a button to any editor action, with no prompt | `crates/amb-gui/ui/core/tasks.js:51-54` | R9 |
 | S8-10 | Should | fixed 3536a61 | The Lightroom plug-in changes the user's open catalogue and photo without asking | `tools/lightroom-kit/ambrotype-kit.lrplugin/RunSession.lua:90-98` | R9 |
 | S8-11 | Should | fixed 3536a61 | `make-kit.sh` deletes before it checks its arguments | `tools/lightroom-kit/make-kit.sh` | R9 |
-| S8-12 | Nice | open | `film-r.sh` trusts file names from the network | `tools/film-r.sh:19-24` | R9 |
+| S8-12 | Nice | fixed 0037315e | `film-r.sh` trusts file names from the network | `tools/film-r.sh:19-24` | R9 |
 | S8-13 | Nice | open | The SDK casts a byte buffer to `f32` | `crates/amb-plugin-sdk/src/lib.rs:400-404` | R9 |
-| S8-14 | Nice | open | `docs/ai/plugins.md` says Film recipe uses `photo-info`; it does not | `plugins/film-recipe/plugin.json` | R9 |
+| S8-14 | Nice | fixed 0037315e | `docs/ai/plugins.md` says Film recipe uses `photo-info`; it does not | `plugins/film-recipe/plugin.json` | R9 |
 | S8-15 | Nice | fixed 4ff85011 | A `wasm` name like `C:x.wasm` passes the manifest check | `crates/amb-plugin/src/manifest.rs:344-352` | R9 |
 | E1-1 | Must | fixed (F13a) | A broken ICC profile or colour matrix crashes the loader | `crates/amb-color/src/matrix.rs:147` | R10 |
 | E1-2 | Must | fixed (F3a) | A crop with huge edges asks for an unbounded picture | `crates/amb-engine/src/crop.rs:455-493` | R10 |
@@ -194,10 +194,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E1-6 | Should | fixed (F13a) | DNG opcode numbers are never checked for sense | `crates/amb-engine/src/dng_opcodes.rs:62-83` | R10 |
 | E1-7 | Should | fixed 727babc (cap was already in place from F3b; test added) | A brush stroke from a file has no dab cap and a slow inner loop | `crates/amb-engine/src/brush.rs:97-132` | R10 |
 | E1-8 | Should | fixed c2e92c4 (+ c87f285, 36633e6) | The same plane helpers are written three times | `crates/amb-engine/src/dehaze/filters.rs:10-36` | R10 |
-| E1-9 | Nice | open | A typo in a calibration file is silently ignored | `crates/amb-engine/src/calibration.rs:213-240` | R10 |
-| E1-10 | Nice | open | Dehaze's blur radius is not capped like Detail's | `crates/amb-engine/src/dehaze/mod.rs:298-300` | R10 |
+| E1-9 | Nice | fixed 0037315e | A typo in a calibration file is silently ignored | `crates/amb-engine/src/calibration.rs:213-240` | R10 |
+| E1-10 | Nice | fixed 0037315e | Dehaze's blur radius is not capped like Detail's | `crates/amb-engine/src/dehaze/mod.rs:298-300` | R10 |
 | E1-11 | Nice | fixed 4ff85011 | `soft_proof` panics on a buffer whose length is not a multiple of 3 | `crates/amb-color/src/space.rs:175` | R10 |
-| E1-12 | Nice | open | `Image::from_fn` with width 0 panics; `Image::new` multiplies unchecked | `crates/amb-engine/src/buffer.rs:126-149` | R10 |
+| E1-12 | Nice | fixed 0037315e | `Image::from_fn` with width 0 panics; `Image::new` multiplies unchecked | `crates/amb-engine/src/buffer.rs:126-149` | R10 |
 | E1-13 | Nice | open | Luminance noise reduction keeps about 7 full-size planes alive at once | `crates/amb-engine/src/detail/luminance_nr.rs:335-376` | R10 |
 | E2-1 | Must | fixed d4b5776 | A focus stack holds every photo in memory at once | `crates/amb-engine/src/focus.rs:89-114` | R11 |
 | E2-2 | Must | fixed 013ec75 | A scratch line with coordinates outside the photo hangs, and holds the photo's lock | `crates/amb-engine/src/dust.rs:620-649` | R11 |
@@ -209,12 +209,12 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E2-8 | Should | reviewed 991877bc (2026-12-20-review-10.md), with Z1-101 fixed after. The folder listing is cached in `virtual_copy_of` itself, keyed by the folder's mtime, so every caller shares it; `RawNamesCache` is gone | Finding the virtual copies of a folder reads the folder again for each copy | `crates/amb-engine/src/lib.rs:100-128` | R11 |
 | E2-9 | Should | reviewed 2d69407 (2026-12-18-review-6.md) | The dust search keeps about 44 bytes of working data per pixel alive | `crates/amb-engine/src/dust/mod.rs:149-176` | R11 |
 | E2-10 | Nice | open | Tests missing for the edge cases above. | `dust::line` | R11 |
-| E2-11 | Nice | open | One non-finite pixel spoils a whole block after any blur | `crates/amb-engine/src/filters.rs:38-45` | R11 |
-| E2-12 | Nice | open | `gaussian_plan(f32::INFINITY)` overflows and disagrees with `gaussian_reach` | `crates/amb-engine/src/filters.rs:71-77` | R11 |
+| E2-11 | Nice | fixed 0037315e | One non-finite pixel spoils a whole block after any blur | `crates/amb-engine/src/filters.rs:38-45` | R11 |
+| E2-12 | Nice | fixed 0037315e | `gaussian_plan(f32::INFINITY)` overflows and disagrees with `gaussian_reach` | `crates/amb-engine/src/filters.rs:71-77` | R11 |
 | E2-13 | Nice | open | Fade Restoration does about 9 `log10`/`powf` calls per pixel in f64 | `crates/amb-engine/src/fade.rs:176-194` | R11 |
-| E2-14 | Nice | open | Calibration constants are not checked, and two can divide by zero or loop for ever | `crates/amb-engine/src/lens/ca.rs:116-117` | R11 |
-| E2-15 | Nice | open | A zero-width window underflows the warp grid | `crates/amb-engine/src/lens/warp.rs:149-150` | R11 |
-| E2-16 | Nice | open | `apply_vignette_in` panics if the tile reaches past the frame | `crates/amb-engine/src/effects/vignette.rs` | R11 |
+| E2-14 | Nice | fixed 0037315e | Calibration constants are not checked, and two can divide by zero or loop for ever | `crates/amb-engine/src/lens/ca.rs:116-117` | R11 |
+| E2-15 | Nice | fixed 0037315e | A zero-width window underflows the warp grid | `crates/amb-engine/src/lens/warp.rs:149-150` | R11 |
+| E2-16 | Nice | fixed 0037315e | `apply_vignette_in` panics if the tile reaches past the frame | `crates/amb-engine/src/effects/vignette.rs` | R11 |
 | E3-1 | Must | fixed b34bd0fa (Z1-3); the strokes of one brush part: Z1-18 | A sidecar can hang or crash the editor with a long mask list | `mask/mod.rs:371-383` | R12 |
 | E3-2 | Must | fixed (F3b) | A strip's frame count has no limit | `negative/frames.rs:161-172` | R12 |
 | E3-3 | Should | reviewed 0d27206 (2026-12-18-review-6.md) | Empty masks still cost a full-frame pass each, and the effect code is written five times | `mask/apply.rs:121-136` | R12 |
@@ -225,7 +225,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E3-8 | Should | fixed 8f5bd7e (checked after decode; amb-ops decodes first) | An HDR merge has no frame limit | `merge.rs:114-133` | R12 |
 | E3-9 | Should | fixed baf55ad | The parsers and edge cases of this slice have almost no tests | `lut.rs:316-338` | R12 |
 | E3-10 | Nice | open | The reference's alignment pictures are rebuilt for every other frame | `merge.rs:148-156` | R12 |
-| E3-11 | Nice | open | One non-finite pixel makes a whole look NaN | `matching/stats.rs:109-144` | R12 |
+| E3-11 | Nice | fixed 0037315e | One non-finite pixel makes a whole look NaN | `matching/stats.rs:109-144` | R12 |
 | E3-12 | Nice | open | The LUT cache never lets go of a table | `lut.rs:228-250` | R12 |
 | E3-13 | Nice | open | Block averaging drops the right and bottom remainder | `math.rs:280-290` | R12 |
 | E3-14 | Nice | open | Plane copies in the soften branch are single-threaded | `mask/apply.rs:435-441` | R12 |
@@ -242,7 +242,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E5-10 | Should | fixed b85d5af | A very thin picture gives a zero-size copy or a panic, and the code exists twice | `raw/mod.rs:373-398` | R13 |
 | E5-11 | Should | fixed d2ce930 | Retouch edges and the decoders have no tests | `retouch/tests.rs` | R13 |
 | E5-12 | Nice | fixed 4ff85011 | `rolloff::apply` turns the picture to NaN for a NaN amount | `rolloff.rs:286-290` | R13 |
-| E5-13 | Nice | open | Locks that panic or give up when poisoned | `plan.rs:337` | R13 |
+| E5-13 | Nice | fixed 0037315e | Locks that panic or give up when poisoned | `plan.rs:337` | R13 |
 | E5-14 | Nice | open | Upright can be solved again for every tile | `plan.rs:188` | R13 |
 | E5-15 | Nice | open | `stats::measure` repeats `stats::lab` | `stats.rs:56-65` | R13 |
 | E5-16 | Nice | open | The heal's correction samples the donor three times per band pixel | `retouch/heal.rs:240-250` | R13 |
@@ -265,12 +265,12 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E6-8 | Should | open: needs noise tables measured on the small copy and passed into both noise stages (engine detail, plan, GPU kernels); its own card | Tiled exports measure the noise per tile | `crates/amb-gpu/src/full.rs:143-154` | R15 |
 | E6-9 | Should | fixed ed1e574 | Some AI layers give wrong answers silently | `crates/amb-gpu/src/shaders/nn.wgsl:84,121,517-519` | R15 |
 | E6-10 | Nice | open | X-Trans: negative remainders in the first tile | `crates/amb-engine/src/xtrans.rs:259` | R15 |
-| E6-11 | Nice | open | X-Trans: images 12 and 13 pixels wide or high | `xtrans.rs:59-61` | R15 |
+| E6-11 | Nice | fixed 0037315e | X-Trans: images 12 and 13 pixels wide or high | `xtrans.rs:59-61` | R15 |
 | E6-12 | Nice | open | Every render allocates and clears all its buffers again | `crates/amb-gpu/src/device.rs:111-144` | R15 |
 | E6-13 | Nice | open | The NN session never gives memory back until it ends | `crates/amb-gpu/src/nn/session.rs:21-23` | R15 |
-| E6-14 | Nice | open | `Kernel::dispatch` panics on zero items | `crates/amb-gpu/src/device.rs:270-273` | R15 |
+| E6-14 | Nice | fixed 0037315e (no test) | `Kernel::dispatch` panics on zero items | `crates/amb-gpu/src/device.rs:270-273` | R15 |
 | E6-15 | Nice | open | Dust bench appends forever and checks nothing | `crates/amb-engine/tests/dust_bench.rs:148-166` | R15 |
-| E6-16 | Nice | open | The GPU doc says OpenGL works, the code does not ask for it | `crates/amb-gpu/src/device.rs:30-33` | R15 |
+| E6-16 | Nice | fixed 0037315e | The GPU doc says OpenGL works, the code does not ask for it | `crates/amb-gpu/src/device.rs:30-33` | R15 |
 | E7-1 | Must | fixed (F13b) | A deeply nested profile file kills the program | `crates/amb-lens/src/xml.rs:116-173` | R16 |
 | E7-2 | Must | fixed (F13b) | Profile files have no size or count limit | `crates/amb-lens/src/lcp.rs:141` | R16 |
 | E7-3 | Must | fixed 7bd99df, 57129db | A profile can hold numbers that blank, mirror or fold the photo, and nothing checks them | `crates/amb-lens/src/lcp.rs:105-129` | R16 |
@@ -284,7 +284,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E7-11 | Nice | fixed 422ecdd9 (each folder is read once, by its real path) | A symlink loop can fan out | `crates/amb-lens/src/lcp.rs:667-687` | R16 |
 | E7-12 | Nice | fixed 422ecdd9 | `Distortion::Knots` can panic in `Display` | `crates/amb-lens/src/model.rs:507` | R16 |
 | E7-13 | Nice | open | Stale text and names in the testkit | `crates/amb-testkit/src/lib.rs:32` | R16 |
-| E7-14 | Nice | open | The DNG writer clips quietly | `crates/amb-testkit/src/dng.rs:159-163` | R16 |
+| E7-14 | Nice | fixed 0037315e | The DNG writer clips quietly | `crates/amb-testkit/src/dng.rs:159-163` | R16 |
 | E7-15 | Nice | open | Dead and pass-through code | `crates/amb-lens/src/lib.rs:65-68` | R16 |
 | L3 | Should | reviewed 2e239536 (2026-12-17-review-2.md) | CI's Linux "UI test" step times out after 15 minutes on `main`: each of the 41 scripts takes about 30 s, so the suite needs about 20 minutes. Find why each script takes 30 s (an exit that waits on a timeout?) before raising the step's limit | `.github/workflows/` | L |
 | L4 | Should | reviewed 2e239536 (2026-12-17-review-1.md) | `darkroom.js` fails about half its runs on `main` (3 of 4 on 9029f06, 1 of 4 with F19–F23): a render that lands while a resting pointer's probe is out bumps `darkroom.seq` in `darkroomRefresh`, so the probe's answer is dropped and the zone and density never show until the pointer moves again. Also a real fault for people: after an edit, the line under a still pointer goes blank. Fix: keep the resting point (`darkroom.at`) and let `darkroomRefresh` read with it | `crates/amb-gui/ui/develop/darkroom.js:63-77`, `:127-143` | L |

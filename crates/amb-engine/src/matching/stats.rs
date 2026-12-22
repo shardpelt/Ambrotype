@@ -104,6 +104,9 @@ pub fn look_stats(img: &ProPhotoImage) -> LookStats {
     let centres = crate::color::hsl_band_hues();
     let mut band_sums = [[0.0f64; 4]; 8];
     for p in img.rgb.chunks_exact(3) {
+        // One broken pixel must not make the whole look NaN: it counts as black.
+        let finite = p.iter().all(|v| v.is_finite());
+        let p = if finite { p } else { &[0.0; 3] };
         let [ol, oa, ob] = ok.from_working([p[0], p[1], p[2]]);
         if ol.is_finite() && oa.is_finite() && ob.is_finite() {
             let (chroma, hue) = (oa.hypot(ob), ob.atan2(oa));

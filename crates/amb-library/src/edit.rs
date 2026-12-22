@@ -213,9 +213,59 @@ pub fn run(target: &Path, commands: &Commands) -> Result<EditReport, Error> {
 
 /// `amb edit`: [`amb_protocol::edit::run`] on a state file as given (a
 /// sidecar, a `.json` state). A sidecar that isn't written yet starts from
-/// the edit inside the photo beside it.
+/// the edit inside the photo beside it. Another `out` that is some photo's
+/// sidecar is refused.
 pub fn run_file(req: &EditRequest) -> Result<EditReport, Error> {
+    if let Some(out) = req.out {
+        refuse_another_sidecar(req.sidecar, out)?;
+    }
     amb_protocol::edit::run_inside(req, false, &|| inside(req.sidecar))
+}
+
+/// Writing `input`'s edit to `out` would replace the whole edit of the photo
+/// whose sidecar `out` is, a virtual copy included.
+fn refuse_another_sidecar(input: &Path, out: &Path) -> Result<(), Error> {
+    if !has_extension(out, "xmp") || !out.exists() {
+        return Ok(());
+    }
+    let failed = |e: std::io::Error| Error::Io(format!("{}: {e}", out.display()));
+    let real = out.canonicalize().map_err(failed)?;
+    if input.canonicalize().is_ok_and(|i| i == real) {
+        return Ok(());
+    }
+    // As named and, for a link, as what it points at.
+    for path in [std::path::absolute(out).map_err(failed)?, real] {
+        if is_a_photos_sidecar(&path).map_err(failed)? {
+            return Err(Error::Io(format!(
+                "{}: it is another photo's sidecar, so nothing was written; give --out a new name",
+                out.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Whether a photo in `sidecar`'s folder has it as its sidecar.
+fn is_a_photos_sidecar(sidecar: &Path) -> std::io::Result<bool> {
+    if amb_engine::virtual_copy_of(sidecar).is_some() {
+        return Ok(true);
+    }
+    let (Some(dir), Some(name)) = (sidecar.parent(), sidecar.file_name()) else {
+        return Ok(false);
+    };
+    // Letter case is left out: on many disks it doesn't count.
+    let name = name.to_string_lossy().to_lowercase();
+    for entry in std::fs::read_dir(dir)? {
+        let photo = entry?.path();
+        if crate::folder::is_photo(&photo)
+            && amb_engine::sidecar_path(&photo)
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().to_lowercase() == name)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Answer `queries` (JSON) about the edit of `target` (a photo, or its

@@ -344,3 +344,55 @@ fn look_stats_round_trip_through_json() {
     assert_eq!(read.detail, [0.0; 2]);
     assert_eq!(read.lightness, s.lightness);
 }
+
+/// Every numeric leaf of a look, in order, replaced by `f(index)`.
+fn fill(v: &mut serde_json::Value, n: &mut usize, f: &dyn Fn(usize) -> f64) {
+    match v {
+        serde_json::Value::Number(x) => {
+            *x = serde_json::Number::from_f64(f(*n)).unwrap();
+            *n += 1;
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(|e| fill(e, n, f)),
+        serde_json::Value::Object(o) => o.values_mut().for_each(|e| fill(e, n, f)),
+        _ => {}
+    }
+}
+
+#[test]
+fn the_average_of_two_looks_is_the_mean_of_every_field() {
+    let img = photo(48, 32);
+    let s = look_stats(&pipeline::render(&img, &develop_plain(&Settings::new())));
+    let look = |f: &dyn Fn(usize) -> f64| -> LookStats {
+        let mut j = serde_json::to_value(&s).unwrap();
+        fill(&mut j, &mut 0, f);
+        serde_json::from_value(j).unwrap()
+    };
+    // Every field differs between the looks and from its neighbours, so a
+    // field left out (the first look's value kept) or one added later and
+    // not averaged (a leaf this walk finds) shows.
+    let (a, b) = (look(&|i| 1.0 + i as f64), look(&|i| 50.0 - 2.0 * i as f64));
+    let mean = average(&[a, b]).unwrap();
+    let mut want = serde_json::to_value(&mean).unwrap();
+    let count = std::cell::Cell::new(0);
+    fill(&mut want, &mut 0, &|i| {
+        count.set(i + 1);
+        (1.0 + i as f64 + 50.0 - 2.0 * i as f64) / 2.0
+    });
+    assert!(count.get() > 40, "the walk found {} leaves", count.get());
+    // The fields are f32: compare to its rounding.
+    let (mut g, mut w) = (Vec::new(), Vec::new());
+    flat(&serde_json::to_value(&mean).unwrap(), &mut g);
+    flat(&want, &mut w);
+    for (i, (x, y)) in g.iter().zip(&w).enumerate() {
+        assert!((x - y).abs() < 1e-4, "leaf {i}: {x} vs {y}");
+    }
+}
+
+fn flat(v: &serde_json::Value, out: &mut Vec<f64>) {
+    match v {
+        serde_json::Value::Number(x) => out.push(x.as_f64().unwrap()),
+        serde_json::Value::Array(a) => a.iter().for_each(|e| flat(e, out)),
+        serde_json::Value::Object(o) => o.values().for_each(|e| flat(e, out)),
+        _ => {}
+    }
+}

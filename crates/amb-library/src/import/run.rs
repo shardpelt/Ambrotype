@@ -358,7 +358,9 @@ pub fn run(
             if in_place(from, to) {
                 return Ok(());
             }
-            let sidecar = to.extension().is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
+            let sidecar = to
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
             if sidecar && cut_off_empty(from, to) {
                 // If it stays, the copy says "already exists".
                 let _ = std::fs::remove_file(to);

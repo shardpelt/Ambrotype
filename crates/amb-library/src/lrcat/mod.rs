@@ -475,6 +475,20 @@ pub(crate) fn photo_rows(db: &Connection, photo: &Photo) -> (Option<String>, Opt
     (xmp, develop)
 }
 
+/// Whether the catalogue still has the rows of `photo` it was planned from.
+fn rows_there(db: &Connection, photo: &Photo) -> bool {
+    [
+        ("Adobe_AdditionalMetadata", photo.xmp_row),
+        ("Adobe_imageDevelopSettings", photo.develop_row),
+    ]
+    .into_iter()
+    .filter_map(|(table, row)| Some((table, row?)))
+    .all(|(table, row)| {
+        let sql = format!("SELECT 1 FROM {table} WHERE id_local = ?1 AND image = ?2");
+        db.query_row(&sql, [row, photo.id], |_| Ok(())).is_ok()
+    })
+}
+
 /// The sidecar text for `photo` (and what went wrong reading a part of it),
 /// read from the catalogue now.
 pub(crate) fn photo_text(db: &Connection, photo: &Photo) -> (String, Option<String>) {
@@ -678,6 +692,10 @@ pub fn apply(plan: &Plan, collections_dir: &Path) -> Report {
             "write" if !p.sidecar.exists() => {
                 // Built and written here, one photo at a time.
                 let written = match &db {
+                    Ok(db) if !rows_there(db, &p.source) => Err(format!(
+                        "{}: its edit in the catalogue changed since it was read; run this again",
+                        p.source.path
+                    )),
                     Ok(db) => sidecar::write_atomic(&p.sidecar, &photo_text(db, &p.source).0)
                         .map_err(|e| e.to_string()),
                     Err(e) => Err(e.clone()),
@@ -978,6 +996,25 @@ pub(crate) mod tests {
         assert_eq!(differs("2024/old.xmp"), Some(("write", false)));
         let report = apply(&again, &dir.join("collections"));
         assert_eq!(report.differ, [photos.join("2024/beach.jpg.xmp")]);
+    }
+
+    #[test]
+    fn an_edit_gone_from_the_catalogue_since_the_plan_is_an_error() {
+        let dir = temp("gone-row");
+        let photo = dir.join("photos/2024/a.dng");
+        std::fs::write(&photo, b"x").unwrap();
+        let catalog = dir.join("Sample.lrcat");
+        write_sample(&catalog, std::slice::from_ref(&photo)).unwrap();
+        let plan = plan(&catalog, &Options::default()).unwrap();
+        // Lightroom writes an edit as a new row.
+        let db = Connection::open(&catalog).unwrap();
+        db.execute("UPDATE Adobe_imageDevelopSettings SET id_local = 900", [])
+            .unwrap();
+        drop(db);
+        let report = apply(&plan, &dir.join("collections"));
+        assert_eq!(report.written, 0);
+        assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+        assert!(!amb_engine::sidecar_path(&photo).exists());
     }
 
     #[test]

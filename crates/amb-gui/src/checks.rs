@@ -509,10 +509,16 @@ const ASK_WITHIN_LINES: usize = 12;
 /// collection, template, …) asks first with `askYes`, a few lines above the
 /// call, so neither a slip nor an AI agent driving the editor deletes without
 /// the person saying yes. The commands that delete: a name with `delete` or
-/// `trash` in it, and these three (`ai_model_remove` is reached through `modelAction`).
+/// `trash` in it, and these four (`ai_model_remove` is reached through
+/// `modelAction`; `import_run` deletes the card's originals after a Move).
 #[test]
 fn every_delete_asks_first() {
-    const ALSO: [&str; 3] = ["remove_plugin", "remove_library_folder", "ai_model_remove"];
+    const ALSO: [&str; 4] = [
+        "remove_plugin",
+        "remove_library_folder",
+        "ai_model_remove",
+        "import_run",
+    ];
     let mut silent = Vec::new();
     for (path, text) in ui_text("js") {
         let lines: Vec<&str> = text.lines().collect();

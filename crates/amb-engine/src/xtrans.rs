@@ -258,7 +258,7 @@ impl Tile {
                 self.gmax[i] = max;
                 // Vertical red-blue pairs: hop down to the second pixel, then
                 // back up and right to the next pair.
-                match (row - sgrow) % 3 {
+                match (row - sgrow).rem_euclid(3) {
                     1 => {
                         if row < mrow - 4 {
                             row += 1;
@@ -313,9 +313,9 @@ impl Tile {
         // Red and blue for the solitary green pixels.
         let pad_rb_g = 6;
         let tsz = (TS * TS) as isize;
-        let mut row = (top - sgrow + pad_rb_g + 2) / 3 * 3 + sgrow;
+        let mut row = (top - sgrow + pad_rb_g + 2).div_euclid(3) * 3 + sgrow;
         while row < mrow - pad_rb_g {
-            let mut col = (left - sgcol + pad_rb_g + 2) / 3 * 3 + sgcol;
+            let mut col = (left - sgcol + pad_rb_g + 2).div_euclid(3) * 3 + sgcol;
             while col < mcol - pad_rb_g {
                 let mut rfx = px(0, row - top, col - left);
                 let mut hc = fc(row, col + 1, pat);

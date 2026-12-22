@@ -12,7 +12,7 @@ use amb_presets::Value;
 use amb_presets::xml;
 use amb_presets::xmp::{AMB_NS, CRS_NS, RDF_NS};
 use quick_xml::NsReader;
-use quick_xml::events::Event;
+use quick_xml::events::{Event, attributes::Attribute};
 use quick_xml::name::ResolveResult;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -330,6 +330,15 @@ fn xml_err(e: impl std::fmt::Display) -> Error {
 }
 
 /// Collect the non-Camera-Raw content of the top-level `rdf:Description`s.
+/// Another app's attribute value. One with an entity XML doesn't know
+/// (`&copy;`) is kept as it is written, so it doesn't block every save.
+fn lenient_value(attr: &Attribute) -> String {
+    match attr.unescape_value() {
+        Ok(v) => v.into_owned(),
+        Err(_) => String::from_utf8_lossy(&attr.value).into_owned(),
+    }
+}
+
 pub(super) fn collect_foreign(original: &str) -> Result<Foreign, Error> {
     let text = original.trim_start_matches('\u{feff}');
     let mut reader = NsReader::from_str(text);
@@ -357,7 +366,7 @@ pub(super) fn collect_foreign(original: &str) -> Result<Foreign, Error> {
                 for attr in e.attributes().with_checks(false).flatten() {
                     let key = String::from_utf8_lossy(attr.key.as_ref()).into_owned();
                     if let Some(prefix) = key.strip_prefix("xmlns:") {
-                        let uri = attr.unescape_value().map_err(xml_err)?.into_owned();
+                        let uri = lenient_value(&attr);
                         decls.push((prefix.to_string(), uri));
                     }
                 }
@@ -390,7 +399,7 @@ pub(super) fn collect_foreign(original: &str) -> Result<Foreign, Error> {
                         if matches!(attr_ns.as_deref(), Some(CRS_NS | AMB_NS | RDF_NS)) {
                             continue;
                         }
-                        let value = attr.unescape_value().map_err(xml_err)?.into_owned();
+                        let value = lenient_value(&attr);
                         if !foreign.attributes.iter().any(|(k, _)| *k == key) {
                             foreign.attributes.push((key, value));
                         }

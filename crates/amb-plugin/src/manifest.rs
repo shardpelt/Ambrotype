@@ -342,7 +342,7 @@ impl Manifest {
             return Err("\"task\" is for task plugins".into());
         }
         let wasm_ok = self.wasm.ends_with(".wasm")
-            && !self.wasm.contains(['/', '\\'])
+            && !self.wasm.contains(['/', '\\', ':'])
             && !self.wasm.starts_with('.');
         if !wasm_ok {
             return Err(format!(

@@ -5,6 +5,10 @@ use super::geometry::{bounds, cover, distance_inside};
 use super::{MIN_WIDEN, Object, Selection, WIDEN};
 use amb_protocol::Command;
 
+/// The furthest an object is moved, in photo widths or heights: past 1 it is
+/// off the photo already.
+const MAX_MOVE: f64 = 2.0;
+
 impl Selection {
     /// Its shadow's size, as a share of the object's (0 when none was found).
     pub fn shadow_share(&self) -> f64 {
@@ -81,6 +85,10 @@ impl Selection {
     }
 
     pub fn move_by(&self, by: [f64; 2]) -> Vec<Command> {
+        let by = by.map(|v| match v.is_finite() {
+            true => v.clamp(-MAX_MOVE, MAX_MOVE),
+            false => 0.0,
+        });
         let (wf, hf) = (self.width as f64, self.height as f64);
         let r = (0.02 * self.size()).max(MIN_WIDEN);
         let points: Vec<[f64; 2]> = cover(&self.mask, self.width, self.height, r)

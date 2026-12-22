@@ -61,6 +61,10 @@ fn copy_is_moves_clone_alone_and_leaves_the_object() {
     assert_eq!(copied.len(), 1);
     assert!(matches!(&copied[0], Command::AddSpot { kind: Some(k), .. } if k == "clone"));
     assert_eq!(format!("{:?}", copied[0]), format!("{:?}", moved[0]));
+    // Distances only a bad caller sends: no overflow.
+    for far in [-1e300, 1e300, f64::NAN, f64::INFINITY] {
+        assert!(!sel.move_by([far, far]).is_empty());
+    }
 }
 
 #[test]

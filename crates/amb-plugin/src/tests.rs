@@ -188,6 +188,7 @@ fn parameters_are_checked_and_clamped() {
     for bad in [
         r#"{"format":"ambrotype-plugin/1","id":"Bad Id","name":"x","version":"1"}"#,
         r#"{"format":"ambrotype-plugin/1","id":"x","name":"x","version":"1","wasm":"../x.wasm"}"#,
+        r#"{"format":"ambrotype-plugin/1","id":"x","name":"x","version":"1","wasm":"C:x.wasm"}"#,
         r#"{"format":"ambrotype-plugin/1","id":"x","name":"x","version":"1","permissions":["network"]}"#,
         r#"{"format":"ambrotype-plugin/1","id":"x","name":"x","version":"1","params":[{"name":"a","label":"A","type":"number","min":5,"max":1,"default":2}]}"#,
     ] {

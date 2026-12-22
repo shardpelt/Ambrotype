@@ -342,6 +342,8 @@ pub(super) fn av1_set_colour(obus: &mut [u8], primaries: u8, transfer: u8) -> us
         };
         if kind == 1
             && let Some(bit) = av1_colour_bits(&obus[body..end])
+            // Room for the two bytes: a cut-off header is left alone.
+            && bit + 16 <= 8 * size
         {
             for (i, v) in [primaries, transfer].into_iter().enumerate() {
                 for j in 0..8 {

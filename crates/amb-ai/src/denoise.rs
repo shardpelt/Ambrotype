@@ -213,7 +213,7 @@ pub fn bayer(
         .flat_map(|y| (0..2).map(move |x| (y, x)))
         .find(|&(y, x)| pattern[y][x] == 0 && pattern[y ^ 1][x ^ 1] == 2)
         .ok_or("AI Denoise works on Bayer sensors (an R, G, G, B pattern)")?;
-    let (pw, ph) = ((w - ox) / 2, (h - oy) / 2);
+    let (pw, ph) = (w.saturating_sub(ox) / 2, h.saturating_sub(oy) / 2);
     if pw < 8 || ph < 8 {
         return Err("the photo is too small".into());
     }

@@ -65,7 +65,8 @@ pub fn numbers(amount: f64) -> Option<Numbers> {
 /// Apply the roll-off at `amount` 0..100 to `img` (scene-linear ProPhoto).
 pub fn apply(img: &mut Image, amount: f64) {
     let a = (amount / 100.0).clamp(0.0, 1.0) as f32;
-    if a <= 0.0 {
+    // (A NaN amount too, as `numbers` has it for the GPU.)
+    if a.is_nan() || a <= 0.0 {
         return;
     }
     let k = knee(a);
@@ -106,6 +107,17 @@ mod tests {
             assert!(v > last && v < CEILING);
             last = v;
         }
+    }
+
+    #[test]
+    fn a_nan_amount_leaves_the_picture() {
+        let mut img = Image {
+            width: 1,
+            height: 1,
+            rgb: vec![8.0, 2.0, 0.5],
+        };
+        apply(&mut img, f64::NAN);
+        assert_eq!(img.rgb, [8.0, 2.0, 0.5]);
     }
 
     #[test]

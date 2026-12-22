@@ -560,7 +560,8 @@ fn draw_caption_line(
     for y in 0..h {
         for x in 0..w {
             let a = cov[y * w + x];
-            if a <= 0.0 {
+            // (Rounding can leave a line wider than a canvas of a few pixels.)
+            if a <= 0.0 || x0 + x >= img.width {
                 continue;
             }
             let under = img.get(x0 + x, y0 + y);
@@ -587,6 +588,23 @@ mod tests {
         let mut b = Border::simple(5.0, "#fff");
         b.caption = Some(Caption::new(&"x\n".repeat(1000)));
         assert!(b.validate().is_err());
+    }
+
+    #[test]
+    fn a_caption_on_a_canvas_of_a_few_pixels_stays_inside_it() {
+        for (w, h) in [(1, 1), (1, 50), (2, 2), (3, 400), (50, 1)] {
+            let mut b = Border::simple(50.0, "#fff");
+            b.caption = Some(Caption::new("Wide words"));
+            let p = plan(&b, Resize::None, false, w, h);
+            // A canvas as narrow as the photo, with a band to write in.
+            let p = Plan {
+                canvas: (w, p.canvas.1 + 40),
+                ..p
+            };
+            let mut img = amb_engine::buffer::Image::new(p.canvas.0, p.canvas.1);
+            let caption = b.caption.as_ref().unwrap();
+            draw_caption(&mut img, &p, caption, "Wide words", [0.0; 3]);
+        }
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! Develop presets, size presets, mask effects, LUTs, Auto, Match look and Surprise me.
 
 use crate::*;
+use commands::select::long_job_on;
 
 /// Pick reference photos for Match look.
 #[tauri::command]
@@ -57,10 +58,13 @@ pub(crate) async fn auto_settings(
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        let result = s.auto(tone, white, lens);
+        let result = long_job_on(
+            &slot,
+            |s| s.developed_work(lens),
+            |w| Ok(w.auto(tone, white)),
+            |_, _, result| Ok(result),
+        )?;
         Ok(AutoProposal {
             commands: amb_library::look::commands(&result.changes),
             reasons: result.reasons,
@@ -85,18 +89,18 @@ pub(crate) async fn match_look(
             .map(|p| Part::parse(p).ok_or_else(|| format!("unknown part {p:?}")))
             .collect::<Result<Vec<_>, _>>()?;
         let paths: Vec<&Path> = references.iter().map(Path::new).collect();
-        // The references are measured before the photo is locked.
         let target = amb_library::look::target_look(&paths)?;
-        let mut guard = locked(&slot);
-        let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
         let opts = amb_engine::matching::MatchOptions {
             parts,
             ..Default::default()
         };
-        let result = s.match_look(&target, opts, lens);
-        let current = s.state.settings();
-        let shot = s.info();
+        let (result, current, shot) = long_job_on(
+            &slot,
+            |s| s.developed_work(lens),
+            |w| Ok(w.match_look(&target, &opts)),
+            |s, w, result| Ok((result, w.work.settings.clone(), s.info())),
+        )?;
         let catalog = amb_protocol::catalog::Catalog::builtin();
         let registry = amb_presets::registry::Registry::builtin();
         let lines = result

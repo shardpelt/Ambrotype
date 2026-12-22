@@ -36,11 +36,21 @@ fn long_job<J, R>(
     job: impl FnOnce(&session::Work) -> Res<J>,
     done: impl FnOnce(&mut Session, &session::Work, J) -> Res<R>,
 ) -> Res<R> {
-    let work = locked(slot).as_ref().ok_or("no photo open")?.work();
+    long_job_on(slot, |s| s.work(), job, done)
+}
+
+/// [`long_job`] on what `take` takes of the open photo.
+pub(super) fn long_job_on<W: AsRef<session::Work>, J, R>(
+    slot: &Mutex<Option<Session>>,
+    take: impl FnOnce(&mut Session) -> W,
+    job: impl FnOnce(&W) -> Res<J>,
+    done: impl FnOnce(&mut Session, &W, J) -> Res<R>,
+) -> Res<R> {
+    let work = take(locked(slot).as_mut().ok_or("no photo open")?);
     let made = job(&work)?;
     let mut guard = locked(slot);
     let s = guard.as_mut().ok_or("no photo open")?;
-    if !s.is_work_of(&work) {
+    if !s.is_work_of(work.as_ref()) {
         return Err(session::PHOTO_CHANGED.into());
     }
     done(s, &work, made)
@@ -473,6 +483,19 @@ mod tests {
             |_, _, free| Ok(free),
         );
         assert!(ok.ok().unwrap_or(false), "the lock is free during the job");
+        // Nor while Auto, Match, Level or Guide lines measure the photo.
+        let ok = long_job_on(
+            &slot,
+            |s| s.developed_work(empty_lens()),
+            |w| {
+                w.auto(true, true);
+                w.level_angle();
+                w.guide_lines();
+                Ok(slot.try_lock().is_ok())
+            },
+            |_, _, free| Ok(free),
+        );
+        assert!(ok.ok().unwrap_or(false), "the lock is free during the job");
         // A photo opened meanwhile: the answer is refused, not applied to it.
         let refused = long_job(
             &slot,
@@ -486,6 +509,16 @@ mod tests {
             refused.err().map(|e| e.text().to_string()).as_deref(),
             Some(session::PHOTO_CHANGED)
         );
+        // The same photo opened again is another opening: its edit may differ.
+        let refused = long_job(
+            &slot,
+            |_| {
+                *locked(&slot) = Some(Session::open(&b).unwrap());
+                Ok(())
+            },
+            |_, _, ()| Ok(()),
+        );
+        assert!(refused.is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

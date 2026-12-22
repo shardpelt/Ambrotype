@@ -239,17 +239,34 @@ pub fn apply(plan: &[Planned]) -> Done {
     done
 }
 
+/// Rename `from` to `to`, never over a file that is there: the name is
+/// reserved first (as `amb_engine::new_virtual_copy_path` does), so one that
+/// another writer takes meanwhile is `AlreadyExists` and left as it is.
+pub(crate) fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)?;
+    std::fs::rename(from, to).inspect_err(|_| {
+        let _ = std::fs::remove_file(to);
+    })
+}
+
 /// Move one file, never over another: a rename, or across drives a checked
 /// copy and then the original removed.
 fn move_file(from: &Path, to: &Path) -> Result<(), String> {
+    let taken = || format!("{}: already exists", to.display());
     if to.exists() {
-        return Err(format!("{}: already exists", to.display()));
+        return Err(taken());
     }
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
+    match rename_new(from, to) {
+        Ok(()) => return Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(taken()),
+        // Another drive: copy instead.
+        Err(_) => {}
     }
     import::copy_file(from, to)?;
     if let Err(e) = import::verify_copy(from, to) {
@@ -613,6 +630,51 @@ mod tests {
             .collect();
         v.sort();
         v
+    }
+
+    #[test]
+    fn a_rename_never_replaces_a_file() {
+        let d = folder("rename-new");
+        touch(&d, &["a.NEF", "b.NEF"]);
+        let taken = rename_new(&d.join("a.NEF"), &d.join("b.NEF")).unwrap_err();
+        assert_eq!(taken.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
+        assert_eq!(std::fs::read(d.join("b.NEF")).unwrap(), b"b.NEF");
+        // A rename that fails leaves no reserved name behind.
+        assert!(rename_new(&d.join("gone"), &d.join("c.NEF")).is_err());
+        assert_eq!(names(&d), ["a.NEF", "b.NEF"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_copies_to_one_name_leave_one_whole_file() {
+        let d = folder("two-copies");
+        let bytes = [vec![b'a'; 100_000], vec![b'b'; 100_000]];
+        std::fs::write(d.join("a"), &bytes[0]).unwrap();
+        std::fs::write(d.join("b"), &bytes[1]).unwrap();
+        // Again and again, for the two to meet.
+        for i in 0..50 {
+            let to = d.join(format!("{i}.NEF"));
+            let start = std::sync::Barrier::new(2);
+            let done: Vec<_> = std::thread::scope(|s| {
+                ["a", "b"]
+                    .map(|n| {
+                        let (from, to, start) = (d.join(n), &to, &start);
+                        s.spawn(move || {
+                            start.wait();
+                            import::copy_file(&from, to)
+                        })
+                    })
+                    .map(|t| t.join().unwrap())
+                    .into()
+            });
+            let won: Vec<usize> = (0..2).filter(|&n| done[n].is_ok()).collect();
+            assert_eq!(won.len(), 1, "round {i}: {done:?}");
+            let lost = done[1 - won[0]].as_ref().unwrap_err();
+            assert!(lost.contains("already exists"), "{lost}");
+            assert_eq!(std::fs::read(&to).unwrap(), bytes[won[0]]);
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

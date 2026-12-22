@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Import's run: the safe copy, then keywords, preset and backup copies.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::*;
 
 /// What a hidden temporary copy's name ends with: `.IMG_1.NEF.amb-import`.
 const TEMP_SUFFIX: &str = ".amb-import";
+
+/// Tells apart the temporary copies of one process's threads.
+static TEMP_COUNT: AtomicU64 = AtomicU64::new(0);
 
 /// A temporary copy younger than this may belong to an import running
 /// now (the editor and `amb` at once), so it is left alone (seconds; one
@@ -62,24 +65,34 @@ fn clear_leftovers(plan: &[Planned]) -> usize {
 }
 
 /// Copy `from` to `to` through a hidden temporary file (named with this
-/// process's id, so two imports don't share one), keeping the modified time.
+/// process's id and a count, so two imports don't share one), keeping the
+/// modified time. Never over a file that is there.
 pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", to.display());
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir).map_err(err)?;
     }
+    let taken = || format!("{}: already exists", to.display());
     if to.exists() {
-        return Err(format!("{}: already exists", to.display()));
+        return Err(taken());
     }
     let name = to.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = to.with_file_name(format!(".{name}.{}{TEMP_SUFFIX}", std::process::id()));
+    // All digits: `copy_of` takes them off again.
+    let tmp = to.with_file_name(format!(
+        ".{name}.{}{:04}{TEMP_SUFFIX}",
+        std::process::id(),
+        TEMP_COUNT.fetch_add(1, Ordering::Relaxed)
+    ));
     // A fresh file, not `fs::copy`: that gives the temp the source's
     // read-only bit, and a protected original could then not be imported.
     let copied = copy_into(from, &tmp);
     let (copied, len) = match copied {
         Ok(v) => v,
         Err(e) => {
-            let _ = std::fs::remove_file(&tmp);
+            // A file of that name that we didn't make is not ours to delete.
+            if e.kind() != std::io::ErrorKind::AlreadyExists {
+                let _ = std::fs::remove_file(&tmp);
+            }
             return Err(err(e));
         }
     };
@@ -88,13 +101,13 @@ pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
         return Err(format!("{}: copied {copied} of {len} bytes", to.display()));
     }
     // Another import may have put a file here since the check above.
-    if to.exists() {
+    crate::files::rename_new(&tmp, to).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
-        return Err(format!("{}: already exists", to.display()));
-    }
-    std::fs::rename(&tmp, to).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        err(e)
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            taken()
+        } else {
+            err(e)
+        }
     })
 }
 

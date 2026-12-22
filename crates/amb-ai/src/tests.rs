@@ -215,6 +215,13 @@ fn a_planted_description_with_a_bad_id_or_size_is_ignored() {
         .map(|m| m.spec.id)
         .collect();
     assert_eq!(ids, ["own-ok"]);
+    // "OK!" gives the same id: the one there is kept.
+    let mut again = own("subject");
+    again.name = "OK!".into();
+    let file = dir.join("m.onnx");
+    std::fs::write(&file, b"not a model").unwrap();
+    let e = add_custom(&dir, &file, again).unwrap_err();
+    assert!(e.contains("already have a model"), "{e}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -42,7 +42,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | B10 | Should | fixed 93fd9bc | Plugin id joined to a path unchecked in `open_plugins_folder`, `plugin_share_plan`, `share_plugin` | `crates/amb-gui/src/commands/plugins.rs:294` | R1 |
 | A13 | Nice | open | The weekly catalogue backup runs inside `Catalog::open`, and its error is dropped | `crates/amb-library/src/safety/backup.rs:169` | R1 |
 | B11 | Nice | open | `save_config` writes the file while holding locks; `config_path` could be a `OnceLock` | `crates/amb-gui/src/config.rs:179` | R1 |
-| B12 | Nice | open | Fixed file names in `/tmp`, one a script that is then run | `crates/amb-gui/src/commands/connect.rs:167` | R1 |
+| B12 | Nice | fixed 693a7e5a | Fixed file names in `/tmp`, one a script that is then run | `crates/amb-gui/src/commands/connect.rs:167` | R1 |
 | B13 | Nice | open | Three near-copy hub install commands | `crates/amb-gui/src/commands/hub.rs:100` | R1 |
 | S1-1 | Must | fixed c1875b3 | A preset or catalogue can make a sidecar that no program can read | `crates/amb-protocol/src/state/plan.rs:207-211` | R2 |
 | S1-2 | Must | fixed (F3b) | One agent call can make a photo that hangs the editor every time it opens | `crates/amb-protocol/src/masks/fields.rs:515-529` | R2 |
@@ -77,7 +77,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S2-11 | Should | fixed 1e8419d | Progress events are sent for every photo, with no throttle | `crates/amb-gui/src/commands/batch.rs:80-82` | R3 |
 | S2-12 | Nice | fixed 6b0bf1c9 | A style's Amount is not clamped | `crates/amb-gui/src/commands/styles.rs:81-97` | R3 |
 | S2-13 | Nice | open | A folder that can't be watched is silently not watched | `crates/amb-gui/src/commands/library.rs:129-132` | R3 |
-| S2-14 | Nice | open | Encoding a preview drops the encoder's error and narrows the size to 16 bits | `crates/amb-gui/src/session/render.rs:533-541` | R3 |
+| S2-14 | Nice | fixed 693a7e5a | Encoding a preview drops the encoder's error and narrows the size to 16 bits | `crates/amb-gui/src/session/render.rs:533-541` | R3 |
 | S2-15 | Nice | open | The same upsert and remove code is written three times, and ids are reused | `crates/amb-gui/src/borders.rs:84-111` | R3 |
 | S2-16 | Nice | open | Near-copies in this slice | `commands/batch.rs:24-32` | R3 |
 | S3-1 | Must | fixed 4b04090 | The assistant can send your API key to any host | `crates/amb-gui/src/assistant.rs:61-66` | R4 |
@@ -98,7 +98,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S3-16 | Should | fixed 037f9a6 | Commands that write or open a page-supplied path | `crates/amb-gui/src/commands/collage.rs:186-224` | R4 |
 | S3-17 | Nice | fixed (F2) | User-made looks and setups are written in place, and two setup names can share a file | `crates/amb-gui/src/looks/mod.rs:442` | R4 |
 | S3-18 | Nice | open | Start-up failures only reach stderr | `crates/amb-gui/src/folder.rs:113-115` | R4 |
-| S3-19 | Nice | open | One unreachable folder fails the whole multi-folder grid | `crates/amb-gui/src/library.rs:47-63` | R4 |
+| S3-19 | Nice | fixed 693a7e5a | One unreachable folder fails the whole multi-folder grid | `crates/amb-gui/src/library.rs:47-63` | R4 |
 | S3-20 | Nice | open | Three copies of parts that exist | see the report | R4 |
 | S4-1 | Must | fixed a8fe0329, 335bd8bd (round 2) | Convert gives two photos the same output name | `crates/amb-ops/src/convert.rs:133-143` | R5 |
 | S4-2 | Must | reviewed eee27ea (R40) | Convert can put the wrong photo's picture into a file | `crates/amb-ops/src/convert.rs:290-297` | R5 |
@@ -165,11 +165,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-9 | Should | fixed 0180c68 | The XMP writer still writes files other readers reject or change, beyond S1-1 and S1-17 | `crates/amb-presets/src/xmp_writer.rs:15-27` | R8 |
 | S7-10 | Should | fixed (F3a) | A setting written as `nan` or `inf` reaches the render | `crates/amb-presets/src/value.rs:34` | R8 |
 | S7-11 | Should | fixed f520e8f | Install and unpack have no tests for the paths that matter | `crates/amb-ai/src/tests.rs` | R8 |
-| S7-12 | Nice | open | The zip reader allocates and inflates by the header's size | `crates/amb-ai/src/archive.rs:140-142` | R8 |
-| S7-13 | Nice | open | Small JSON files in the models folder are written in place and read leniently | `crates/amb-ai/src/store.rs:76-80` | R8 |
+| S7-12 | Nice | fixed c8938ed1 | The zip reader allocates and inflates by the header's size | `crates/amb-ai/src/archive.rs:140-142` | R8 |
+| S7-13 | Nice | fixed c8938ed1 | Small JSON files in the models folder are written in place and read leniently | `crates/amb-ai/src/store.rs:76-80` | R8 |
 | S7-14 | Nice | fixed 4ff85011, without a test (it needs a model) | AI Denoise computes `w - ox` before it checks the size | `crates/amb-ai/src/denoise.rs:216-220` | R8 |
 | S7-15 | Nice | fixed d458aea7 | The preset reader reads each preset file twice | `crates/amb-presets/src/lib.rs:280-285` | R8 |
-| S7-16 | Nice | open | The preset report calls a mask "AI" because of a name the user typed | `crates/amb-presets/src/report.rs:73-90` | R8 |
+| S7-16 | Nice | fixed c8938ed1 | The preset report calls a mask "AI" because of a name the user typed | `crates/amb-presets/src/report.rs:73-90` | R8 |
 | S7-17 | Nice | open | Select Object loads one decoder for each number of points and keeps them all | `crates/amb-ai/src/objects.rs:110-117` | R8 |
 | S8-1 | Must | fixed 47ff818 | The hub sync script can write outside its folder | `tools/sync-hub.py:45` | R9 |
 | S8-2 | Must | fixed 93fd9bc | An effect plugin can run for hours: the "one billion instructions" limit is per call, and an export makes thousands of calls | `crates/amb-plugin/src/effect.rs:142-168` | R9 |
@@ -560,6 +560,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-154 | Should | open | An editor call sent after exports waits for them and holds up every later call: with 6 exports running, a `describe_photo` of another photo took 5.2 s behind an `editor_state`, and 0.6 s without it (run). `next` counts a waiting call's lanes as taken. Let the editor calls have a lane of their own that renders sent later wait for, and don't let `editor_state` and `editor_actions` wait for renders | `crates/amb-cli/src/mcp_calls.rs:75-105` | R41 |
 | Z1-155 | Nice | open | A style put on many photos stops before the others when the open photo was closed and opened again while it was worked out: `still_open` is true, so "another photo was opened" ends the whole batch (read) | `crates/amb-gui/src/commands/styles.rs:165-169` | R41 |
 | Z1-156 | Nice | open | When a move fails half way and a file can't be put back, the error is dropped (`let _ = move_file(to, from)`): the photo's files stay in two folders and nothing says so (read) | `crates/amb-library/src/files.rs:229-231` | R41 |
+| Z1-157 | Nice | open | `smoke.js`, "only a preset saved in the app can be deleted", fails now and then with "this photo has no edits to save" (1 of 4 runs): it saves the photo's edit as a preset, but the two steps before it undo theirs with Ctrl+Z and don't wait. Give the step an edit of its own first | `crates/amb-gui/tests/ui/smoke.js:772-782` | R41 (found by the lead) |
 
 ## Codestyle rules proposed
 

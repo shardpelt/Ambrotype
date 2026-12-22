@@ -440,6 +440,22 @@ fn a_leftover_of_another_photo_with_the_same_name_is_kept() {
 }
 
 #[test]
+fn an_empty_sidecar_in_place_is_replaced_by_the_real_one() {
+    let (root, card, lib) = small_card("empty-sidecar");
+    write(&lib.join("A.CR2"), b"raw a");
+    write(&lib.join("A.xmp"), b"");
+    let options = flat(|_| {});
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert_eq!(
+        std::fs::read(lib.join("A.xmp")).unwrap(),
+        std::fs::read(card.join("A.xmp")).unwrap()
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn only_the_picked_photos_are_planned() {
     let (root, card, lib) = small_card("only");
     let options = flat(|o| o.only = vec!["b.cr2".into()]);

@@ -239,17 +239,50 @@ pub fn apply(plan: &[Planned]) -> Done {
     done
 }
 
-/// Rename `from` to `to`, never over a file that is there: the name is
-/// reserved first (as `amb_engine::new_virtual_copy_path` does), so one that
-/// another writer takes meanwhile is `AlreadyExists` and left as it is.
+/// Rename `from` to `to`, never over a file that is there (`AlreadyExists`,
+/// and both stay). A hard link does that on any system, and leaves no empty
+/// file behind if the power goes. Where none can be made (exFAT, some network
+/// drives, another owner's file), the name is reserved first and then renamed
+/// onto.
 pub(crate) fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    let meta = std::fs::symlink_metadata(from)?;
+    // Windows won't remove a read-only name, so it couldn't finish the link.
+    if !(cfg!(windows) && meta.permissions().readonly()) {
+        match std::fs::hard_link(from, to) {
+            Ok(()) => {
+                return std::fs::remove_file(from).or_else(|e| {
+                    if std::fs::symlink_metadata(from).is_ok() {
+                        let _ = std::fs::remove_file(to);
+                        Err(e)
+                    } else {
+                        Ok(())
+                    }
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e),
+            Err(_) => {}
+        }
+    }
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(to)?;
-    std::fs::rename(from, to).inspect_err(|_| {
+    std::fs::rename(from, to).or_else(|e| after_failed_rename(from, to, e))
+}
+
+/// What a rename onto a reserved name that reported `failed` really did. A
+/// network drive can lose the answer of one that happened: `to` is then the
+/// only copy. Only the reserved empty file is ever removed.
+fn after_failed_rename(from: &Path, to: &Path, failed: std::io::Error) -> std::io::Result<()> {
+    let gone = std::fs::symlink_metadata(from)
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+    if gone {
+        return Ok(());
+    }
+    if std::fs::symlink_metadata(to).is_ok_and(|m| m.is_file() && m.len() == 0) {
         let _ = std::fs::remove_file(to);
-    })
+    }
+    Err(failed)
 }
 
 /// Move one file, never over another: a rename, or across drives a checked
@@ -682,6 +715,38 @@ mod tests {
         // A rename that fails leaves no reserved name behind.
         assert!(rename_new(&d.join("gone"), &d.join("c.NEF")).is_err());
         assert_eq!(names(&d), ["a.NEF", "b.NEF"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_rename_that_reports_an_error_never_loses_the_file() {
+        let d = folder("lost-answer");
+        let failed = || std::io::Error::other("the answer was lost");
+        let (from, to) = (d.join("a"), d.join("b"));
+        // It happened: `to` is the only copy.
+        std::fs::write(&to, b"photo").unwrap();
+        assert!(after_failed_rename(&from, &to, failed()).is_ok());
+        assert_eq!(std::fs::read(&to).unwrap(), b"photo");
+        // It didn't, and a file that isn't ours to remove is there.
+        touch(&d, &["a"]);
+        assert!(after_failed_rename(&from, &to, failed()).is_err());
+        assert_eq!(std::fs::read(&to).unwrap(), b"photo");
+        // It didn't: the reserved name goes.
+        std::fs::write(&to, b"").unwrap();
+        assert!(after_failed_rename(&from, &to, failed()).is_err());
+        assert_eq!(names(&d), ["a"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_read_only_file_moves() {
+        let d = folder("read-only");
+        touch(&d, &["a.NEF"]);
+        let mut only = std::fs::metadata(d.join("a.NEF")).unwrap().permissions();
+        only.set_readonly(true);
+        std::fs::set_permissions(d.join("a.NEF"), only).unwrap();
+        rename_new(&d.join("a.NEF"), &d.join("b.NEF")).unwrap();
+        assert_eq!(names(&d), ["b.NEF"]);
         let _ = std::fs::remove_dir_all(&d);
     }
 

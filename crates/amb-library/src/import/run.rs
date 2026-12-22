@@ -157,7 +157,15 @@ fn copy_into(from: &Path, tmp: &Path) -> std::io::Result<(u64, u64)> {
 /// (which keywords, a preset or an edit change after import).
 pub(super) fn in_place(from: &Path, to: &Path) -> bool {
     let sidecar = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
-    to.is_file() && (sidecar(to) && sidecar(from) || same_file(from, to))
+    to.is_file()
+        && (sidecar(to) && sidecar(from) && !cut_off_empty(from, to) || same_file(from, to))
+}
+
+/// Whether `to` is an empty file where `from` has something: a move that the
+/// power cut off after reserving the name. Nothing is lost by replacing it.
+fn cut_off_empty(from: &Path, to: &Path) -> bool {
+    let empty = |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() == 0);
+    empty(to) && !empty(from)
 }
 
 /// Add `keywords` to the sidecar of `photo` (making one if needed, from the
@@ -348,10 +356,14 @@ pub fn run(
         match p.files.iter().try_for_each(|(from, to)| {
             // A cut-off import may have left some of the photo's files.
             if in_place(from, to) {
-                Ok(())
-            } else {
-                copy_file(from, to)
+                return Ok(());
             }
+            let sidecar = to.extension().is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
+            if sidecar && cut_off_empty(from, to) {
+                // If it stays, the copy says "already exists".
+                let _ = std::fs::remove_file(to);
+            }
+            copy_file(from, to)
         }) {
             Ok(()) => {
                 report.imported += 1;

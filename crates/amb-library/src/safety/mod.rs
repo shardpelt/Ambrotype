@@ -111,24 +111,6 @@ pub(crate) fn sha256_on_disk(path: &Path) -> std::io::Result<String> {
     }
 }
 
-/// Folders whose files read from the disk with a wrong byte, for the tests
-/// (per thread, so tests don't meet).
-#[cfg(test)]
-pub(crate) mod bad_disk {
-    use std::cell::RefCell;
-    use std::path::{Path, PathBuf};
-
-    thread_local!(static FOLDERS: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) });
-
-    pub(crate) fn add(folder: &Path) {
-        FOLDERS.with_borrow_mut(|f| f.push(folder.to_path_buf()));
-    }
-
-    pub(super) fn holds(file: &Path) -> bool {
-        FOLDERS.with_borrow(|f| f.iter().any(|dir| file.starts_with(dir)))
-    }
-}
-
 fn hash_uncached(path: &Path) -> std::io::Result<String> {
     use sha2::{Digest, Sha256};
     let mut f = open_uncached(path)?;
@@ -216,4 +198,22 @@ struct Known {
     modified: i64,
     sha256: String,
     checked: i64,
+}
+
+/// Folders whose files read from the disk with a wrong byte, for the tests
+/// (per thread, so tests don't meet).
+#[cfg(test)]
+pub(crate) mod bad_disk {
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+
+    thread_local!(static FOLDERS: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) });
+
+    pub(crate) fn add(folder: &Path) {
+        FOLDERS.with_borrow_mut(|f| f.push(folder.to_path_buf()));
+    }
+
+    pub(super) fn holds(file: &Path) -> bool {
+        FOLDERS.with_borrow(|f| f.iter().any(|dir| file.starts_with(dir)))
+    }
 }

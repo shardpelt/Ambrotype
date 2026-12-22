@@ -223,10 +223,28 @@ pub fn run_file(req: &EditRequest) -> Result<EditReport, Error> {
 }
 
 /// Writing `input`'s edit to `out` would replace the whole edit of the photo
-/// whose sidecar `out` is, a virtual copy included.
+/// whose sidecar `out` is, a virtual copy included. A new sidecar would hide
+/// the edit a photo keeps inside its own file.
 fn refuse_another_sidecar(input: &Path, out: &Path) -> Result<(), Error> {
-    if !has_extension(out, "xmp") || !out.exists() {
+    if !has_extension(out, "xmp") {
         return Ok(());
+    }
+    let refused = || {
+        Error::Io(format!(
+            "{}: it is another photo's sidecar, so nothing was written; give --out a new name",
+            out.display()
+        ))
+    };
+    if !out.exists() {
+        let own = std::path::absolute(out).ok() == std::path::absolute(input).ok();
+        let hidden = !own
+            && inside(out)?.is_some_and(|packet| {
+                !DevelopState::inside_or_new(Some(packet))
+                    .0
+                    .settings()
+                    .is_empty()
+            });
+        return if hidden { Err(refused()) } else { Ok(()) };
     }
     let failed = |e: std::io::Error| Error::Io(format!("{}: {e}", out.display()));
     let real = out.canonicalize().map_err(failed)?;
@@ -236,10 +254,7 @@ fn refuse_another_sidecar(input: &Path, out: &Path) -> Result<(), Error> {
     // As named and, for a link, as what it points at.
     for path in [std::path::absolute(out).map_err(failed)?, real] {
         if is_a_photos_sidecar(&path).map_err(failed)? {
-            return Err(Error::Io(format!(
-                "{}: it is another photo's sidecar, so nothing was written; give --out a new name",
-                out.display()
-            )));
+            return Err(refused());
         }
     }
     Ok(())

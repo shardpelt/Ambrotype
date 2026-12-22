@@ -5035,6 +5035,9 @@
   "tools/toolblocks.js",
   "tools/trip.js"
  ],
+ "Open a photo in the main window": [
+  "viewer/viewer.js"
+ ],
  "Open a photo to see the preview": [
   "dialogs/watermark-maker.js"
  ],

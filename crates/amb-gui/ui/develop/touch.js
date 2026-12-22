@@ -119,6 +119,7 @@ function wireTouch() {
   window.addEventListener("mousemove", (e) => {
     const d = touchState.drag;
     if (!d) return;
+    if (!e.buttons) return touchEnd(); // the mouseup went to another window
     const delta = (d.y - e.clientY) * TOUCH_GAIN;
     for (const [name, w] of d.targets) {
       const def = ui.defs.get(name);
@@ -129,15 +130,17 @@ function wireTouch() {
     status(t("Touch: {label} {change}", { label: d.label, change: `${delta >= 0 ? "+" : ""}${Math.round(delta)}` }), true);
     requestPreview(true);
   });
-  window.addEventListener("mouseup", () => {
-    const d = touchState.drag;
-    if (!d) return;
-    touchState.drag = null;
-    const cmds = Object.entries(d.changed)
-      .filter(([n, v]) => v !== d.start[n])
-      .map(([name, value]) => ({ cmd: "set_param", name, value }));
-    for (const n of Object.keys(d.changed)) delete ui.overrides[n];
-    if (cmds.length) run(cmds, t("Touch: {label}", { label: d.label }));
-    else requestPreview(false);
-  });
+  window.addEventListener("mouseup", touchEnd);
+}
+
+function touchEnd() {
+  const d = touchState.drag;
+  if (!d) return;
+  touchState.drag = null;
+  const cmds = Object.entries(d.changed)
+    .filter(([n, v]) => v !== d.start[n])
+    .map(([name, value]) => ({ cmd: "set_param", name, value }));
+  for (const n of Object.keys(d.changed)) delete ui.overrides[n];
+  if (cmds.length) run(cmds, t("Touch: {label}", { label: d.label }));
+  else requestPreview(false);
 }

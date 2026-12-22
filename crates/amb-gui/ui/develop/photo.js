@@ -35,7 +35,18 @@ async function openFolder(dir) {
   }
 }
 
-async function openPath(path) {
+// One open at a time, so Rust's photo and the page's never cross: clicks made
+// meanwhile are skipped but for the last. Resolves to false when the photo
+// won't open, null when a later one took its place.
+function openPath(path) {
+  const n = ++ui.opening;
+  ui.wanted = path;
+  const opened = ui.openChain.then(() => (n === ui.opening ? openNow(path, n) : null));
+  ui.openChain = opened.catch(() => {});
+  return opened;
+}
+
+async function openNow(path, n) {
   status(t("Opening {name}…", { name: path }), true);
   $("busy").hidden = false;
   try {
@@ -79,7 +90,10 @@ async function openPath(path) {
     status(t("Ready"));
     return false;
   } finally {
-    $("busy").hidden = true;
+    if (n === ui.opening) {
+      $("busy").hidden = true;
+      ui.wanted = null;
+    }
   }
 }
 

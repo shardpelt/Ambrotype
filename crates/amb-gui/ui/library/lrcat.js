@@ -27,6 +27,10 @@ function wireLrcat() {
 
 function planLrcat(delay = 0) {
   clearTimeout(lrc.timer);
+  // At once: Write must not act on a plan for what the fields said before.
+  lrc.seq++;
+  lrc.plan = null;
+  $("lrcat-go").disabled = true;
   lrc.timer = setTimeout(runLrcatPlan, delay);
 }
 

@@ -65,7 +65,7 @@ await t.step("Ctrl+drag right on the photo raises the last slider, as one undo s
   await t.until("Exposure 0.5", () => t.setting("Exposure2012") === 0.5);
   const steps = t.historyLength();
   mouse("mousedown", 0, 0, { ctrlKey: true });
-  window.dispatchEvent(new MouseEvent("mousemove", { clientX: rect().left + rect().width / 2 + 100, clientY: rect().top + 10, ctrlKey: true }));
+  window.dispatchEvent(new MouseEvent("mousemove", { clientX: rect().left + rect().width / 2 + 100, clientY: rect().top + 10, buttons: 1, ctrlKey: true }));
   const live = ui.overrides.Exposure2012;
   t.expect(live > 0.5, `the preview value rose while dragging (${live})`);
   window.dispatchEvent(new MouseEvent("mouseup", { button: 0, ctrlKey: true }));

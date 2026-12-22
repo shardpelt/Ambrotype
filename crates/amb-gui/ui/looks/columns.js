@@ -61,6 +61,7 @@ function dragColumn(ev, side, grip, shown) {
   const up = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
     grip.classList.remove("dragging");
     const id = ui.looks?.active_layout;
     if (id) {
@@ -72,6 +73,7 @@ function dragColumn(ev, side, grip, shown) {
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }
 
 // The fold buttons' mark: a window with that side's column, filled while

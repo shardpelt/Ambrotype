@@ -212,6 +212,7 @@ function resizeColumn(ev, side, grip) {
   const up = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
     grip.classList.remove("dragging");
     if (w) {
       // The layout's own width now; a width dragged outside editor mode would hide it.
@@ -222,6 +223,7 @@ function resizeColumn(ev, side, grip) {
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 }
 
 // ---------------------------------------------------------------- the draft

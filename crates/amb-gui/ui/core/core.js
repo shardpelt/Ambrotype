@@ -23,6 +23,9 @@ const ui = {
   overrides: {},         // values being dragged, not yet committed
   runChain: Promise.resolve(), // the last `run`, so edits reach Rust and the page in key order
   runWaiting: 0,         // `run`s not finished yet
+  opening: 0,            // counts openPath calls: only the newest still to start is opened
+  openChain: Promise.resolve(), // the last open
+  wanted: null,          // the path asked for last, while it opens
   active: null,          // the setting whose slider is held (holdWhileDragging)
   before: false,
   // Before / after split with a draggable bar (split.js).

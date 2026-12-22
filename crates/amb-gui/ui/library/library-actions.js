@@ -9,7 +9,7 @@ async function libraryOpen(path) {
   if (!path) return;
   if (libPhoto(path)?.offline) return toast(t("This photo's drive isn't plugged in. Plug it in to open the photo."), true);
   await toggleLibrary(false);
-  if (path !== ui.info?.path) await openPath(path);
+  if (path !== (ui.wanted ?? ui.info?.path)) await openPath(path);
 }
 
 // Leaving the library for the editor (a task, G, Escape): the editor shows

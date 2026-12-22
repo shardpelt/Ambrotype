@@ -778,3 +778,12 @@ fn the_mask_overlay_is_shown_but_not_in_the_histogram() {
     assert_ne!(line.jpeg, shown.jpeg, "the outline is not the tint");
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn a_copy_of_the_pixels_is_still_the_same_photo() {
+    let mut s = Session::open(&synthetic("ramp")).unwrap();
+    let work = s.work();
+    // What a render does to note the camera's crop factor while a job runs.
+    Arc::make_mut(&mut s.full).shot.crop_factor = Some(1.5);
+    assert!(s.is_work_of(&work));
+}

@@ -244,7 +244,8 @@ async function autoFlow(tone, white) {
     if (!(await run(commands, tone ? "Auto" : "Auto white balance", { path: at }))) return;
     explainShow(reasons, tone ? t("Auto") : t("Auto white balance"));
   } catch (e) {
-    showError(e);
+    // Refused because another photo was opened meanwhile: nobody waits for it.
+    if (ui.info?.path === at) showError(e);
   } finally {
     $("busy").hidden = true;
     status("");
@@ -289,7 +290,7 @@ async function autoEditFlow() {
     explainShow(reasons, t("Auto edit"));
     toast(t("Auto edit: {did}. A starting point to adjust; Undo (Ctrl+Z) takes it all back.", { did: did.join(", ") }));
   } catch (e) {
-    showError(e);
+    if (ui.info?.path === at) showError(e);
   } finally {
     $("busy").hidden = true;
     if (btn) btn.disabled = !ui.info;

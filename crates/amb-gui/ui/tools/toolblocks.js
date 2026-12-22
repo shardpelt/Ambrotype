@@ -20,7 +20,7 @@ async function levelFlow() {
     if (!(await run(invoke("crop_commands", { rect }), "Level", { path }))) return;
     toast(t("Levelled by {angle}°.", { angle: `${a > 0 ? "+" : ""}${a.toFixed(1)}` }));
   } catch (e) {
-    showError(e);
+    if (ui.info?.path === path) showError(e);
   }
 }
 

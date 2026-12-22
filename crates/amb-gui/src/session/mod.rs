@@ -27,6 +27,8 @@ pub use amb_ops::render::Sources as LensSources;
 
 pub struct Session {
     pub path: PathBuf,
+    /// This opening of the photo ([`Session::is_work_of`]).
+    opened: Arc<()>,
     full: Arc<CameraImage>,
     /// Downscaled copy for interactive previews, with its long edge.
     preview_src: Option<(u32, Arc<CameraImage>)>,
@@ -296,22 +298,55 @@ fn ratio_text(r: Option<(u32, u32)>, f: impl Fn(f64) -> String) -> Option<String
 /// settings as they were. `Session::is_work_of` tells afterwards whether
 /// the photo is still the same one.
 pub struct Work {
+    opened: Arc<()>,
     pub full: Arc<CameraImage>,
     pub settings: BTreeMap<String, Value>,
+}
+
+/// A [`Work`] for the tools that see the photo through its own lens, camera
+/// profile and Upright: with the settings those are in.
+pub struct DevelopedWork {
+    pub work: Work,
+    develop: DevelopSettings,
+}
+
+impl AsRef<Work> for Work {
+    fn as_ref(&self) -> &Work {
+        self
+    }
+}
+
+impl AsRef<Work> for DevelopedWork {
+    fn as_ref(&self) -> &Work {
+        &self.work
+    }
 }
 
 impl Session {
     /// Take what a long job needs; see [`Work`].
     pub fn work(&self) -> Work {
         Work {
+            opened: self.opened.clone(),
             full: self.full.clone(),
             settings: self.state.settings().clone(),
         }
     }
 
-    /// Whether `work` was taken from this very photo (not another one opened since).
+    /// [`work`](Self::work) with the lens, camera profile and Upright found.
+    pub fn developed_work(&mut self, lens: &LensSources) -> DevelopedWork {
+        let settings = self.state.settings().clone();
+        let develop = self.develop(&settings, lens);
+        DevelopedWork {
+            work: self.work(),
+            develop,
+        }
+    }
+
+    /// Whether `work` was taken from this very photo (not another one opened
+    /// since). Not told by the pixels: a render may copy them while a job
+    /// shares them, to note the camera's crop factor.
     pub fn is_work_of(&self, work: &Work) -> bool {
-        Arc::ptr_eq(&self.full, &work.full)
+        Arc::ptr_eq(&self.opened, &work.opened)
     }
 
     pub fn open(path: &Path) -> Result<Session, String> {
@@ -329,6 +364,7 @@ impl Session {
             saved,
             saved_snapshots,
             path: path.to_path_buf(),
+            opened: Arc::new(()),
             full: Arc::new(full),
             preview_src: None,
             state,

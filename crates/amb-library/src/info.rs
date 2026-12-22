@@ -30,17 +30,18 @@ pub fn read_info(photo: &Path) -> PhotoInfo {
 /// ([`crate::edit::inside`]: a DNG's, a rendered image's), for its first
 /// sidecar to start from, so the edit in it stays. `None` when it has none,
 /// or one we can't write back: that one is left alone, as an edit command
-/// leaves a packet it can't read.
-pub fn inside_to_keep(photo: &Path) -> Option<String> {
-    crate::edit::inside(photo)
-        .filter(|packet| sidecar::with_info(Some(packet.as_str()), &PhotoInfo::default()).is_ok())
+/// leaves a packet it can't read. An error when the photo can't be read.
+pub fn inside_to_keep(photo: &Path) -> Result<Option<String>, String> {
+    let packet = crate::edit::inside(photo).map_err(|e| e.to_string())?;
+    Ok(packet
+        .filter(|packet| sidecar::with_info(Some(packet.as_str()), &PhotoInfo::default()).is_ok()))
 }
 
 /// What a write of the photo's sidecar starts from, so the rest of it
 /// stays: the sidecar's text, or without a sidecar the packet inside the
 /// photo ([`inside_to_keep`]). `None` when there is neither; an error
-/// naming the file when there is a sidecar we can't read, so it is left as
-/// it was. Splitting a scan into frames (`amb_ops::frames`) starts from it
+/// naming the file when there is a sidecar (or a photo that may hold an
+/// edit) we can't read, so it is left as it was. Splitting a scan into frames (`amb_ops::frames`) starts from it
 /// too.
 pub fn read_for_write(photo: &Path) -> Result<Option<String>, String> {
     let beside = amb_engine::sidecar_read(photo).map_err(|e| {
@@ -49,7 +50,10 @@ pub fn read_for_write(photo: &Path) -> Result<Option<String>, String> {
             amb_engine::sidecar_path(photo).display()
         )
     })?;
-    Ok(beside.or_else(|| inside_to_keep(photo)))
+    match beside {
+        Some(text) => Ok(Some(text)),
+        None => inside_to_keep(photo),
+    }
 }
 
 /// A photo's info, to change and give to [`write_info`]: the info in what
@@ -439,7 +443,7 @@ mod tests {
         // still written.
         let broken = dir.join("IMG_0004.dng");
         std::fs::write(&broken, b"<x:xmpmeta><rdf:RDF <</x:xmpmeta>").unwrap();
-        assert!(inside_to_keep(&broken).is_none());
+        assert!(inside_to_keep(&broken).unwrap().is_none());
         assert_eq!(
             change_info(&broken, &add("sunset")).unwrap().keywords,
             ["sunset"]
@@ -448,10 +452,14 @@ mod tests {
         // photo's).
         let plain = dir.join("IMG_0005.dng");
         std::fs::write(&plain, [0u8; 64]).unwrap();
-        assert!(inside_to_keep(&plain).is_none());
+        assert!(inside_to_keep(&plain).unwrap().is_none());
         let photo = dir.join("IMG_0006.dng");
         with_edit_inside(&photo);
-        assert!(inside_to_keep(&dir.join("IMG_0006.copy-2.xmp")).is_none());
+        assert!(
+            inside_to_keep(&dir.join("IMG_0006.copy-2.xmp"))
+                .unwrap()
+                .is_none()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

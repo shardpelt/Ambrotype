@@ -55,9 +55,10 @@ pub const MAX_LUT_BYTES: u64 = 64 << 20;
 /// Largest preset or sidecar file read (they are short settings lists).
 pub const MAX_PRESET_BYTES: u64 = 4 << 20;
 
-/// Largest file a preset's XMP is looked for in when it isn't a text preset
-/// (a DNG or a JPEG with the settings embedded): raw files are big.
-pub const MAX_EMBEDDED_BYTES: u64 = 1 << 30;
+/// Largest file searched from end to end for an XMP packet (a DNG preset, or
+/// a photo that may keep its edit inside). It is read in chunks, so this
+/// bounds time, not memory: the largest TIFF there is (4 GB).
+pub const MAX_EMBEDDED_BYTES: u64 = 1 << 32;
 
 /// Largest XMP packet taken out of a photo. Far more than a preset's: it can
 /// be the photo's own edit, with every brush stroke, and one passed over

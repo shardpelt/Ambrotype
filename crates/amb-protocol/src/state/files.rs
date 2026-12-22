@@ -176,7 +176,7 @@ impl DevelopState {
     /// [`load`](Self::load) a sidecar, or a new state when there is none
     /// (and no Lightroom catalogue opened in place knows its photo).
     pub fn load_or_new(path: &Path) -> Result<Self, Error> {
-        Self::load_or_inside(path, || None).map(|(state, _)| state)
+        Self::load_or_inside(path, || Ok(None)).map(|(state, _)| state)
     }
 
     /// [`load_or_new`](Self::load_or_new) for the sidecar of a photo that
@@ -187,15 +187,16 @@ impl DevelopState {
     /// started from nothing, the sidecar saved next would hide the photo's
     /// own edit. The packet comes back with it, to save with
     /// ([`save_merged`](Self::save_merged)) so its rating and keywords reach
-    /// the new sidecar. A packet that isn't readable is left alone.
+    /// the new sidecar. A packet that isn't XMP we can read is left alone; a
+    /// photo that can't be read is `inside`'s error.
     pub fn load_or_inside(
         path: &Path,
-        inside: impl FnOnce() -> Option<String>,
+        inside: impl FnOnce() -> Result<Option<String>, Error>,
     ) -> Result<(Self, Option<String>), Error> {
         if path.exists() || amb_presets::linked::get(path).is_some() {
             return Ok((Self::load(path)?, None));
         }
-        Ok(Self::inside_or_new(inside()))
+        Ok(Self::inside_or_new(inside()?))
     }
 
     /// The edit a photo keeps inside its own file (`inside`: that XMP

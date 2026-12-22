@@ -48,12 +48,12 @@ pub struct EditReport {
 /// Apply the commands as one transaction and write the result. Nothing is
 /// written if any command fails.
 pub fn run(req: &EditRequest) -> Result<EditReport, Error> {
-    run_inside(req, false, &|| None)
+    run_inside(req, false, &|| Ok(None))
 }
 
 /// [`run`] with the commands as a compact line (`exp=+0.5 con+=10`).
 pub fn run_compact(req: &EditRequest) -> Result<EditReport, Error> {
-    run_inside(req, true, &|| None)
+    run_inside(req, true, &|| Ok(None))
 }
 
 /// [`run`], or with `compact` [`run_compact`], on the sidecar of a photo
@@ -65,7 +65,7 @@ pub fn run_compact(req: &EditRequest) -> Result<EditReport, Error> {
 pub fn run_inside(
     req: &EditRequest,
     compact: bool,
-    inside: &dyn Fn() -> Option<String>,
+    inside: &dyn Fn() -> Result<Option<String>, Error>,
 ) -> Result<EditReport, Error> {
     let commands = if compact {
         crate::compact::parse(req.commands)?
@@ -83,7 +83,7 @@ const MAX_REPLAYS: usize = 3;
 fn apply(
     req: &EditRequest,
     commands: &[crate::Command],
-    inside: &dyn Fn() -> Option<String>,
+    inside: &dyn Fn() -> Result<Option<String>, Error>,
     before_write: &dyn Fn(),
 ) -> Result<EditReport, Error> {
     for _ in 0..MAX_REPLAYS {
@@ -102,7 +102,7 @@ fn apply(
 fn attempt(
     req: &EditRequest,
     commands: &[crate::Command],
-    inside: &dyn Fn() -> Option<String>,
+    inside: &dyn Fn() -> Result<Option<String>, Error>,
     before_write: &dyn Fn(),
 ) -> Result<Option<EditReport>, Error> {
     let io = |e: std::io::Error| Error::Io(format!("{}: {e}", req.sidecar.display()));
@@ -279,7 +279,7 @@ impl EditReport {
 /// `amb query <state> --queries <json>`: answer each query against the state
 /// loaded from `path` (an empty state if it does not exist).
 pub fn run_queries(path: &Path, queries: &str) -> Result<serde_json::Value, Error> {
-    run_queries_inside(path, queries, &|| None)
+    run_queries_inside(path, queries, &|| Ok(None))
 }
 
 /// [`run_queries`] on the sidecar of a photo that may keep an edit inside
@@ -288,7 +288,7 @@ pub fn run_queries(path: &Path, queries: &str) -> Result<serde_json::Value, Erro
 pub fn run_queries_inside(
     path: &Path,
     queries: &str,
-    inside: &dyn Fn() -> Option<String>,
+    inside: &dyn Fn() -> Result<Option<String>, Error>,
 ) -> Result<serde_json::Value, Error> {
     let queries = parse_queries(queries)?;
     let (state, _) = DevelopState::load_or_inside(path, inside)?;
@@ -357,7 +357,7 @@ mod tests {
         let first = Cell::new(true);
         let r = req(&path);
         let cmds = parse_commands(r.commands).unwrap();
-        apply(&r, &cmds, &|| None, &|| {
+        apply(&r, &cmds, &|| Ok(None), &|| {
             if first.replace(false) {
                 other_writer(&path, 20);
             }
@@ -375,7 +375,7 @@ mod tests {
         let n = Cell::new(0);
         let r = req(&path);
         let cmds = parse_commands(r.commands).unwrap();
-        let err = apply(&r, &cmds, &|| None, &|| {
+        let err = apply(&r, &cmds, &|| Ok(None), &|| {
             n.set(n.get() + 1);
             // A different value each time, so the file always differs.
             other_writer(&path, 10 + n.get());

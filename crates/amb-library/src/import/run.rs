@@ -119,9 +119,11 @@ fn add_keywords(photo: &Path, keywords: &[String]) -> Result<(), String> {
 /// settings (an edit made before import).
 fn apply_preset(photo: &Path, preset: &Path) -> Result<bool, String> {
     let path = amb_engine::sidecar_path(photo);
-    let own = match std::fs::read_to_string(&path) {
-        Ok(text) => Some(text),
-        Err(_) => crate::edit::inside(photo),
+    let beside = amb_presets::files::read_existing(&path)
+        .map_err(|e| format!("couldn't read {} ({e})", path.display()))?;
+    let own = match beside {
+        Some(text) => Some(text),
+        None => crate::edit::inside(photo).map_err(|e| e.to_string())?,
     };
     if let Some(text) = own {
         let settings = amb_presets::xmp::parse_crs(&text).unwrap_or_default();

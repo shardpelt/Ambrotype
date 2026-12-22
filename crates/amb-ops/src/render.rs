@@ -89,7 +89,9 @@ pub fn read_edit(path: &Path) -> Result<Edit, String> {
         // inside (Lightroom keeps a DNG's edit in the file, not beside it);
         // metadata there that isn't readable is left alone. Found the way a
         // change to the edit finds it (`amb_library::edit`).
-        None => DevelopState::inside_or_new(amb_library::edit::inside(path)),
+        None => {
+            DevelopState::inside_or_new(amb_library::edit::inside(path).map_err(|e| e.to_string())?)
+        }
     };
     Ok(Edit { state, xmp })
 }

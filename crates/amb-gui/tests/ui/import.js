@@ -63,6 +63,22 @@ await t.step("it opens on Copy, and Move says it deletes", async () => {
   f.mode.value = "move";
   f.mode.dispatchEvent(new Event("change"));
   t.expect($("import-go").textContent === "Import and delete from the card", "the button says it deletes");
+  // Answered with No, the question before a Move keeps everything as it is.
+  f.source.value = source;
+  f.dest.value = dest;
+  planImport();
+  await t.until("Import ready", () => imp.plan.length >= 1 && !$("import-go").disabled);
+  const dialog = window.__TAURI__.dialog;
+  const ask = dialog.ask;
+  let asked = "";
+  dialog.ask = async (message) => { asked = message; return false; };
+  try {
+    await importStart();
+  } finally {
+    dialog.ask = ask;
+  }
+  t.expect(/^Delete the .* from the card after copying\?$/.test(asked), `asked: ${asked}`);
+  t.expect(!imp.running && $("import-dialog").open && imp.result === null, "nothing ran");
   $("import-cancel").click();
   await t.until("closed", () => !$("import-dialog").open);
   importFlow();

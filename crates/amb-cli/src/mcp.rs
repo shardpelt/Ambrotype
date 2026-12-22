@@ -257,20 +257,40 @@ fn photo(args: &Value) -> Result<PathBuf, String> {
 
 fn existing_file(path: &str) -> Result<PathBuf, String> {
     let p = PathBuf::from(path);
+    check_library(&p, allowed)?;
     if !p.is_file() {
         return Err(format!("{}: no such file", p.display()));
     }
-    allowed(&p)?;
     Ok(p)
+}
+
+/// `check` passes `p`. Whether something is there is told only of a path
+/// inside a folder that passes: not of the rest of the disk.
+fn check_library(p: &Path, check: fn(&Path) -> Result<(), String>) -> Result<(), String> {
+    check(p).map_err(|e| match p.parent() {
+        Some(dir) if !p.exists() && check(dir).is_ok() => {
+            format!("{}: no such file or folder", p.display())
+        }
+        _ => e,
+    })
+}
+
+/// The `preset` argument: a file an edit could name too.
+fn preset(args: &Value) -> Result<Option<&str>, String> {
+    let preset = args.get("preset").and_then(Value::as_str);
+    if let Some(p) = preset {
+        check_library(Path::new(p), allowed_for_edit)?;
+    }
+    Ok(preset)
 }
 
 /// The `folder` argument: an existing folder the agent may use.
 fn folder(args: &Value) -> Result<PathBuf, String> {
     let p = PathBuf::from(arg(args, "folder")?);
+    check_library(&p, allowed)?;
     if !p.is_dir() {
         return Err(format!("{}: no such folder", p.display()));
     }
-    allowed(&p)?;
     Ok(p)
 }
 
@@ -293,6 +313,12 @@ fn files_allowed(text: &str, compact: bool) -> Result<(), String> {
                 name,
                 value: Value::String(path),
             } if FILE_SETTINGS.contains(&name.as_str()) && !path.is_empty() => path,
+            amb_protocol::Command::SetParam {
+                name,
+                value: Value::Array(_) | Value::Object(_),
+            } if FILE_SETTINGS.contains(&name.as_str()) => {
+                return Err(format!("{name}: give one path"));
+            }
             _ => continue,
         };
         allowed_for_edit(Path::new(path))?;
@@ -461,8 +487,7 @@ fn photo_stats(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("stats").arg(p);
-    if let Some(preset) = args.get("preset").and_then(Value::as_str) {
-        existing_file(preset)?;
+    if let Some(preset) = preset(args)? {
         cmd.args(["--preset", preset]);
     }
     if let Some(amount) = args.get("amount").and_then(Value::as_f64) {
@@ -558,10 +583,7 @@ fn render_preview(p: &Path, args: &Value) -> Result<Vec<Value>, String> {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos())
     ));
-    let preset = args.get("preset").and_then(Value::as_str);
-    if let Some(preset) = preset {
-        existing_file(preset)?;
-    }
+    let preset = preset(args)?;
     let mut a = render_args(p, preset);
     a.insert(1, tmp.display().to_string());
     a.extend([
@@ -931,7 +953,22 @@ mod tests {
             std::fs::write(&path, b"x").unwrap();
             let line = format!("preset:{}", path.display());
             assert_eq!(files_allowed(&line, true).is_ok(), ok, "{line}");
+            // A preview may try what an edit may apply.
+            assert_eq!(preset(&json!({ "preset": path })).is_ok(), ok, "{line}");
         }
+        // Outside the library, a file that is there and one that isn't get
+        // the same answer; inside it a missing one is called missing.
+        std::fs::write(&outside, b"x").unwrap();
+        for name in ["outside.xmp", "none.xmp"] {
+            let e = existing_file(dir.join(name).to_str().unwrap()).unwrap_err();
+            assert!(e.contains("not in your library"), "{e}");
+        }
+        let e = existing_file(lib.join("none.nef").to_str().unwrap()).unwrap_err();
+        assert!(e.contains("no such file"), "{e}");
+        // A file setting takes one path, not a list that hides one.
+        let list =
+            json!([{ "cmd": "set_param", "name": "amb:LUT", "value": [["x-default", outside]] }]);
+        assert!(files_allowed(&list.to_string(), false).is_err());
         // SAFETY: as above.
         unsafe {
             match old {

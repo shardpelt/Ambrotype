@@ -213,3 +213,23 @@ fn render_never_writes_over_the_photo_it_reads() {
     }
     assert_eq!(std::fs::read(work.dir.join("p.tif")).unwrap(), before);
 }
+
+#[test]
+fn a_folder_export_never_replaces_a_photo_it_did_not_make() {
+    let work = Work::new("outfolder");
+    for d in ["a", "b"] {
+        std::fs::create_dir_all(work.dir.join(d)).unwrap();
+        work.amb(&["render", "a.dng", &format!("{d}/X.jpg")]);
+    }
+    let original = std::fs::read(work.dir.join("b/X.jpg")).unwrap();
+    for how in [&[][..], &["--recursive"], &["--flat"]] {
+        let mut args = vec!["render", "a", "--out-dir", "b", "--long-edge", "300"];
+        args.extend(how);
+        work.amb(&args);
+        assert_eq!(
+            std::fs::read(work.dir.join("b/X.jpg")).unwrap(),
+            original,
+            "{how:?}"
+        );
+    }
+}

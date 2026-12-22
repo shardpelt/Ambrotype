@@ -40,7 +40,9 @@ USAGE:
                                             Smaller copies of folders full of photos (raws, JPEGs, ...):
                                             with --recursive the subfolders' too, in the same folders under
                                             DIR (--flat: all in DIR; clashing names get -2, -3). A raw with a
-                                            JPEG of the same name counts once, as the raw. A few at a time;
+                                            JPEG of the same name counts once, as the raw. A few at a time.
+                                            A file there that the photo didn't make, or that changed since,
+                                            is kept (-2, -3, ...);
                                             --skip-existing leaves files that are newer than their photo and
                                             its edit, so a stopped run carries on (change DIR when you change
                                             the size). Ends with a summary; --dry-run lists the files

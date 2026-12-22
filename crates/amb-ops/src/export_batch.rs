@@ -25,7 +25,7 @@ use std::time::{Instant, SystemTime};
 use amb_export::{ExportSettings, small_path};
 use amb_library::folder;
 
-use crate::export_marker::{Made, Marker, fnv_hex, settings_hash};
+use crate::export_marker::{Made, Marker, fnv_hex, settings_hash, stamp};
 
 /// Photos exported at once: enough to keep reading, developing and encoding
 /// busy, few enough for the memory (as [`crate::convert::AT_ONCE`]).
@@ -44,8 +44,10 @@ pub struct Options {
     pub keep_structure: bool,
     /// Leave alone an output that is newer than its photo and the photo's
     /// sidecar and that `.amb-export.json` says was made from this photo
-    /// with these settings. Any other file in the way is never written
-    /// over: the new export takes another name.
+    /// with these settings. Off, a photo's own earlier output is replaced,
+    /// whatever its settings. Either way a file this photo didn't make, or
+    /// one changed since, is never written over: the export takes another
+    /// name.
     pub skip_existing: bool,
     /// How every photo is exported. A smaller copy beside each file
     /// (`small_copy`) is not made: the files are the smaller copies.
@@ -365,6 +367,8 @@ struct Batch {
     settings: String,
     markers: Mutex<HashMap<PathBuf, (Marker, bool)>>,
     taken: Mutex<HashSet<String>>,
+    /// The run's own photos, which no output may replace.
+    sources: HashSet<String>,
 }
 
 impl Batch {
@@ -380,6 +384,12 @@ impl Batch {
             settings: settings_hash(export),
             markers: Mutex::new(markers),
             taken: Mutex::new(jobs.iter().map(|j| clash_key(&j.out)).collect()),
+            // A virtual copy's photo is a source too.
+            sources: (jobs.iter())
+                .flat_map(|j| {
+                    [&j.source, &amb_engine::source_path(&j.source)].map(|p| full_path(p))
+                })
+                .collect(),
         }
     }
 
@@ -398,7 +408,7 @@ impl Batch {
             let made = Made {
                 source: full_path(source),
                 settings: self.settings.clone(),
-                file: None,
+                file: stamp(out),
             };
             m.record(file_name(out), made);
             *dirty = true;
@@ -413,6 +423,31 @@ impl Batch {
             .filter_map(|(dir, (m, _))| m.save(dir).err())
             .map(|e| format!("could not note what was exported (skip existing won't know): {e}"))
             .collect()
+    }
+
+    /// Where `job` is written, and whether that is over its own earlier file.
+    fn place(&self, job: &Job) -> (PathBuf, bool) {
+        let dir = job.out.parent().unwrap_or(Path::new(""));
+        let stem = job.out.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = job.out.extension().unwrap_or_default().to_string_lossy();
+        let settings = self.skip_existing.then_some(self.settings.as_str());
+        let markers = self.markers.lock().unwrap_or_else(|e| e.into_inner());
+        let own = markers.get(dir).and_then(|(m, _)| {
+            let taken = self.taken.lock().unwrap_or_else(|e| e.into_inner());
+            (m.made_from(&full_path(&job.source), &stem, &ext, settings)
+                .into_iter())
+            .map(|name| dir.join(name))
+            .find(|p| {
+                m.unchanged(p)
+                    && (*p == job.out || !taken.contains(&clash_key(p)))
+                    && !self.sources.contains(&full_path(p))
+            })
+        });
+        match own {
+            Some(own) => (own, true),
+            None if job.out.exists() => (self.other_name(&job.out), false),
+            None => (job.out.clone(), false),
+        }
     }
 
     /// A name beside `out` that nothing is on and no job of the run is for.
@@ -434,17 +469,11 @@ pub(crate) fn file_name(p: &Path) -> String {
 
 fn one(job: &Job, batch: &Batch, export: &ExportSettings, render: &Render) -> Outcome {
     // With skip_existing, a file is trusted only when this photo made it
-    // with these settings; any other file there is left alone.
-    let mut out = job.out.clone();
-    if batch.skip_existing && out.exists() {
-        if batch.made_here(&out, &job.source) {
-            if up_to_date(job) {
-                return Outcome::Skipped;
-            }
-        } else {
-            out = batch.other_name(&out);
-        }
+    // with these settings.
+    if batch.skip_existing && batch.made_here(&job.out, &job.source) && up_to_date(job) {
+        return Outcome::Skipped;
     }
+    let (out, over) = batch.place(job);
     let Some(dir) = out.parent() else {
         return Outcome::Failed("no folder to write in".into());
     };
@@ -453,6 +482,12 @@ fn one(job: &Job, batch: &Batch, export: &ExportSettings, render: &Render) -> Ou
     }
     let partial = partial_path(&out);
     let written = render(&job.source, &partial, export).and_then(|()| {
+        if !over && out.exists() {
+            return Err(format!(
+                "not exported: {} appeared during the run and was kept; run it again",
+                out.display()
+            ));
+        }
         std::fs::rename(&partial, &out).map_err(|e| format!("{}: {e}", out.display()))
     });
     match written {
@@ -808,6 +843,47 @@ mod tests {
         let again = run(&jobs, &options, &fake, &|_, _| {}, &stop);
         assert_eq!((again.done, again.skipped), (2, 0));
         assert!(out.join("a-2.jpg").is_file() && out.join("a.jpg").is_file());
+    }
+
+    #[test]
+    fn without_skip_existing_only_its_own_unchanged_file_is_replaced() {
+        let (root, out) = (temp("over"), temp("over-out"));
+        touch(&root.join("a.jpg"));
+        touch(&root.join("b.jpg"));
+        std::fs::write(out.join("b.jpg"), b"an original").unwrap();
+        let options = Options::default();
+        let jobs = plan(std::slice::from_ref(&root), &out, &options).unwrap();
+        let go = || run(&jobs, &options, &fake, &|_, _| {}, &AtomicBool::new(false));
+        let names = || {
+            let all = std::fs::read_dir(&out).unwrap().flatten();
+            let mut all: Vec<_> = all.map(|e| file_name(&e.path())).collect();
+            all.sort();
+            all
+        };
+        // Twice: the second run writes over the first's files, no new names.
+        for _ in 0..2 {
+            assert_eq!(go().done, 2);
+            assert_eq!(std::fs::read(out.join("b.jpg")).unwrap(), b"an original");
+            assert_eq!(names(), [".amb-export.json", "a.jpg", "b-2.jpg", "b.jpg"]);
+        }
+        // An export changed in another program is kept too.
+        std::fs::write(out.join("a.jpg"), b"retouched by hand").unwrap();
+        assert_eq!(go().done, 2);
+        assert_eq!(
+            std::fs::read(out.join("a.jpg")).unwrap(),
+            b"retouched by hand"
+        );
+        assert!(out.join("a-2.jpg").is_file());
+        // A file that appears while its photo renders is kept as well.
+        let late = |s: &Path, o: &Path, e: &ExportSettings| {
+            std::fs::write(out.join("c.jpg"), b"came late").unwrap();
+            fake(s, o, e)
+        };
+        touch(&root.join("c.jpg"));
+        let jobs = plan(&[root.join("c.jpg")], &out, &options).unwrap();
+        let report = run(&jobs, &options, &late, &|_, _| {}, &AtomicBool::new(false));
+        assert!(report.failed[0].1.contains("appeared"), "{report:?}");
+        assert_eq!(std::fs::read(out.join("c.jpg")).unwrap(), b"came late");
     }
 
     #[test]

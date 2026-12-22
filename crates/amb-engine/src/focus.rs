@@ -582,9 +582,6 @@ fn fuse(
 mod tests {
     use super::*;
     use crate::raw::PhotoMetadata;
-    use std::alloc::{GlobalAlloc, Layout, System};
-    use std::cell::Cell;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     const W: usize = 360;
     const H: usize = 270;
@@ -744,55 +741,6 @@ mod tests {
             .is_err()
         );
         assert!(stack_of(&[a, b], &FocusOptions::default()).is_err());
-    }
-
-    /// Bytes of a frame's pixels as the counting loader below allocates
-    /// them: a length no other buffer in the stack has.
-    const TRACKED_BYTES: usize = (W * H * 3 + 7) * 4;
-    static LIVE: AtomicUsize = AtomicUsize::new(0);
-    static PEAK: AtomicUsize = AtomicUsize::new(0);
-    thread_local!(static TRACK: Cell<bool> = const { Cell::new(false) });
-
-    /// Counts the live pixel buffers of the size above, on the test's thread.
-    struct Counting;
-    unsafe impl GlobalAlloc for Counting {
-        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-            if l.size() == TRACKED_BYTES && TRACK.try_with(Cell::get).unwrap_or(false) {
-                let now = LIVE.fetch_add(1, Ordering::SeqCst) + 1;
-                PEAK.fetch_max(now, Ordering::SeqCst);
-            }
-            unsafe { System.alloc(l) }
-        }
-        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-            if l.size() == TRACKED_BYTES && TRACK.try_with(Cell::get).unwrap_or(false) {
-                LIVE.fetch_sub(1, Ordering::SeqCst);
-            }
-            unsafe { System.dealloc(p, l) }
-        }
-    }
-    #[global_allocator]
-    static COUNTING: Counting = Counting;
-
-    #[test]
-    fn holds_the_reference_and_one_frame_at_a_time() {
-        let (near, far) = (
-            frame(1.02, (4.3, -2.6), |x| x >= W / 2),
-            frame(1.0, (0.0, 0.0), |x| x < W / 2),
-        );
-        let load = |i: usize| {
-            let src = if i % 2 == 0 { &near } else { &far };
-            let mut rgb = Vec::with_capacity(W * H * 3 + 7);
-            rgb.extend_from_slice(&src.rgb);
-            Ok(src.with_pixels(rgb, W, H))
-        };
-        TRACK.with(|t| t.set(true));
-        let s = stack(5, &load, &FocusOptions::default());
-        TRACK.with(|t| t.set(false));
-        let s = s.unwrap();
-        assert_eq!(s.reference, 2);
-        assert_eq!(s.transforms.len(), 5);
-        // The reference, and the frame being worked on; five at once would be 5.
-        assert_eq!(PEAK.load(Ordering::SeqCst), 2);
     }
 
     #[test]

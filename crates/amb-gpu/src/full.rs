@@ -114,7 +114,12 @@ fn on_gpu(
 /// what one render takes; a lost device turns the GPU off the same way it
 /// does for a full-size render.
 pub fn preview(gpu: &Gpu, plan: &amb_engine::plan::Plan) -> Result<Image, String> {
-    if FAILED.load(Ordering::Relaxed) {
+    preview_unless(FAILED.load(Ordering::Relaxed), gpu, plan)
+}
+
+/// [`preview`], told whether the GPU `failed` earlier.
+fn preview_unless(failed: bool, gpu: &Gpu, plan: &amb_engine::plan::Plan) -> Result<Image, String> {
+    if failed {
         return Err("the GPU failed an earlier render".into());
     }
     match plan.width.checked_mul(plan.height) {
@@ -336,12 +341,11 @@ mod tests {
             !FAILED.load(Ordering::Relaxed),
             "a size refusal is not a failure"
         );
-        // After a failure the GPU is not asked again. (No cheap plan makes
-        // the render itself panic, so the flag is set by hand.)
+        // After a failure the GPU is not asked again. (Not through `FAILED`:
+        // the other tests' renders read it.)
         plan.width = width;
-        FAILED.store(true, Ordering::Relaxed);
-        assert!(preview(&gpu, &plan).unwrap_err().contains("earlier"));
-        FAILED.store(false, Ordering::Relaxed);
+        let refused = preview_unless(true, &gpu, &plan);
+        assert!(refused.unwrap_err().contains("earlier"));
     }
 
     #[test]

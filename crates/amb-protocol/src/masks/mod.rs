@@ -87,14 +87,14 @@ fn room_for_parts(list: &[Value], adding: usize) -> Result<(), Error> {
     Ok(())
 }
 
-/// `adding` more painted frames keep all the brushes under
-/// [`MAX_BRUSH_AREA`]: past it a render leaves the mask out.
-fn room_for_paint(list: &[Value], adding: f64) -> Result<(), Error> {
-    let entries = list.iter().flat_map(|v| match v {
-        Value::Struct(c) => masks::components(c),
-        _ => &[],
-    });
-    let used: f64 = entries
+/// What a mask's brush strokes cost to draw, in frames; nothing for a mask
+/// that is switched off, which a render leaves out.
+fn painted(c: &Fields) -> f64 {
+    if masks::flag(c, "CorrectionActive") == Some(false) {
+        return 0.0;
+    }
+    masks::components(c)
+        .iter()
         .filter_map(|v| match v {
             Value::Struct(e) => Some(masks::brush_strokes(&[e])),
             _ => None,
@@ -102,6 +102,18 @@ fn room_for_paint(list: &[Value], adding: f64) -> Result<(), Error> {
         .flatten()
         .map(|s| match s.get("Dabs") {
             Some(Value::Seq(d)) => masks::dabs_area(d, masks::num(s, "Radius").unwrap_or(0.05)),
+            _ => 0.0,
+        })
+        .sum()
+}
+
+/// `adding` more painted frames keep all the brushes under
+/// [`MAX_BRUSH_AREA`]: past it a render leaves the mask out.
+fn room_for_paint(list: &[Value], adding: f64) -> Result<(), Error> {
+    let used: f64 = list
+        .iter()
+        .map(|v| match v {
+            Value::Struct(c) => painted(c),
             _ => 0.0,
         })
         .sum();
@@ -552,6 +564,7 @@ pub fn duplicate(next: &mut BTreeMap<String, Value>, mask: usize) -> Result<(), 
     room_for_mask(&list)?;
     let mut copy = correction_mut(&mut list, mask)?.clone();
     room_for_parts(&list, masks::parts(masks::components(&copy)).len())?;
+    room_for_paint(&list, painted(&copy))?;
     copy.insert("CorrectionSyncID".into(), Value::Text(masks::new_sync_id()));
     let name = masks::text(&copy, "CorrectionName").unwrap_or_else(|| format!("Mask {}", mask + 1));
     copy.insert("CorrectionName".into(), Value::Text(format!("{name} copy")));

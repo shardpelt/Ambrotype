@@ -1075,4 +1075,17 @@ fn a_mask_past_the_brush_budget_is_left_out_whole() {
     assert_eq!(m.corrections.len(), 1);
     assert_eq!(m.corrections[0].index, Some(1));
     assert!(notes.iter().any(|n| n.contains("left out")), "{notes:?}");
+    // Two tiny dabs in opposite corners: next to nothing stamped, but each
+    // stroke is laid over the whole frame.
+    let corners = st(&[
+        ("What", text("Mask/Paint")),
+        ("MaskSyncID", text("S")),
+        ("MaskValue", text("1")),
+        ("Radius", text("0.001")),
+        ("Dabs", Value::Seq(vec![text("d 0 0"), text("d 1 1")])),
+    ]);
+    let many = correction(vec![corners; MAX_BRUSH_AREA as usize + 1]);
+    let (m, notes) = Masks::from_settings(&settings(vec![many, brush(1, 1)]));
+    assert_eq!(m.corrections.len(), 1);
+    assert!(notes.iter().any(|n| n.contains("left out")), "{notes:?}");
 }

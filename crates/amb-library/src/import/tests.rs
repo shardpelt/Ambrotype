@@ -423,6 +423,23 @@ fn a_move_whose_backup_is_stored_wrong_keeps_the_originals() {
 }
 
 #[test]
+fn a_leftover_of_another_photo_with_the_same_name_is_kept() {
+    let (root, card, lib) = small_card("leftover-same-name");
+    let other = lib.join(".A.CR2.4711.amb-import");
+    write(&other, b"raw of another card");
+    write(&lib.join(".B.CR2.4711.amb-import"), b"raw");
+    old(&other);
+    old(&lib.join(".B.CR2.4711.amb-import"));
+    let options = flat(|_| {});
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert_eq!(report.cleared, 1, "{report:?}");
+    assert!(other.exists());
+    assert!(!lib.join(".B.CR2.4711.amb-import").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn only_the_picked_photos_are_planned() {
     let (root, card, lib) = small_card("only");
     let options = flat(|o| o.only = vec!["b.cr2".into()]);
@@ -623,8 +640,9 @@ fn a_failed_copy_leaves_no_temporary_file() {
 #[test]
 fn a_fresh_temporary_file_may_be_another_import_s_and_is_left() {
     let (root, card, lib) = small_card("fresh-temp");
-    write(&lib.join(".A.CR2.4242.amb-import"), b"half of anot");
-    write(&lib.join(".B.CR2.4243.amb-import"), b"stale");
+    // Both the start of their originals, so only the age tells them apart.
+    write(&lib.join(".A.CR2.4242.amb-import"), b"raw");
+    write(&lib.join(".B.CR2.4243.amb-import"), b"raw");
     old(&lib.join(".B.CR2.4243.amb-import"));
     let options = flat(|_| {});
     let planned = plan(&card, &lib, &options).unwrap();

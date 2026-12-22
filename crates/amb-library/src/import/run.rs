@@ -31,16 +31,38 @@ fn copy_of(temp: &str) -> Option<&str> {
     })
 }
 
+/// Whether `part` holds the start of `whole`, or all of it. A file that
+/// can't be read through is not proven.
+fn cut_off_of(part: &Path, whole: &Path) -> bool {
+    let same = || -> std::io::Result<bool> {
+        let (mut a, mut b) = (std::fs::File::open(part)?, std::fs::File::open(whole)?);
+        let (mut x, mut y) = (vec![0; 1 << 16], vec![0; 1 << 16]);
+        loop {
+            let n = a.read(&mut x)?;
+            if n == 0 {
+                return Ok(true);
+            }
+            b.read_exact(&mut y[..n])?;
+            if x[..n] != y[..n] {
+                return Ok(false);
+            }
+        }
+    };
+    same().unwrap_or(false)
+}
+
 /// Delete the temporary copies an earlier, stopped import left in the
 /// folders `plan` writes to (only those older than `LEFTOVER_MIN_AGE_SECS`,
-/// and only of files this plan has the originals of: another one may be all
-/// that is left of a photo). How many.
+/// and only one proven to be of an original in this plan: another one may
+/// be all that is left of a photo). How many.
 fn clear_leftovers(plan: &[Planned]) -> usize {
-    let mut dirs: BTreeMap<&Path, HashSet<String>> = BTreeMap::new();
-    for (_, to) in plan.iter().flat_map(|p| &p.files) {
+    // Per folder, each target name and the originals that go to it.
+    let mut dirs: BTreeMap<&Path, BTreeMap<String, Vec<&Path>>> = BTreeMap::new();
+    for (from, to) in plan.iter().flat_map(|p| &p.files) {
         if let (Some(dir), Some(name)) = (to.parent(), to.file_name()) {
             let names = dirs.entry(dir).or_default();
-            names.insert(name.to_string_lossy().into_owned());
+            let name = name.to_string_lossy().into_owned();
+            names.entry(name).or_default().push(from);
         }
     }
     let mut cleared = 0;
@@ -54,8 +76,10 @@ fn clear_leftovers(plan: &[Planned]) -> usize {
             };
             let name = e.file_name().to_string_lossy().into_owned();
             let leftover = is_leftover(&name)
-                && copy_of(&name).is_some_and(|n| names.contains(n))
-                && e.metadata().is_ok_and(|m| m.is_file() && old(&m));
+                && e.metadata().is_ok_and(|m| m.is_file() && old(&m))
+                && copy_of(&name)
+                    .and_then(|n| names.get(n))
+                    .is_some_and(|froms| froms.iter().any(|f| cut_off_of(&e.path(), f)));
             if leftover && std::fs::remove_file(e.path()).is_ok() {
                 cleared += 1;
             }

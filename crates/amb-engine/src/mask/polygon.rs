@@ -25,6 +25,10 @@ pub(super) fn draw(
     for &(x, y) in &pts {
         (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
     }
+    // All points in one place have no inside, so no soft edge either.
+    if x0 == x1 && y0 == y1 {
+        return;
+    }
     let (x0, y0, x1, y1) = (
         x0 - half - 1.0,
         y0 - half - 1.0,

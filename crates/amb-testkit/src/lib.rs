@@ -625,6 +625,15 @@ fn manifest_extra(settings: &BTreeMap<String, Value>, tag: &str) -> String {
         .join(";")
 }
 
+/// `s` as one CSV field: quoted when it holds a comma or a quote.
+fn csv_field(s: &str) -> String {
+    if s.contains([',', '"']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
 /// Write a sweep kit into `out`, plus `manifest.csv` listing every file with its
 /// settings. Every input also gets one baseline step (`__baseline`).
 pub fn generate(inputs: &[Input], plan: &[Sweep], out: &Path) -> Result<KitSummary, Error> {
@@ -670,7 +679,7 @@ pub fn generate(inputs: &[Input], plan: &[Sweep], out: &Path) -> Result<KitSumma
                     let _ = writeln!(
                         manifest,
                         "{name}.{ext},{},{group},{tag},{value},{extra}",
-                        image.display()
+                        csv_field(&image.display().to_string())
                     );
                     files += 1;
                 }
@@ -709,6 +718,12 @@ pub fn generate(inputs: &[Input], plan: &[Sweep], out: &Path) -> Result<KitSumma
 mod tests {
     use super::*;
     use amb_presets::Preset;
+
+    #[test]
+    fn a_path_with_a_comma_is_one_csv_field() {
+        assert_eq!(csv_field("/raws/a.nef"), "/raws/a.nef");
+        assert_eq!(csv_field("/a, b/\"c\".nef"), "\"/a, b/\"\"c\"\".nef\"");
+    }
 
     #[test]
     fn plan_tags_are_known_and_in_range() {

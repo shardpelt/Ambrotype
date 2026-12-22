@@ -26,20 +26,19 @@ const MAX_MERGE_BYTES: u64 = 8 << 30;
 /// Memory per decoded pixel (bytes): three f32 channels.
 const FRAME_BYTES_PER_PIXEL: u64 = 12;
 
-/// Refuse early when `photos`, all decoded at once, would pass
-/// [`MAX_MERGE_BYTES`]; only the files' headers are read.
+/// Refuse early what an HDR or panorama merge can't take: a rendered image,
+/// or `photos` that, all decoded at once, would pass [`MAX_MERGE_BYTES`].
+/// Only the files' names and headers are read.
 fn check_frames_fit(photos: &[PathBuf]) -> Result<(), String> {
-    frames_fit(
-        photos.iter().map(|p| {
-            let source = amb_engine::source_path(p);
-            if amb_engine::raster::is_raster(&source) {
-                amb_engine::raster::size(&source)
-            } else {
-                amb_engine::raw::raw_size(&source)
-            }
-        }),
-        photos.len(),
-    )
+    let sources: Vec<PathBuf> = photos.iter().map(|p| amb_engine::source_path(p)).collect();
+    if let Some(p) = sources.iter().find(|p| amb_engine::raster::is_raster(p)) {
+        return Err(format!(
+            "{}: a merge needs raw photos (JPEGs and other rendered images can't be merged yet)",
+            p.display()
+        ));
+    }
+    let sizes = sources.iter().map(|p| amb_engine::raw::raw_size(p));
+    frames_fit(sizes, photos.len())
 }
 
 /// The sum behind [`check_frames_fit`]: each photo's size, if known.
@@ -418,16 +417,12 @@ mod tests {
     }
 
     #[test]
-    fn rendered_images_count_in_the_memory_cap() {
-        let dir = std::env::temp_dir().join(format!("amb-merge-fit-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let photo = dir.join("scan.png");
-        image::GrayImage::new(4_000, 4_000).save(&photo).unwrap();
-        // 16 MP each: 40 are 7.2 GiB, 50 are 8.9 GiB.
-        assert!(check_frames_fit(&vec![photo.clone(); 40]).is_ok());
-        let e = check_frames_fit(&vec![photo; 50]).unwrap_err();
-        assert!(e.contains("about 9 GB"), "{e}");
-        let _ = std::fs::remove_dir_all(&dir);
+    fn a_rendered_image_is_refused_before_anything_is_read() {
+        // The files don't exist: a decode would fail with another message.
+        let photos = ["/nope/a.dng", "/nope/b.JPG"].map(PathBuf::from);
+        let out = std::env::temp_dir().join("amb-merge-rendered.dng");
+        let e = hdr(&photos, &HdrOptions::default(), Some(&out)).unwrap_err();
+        assert!(e.contains("b.JPG: a merge needs raw photos"), "{e}");
     }
 
     #[test]

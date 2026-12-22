@@ -561,6 +561,8 @@ pub fn with_info(original: Option<&str>, info: &PhotoInfo) -> Result<String, Err
 /// Write `text` to `path` via a synced temporary file in the same directory,
 /// so a crash never leaves a half-written sidecar.
 pub fn write_atomic(path: &Path, text: &str) -> Result<(), Error> {
-    amb_presets::files::write_atomic(path, text.as_bytes())
+    // A sidecar that is a link to one kept elsewhere stays a link.
+    let linked = path.is_symlink().then(|| path.canonicalize().ok());
+    amb_presets::files::write_atomic(linked.flatten().as_deref().unwrap_or(path), text.as_bytes())
         .map_err(|e| Error::Io(format!("{}: {e}", path.display())))
 }

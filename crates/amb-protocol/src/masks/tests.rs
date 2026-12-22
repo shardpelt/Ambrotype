@@ -636,5 +636,13 @@ fn a_brush_past_the_paint_budget_is_refused() {
     let more = stroke_of(&[[0.5, 0.5]]);
     let e = paint(&mut s, Some(0), Some(0), None, &more, &mut Vec::new()).unwrap_err();
     assert!(e.to_string().contains("as many strokes"), "{e}");
+    // Nor by a copy of the mask.
+    let e = duplicate(&mut s, 0).unwrap_err();
+    assert!(e.to_string().contains("as many strokes"), "{e}");
     assert_eq!(s, before);
+    // Switched off, a render leaves it out: there is room again.
+    let off = json!({"active": false});
+    let off = off.as_object().unwrap();
+    super::set(&mut s, 0, None, off, &mut Vec::new()).unwrap();
+    paint(&mut s, None, None, None, &more, &mut Vec::new()).unwrap();
 }

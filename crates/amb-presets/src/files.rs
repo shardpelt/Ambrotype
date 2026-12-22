@@ -20,8 +20,17 @@ fn temp_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
     )))
 }
 
+/// The most of a file's own name (bytes) its temp file keeps: a name may have
+/// 255 bytes, and the rest of a temp name takes under 50.
+const TEMP_NAME_BYTES: usize = 200;
+
 fn temp_prefix(name: &std::ffi::OsStr, process: u32) -> String {
-    format!(".{}.amb-tmp-{process}-", name.to_string_lossy())
+    let name = name.to_string_lossy();
+    let mut end = name.len().min(TEMP_NAME_BYTES);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!(".{}.amb-tmp-{process}-", &name[..end])
 }
 
 /// Delete the temp files that `process`, which was killed, left of a
@@ -52,6 +61,11 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
+        // The file keeps who may read and write it.
+        #[cfg(unix)]
+        if let Ok(old) = std::fs::metadata(path) {
+            std::fs::set_permissions(&tmp, old.permissions())?;
+        }
         std::fs::rename(&tmp, path)
     })();
     if result.is_err() {
@@ -146,6 +160,29 @@ mod tests {
         std::fs::create_dir(&target).unwrap();
         assert!(write_atomic(&target, b"x").is_err());
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let p = dir("mode").join("a.xmp");
+        write_atomic(&p, b"1").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o660)).unwrap();
+        write_atomic(&p, b"2").unwrap();
+        let mode = std::fs::metadata(&p).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o660);
+    }
+
+    #[test]
+    fn a_file_name_as_long_as_the_system_allows_is_written() {
+        let d = dir("long");
+        for name in ["a".repeat(255), "写".repeat(85)] {
+            let p = d.join(&name);
+            write_atomic(&p, b"x").unwrap();
+            assert_eq!(std::fs::read(&p).unwrap(), b"x");
+        }
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2);
     }
 
     #[test]

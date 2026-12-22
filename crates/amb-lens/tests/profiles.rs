@@ -612,6 +612,32 @@ fn lcp_library_scans_and_matches() {
 // ---------------------------------------------------------------- resolve
 
 #[test]
+fn a_named_profile_that_cannot_be_read_is_told() {
+    let dir = std::env::temp_dir().join(format!("amb-lens-broken-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(
+        fixtures().join("lcp").join(ZOOMAR_LCP),
+        dir.join(ZOOMAR_LCP),
+    )
+    .unwrap();
+    std::fs::write(dir.join("broken.lcp"), "<x:xmpmeta").unwrap();
+    let lib = LcpLibrary::scan([&dir]);
+    let named = |name: &str| {
+        let hint = ProfileHint {
+            name: None,
+            filename: Some(name.into()),
+        };
+        resolve(&zoomar("FF-1", 47.0), &hint, Some(&lib), None).unwrap()
+    };
+    let c = named("broken.lcp");
+    assert!(c.file.unwrap().ends_with(ZOOMAR_LCP));
+    assert!(c.description.contains("can't be read"), "{}", c.description);
+    let c = named(ZOOMAR_LCP);
+    assert!(!c.description.contains("can't be read"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn resolve_priority() {
     let db = db();
     let lib = lcp_lib();

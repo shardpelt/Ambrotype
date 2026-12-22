@@ -81,7 +81,8 @@ pub fn camera_crop(db: &LensfunDb, make: &str, model: &str) -> Option<f64> {
 /// Resolve the lens correction for a shot, in order: the corrections the
 /// raw file carries ([`ShotInfo::embedded`]), the LCP file the edit
 /// names, an LCP matched by lens name, the lensfun database. A missing crop
-/// factor is filled from the lensfun camera database first.
+/// factor is filled from the lensfun camera database first. When the file the
+/// edit names can't be read, the description of what is used instead says so.
 pub fn resolve(
     shot: &ShotInfo,
     hint: &ProfileHint,
@@ -95,22 +96,36 @@ pub fn resolve(
     if shot.crop_factor.is_none() {
         shot.crop_factor = db.and_then(|db| db.camera_crop(&shot.camera_make, &shot.camera_model));
     }
-    if let Some(lib) = lcp {
-        let named = hint
-            .filename
-            .as_deref()
-            .and_then(|name| lib.find_by_filename(name))
-            .and_then(|path| lib.load(path).ok())
-            .and_then(|file| file.correction(&shot));
-        if named.is_some() {
-            return named;
-        }
-        if let Some(c) = lib.find(&shot).and_then(|m| m.file.correction(&shot)) {
-            return Some(c);
-        }
+    let named = lcp
+        .zip(hint.filename.as_deref())
+        .and_then(|(lib, name)| Some(lib.load(lib.find_by_filename(name)?)));
+    if let Some(c) = named
+        .as_ref()
+        .and_then(|r| r.as_ref().ok()?.correction(&shot))
+    {
+        return Some(c);
+    }
+    let mut c = matched(&shot, lcp, db)?;
+    if let Some(Err(e)) = named {
+        c.description += &format!("; not the profile this edit names, which can't be read ({e})");
+    }
+    Some(c)
+}
+
+/// The correction found by the lens's name: an LCP, else the lensfun database.
+fn matched(
+    shot: &ShotInfo,
+    lcp: Option<&LcpLibrary>,
+    db: Option<&LensfunDb>,
+) -> Option<Correction> {
+    if let Some(c) = lcp
+        .and_then(|lib| lib.find(shot))
+        .and_then(|m| m.file.correction(shot))
+    {
+        return Some(c);
     }
     let db = db?;
-    let m = db.find_lens(&shot)?;
-    let c = db.correction(&m, &shot);
+    let m = db.find_lens(shot)?;
+    let c = db.correction(&m, shot);
     (c.distortion.is_some() || c.tca.is_some() || c.vignetting.is_some()).then_some(c)
 }

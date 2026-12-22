@@ -184,8 +184,8 @@ fn backup_folder(backup: &Path) -> PathBuf {
 }
 
 /// Copy `from` into `dir` under its own name; a file with the same bytes
-/// already there is left, another one gets `-2`, `-3`, ….
-fn back_up(from: &Path, dir: &Path) -> Result<(), String> {
+/// already there is left, another one gets `-2`, `-3`, …. Where the copy is.
+fn back_up(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     let (stem, ext) = split_name(from);
     for n in 1.. {
         let name = if n == 1 {
@@ -195,10 +195,10 @@ fn back_up(from: &Path, dir: &Path) -> Result<(), String> {
         };
         let to = dir.join(name);
         if !to.exists() {
-            return copy_file(from, &to);
+            return copy_file(from, &to).map(|()| to);
         }
         if same_file(from, &to) {
-            return Ok(());
+            return Ok(to);
         }
     }
     unreachable!("some name is free")
@@ -358,7 +358,12 @@ pub fn run(
                 let mut backed_up = true;
                 if let Some(dir) = &backup {
                     for (from, _) in &p.files {
-                        if let Err(e) = back_up(from, dir) {
+                        // Before a Move the backup is read back too.
+                        let done = back_up(from, dir).and_then(|to| match options.mode {
+                            ImportMode::Move => verify_copy(from, &to),
+                            ImportMode::Copy => Ok(()),
+                        });
+                        if let Err(e) = done {
                             backed_up = false;
                             report.errors.push(format!("{name}: no backup copy: {e}"));
                         }

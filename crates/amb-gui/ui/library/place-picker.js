@@ -7,7 +7,7 @@
 // images follow Settings → General, as the Map view does.
 "use strict";
 
-const picker = { z: 3, x: 0, y: 0, pin: null };
+const picker = { z: 3, x: 0, y: 0, pin: null, seq: 0 };
 
 // Ask for a place, starting at `start` ([lat, lon]) if given; resolves to
 // "lat,lon", or null when cancelled.
@@ -16,6 +16,7 @@ async function pickPlace(start = null, title = t("Choose the place")) {
   $("pick-title").textContent = title;
   $("pick-results").replaceChildren();
   $("pick-search").value = "";
+  picker.seq++; // a search still out is for the last time
   picker.pin = start ? [...start] : null;
   // Start at the pin, or where the shown photos are, or the whole world.
   const at = start ?? (typeof lib !== "undefined" ? lib.shown?.map((p) => p.gps ?? p.camera_gps).find(Boolean) : null);
@@ -61,6 +62,7 @@ function zoomPicker(d, cx = null, cy = null) {
 async function searchPlace() {
   const q = $("pick-search").value.trim();
   if (!q) return;
+  const seq = ++picker.seq;
   // Coordinates or a map link need no search.
   const typed = parsePlace(q);
   if (typed) return goPicked(typed.split(",").map(Number), q);
@@ -68,6 +70,7 @@ async function searchPlace() {
   list.replaceChildren(el("p", { class: "hint" }, t("Searching OpenStreetMap…")));
   try {
     const found = await invoke("geocode", { query: q });
+    if (seq !== picker.seq) return;
     list.replaceChildren(...found.map((f) => {
       const b = el("button", { type: "button", class: "pick-result", translate: "no" }, f.name);
       b.addEventListener("click", () => goPicked([f.lat, f.lon], f.name));
@@ -76,6 +79,7 @@ async function searchPlace() {
     if (!found.length) list.append(el("p", { class: "hint" }, t("Nothing found. Try a town or a street with its town.")));
     else if (found.length === 1) goPicked([found[0].lat, found[0].lon], found[0].name);
   } catch (e) {
+    if (seq !== picker.seq) return;
     const note = el("p", { class: "hint" });
     lineError(note, t("{error} (offline?)", { error: e }));
     list.replaceChildren(note);

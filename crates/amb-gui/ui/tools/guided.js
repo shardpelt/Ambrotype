@@ -113,8 +113,9 @@ async function enterGuided() {
   setPicking(false);
   try {
     gu.guides = await invoke("upright_guides");
-  } catch {
-    gu.guides = [];
+  } catch (e) {
+    showError(e); // opened empty, Apply would write over the saved guides
+    return;
   }
   gu.on = true;
   $("guide-canvas").hidden = false;
@@ -138,12 +139,14 @@ function exitGuided() {
 
 async function applyGuided() {
   if (!gu.guides.length) return;
+  const path = ui.info?.path;
   try {
     const r = await invoke("guided_upright", { guides: gu.guides });
     // As with the other Upright modes, the crop goes (Alt keeps it).
     const crop = keyMods.alt ? [] : CROP_TAGS.filter((n) => n in ui.settings).map((name) => ({ cmd: "reset_param", name }));
+    // Refused: the tool stays open, with the guides.
+    if (!(await run([...r.commands, ...crop], "Guided Upright", { path }))) return;
     exitGuided();
-    await run([...r.commands, ...crop], "Guided Upright");
     if (r.worst_degrees > 0.5) {
       toast(t("The guides don't all fit one correction; the worst is still {deg}° off.", { deg: r.worst_degrees.toFixed(1) }), true);
     }

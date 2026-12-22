@@ -55,6 +55,7 @@ async function svRender() {
   $("second-hint").hidden = Boolean(tg?.path);
   svShowInfo();
   if (!tg?.path) {
+    $("second-hint").textContent = t("Open a photo in the main window"); // not an earlier error
     $("second-img").hidden = true;
     return;
   }
@@ -69,6 +70,7 @@ async function svRender() {
     sv.url = url;
   } catch (e) {
     if (token === sv.token) {
+      $("second-img").hidden = true; // not the last photo under this one's error
       lineError($("second-hint"), t("Couldn't show this photo: {why}", { why: tError(String(e)) }));
       $("second-hint").hidden = false;
     }

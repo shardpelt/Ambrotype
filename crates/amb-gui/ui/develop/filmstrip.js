@@ -229,8 +229,8 @@ function stripCell(p) {
 // A click on a photo opens it (the selection ends); one that won't open is marked.
 async function stripOpen(p) {
   if (strip.selected.size) stripClearSelection();
-  if (p.path === ui.info?.path) return;
-  if (!(await openPath(p.path))) {
+  if (p.path === (ui.wanted ?? ui.info?.path)) return;
+  if ((await openPath(p.path)) === false) {
     p.broken = true;
     strip.cells.get(p.path)?.classList.add("broken");
   }
@@ -360,7 +360,7 @@ async function stepPhoto(delta) {
     for (i += delta; i >= 0 && i < strip.photos.length; i += delta) {
       const p = strip.photos[i];
       if (p.broken) continue;
-      if (await openPath(p.path)) return;
+      if ((await openPath(p.path)) !== false) return;
       p.broken = true;
       strip.cells.get(p.path)?.classList.add("broken");
     }

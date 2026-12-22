@@ -70,7 +70,9 @@ function wireSpeedEdit() {
     speed.drag = { def, x: e.clientX, start, from: speedPos(def, start), pos: speedPos(def, start), rate: 1 };
   }, true);
   window.addEventListener("mousemove", (e) => {
-    if (speed.drag) speedMove(e);
+    if (!speed.drag) return;
+    if (!e.buttons) return speedEnd(); // the mouseup went to another window
+    speedMove(e);
   });
   window.addEventListener("mouseup", (e) => {
     if (speed.drag && e.button === 0) speedEnd();

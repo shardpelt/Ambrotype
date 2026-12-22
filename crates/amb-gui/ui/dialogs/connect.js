@@ -19,7 +19,7 @@ function connectSnippet(app) {
   const amb = connect.amb;
   if (app.snippet === "json") return JSON.stringify({ mcpServers: { ambrotype: { command: amb, args: ["mcp"] } } }, null, 2);
   if (app.snippet === "vscode") return JSON.stringify({ servers: { ambrotype: { type: "stdio", command: amb, args: ["mcp"] } } }, null, 2);
-  return app.snippet.replace("{amb}", shellWord(amb));
+  return app.snippet.replace("{amb}", () => shellWord(amb)); // a `$` in the path is no pattern
 }
 
 function renderConnect() {

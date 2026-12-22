@@ -99,60 +99,83 @@ function makeZoom({ host, images, all = images, frame, sharper = () => {}, activ
         return true;
       },
     });
-    // Dragging moves a zoomed photo; a right-drag zooms to the box drawn.
-    host.addEventListener("pointerdown", (e) => {
-      if (!active(e)) return;
-      delete host.dataset.dragged;
-      if (e.button === 0 && z.s > 1) {
-        z.drag = { x: e.clientX, y: e.clientY, ox: z.x, oy: z.y, moved: false };
-      } else if (e.button === 2 && box) {
-        z.box = { x: e.clientX, y: e.clientY, el: el("div", { class: "zoom-box" }), moved: false };
-      }
-    });
-    host.addEventListener("pointermove", (e) => {
-      if (z.drag) {
-        const dx = e.clientX - z.drag.x;
-        const dy = e.clientY - z.drag.y;
-        if (Math.abs(dx) + Math.abs(dy) > 3) z.drag.moved = true;
-        z.x = z.drag.ox + dx;
-        z.y = z.drag.oy + dy;
-        z.apply();
-      } else if (z.box) {
-        const b = z.box;
-        if (!b.moved && Math.abs(e.clientX - b.x) + Math.abs(e.clientY - b.y) > 6) {
-          b.moved = true;
-          host.append(b.el);
-        }
-        Object.assign(b.el.style, { left: `${Math.min(b.x, e.clientX)}px`, top: `${Math.min(b.y, e.clientY)}px`, width: `${Math.abs(e.clientX - b.x)}px`, height: `${Math.abs(e.clientY - b.y)}px` });
-      }
-    });
-    host.addEventListener("pointerup", (e) => {
-      if (z.box) {
-        const b = z.box;
-        z.box = null;
-        b.el.remove();
-        if (b.moved) {
-          const w = Math.max(8, Math.abs(e.clientX - b.x));
-          const h = Math.max(8, Math.abs(e.clientY - b.y));
-          const cx = (b.x + e.clientX) / 2;
-          const cy = (b.y + e.clientY) / 2;
-          const f = frame(cx, cy);
-          // Zoom at the box's centre, then bring that centre to the middle.
-          z.zoomAt(Math.min(f.width / w, f.height / h), cx, cy);
-          const [mx, my] = centre(f);
-          z.x += mx - cx;
-          z.y += my - cy;
-          z.apply();
-          host.dataset.boxed = "1";
-        }
-      }
-      if (z.drag) {
-        if (z.drag.moved) host.dataset.dragged = "1";
-        z.drag = null;
-      }
-    });
+    zoomDrag(z, host, { frame, active, box, centre });
   };
   return z;
+}
+
+// makeZoom's drags on `host`: move a zoomed photo, or (`box`) zoom to a box.
+function zoomDrag(z, host, { frame, active, box, centre }) {
+  // Dragging moves a zoomed photo; a right-drag zooms to the box drawn.
+  host.addEventListener("pointerdown", (e) => {
+    if (!active(e)) return;
+    delete host.dataset.dragged;
+    if (e.button === 0 && z.s > 1) {
+      z.drag = { x: e.clientX, y: e.clientY, ox: z.x, oy: z.y, moved: false };
+    } else if (e.button === 2 && box) {
+      z.box = { x: e.clientX, y: e.clientY, el: el("div", { class: "zoom-box" }), moved: false };
+    }
+  });
+  // The system took the pointer: the drag ends, no box is zoomed to.
+  const cancel = () => {
+    z.box?.el.remove();
+    z.drag = z.box = null;
+  };
+  host.addEventListener("pointercancel", cancel);
+  // Once it moves, the drag keeps the pointer, so its release comes here
+  // even from outside the window. Not on the press: a click stays a click.
+  const hold = (e) => {
+    try {
+      host.setPointerCapture(e.pointerId);
+    } catch { /* no such pointer: a script's */ }
+  };
+  host.addEventListener("pointermove", (e) => {
+    if ((z.drag || z.box) && e.pointerType !== "touch" && !e.buttons) return cancel(); // released unseen
+    if (z.drag) {
+      const dx = e.clientX - z.drag.x;
+      const dy = e.clientY - z.drag.y;
+      if (!z.drag.moved && Math.abs(dx) + Math.abs(dy) > 3) {
+        z.drag.moved = true;
+        hold(e);
+      }
+      z.x = z.drag.ox + dx;
+      z.y = z.drag.oy + dy;
+      z.apply();
+    } else if (z.box) {
+      const b = z.box;
+      if (!b.moved && Math.abs(e.clientX - b.x) + Math.abs(e.clientY - b.y) > 6) {
+        b.moved = true;
+        hold(e);
+        host.append(b.el);
+      }
+      Object.assign(b.el.style, { left: `${Math.min(b.x, e.clientX)}px`, top: `${Math.min(b.y, e.clientY)}px`, width: `${Math.abs(e.clientX - b.x)}px`, height: `${Math.abs(e.clientY - b.y)}px` });
+    }
+  });
+  host.addEventListener("pointerup", (e) => {
+    if (z.box) {
+      const b = z.box;
+      z.box = null;
+      b.el.remove();
+      if (b.moved) {
+        const w = Math.max(8, Math.abs(e.clientX - b.x));
+        const h = Math.max(8, Math.abs(e.clientY - b.y));
+        const cx = (b.x + e.clientX) / 2;
+        const cy = (b.y + e.clientY) / 2;
+        const f = frame(cx, cy);
+        // Zoom at the box's centre, then bring that centre to the middle.
+        z.zoomAt(Math.min(f.width / w, f.height / h), cx, cy);
+        const [mx, my] = centre(f);
+        z.x += mx - cx;
+        z.y += my - cy;
+        z.apply();
+        host.dataset.boxed = "1";
+      }
+    }
+    if (z.drag) {
+      if (z.drag.moved) host.dataset.dragged = "1";
+      z.drag = null;
+    }
+  });
 }
 
 // The long edge of the bigger picture fetched once zoomed past the first one's

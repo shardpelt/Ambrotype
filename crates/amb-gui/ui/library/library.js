@@ -227,6 +227,9 @@ function moveFocus(key, extend) {
   const at = Math.max(0, order.indexOf(lib.focus));
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[key];
   const next = order[Math.min(order.length - 1, Math.max(0, at + step))];
+  // Shift+arrow back towards the anchor shrinks: the old range goes first.
+  const from = order.indexOf(lib.anchor);
+  if (extend && from >= 0) for (const p of order.slice(Math.min(from, at), Math.max(from, at) + 1)) lib.selected.delete(p);
   select(next, extend ? "range" : "only");
   revealPhoto(next);
 }

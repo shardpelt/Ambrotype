@@ -927,7 +927,7 @@ await t.step("Touch (T): a drag up on the photo changes what is under it, as one
   const r = img.getBoundingClientRect();
   const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
   img.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, clientX: x, clientY: y }));
-  window.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: y - 60 }));
+  window.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, buttons: 1, clientX: x, clientY: y - 60 }));
   window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, clientX: x, clientY: y - 60 }));
   await t.until("a curve region moved", () => Object.keys(ui.settings).some((n) => n.startsWith("Parametric")));
   t.expect(!ui.zoom.on, "the drag didn't zoom");

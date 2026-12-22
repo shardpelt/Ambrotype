@@ -646,3 +646,20 @@ fn a_brush_past_the_paint_budget_is_refused() {
     super::set(&mut s, 0, None, off, &mut Vec::new()).unwrap();
     paint(&mut s, None, None, None, &more, &mut Vec::new()).unwrap();
 }
+
+#[test]
+fn switching_a_mask_on_past_the_paint_budget_is_refused() {
+    let dabs = vec![[0.5, 0.5, 0.5]; MAX_BRUSH_AREA as usize];
+    let mut full = stroke_of(&[]);
+    full.dabs = Some(&dabs);
+    let (off, on) = (obj(json!({"active": false})), obj(json!({"active": true})));
+    let mut s = BTreeMap::new();
+    paint(&mut s, None, None, None, &full, &mut Vec::new()).unwrap();
+    super::set(&mut s, 0, None, &off, &mut Vec::new()).unwrap();
+    let more = stroke_of(&[[0.5, 0.5]]);
+    paint(&mut s, None, None, None, &more, &mut Vec::new()).unwrap();
+    let before = s.clone();
+    let e = super::set(&mut s, 0, None, &on, &mut Vec::new()).unwrap_err();
+    assert!(e.to_string().contains("as many strokes"), "{e}");
+    assert_eq!(s, before);
+}

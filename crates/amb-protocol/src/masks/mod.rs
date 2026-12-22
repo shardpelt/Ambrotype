@@ -205,6 +205,7 @@ pub fn set(
 ) -> Result<(), Error> {
     let mut list = corrections(next);
     let c = correction_mut(&mut list, mask)?;
+    let painted_before = painted(c);
     match part {
         None => set_correction_values(c, mask, values, clamped)?,
         Some(p) => {
@@ -262,6 +263,10 @@ pub fn set(
                 set_component_values(e, &at, values, clamped)?;
             }
         }
+    }
+    // Switched on again, its strokes count again.
+    if painted(correction_mut(&mut list, mask)?) > painted_before {
+        room_for_paint(&list, 0.0)?;
     }
     store(next, list);
     Ok(())

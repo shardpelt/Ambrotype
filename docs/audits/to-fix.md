@@ -71,7 +71,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S2-5 | Should | fixed 4fd0ba5 | A tiny image or tiny crop panics in the 100% view and poisons the session lock | `crates/amb-gui/src/session/render.rs:237-240` | R3 |
 | S2-6 | Should | fixed 1e8419d (Stop button on Clean up and duplicates; Best in bursts has the flag but no button) | Long jobs have no Stop, and a second start runs alongside the first | `crates/amb-gui/src/commands/batch.rs:10-133` | R3 |
 | S2-7 | Should | open (part, 1e8419d: Lightroom and batch-export plans are short; All photos paging and Insights reading the catalogue left) | Whole-library payloads cross the IPC in one message | `crates/amb-gui/src/commands/catalog.rs:146-154` | R3 |
-| S2-8 | Should | open (part, 4fd0ba5: find dust, Select Object, Remove object are off the lock; Match, Auto, Level and Guide lines still hold it) | Seconds of compute run with the session lock held | `crates/amb-gui/src/commands/select.rs:36` | R3 |
+| S2-8 | Should | fixed 4fd0ba5, 55602b76, 2638782d | Seconds of compute run with the session lock held | `crates/amb-gui/src/commands/select.rs:36` | R3 |
 | S2-9 | Should | fixed fc59971 | Keyword edits read the whole catalogue once per keyword and copy `kw::apply` | `crates/amb-gui/src/commands/keywords.rs:22-36` | R3 |
 | S2-10 | Should | fixed fc59971, 4fd0ba5, 1e8419d | The commands of this slice have almost no tests | `commands/batch.rs` | R3 |
 | S2-11 | Should | fixed 1e8419d | Progress events are sent for every photo, with no throttle | `crates/amb-gui/src/commands/batch.rs:80-82` | R3 |
@@ -179,7 +179,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S8-6 | Should | fixed 7bea092 | A whole-photo plugin effect fails with an unclear error on any photo over about 4 MP | `crates/amb-plugin/src/effect.rs:119-139` | R9 |
 | S8-7 | Should | partly fixed 2a25244: tilt-shift only; paint cap and glitch streak taps open (their folders are not on card F31) | The export does not look like the preview for big photos | `plugins/tilt-shift/src/lib.rs` | R9 |
 | S8-8 | Should | fixed 7bea092 | The native-against-wasm test compares only default parameters | `crates/amb-plugin/src/tests.rs:347-397` | R9 |
-| S8-9 | Should | partly fixed abbae8b: tooltip names the command; install list and `isTripPlugin` (tools/trip.js) open (files not on card F31) | A task plugin can bind a button to any editor action, with no prompt | `crates/amb-gui/ui/core/tasks.js:51-54` | R9 |
+| S8-9 | Should | fixed abbae8b, 1922f21c | A task plugin can bind a button to any editor action, with no prompt | `crates/amb-gui/ui/core/tasks.js:51-54` | R9 |
 | S8-10 | Should | fixed 3536a61 | The Lightroom plug-in changes the user's open catalogue and photo without asking | `tools/lightroom-kit/ambrotype-kit.lrplugin/RunSession.lua:90-98` | R9 |
 | S8-11 | Should | fixed 3536a61 | `make-kit.sh` deletes before it checks its arguments | `tools/lightroom-kit/make-kit.sh` | R9 |
 | S8-12 | Nice | open | `film-r.sh` trusts file names from the network | `tools/film-r.sh:19-24` | R9 |

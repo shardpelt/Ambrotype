@@ -442,7 +442,7 @@ fn every_command_takes_json_or_says_why_not() {
 // bulk jobs, names from outside, sync commands on the session), §4 (locks)
 // and §5 (progress). Each may only fall: old code is fixed over time, new
 // code adds none. Lower a limit when you remove some, never raise it.
-const WRITE_LIMIT: usize = 27;
+const WRITE_LIMIT: usize = 21;
 const READ_OK_LIMIT: usize = 14;
 const LOOP_TRY_LIMIT: usize = 24;
 const JOIN_LIMIT: usize = 13;

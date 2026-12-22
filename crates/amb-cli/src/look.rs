@@ -61,6 +61,9 @@ pub(crate) fn match_look(
         None => Part::ALL.to_vec(),
     };
     let refs_paths: Vec<&Path> = refs.iter().map(Path::new).collect();
+    if let Some(out) = options.get("--out") {
+        amb_ops::output::refuse_own_files(&refs_paths, Path::new(out))?;
+    }
     let target = look::target_look(&refs_paths)?;
     let result = solve_on_photo(photo, options, |img, base, develop| {
         let opts = MatchOptions {
@@ -140,6 +143,7 @@ pub(crate) fn apply_result(
 ) -> Result<String, String> {
     let commands = amb_library::look::commands(&result.changes);
     if let Some(out) = options.get("--out") {
+        crate::render::refuse_own_files(photo, Path::new(out))?;
         let mut preset = amb_protocol::DevelopState::new();
         preset.execute_all(&commands).map_err(|e| e.to_string())?;
         preset.save(Path::new(out)).map_err(|e| e.to_string())?;

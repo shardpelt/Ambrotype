@@ -39,6 +39,9 @@ pub(crate) fn fuji(
         .or(made.recipe.name.clone())
         .unwrap_or_else(|| "Fuji recipe".into());
     if let Some(out) = options.get("--out") {
+        if let Some(photo) = photo {
+            crate::render::refuse_own_files(photo, Path::new(out))?;
+        }
         write_preset(Path::new(out), &name, &made.settings)?;
     }
     let apply = photo.filter(|_| options.contains_key("--apply"));

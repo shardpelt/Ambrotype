@@ -490,6 +490,7 @@ impl Session {
         long_edge: usize,
         lens: &LensSources,
     ) -> Result<(), String> {
+        amb_ops::output::refuse_own_files(&[&self.path], out)?;
         let after = self.state.settings().clone();
         let before = amb_protocol::catalog::Catalog::builtin().framing(&after);
         let src = downscale(&self.full, long_edge.max(256) * 2);
@@ -516,7 +517,8 @@ impl Session {
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "Photo".into());
         let html = amb_export::compare::page(&title, &jpegs[0].0, &jpegs[1].0, w, h);
-        std::fs::write(out, html).map_err(|e| format!("{}: {e}", out.display()))
+        amb_presets::files::write_atomic(out, html.as_bytes())
+            .map_err(|e| format!("{}: {e}", out.display()))
     }
 }
 

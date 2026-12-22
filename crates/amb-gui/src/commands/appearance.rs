@@ -176,6 +176,7 @@ pub(crate) async fn export_look(
     else {
         return Ok(None);
     };
+    crate::state::refuse_source_photo(&path)?;
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(Some(path.display().to_string()))
 }

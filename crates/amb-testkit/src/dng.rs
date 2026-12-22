@@ -15,8 +15,6 @@
 //! Develop settings can be embedded as an XMP packet (tag 700). Lightroom reads
 //! settings from inside DNGs, not from sidecars.
 
-use std::io::Write;
-
 pub use amb_color::matrix::{
     PROPHOTO_TO_XYZ_D50, SRGB_TO_XYZ_D50, apply3, invert3_or_identity, mul3,
 };
@@ -262,9 +260,7 @@ pub fn write(
     image: &LinearImage,
     opts: &DngOptions,
 ) -> std::io::Result<()> {
-    let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
-    f.write_all(&encode(image, opts))?;
-    f.flush()
+    amb_presets::files::write_atomic(path, &encode(image, opts))
 }
 
 #[cfg(test)]

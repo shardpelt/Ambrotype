@@ -12,3 +12,6 @@ repository.workspace = true
 amb-presets = { path = "../amb-presets" }
 quick-xml.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+amb-testkit = { path = "../amb-testkit" }

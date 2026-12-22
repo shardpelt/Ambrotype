@@ -809,10 +809,7 @@ fn a_profile_added_while_running_is_found_after_a_miss() {
     std::fs::copy(fixtures().join("lcp").join(ZOOMAR_LCP), dir.join("new.lcp")).unwrap();
     // A coarse clock may leave the folder's time as it was: move it on.
     let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
-    std::fs::File::open(&dir)
-        .unwrap()
-        .set_modified(later)
-        .unwrap();
+    amb_testkit::set_folder_time(&dir, later).unwrap();
     assert!(lib.find(&zoomar("FF-1", 35.0)).is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }

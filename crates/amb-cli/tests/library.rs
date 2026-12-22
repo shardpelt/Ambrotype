@@ -189,6 +189,22 @@ fn duplicates_rename_sort_and_trash() {
     }
 }
 
+/// An indexed folder is kept under its full path (on Windows with `\\?\`);
+/// the name it was added by takes it away again.
+#[test]
+fn an_indexed_folder_is_forgotten_by_the_name_it_was_added_by() {
+    let lib = Lib::new("forget");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(lib.dir.join("p"), lib.dir.join("named")).unwrap();
+    let named = if cfg!(unix) { "named" } else { "p" };
+    lib.amb(&["catalog", "add", named, "--folders", "f.json"]);
+    lib.amb(&["catalog", "index", "--folders", "f.json"]);
+    assert_eq!(lib.json(&["catalog", "stats"])["photos"], 3);
+    assert_eq!(lib.json(&["catalog", "forget", named])["forgot"], 3);
+    let left = lib.json(&["catalog", "remove", named, "--folders", "f.json"]);
+    assert_eq!(left["folders"].as_array().unwrap().len(), 0);
+}
+
 #[test]
 fn keyword_tree_rename_move_and_synonyms() {
     let lib = Lib::new("kwtree");

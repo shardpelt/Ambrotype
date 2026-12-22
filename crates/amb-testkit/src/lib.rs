@@ -37,6 +37,23 @@ pub enum Error {
     Io(PathBuf, std::io::Error),
 }
 
+/// Set a folder's modified time, for tests of what notices a folder change.
+/// Windows opens a folder only with `FILE_FLAG_BACKUP_SEMANTICS`.
+pub fn set_folder_time(dir: &Path, time: std::time::SystemTime) -> std::io::Result<()> {
+    let mut open = std::fs::OpenOptions::new();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        open.access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    #[cfg(not(windows))]
+    open.read(true);
+    open.open(dir)?.set_modified(time)
+}
+
 /// One setting swept over a list of values: numbers, or text and structs for
 /// the profiles. `extra` settings are added to every step (e.g.
 /// `WhiteBalance = Custom` for a temperature sweep).

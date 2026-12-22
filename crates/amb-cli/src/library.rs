@@ -69,7 +69,10 @@ pub(crate) fn catalog(
             Ok(())
         }
         ["forget", dir] => {
-            let n = cat.forget_folder(&absolute(dir));
+            // Indexed photos are kept under the folder's full path, scanned
+            // ones under the path given.
+            let named = amb_library::roots::kept_as(&absolute(dir));
+            let n: usize = named.iter().map(|d| cat.forget_folder(d)).sum();
             if json {
                 return print_json(&serde_json::json!({ "forgot": n }));
             }

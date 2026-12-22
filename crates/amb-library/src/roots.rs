@@ -77,10 +77,30 @@ pub fn add(file: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(folders)
 }
 
+/// The paths `folder` may be kept under: as given, and as [`add`] keeps it
+/// (links followed; on Windows with `\\?\` in front, which is also worked out
+/// for a drive that isn't plugged in).
+pub fn kept_as(folder: &Path) -> Vec<PathBuf> {
+    let mut all = vec![folder.to_path_buf()];
+    let full = std::fs::canonicalize(folder).unwrap_or_else(|_| {
+        let text = folder.to_string_lossy();
+        if cfg!(windows) && text.as_bytes().get(1) == Some(&b':') {
+            PathBuf::from(format!(r"\\?\{text}"))
+        } else {
+            folder.to_path_buf()
+        }
+    });
+    if full != folder {
+        all.push(full);
+    }
+    all
+}
+
 /// Stop indexing `folder`; its photos stay in the catalogue until forgotten.
 pub fn remove(file: &Path, folder: &Path) -> Result<Vec<PathBuf>, String> {
     let mut folders = load(file)?;
-    folders.retain(|f| f != folder);
+    let named = kept_as(folder);
+    folders.retain(|f| !named.contains(f));
     save(file, &folders)?;
     Ok(folders)
 }
@@ -112,6 +132,21 @@ mod tests {
         assert!(add(&file, &dir.join("nowhere")).is_err());
         assert_eq!(remove(&file, &a).unwrap(), vec![b.clone()]);
         assert_eq!(load(&file).unwrap(), [b]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `add` keeps the full path; the folder named as it was added goes too.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_added_through_a_link_is_removed_through_it() {
+        let dir = std::env::temp_dir().join(format!("amb-roots-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("real")).unwrap();
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(dir.join("real"), &link).unwrap();
+        let file = dir.join("library-folders.json");
+        assert_eq!(add(&file, &link).unwrap().len(), 1);
+        assert!(remove(&file, &link).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -30,6 +30,9 @@ target/debug/amb render "$dir/.twin/twin.dng" "$dir/.twin/twin.jpg" >/dev/null
 target/debug/amb lrcat sample "$dir/more/Sample.lrcat" "$dir/more/other.dng"
 # Hidden, so the app's own thumbnails are not photos of the folder (batch-export.js).
 export XDG_CONFIG_HOME="$dir/.cfg" XDG_CACHE_HOME="$dir/.cache" XDG_DATA_HOME="$dir/.data"
+# No session bus: on CI's machines a service there doesn't answer, and each
+# script's start waited 30 s for it (Z1-179).
+export DBUS_SESSION_BUS_ADDRESS=disabled:
 
 failed=0
 for script in "$@"; do

@@ -362,10 +362,7 @@ mod copy_tests {
         let listed = std::fs::metadata(&dir).unwrap().modified().unwrap();
         std::fs::remove_file(&raw).unwrap();
         // A coarse clock: the removal doesn't move the folder's mtime.
-        std::fs::File::open(&dir)
-            .unwrap()
-            .set_modified(listed)
-            .unwrap();
+        amb_testkit::set_folder_time(&dir, listed).unwrap();
         assert_eq!(virtual_copy_of(&copy), None);
         let _ = std::fs::remove_dir_all(&dir);
     }

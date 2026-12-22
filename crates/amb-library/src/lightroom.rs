@@ -488,7 +488,9 @@ mod tests {
         for f in ["IMG_0001.NEF", "beach.jpg", "old.NEF"] {
             std::fs::write(photos.join("2024").join(f), b"x").unwrap();
         }
+        // Its full path, as `add` keeps it (macOS's temp folder is a link).
         let catalog = crate::lrcat::tests::catalogue(&dir, &photos);
+        let catalog = crate::lrcat::full_path(&catalog).unwrap();
         let list = Arc::new(Catalogues {
             file: dir.join("lightroom-catalogues.json"),
             kept: Mutex::new(HashMap::new()),

@@ -299,7 +299,7 @@ fn paths_outside_the_library_are_refused_and_the_setting_is_named() {
         assert!(text(&r).contains("AMB_MCP_ANY_PATH"), "{r}");
     }
     // Once the folder is a library folder, its photos are there to use.
-    let file = config.join("org.ambrotype.editor/library-folders.json");
+    let file = launch::editor_dir(&config).join("library-folders.json");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(
         &file,

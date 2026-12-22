@@ -345,6 +345,7 @@ pub fn export_many(
             settings.format.extension(),
             &mut taken,
             true,
+            settings.small_copy.is_some(),
         );
         let o = amb_ops::render::PhotoOptions { include_tags };
         let result = amb_ops::render::photo(p, &dest, settings, lens, &o);

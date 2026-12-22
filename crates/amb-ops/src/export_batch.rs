@@ -22,7 +22,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Instant, SystemTime};
 
-use amb_export::ExportSettings;
+use amb_export::{ExportSettings, small_path};
 use amb_library::folder;
 
 use crate::export_marker::{Made, Marker, fnv_hex, settings_hash};
@@ -182,7 +182,7 @@ pub fn plan_with_warnings(
                 &fnv_hex(&full_path(&j.source))[..SOURCE_HASH_LEN]
             );
         }
-        j.out = unique_name(&dir, &stem, ext, &mut taken, false);
+        j.out = unique_name(&dir, &stem, ext, &mut taken, false, false);
     }
     Ok((jobs, warnings))
 }
@@ -197,7 +197,7 @@ fn clash_key(out: &Path) -> String {
 }
 
 /// The photo's full path as text, however it was spelled.
-fn full_path(p: &Path) -> String {
+pub(crate) fn full_path(p: &Path) -> String {
     canonical(p)
         .unwrap_or_else(|| p.to_path_buf())
         .to_string_lossy()
@@ -207,13 +207,15 @@ fn full_path(p: &Path) -> String {
 /// `dir/<stem>.<ext>`, or `<stem>-2.<ext>`, `-3`, … when that name is
 /// taken: by an earlier one of this batch (`taken`, compared without
 /// case, so names stay apart on a Mac or Windows too) or, with
-/// `on_disk`, by a file that is already there.
+/// `on_disk`, by a file that is already there. With `small`, the smaller
+/// copy's name beside it ([`small_path`]) has to be free too.
 pub fn unique_name(
     dir: &Path,
     stem: &str,
     ext: &str,
     taken: &mut HashSet<String>,
     on_disk: bool,
+    small: bool,
 ) -> PathBuf {
     let mut n = 1;
     loop {
@@ -223,9 +225,10 @@ pub fn unique_name(
             format!("{stem}-{n}.{ext}")
         };
         let p = dir.join(name);
-        let key = p.to_string_lossy().to_lowercase();
-        if !taken.contains(&key) && !(on_disk && p.exists()) {
-            taken.insert(key);
+        let copy = small.then(|| small_path(&p));
+        let mut files = std::iter::once(&p).chain(&copy);
+        if files.all(|f| !taken.contains(&clash_key(f)) && !(on_disk && f.exists())) {
+            taken.extend(std::iter::once(&p).chain(&copy).map(|f| clash_key(f)));
             return p;
         }
         n += 1;
@@ -417,11 +420,11 @@ impl Batch {
         let stem = out.file_stem().unwrap_or_default().to_string_lossy();
         let ext = out.extension().unwrap_or_default().to_string_lossy();
         let mut taken = self.taken.lock().unwrap_or_else(|e| e.into_inner());
-        unique_name(dir, &stem, &ext, &mut taken, true)
+        unique_name(dir, &stem, &ext, &mut taken, true, false)
     }
 }
 
-fn file_name(p: &Path) -> String {
+pub(crate) fn file_name(p: &Path) -> String {
     p.file_name()
         .unwrap_or_default()
         .to_string_lossy()
@@ -500,17 +503,27 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut taken = HashSet::new();
         assert_eq!(
-            unique_name(&dir, "x", "jpg", &mut taken, false),
+            unique_name(&dir, "x", "jpg", &mut taken, false, false),
             dir.join("x.jpg")
         );
         assert_eq!(
-            unique_name(&dir, "X", "jpg", &mut taken, false),
+            unique_name(&dir, "X", "jpg", &mut taken, false, false),
             dir.join("X-2.jpg")
         );
         std::fs::write(dir.join("y.jpg"), "x").unwrap();
         assert_eq!(
-            unique_name(&dir, "y", "jpg", &mut taken, true),
+            unique_name(&dir, "y", "jpg", &mut taken, true, false),
             dir.join("y-2.jpg")
+        );
+        // The smaller copy's name counts too: taken, or on the disk.
+        std::fs::write(dir.join("z-small.jpg"), b"a photo").unwrap();
+        assert_eq!(
+            unique_name(&dir, "z", "jpg", &mut taken, true, true),
+            dir.join("z-2.jpg")
+        );
+        assert_eq!(
+            unique_name(&dir, "z-2-small", "jpg", &mut taken, false, false),
+            dir.join("z-2-small-2.jpg")
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

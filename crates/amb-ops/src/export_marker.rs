@@ -3,11 +3,16 @@
 //! "Skip existing" trusts a file only when this says it came from the same
 //! source with the same export settings; a file that is there for any other
 //! reason is never written over (the new export takes another name).
+//! [`OutFolder`] names the files of Convert and of `amb render --out-dir`
+//! by the same record.
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
-use amb_export::ExportSettings;
+use amb_export::{ExportSettings, small_path};
+
+use crate::export_batch::{file_name, full_path};
 
 /// File name of the marker, in each folder the export writes into.
 pub(crate) const MARKER: &str = ".amb-export.json";
@@ -55,6 +60,159 @@ impl Marker {
 
     pub fn record(&mut self, file: String, made: Made) {
         self.files.insert(file, made);
+    }
+}
+
+/// The marker is saved at most this often during a run: a killed run loses
+/// little, and a run of 10,000 photos doesn't write it 10,000 times.
+const SAVE_EVERY: Duration = Duration::from_secs(2);
+
+/// Where [`OutFolder::place`] puts a photo's file.
+#[derive(Debug, PartialEq)]
+pub enum Place {
+    /// This photo made the file there with these settings.
+    Done(PathBuf),
+    Write(PathBuf),
+}
+
+/// One output folder during a run: its marker and the names in use.
+pub struct OutFolder {
+    dir: PathBuf,
+    marker: Marker,
+    /// Names given out in this run, lower-cased.
+    taken: HashSet<String>,
+    /// The run's own photos, which no output may replace.
+    sources: HashSet<String>,
+    saved: Option<Instant>,
+    dirty: bool,
+}
+
+impl OutFolder {
+    pub fn open<'a>(dir: &Path, sources: impl IntoIterator<Item = &'a Path>) -> OutFolder {
+        OutFolder {
+            dir: dir.to_path_buf(),
+            marker: Marker::load(dir),
+            taken: HashSet::new(),
+            // A virtual copy's photo is a source too.
+            sources: (sources.into_iter())
+                .flat_map(|p| [full_path(p), full_path(&amb_engine::source_path(p))])
+                .collect(),
+            saved: None,
+            dirty: false,
+        }
+    }
+
+    /// The file for `source`: its own earlier one (with `replace_own`, to be
+    /// written over, whatever its settings; else done, if the settings are
+    /// these), or the first of `stem`, `stem-2`, … that nothing is on. A
+    /// file this photo didn't make is never written over. With `small`, the
+    /// smaller copy beside it ([`small_path`]) has to be as free.
+    pub fn place(
+        &mut self,
+        source: &Path,
+        stem: &str,
+        ext: &str,
+        settings: &str,
+        replace_own: bool,
+        small: bool,
+    ) -> Place {
+        let source = full_path(source);
+        // Its own file first: a name before it may have become free.
+        let mut own: Vec<(u64, &String)> = (self.marker.files.iter())
+            .filter(|(_, m)| m.source == source && (replace_own || m.settings == settings))
+            .filter_map(|(name, _)| Some((number(name, stem, ext)?, name)))
+            .collect();
+        own.sort();
+        let own = (own.into_iter())
+            .map(|(_, name)| self.dir.join(name))
+            .find(|p| p.exists() && self.free(p) && (!small || self.small_free(p, &source)));
+        if let Some(out) = own {
+            self.take(&out, small);
+            return if replace_own {
+                Place::Write(out)
+            } else {
+                Place::Done(out)
+            };
+        }
+        let mut n = 1;
+        loop {
+            let out = self.dir.join(match n {
+                1 => format!("{stem}.{ext}"),
+                _ => format!("{stem}-{n}.{ext}"),
+            });
+            if !out.exists() && self.free(&out) && (!small || self.small_free(&out, &source)) {
+                self.take(&out, small);
+                return Place::Write(out);
+            }
+            n += 1;
+        }
+    }
+
+    /// Not taken in this run, and not one of the run's photos.
+    fn free(&self, out: &Path) -> bool {
+        !self.taken.contains(&key(out)) && !self.sources.contains(&full_path(out))
+    }
+
+    /// The smaller copy beside `out` is free too: nothing there, or this
+    /// photo's own.
+    fn small_free(&self, out: &Path, source: &str) -> bool {
+        let small = small_path(out);
+        let own =
+            || (self.marker.files.get(&file_name(&small))).is_some_and(|m| m.source == source);
+        self.free(&small) && (!small.exists() || own())
+    }
+
+    fn take(&mut self, out: &Path, small: bool) {
+        self.taken.insert(key(out));
+        if small {
+            self.taken.insert(key(&small_path(out)));
+        }
+    }
+
+    /// Note that `out`, and with `small` its smaller copy, was written from
+    /// `source`.
+    pub fn made(&mut self, out: &Path, source: &Path, settings: &str, small: bool) {
+        let made = Made {
+            source: full_path(source),
+            settings: settings.into(),
+        };
+        if small {
+            self.marker
+                .record(file_name(&small_path(out)), made.clone());
+        }
+        self.marker.record(file_name(out), made);
+        self.dirty = true;
+        if self.saved.is_none_or(|t| t.elapsed() >= SAVE_EVERY) {
+            // A failure leaves it dirty: `save` tries again and says it.
+            let _ = self.save();
+        }
+    }
+
+    /// Write the marker if it changed.
+    pub fn save(&mut self) -> Result<(), String> {
+        if self.dirty {
+            self.saved = Some(Instant::now());
+            (self.marker.save(&self.dir))
+                .map_err(|e| format!("could not note what was exported: {e}"))?;
+            self.dirty = false;
+        }
+        Ok(())
+    }
+}
+
+fn key(out: &Path) -> String {
+    out.to_string_lossy().to_lowercase()
+}
+
+/// Which of `stem.ext` (1), `stem-2.ext`, … `name` is.
+fn number(name: &str, stem: &str, ext: &str) -> Option<u64> {
+    let rest = name
+        .strip_prefix(stem)?
+        .strip_suffix(ext)?
+        .strip_suffix('.')?;
+    match rest.strip_prefix('-') {
+        Some(n) => n.parse().ok(),
+        None => rest.is_empty().then_some(1),
     }
 }
 

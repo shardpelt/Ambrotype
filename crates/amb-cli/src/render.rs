@@ -382,7 +382,8 @@ pub(crate) fn render_many(
         amb_library::import::check_template(t)?;
     }
     let mut failed = Vec::new();
-    let mut taken = std::collections::HashSet::new();
+    let small = options.contains_key("--small-copy");
+    let mut folder = amb_ops::OutFolder::open(dir, inputs.iter().map(Path::new));
     for (i, input) in inputs.iter().enumerate() {
         let input = Path::new(input);
         let stem = match template {
@@ -393,8 +394,11 @@ pub(crate) fn render_many(
                 .unwrap_or("photo")
                 .to_string(),
         };
-        // Two photos with one name (a template without {name} or {seq}) both stay.
-        let out = amb_ops::export_batch::unique_name(dir, &stem, ext, &mut taken, false);
+        // Two photos with one name both stay, and only this photo's own
+        // earlier export is replaced. The settings noted are never the same
+        // as a batch export's or a conversion's: neither takes this as done.
+        let (amb_ops::Place::Write(out) | amb_ops::Place::Done(out)) =
+            folder.place(input, &stem, ext, "render", true, small);
         print!("[{}/{}] ", i + 1, inputs.len());
         let result = render(
             input,
@@ -406,10 +410,16 @@ pub(crate) fn render_many(
             options,
         );
         // One bad file doesn't stop the batch.
-        if let Err(e) = result {
-            println!("failed: {e}");
-            failed.push(input.display().to_string());
+        match result {
+            Ok(()) => folder.made(&out, input, "render", small),
+            Err(e) => {
+                println!("failed: {e}");
+                failed.push(input.display().to_string());
+            }
         }
+    }
+    if let Err(w) = folder.save() {
+        println!("warning: {w}");
     }
     if failed.is_empty() {
         Ok(())

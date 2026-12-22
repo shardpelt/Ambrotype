@@ -77,6 +77,48 @@ fn a_batch_names_each_photo_once() {
 }
 
 #[test]
+fn a_batch_never_replaces_a_photo_it_did_not_make() {
+    let work = Work::new("outdir");
+    for d in ["a", "b"] {
+        std::fs::create_dir_all(work.dir.join(d)).unwrap();
+        work.amb(&["render", "a.dng", &format!("{d}/X.jpg")]);
+    }
+    let bytes = |f: &str| std::fs::read(work.dir.join(f)).unwrap();
+    let original = bytes("b/X.jpg");
+    work.amb(&["render", "a/X.jpg", "b/X.jpg", "--out-dir", "b"]);
+    assert_eq!(bytes("b/X.jpg"), original);
+    assert!(work.dir.join("b/X-2.jpg").exists());
+    assert!(work.dir.join("b/X-3.jpg").exists());
+    std::fs::remove_file(work.dir.join("b/X-2.jpg")).unwrap();
+    std::fs::remove_file(work.dir.join("b/X-3.jpg")).unwrap();
+    // Again and again: its own export is replaced, the photo never.
+    for _ in 0..2 {
+        work.amb(&["render", "a/X.jpg", "--out-dir", "b"]);
+        assert_eq!(bytes("b/X.jpg"), original);
+        assert!(work.dir.join("b/X-2.jpg").exists());
+        assert!(!work.dir.join("b/X-3.jpg").exists());
+    }
+    // A photo that has a smaller copy's name is not replaced by one.
+    std::fs::create_dir_all(work.dir.join("c")).unwrap();
+    std::fs::write(work.dir.join("c/a-small.jpg"), &original).unwrap();
+    let small = [
+        "render",
+        "a.dng",
+        "c/a-small.jpg",
+        "--out-dir",
+        "c",
+        "--small-copy",
+        "1M",
+    ];
+    for _ in 0..2 {
+        work.amb(&small);
+        assert_eq!(bytes("c/a-small.jpg"), original);
+        assert!(work.dir.join("c/a-2-small.jpg").exists());
+        assert!(!work.dir.join("c/a-3.jpg").exists());
+    }
+}
+
+#[test]
 fn export_options_shape_the_file() {
     let work = Work::new("options");
     work.amb(&["render", "a.dng", "edge.jpg", "--long-edge", "400"]);

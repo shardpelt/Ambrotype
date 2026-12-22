@@ -30,6 +30,8 @@ USAGE:
     amb render <RAW>... --out-dir DIR [--format jpeg|...] [--name TEMPLATE] [same options]
                                             The same for many raws (e.g. a folder: photos/*.NEF), with the
                                             same preset and export options; one failure doesn't stop the rest.
+                                            Again into the same folder replaces that photo's own earlier
+                                            file; any other file there is kept (-2, -3, ...).
                                             --name names the files as Import does: {name} {yyyy} {mm} {dd}
                                             {hh} {min} {ss} {seq} {camera}, e.g. trip_{seq}
     amb render <PHOTO|DIR>... --out-dir DIR [--recursive] [--flat] [--skip-existing] [--dry-run] [--json]
@@ -87,7 +89,8 @@ USAGE:
                                             to it); auto, each photo's Auto tone and white balance; like:PHOTO,
                                             each matched to the look of one you edited. Auto and like keep
                                             their settings in the raws' sidecars (not with --no-edits).
-                                            JPEGs already there are kept, so a stopped run carries on.
+                                            A photo converted already the same way is left out, so a stopped
+                                            run carries on; any other file there is kept (-2, -3, ...)
                                             --best-of-bursts converts only the best photo of each burst
     amb replay <PHOTO> --out REPLAY.mp4 [--long-edge N] [--no-captions] [--json]
                                             Edit Replay: a short video of the photo's edit from its History,

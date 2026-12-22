@@ -90,14 +90,20 @@ fn raws_convert_to_jpegs_and_a_second_run_carries_on() {
         dir.join("card/a.xmp").exists(),
         "Auto's settings kept with the raw"
     );
-    let again = amb(&[
+    let again = amb(&["convert", "card", "--to", "jpegs", "--long-edge", "300"]);
+    assert!(again.contains("2 already there"), "{again}");
+    // Another look: new files beside the first ones.
+    let like = [
         "convert",
         "card",
         "--to",
         "jpegs",
         "--look",
         "like:card/b.dng",
-    ]);
-    assert!(again.contains("2 already there"), "{again}");
+    ];
+    let other = amb(&like);
+    assert!(other.starts_with("2 written"), "{other}");
+    assert!(dir.join("jpegs/a-2.jpg").exists() && dir.join("jpegs/b-2.jpg").exists());
+    assert!(amb(&like).contains("2 already there"));
     let _ = std::fs::remove_dir_all(&dir);
 }

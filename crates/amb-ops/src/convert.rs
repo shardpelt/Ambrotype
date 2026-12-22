@@ -12,8 +12,10 @@
 //!
 //! Auto, Like and Style write their settings into each raw's sidecar too, so a
 //! photo can be changed and exported again. A photo the user edited already
-//! keeps that edit with Camera and Auto. A JPEG already there is left
-//! alone, so a stopped run carries on where it was.
+//! keeps that edit with Camera and Auto. A photo whose JPEG this conversion
+//! made already (`.amb-export.json` in the folder says which) is left out,
+//! so a stopped run carries on where it was; any other file is never
+//! written over.
 //!
 //! Photos are developed on the GPU when there is one ([`amb_gpu::full`]),
 //! and a few at a time, so one is read while another is developed and a
@@ -27,6 +29,8 @@ use amb_engine::matching::{self, LookStats, MatchOptions};
 use amb_engine::pipeline;
 
 use amb_library::look;
+
+use crate::export_marker::{OutFolder, Place, fnv_hex};
 
 /// The camera's own JPEG is used as it is when it is (about) full size:
 /// from this long side up, and at least `FULL_SIZE` of the raw's. A smaller
@@ -68,7 +72,7 @@ impl Look {
 #[derive(Debug, Default, serde::Serialize)]
 pub struct Converted {
     pub written: Vec<PathBuf>,
-    /// Photos whose JPEG was there already.
+    /// Photos whose JPEG this conversion had made already.
     pub skipped: usize,
     /// Photos given the camera's own JPEG as it is.
     pub camera_jpegs: usize,
@@ -120,16 +124,23 @@ pub fn convert(
         gpu,
     };
     let ext = export.format.extension();
-    // Names are planned up front, so two photos with one name (`a/DSC_0001`
-    // and `b/DSC_0001`) get `-2`, the same on every run for the same list.
-    let mut taken = std::collections::HashSet::new();
-    let names: Vec<PathBuf> = photos
+    // Names are planned up front. Which file is which photo's is in the
+    // folder's marker, so neither the list nor its order matters.
+    let like = match look {
+        Look::Like(reference) => crate::export_batch::full_path(reference),
+        _ => format!("{look:?}"),
+    };
+    let settings = fnv_hex(&format!("{export:?} {like} {edits}"));
+    let small = export.small_copy.is_some();
+    let mut folder = OutFolder::open(out_dir, photos.iter().map(PathBuf::as_path));
+    let names: Vec<Place> = photos
         .iter()
         .map(|photo| {
             let stem = photo.file_stem().unwrap_or_default().to_string_lossy();
-            crate::export_batch::unique_name(out_dir, &stem, ext, &mut taken, false)
+            folder.place(photo, &stem, ext, &settings, false, small)
         })
         .collect();
+    let folder = Mutex::new(folder);
     let next = AtomicUsize::new(0);
     let finished = AtomicUsize::new(0);
     let results = Mutex::new(vec![None; photos.len()]);
@@ -139,14 +150,16 @@ pub fn convert(
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(photo) = photos.get(i) else { break };
-                    let out = names[i].clone();
-                    let result = if out.exists() {
-                        Outcome::Skipped
-                    } else {
-                        match crate::guard::run(|| job.one(photo, &out)) {
-                            Ok(camera_jpeg) => Outcome::Written(out, camera_jpeg),
+                    let result = match &names[i] {
+                        Place::Done(_) => Outcome::Skipped,
+                        Place::Write(out) => match crate::guard::run(|| job.one(photo, out)) {
+                            Ok(camera_jpeg) => {
+                                let mut folder = folder.lock().unwrap_or_else(|e| e.into_inner());
+                                folder.made(out, photo, &settings, small);
+                                Outcome::Written(out.clone(), camera_jpeg)
+                            }
                             Err(e) => Outcome::Failed(format!("{}: {e}", photo.display())),
-                        }
+                        },
                     };
                     results.lock().expect("results")[i] = Some(result);
                     progress(finished.fetch_add(1, Ordering::Relaxed) + 1, photos.len());
@@ -176,6 +189,8 @@ pub fn convert(
             Outcome::Failed(e) => done.errors.push(e),
         }
     }
+    let mut folder = folder.into_inner().unwrap_or_else(|e| e.into_inner());
+    done.warnings.extend(folder.save().err());
     done.developed = amb_gpu::full::last_where();
     done
 }
@@ -485,6 +500,48 @@ mod tests {
         // The same list again finds both names taken.
         let again = run();
         assert_eq!((again.skipped, again.written.len()), (2, 0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_is_done_only_for_the_photo_that_made_it() {
+        let dir = std::env::temp_dir().join(format!("amb-ops-convown-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+        let [a, b, c] = ["a", "b", "c"].map(|d| {
+            std::fs::create_dir_all(dir.join(d)).unwrap();
+            let p = dir.join(d).join("X.dng");
+            amb_testkit::dng::write(&p, &img, &Default::default()).unwrap();
+            p
+        });
+        let out = dir.join("out");
+        let mut export = amb_export::ExportSettings::new(amb_export::Format::Jpeg);
+        let run = |photos: &[&PathBuf], export: &amb_export::ExportSettings| {
+            let photos: Vec<PathBuf> = photos.iter().map(|p| (*p).clone()).collect();
+            let done = convert(&photos, &Look::Auto, export, &out, false, None, &|_, _| {});
+            assert!(done.errors.is_empty(), "{:?}", done.errors);
+            (done.written, done.skipped)
+        };
+        assert_eq!(run(&[&a], &export), (vec![out.join("X.jpg")], 0));
+        assert_eq!(run(&[&b], &export), (vec![out.join("X-2.jpg")], 0));
+        assert_eq!(run(&[&a, &b], &export), (vec![], 2));
+        assert_eq!(run(&[&b, &a], &export), (vec![], 2));
+        // b's own file is found further along, also with X.jpg gone.
+        std::fs::remove_file(out.join("X.jpg")).unwrap();
+        assert_eq!(run(&[&b], &export), (vec![], 1));
+        assert_eq!(run(&[&a], &export), (vec![out.join("X.jpg")], 0));
+        // Another program's file is kept, and isn't taken for done.
+        std::fs::write(out.join("X-3.jpg"), b"mine").unwrap();
+        assert_eq!(run(&[&c], &export), (vec![out.join("X-4.jpg")], 0));
+        assert_eq!(std::fs::read(out.join("X-3.jpg")).unwrap(), b"mine");
+        // A file with no record (a run cut off) isn't done either.
+        std::fs::remove_file(out.join(crate::export_marker::MARKER)).unwrap();
+        assert_eq!(run(&[&c], &export), (vec![out.join("X-5.jpg")], 0));
+        // Another quality: a new file, the old one untouched.
+        let old = std::fs::read(out.join("X-5.jpg")).unwrap();
+        export.quality = 50;
+        assert_eq!(run(&[&c], &export), (vec![out.join("X-6.jpg")], 0));
+        assert_eq!(std::fs::read(out.join("X-5.jpg")).unwrap(), old);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

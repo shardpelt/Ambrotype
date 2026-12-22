@@ -61,7 +61,7 @@ midtone cast a* +9.8 b* +10.2 (warm, magenta); chroma 32
 
 `amb contact PHOTO|DIR... --out sheet.jpg [--style film|plain] [--columns N] [--paper a4|letter|8x10] [--title T]` makes contact sheets at 300 dpi.
 
-`amb convert PHOTO|DIR... --to FOLDER [--look camera|auto|like:PHOTO] [--no-edits] [--best-of-bursts]` turns raws into JPEGs: camera (default) is what the camera would have saved, auto is each photo's Auto, like:PHOTO matches all to one edited photo. Auto and like keep their settings in the raws' sidecars. `--best-of-bursts` converts only the best of each burst (as `amb duplicates` ranks them).
+`amb convert PHOTO|DIR... --to FOLDER [--look camera|auto|like:PHOTO] [--no-edits] [--best-of-bursts]` turns raws into JPEGs: camera (default) is what the camera would have saved, auto is each photo's Auto, like:PHOTO matches all to one edited photo. Auto and like keep their settings in the raws' sidecars. `--best-of-bursts` converts only the best of each burst (as `amb duplicates` ranks them). Converting again into the same folder leaves out the photos converted the same way already; another look, size or quality gives new files (`-2`, `-3`), and no file there is written over.
 
 `amb replay PHOTO --out replay.mp4 [--long-edge N] [--no-captions]` writes Edit Replay: a short AV1 MP4 of the photo's edit from its History, each step easing in and named.
 

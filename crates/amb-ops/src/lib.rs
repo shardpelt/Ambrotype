@@ -11,6 +11,7 @@ pub mod denoise;
 pub mod dust;
 pub mod export_batch;
 mod export_marker;
+pub use export_marker::{OutFolder, Place};
 pub mod flat_field;
 pub mod frames;
 mod guard;

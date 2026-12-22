@@ -496,3 +496,18 @@ fn a_foreign_attribute_with_an_unknown_entity_is_kept() {
         [("photoshop:Credit".to_string(), "&copy; Ann".to_string())]
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_linked_sidecar_stays_a_link() {
+    let dir = std::env::temp_dir().join(format!("amb-linked-xmp-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (real, link) = (dir.join("real.xmp"), dir.join("a.xmp"));
+    std::fs::write(&real, "old").unwrap();
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    write_atomic(&link, "new").unwrap();
+    assert!(link.is_symlink());
+    assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+    let _ = std::fs::remove_dir_all(&dir);
+}

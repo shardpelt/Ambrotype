@@ -996,11 +996,11 @@ fn colour_nr_adapts_to_the_noise_level() {
     // Clean frame: the default keeps most of the colour texture.
     let clean = colour_texture(w, h, 0.03, 0.002);
     let out = denoise(&clean, NoiseReduction::default());
-    let (before, after) = (
+    let (textured, after) = (
         chroma_noise(&clean, texture.0.clone(), texture.1.clone()),
         chroma_noise(&out, texture.0.clone(), texture.1.clone()),
     );
-    assert!(after > 0.7 * before, "clean texture {before} → {after}");
+    assert!(after > 0.7 * textured, "clean texture {textured} → {after}");
     // Noisy frame (noise as strong as the texture): the noise goes.
     let noisy = colour_texture(w, h, 0.03, 0.03);
     let out = denoise(&noisy, NoiseReduction::default());
@@ -1018,7 +1018,7 @@ fn colour_nr_adapts_to_the_noise_level() {
         },
     );
     let left = chroma_noise(&bled, texture.0, texture.1);
-    assert!(left < 0.5 * before, "Detail 0 keeps {left} of {before}");
+    assert!(left < 0.5 * textured, "Detail 0 keeps {left} of {textured}");
 }
 
 #[test]

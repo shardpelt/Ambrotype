@@ -414,17 +414,13 @@ mod tests {
         let (dir, photos) = folder_with_copies("copies-in", 3);
         let mut got = copies_in(&dir, &photos);
         got.sort();
-        let mut want: Vec<_> = std::fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .filter_map(|e| {
-                let p = e.path();
-                let (photo, n) = amb_engine::virtual_copy_of(&p)?;
-                Some((p, photo, n))
+        let want: Vec<_> = (0..3)
+            .flat_map(|i| [(i, 2), (i, 3)])
+            .map(|(i, n)| {
+                let copy = dir.join(format!("IMG_{i}.copy-{n}.xmp"));
+                (copy, dir.join(format!("IMG_{i}.NEF")), n)
             })
             .collect();
-        want.sort();
-        assert_eq!(got.len(), 6);
         assert_eq!(got, want);
         let _ = std::fs::remove_dir_all(&dir);
     }

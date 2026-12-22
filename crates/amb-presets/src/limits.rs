@@ -49,8 +49,9 @@ pub const MAX_SPOTS: usize = 1_000;
 pub const MAX_RED_EYES: usize = 500;
 
 /// Largest `.cube` colour table read from a path a sidecar names. The
-/// largest table we read (a 129-point cube) is about 40 MB of text.
-pub const MAX_LUT_BYTES: u64 = 64 << 20;
+/// largest table we read (a 129-point cube) has 2,146,689 lines of about 27
+/// bytes with six decimals (58 MB), 39 with ten (84 MB).
+pub const MAX_LUT_BYTES: u64 = 128 << 20;
 
 /// Largest preset or sidecar file read (they are short settings lists).
 pub const MAX_PRESET_BYTES: u64 = 4 << 20;

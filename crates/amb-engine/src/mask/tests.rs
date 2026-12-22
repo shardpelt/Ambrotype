@@ -931,11 +931,11 @@ fn a_polygon_of_one_point_or_outside_the_frame_selects_nothing() {
             assert!(a.iter().all(|v| *v == 0.0), "{points} feather {feather}");
         }
     }
-    // All points equal: a hard outline has no inside; a soft one is the
-    // soft edge round a point, never more than half.
+    // All points equal: no inside, so no soft edge round it.
     let point = "0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5";
-    assert!(alpha(point, "0").iter().all(|v| *v == 0.0));
-    assert!(alpha(point, "0.2").iter().all(|v| (0.0..=0.5).contains(v)));
+    for feather in ["0", "0.2"] {
+        assert!(alpha(point, feather).iter().all(|v| *v == 0.0), "{feather}");
+    }
 }
 
 #[test]

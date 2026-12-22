@@ -81,6 +81,9 @@ const SIMILAR_WITHIN: i64 = 24 * 3600;
 /// A fingerprint whose rows differ by at most this many of its 64 bits is a
 /// smooth gradient's (see [`plain`]).
 const PLAIN_BITS: u32 = 4;
+/// Two plain frames whose grey values spread within this share of each other
+/// may be one picture saved twice; a smaller copy moves it by about 1 %.
+const SAME_SPREAD: f32 = 0.05;
 
 /// The groups among `photos`, in time order. `progress(done, total)` is
 /// called as files are measured.
@@ -219,13 +222,16 @@ fn group(
             .and_then(crate::gpx::local_seconds)
     };
     // Close in time, or shot into one folder. Plain frames only when close
-    // in time: every sky or wall in a camera roll looks like the others.
-    let near = |a: usize, b: usize| match (time(a), time(b)) {
-        (Some(ta), Some(tb)) if (tb - ta).abs() <= SIMILAR_WITHIN => true,
-        _ => {
-            photos[a].parent() == photos[b].parent()
-                && ![a, b].iter().any(|&i| prints[i].dhash.is_some_and(plain))
+    // in time (every sky or wall in a camera roll looks like the others) or,
+    // when a date is missing, about the same picture: a re-save without one.
+    let near = |a: usize, b: usize| {
+        let apart = time(a).zip(time(b)).map(|(ta, tb)| (tb - ta).abs());
+        if apart.is_some_and(|d| d <= SIMILAR_WITHIN) {
+            return true;
         }
+        photos[a].parent() == photos[b].parent()
+            && (![a, b].iter().any(|&i| prints[i].dhash.is_some_and(plain))
+                || apart.is_none() && same_spread(&prints[a], &prints[b]))
     };
     let mut order: Vec<usize> = (0..n).filter(|&i| !copy[i]).collect();
     order.sort_by_cached_key(|&i| (time(i).unwrap_or(i64::MAX), photos[i].clone()));
@@ -423,6 +429,13 @@ fn plain(dhash: u64) -> bool {
         })
         .sum();
     differ <= PLAIN_BITS
+}
+
+/// Whether two pictures' grey values spread about the same (not, when it was
+/// never measured).
+fn same_spread(a: &Print, b: &Print) -> bool {
+    let both = a.variance.zip(b.variance);
+    both.is_some_and(|(x, y)| (x - y).abs() <= SAME_SPREAD * x.max(y))
 }
 
 /// A JPEG (such as a cached thumbnail) as a picture.
@@ -854,6 +867,26 @@ mod tests {
             Options::default(),
         );
         assert_eq!(groups.len(), 1, "{groups:?}");
+        // A re-save that lost its date is still the same picture; another
+        // sky without one isn't.
+        let undated = Record {
+            shot: Default::default(),
+            ..record("2026-01-05 10:00:00", 0)
+        };
+        let small = image::imageops::thumbnail(&pictures[0], 128, 85);
+        let resaved = Print {
+            dhash: Some(dhash(&small)),
+            sharpness: Some(sharpness(&small)),
+            variance: Some(grey_variance(&small)),
+            ..Default::default()
+        };
+        let three = [prints[0].clone(), resaved, prints[1].clone()];
+        for first in [&records[0], &undated] {
+            let records = [first.clone(), undated.clone(), undated.clone()];
+            let groups = group(&photos[..3], &records, &three, &[1; 3], Options::default());
+            assert_eq!(groups.len(), 1, "{groups:?}");
+            assert_eq!(groups[0].photos.len(), 2, "{groups:?}");
+        }
         // A picture with things in it isn't plain.
         let chart = image::GrayImage::from_fn(60, 40, |x, y| {
             let c = amb_testkit::patterns::COLORCHECKER_SRGB8[((y / 10) * 6 + x / 10) as usize];

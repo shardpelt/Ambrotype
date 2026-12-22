@@ -130,7 +130,7 @@ function zoomDrag(z, host, { frame, active, box, centre }) {
     } catch { /* no such pointer: a script's */ }
   };
   host.addEventListener("pointermove", (e) => {
-    if ((z.drag || z.box) && !e.buttons) return cancel(); // released unseen
+    if ((z.drag || z.box) && e.pointerType !== "touch" && !e.buttons) return cancel(); // released unseen
     if (z.drag) {
       const dx = e.clientX - z.drag.x;
       const dy = e.clientY - z.drag.y;

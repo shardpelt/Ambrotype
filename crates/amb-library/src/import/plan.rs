@@ -27,6 +27,21 @@ pub(super) fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Whether two paths are one file on the disk, however they are spelled (a
+/// link, another case, another way to the same folder).
+pub(super) fn one_file(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b))
+            && (ma.dev(), ma.ino()) == (mb.dev(), mb.ino())
+        {
+            return true;
+        }
+    }
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
 /// The files in `dir` by size (empty when it doesn't exist yet). A
 /// half-copied leftover of a cut-off import isn't a photo that's there.
 pub(super) fn index_sizes(dir: &Path) -> BTreeMap<u64, Vec<PathBuf>> {
@@ -169,9 +184,15 @@ pub fn plan_with_unreadable(
             }
         }
         // A cut-off import may have left the photo without its JPEG or
-        // sidecar: it is not "already imported" until all its files are.
+        // sidecar: it is not "already imported" until all its files are. A
+        // photo that is itself the one there (a folder sorted into itself)
+        // stays where it is, with its files.
         let placed = |s: &&PathBuf| run::in_place(s, &target(&chosen, s));
-        if skip.is_some() && placed(&&g.main) && !g.others.iter().all(|s| placed(&s)) {
+        if skip.is_some()
+            && placed(&&g.main)
+            && !one_file(&g.main, &target(&chosen, &g.main))
+            && !g.others.iter().all(|s| placed(&s))
+        {
             skip = None;
         }
         let files: Vec<(PathBuf, PathBuf)> = sources

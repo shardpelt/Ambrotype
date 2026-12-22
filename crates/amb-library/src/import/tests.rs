@@ -424,6 +424,46 @@ fn leftovers_of_a_cut_off_import_are_cleared_and_not_taken_for_photos() {
 }
 
 #[test]
+fn a_leftover_of_a_photo_not_in_this_import_is_kept() {
+    let (root, card, lib) = small_card("leftover-other");
+    // Whole, and its original may be gone: nothing here can make it again.
+    let other = lib.join(".Z.CR2.4711.amb-import");
+    write(&other, b"raw z");
+    write(&lib.join(".A.CR2.4711.amb-import"), b"raw");
+    old(&other);
+    old(&lib.join(".A.CR2.4711.amb-import"));
+    let options = flat(|_| {});
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert_eq!(report.cleared, 1, "{report:?}");
+    assert!(other.exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn moving_a_folder_into_itself_loses_nothing() {
+    let root = temp("self");
+    let card = root.join("card");
+    write(&card.join("IMG_1.CR2"), b"the only raw");
+    write(&card.join("img_1.xmp"), b"<x/>");
+    let options = flat(|o| o.mode = ImportMode::Move);
+    let planned = plan(&card, &card, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert!(card.join("IMG_1.CR2").exists(), "{planned:?} {report:?}");
+    assert!(card.join("img_1.xmp").exists());
+    // Nor when a plan says so all the same, by another spelling.
+    let raw = card.join("IMG_1.CR2");
+    let same = vec![Planned {
+        files: vec![(raw.clone(), card.join("..").join("card").join("IMG_1.CR2"))],
+        captured: String::new(),
+        skip: None,
+    }];
+    run(&same, &options, &NO_STOP, &mut |_, _, _| {});
+    assert_eq!(std::fs::read(&raw).unwrap(), b"the only raw");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn a_stopped_import_imports_nothing_more_and_carries_on_when_run_again() {
     let (root, card, lib) = small_card("stop");
     let options = flat(|_| {});

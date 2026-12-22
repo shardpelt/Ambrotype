@@ -218,14 +218,18 @@ async function watchFlow() {
     $("busy").hidden = true;
   }
   if (!await openPath(path)) return;
+  // The replay is of the sample: with another photo open, stop without a word.
+  const shown = ui.info.path;
+  const moved = () => ui.info?.path !== shown;
   // Back to Original without lighting anything up.
   teach.quiet = true;
   try {
-    await run(Array.from({ length: ui.state?.history?.length ?? 0 }, () => ({ cmd: "undo" })));
+    await run(Array.from({ length: ui.state?.history?.length ?? 0 }, () => ({ cmd: "undo" })), null, { path: shown });
   } finally {
     teach.quiet = false;
   }
   await ghostReplay(() => {
+    if (moved()) return false;
     const label = ui.state?.redo_history?.[0];
     if (!label) return null;
     return {
@@ -233,7 +237,7 @@ async function watchFlow() {
       caption: historyLabel(label),
       apply: () => {
         teach.fromHistory = true;
-        return run([{ cmd: "redo" }]);
+        return run([{ cmd: "redo" }], null, { path: shown });
       },
     };
   });

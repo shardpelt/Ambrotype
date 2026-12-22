@@ -102,7 +102,7 @@ Paused 2026-12-01 at the owner's request; **resumed 2026-12-01** at the owner's 
 1. The rows that can lose a photo or an edit: Z1-142, Z1-143, Z1-150 to Z1-153, Z1-172, Z1-173, Z1-176. A21-5, S4-1, S5-1 (with Z1-140) and S8-9 wait for the owner ([WHATS-NEXT.md](../WHATS-NEXT.md) item 6).
 2. Z1-19 and Z1-20: a crafted raw that ends the program.
 3. The other open, reopened and partly fixed Must and Should rows: `grep -nE "\| (Must|Should) \| (open|partly|reopened|needs owner)" to-fix.md`.
-4. Cold reviews of the fixed rows that never had one, the Must rows first: COUNTMUST Must and COUNTSHOULD Should rows say `fixed` and not `reviewed`.
+4. Cold reviews of the fixed rows that never had one, the Must rows first: 74 Must and 211 Should rows say `fixed` and not `reviewed`.
 5. The open Nice rows.
 
 The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A run in one chat can use a scheduled task that wakes it every hour after a usage limit; a new chat that goes on alone sets up its own. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete that scheduled task when the run pauses or ends.

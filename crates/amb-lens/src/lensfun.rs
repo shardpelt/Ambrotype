@@ -10,7 +10,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::interp::{self, DEFAULT_DISTANCE_M, VigPoint};
-use crate::model::{Correction, Distortion, Frame, Source, Tca, Vignetting, sane};
+use crate::model::{
+    Correction, Distortion, Frame, Source, Tca, Vignetting, sane, sane_tca, sane_vignetting,
+};
 use crate::names;
 use crate::xml::Element;
 use crate::{Error, ShotInfo};
@@ -702,7 +704,13 @@ fn parse_calibration(
         cal_crop: crop_factor,
         cal_aspect: aspect_ratio,
     };
-    c.distortion.retain(|(_, d)| sane(d, &frame));
+    c.distortion.retain(|(_, d)| sane(d, &frame, aspect_ratio));
+    c.tca.retain(|(_, t)| sane_tca(t, &frame, aspect_ratio));
+    let corners = Frame::HalfDiagonal {
+        cal_crop: crop_factor,
+    };
+    c.vignetting
+        .retain(|v| sane_vignetting(&v.model, &corners, aspect_ratio));
     sort_calibration(&mut c);
     c
 }

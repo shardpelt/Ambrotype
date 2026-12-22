@@ -135,36 +135,83 @@ const MAX_COEFFICIENT: f64 = 50.0;
 const MIN_CENTRE_SCALE: f64 = 0.1;
 /// Steps along the radius at which [`sane`] checks the map rises.
 const RADIUS_STEPS: usize = 64;
-/// ACM profiles don't say the picture's shape; LCP readers assume 3:2.
-const ACM_ASPECT: f64 = 1.5;
+/// The shape taken for a calibration that doesn't say its own: 3:2.
+pub(crate) const DEFAULT_ASPECT: f64 = 1.5;
+/// The furthest [`sane_tca`] lets red or blue sit from green, as a fraction of
+/// the radius. Real lenses stay under one percent. Ours.
+const MAX_TCA_SHIFT: f64 = 0.05;
+/// The darkest [`sane_vignetting`] accepts in the inner half of the frame, as
+/// a fraction of the centre. In lensfun's data no lens is below 0.47 there;
+/// further out some fall below 0, a fisheye's past its picture. Ours.
+const MIN_INNER_FALLOFF: f64 = 0.1;
+/// The brightest it accepts anywhere: in lensfun's data 2.3 at most. Ours.
+const MAX_FALLOFF: f64 = 4.0;
 
-/// Whether a distortion sample can be used: its focal lengths and
-/// coefficients are plausible, the centre isn't flipped, and the radius map
-/// rises all the way to the frame's corner (no blank, mirrored or folded
-/// picture). Both profile readers drop a sample that fails.
-pub(crate) fn sane(d: &Distortion, f: &Frame) -> bool {
+/// The radius of the frame's furthest corner in the units of `f`, for a
+/// calibration picture `aspect` (long / short side) wide; `None` when the
+/// frame's centre or focal length is not a camera's.
+fn corner_radius(f: &Frame, aspect: f64) -> Option<f64> {
     let corner = match *f {
         Frame::HuginShortSide { cal_aspect, .. } => {
-            let a = if cal_aspect > 0.0 {
-                cal_aspect
-            } else {
-                ACM_ASPECT
-            };
+            let a = if cal_aspect > 0.0 { cal_aspect } else { aspect };
             a.hypot(1.0)
         }
         Frame::HalfDiagonal { .. } | Frame::Dng { .. } => 1.0,
         Frame::Acm { cx, cy, fx, fy, .. } => {
-            let focal_ok = [fx, fy].iter().all(|v| (MIN_FOCAL..=MAX_FOCAL).contains(v));
-            // The picture is 1 (longest side) by 1 / ACM_ASPECT, from the origin.
+            if ![fx, fy].iter().all(|v| (MIN_FOCAL..=MAX_FOCAL).contains(v)) {
+                return None;
+            }
+            // The picture is 1 (longest side) by 1 / aspect, from the origin.
             let (dx, dy) = (
                 cx.abs().max((1.0 - cx).abs()),
-                cy.abs().max((1.0 / ACM_ASPECT - cy).abs()),
+                cy.abs().max((1.0 / aspect - cy).abs()),
             );
-            if !focal_ok || !cx.is_finite() || !cy.is_finite() {
-                return false;
-            }
             (dx / fx).hypot(dy / fy)
         }
+    };
+    corner.is_finite().then_some(corner)
+}
+
+/// Whether a chromatic aberration sample can be used: red and blue stay close
+/// to green from the centre to the frame's corner.
+pub(crate) fn sane_tca(t: &Tca, f: &Frame, aspect: f64) -> bool {
+    let Some(corner) = corner_radius(f, aspect) else {
+        return false;
+    };
+    (1..=RADIUS_STEPS).all(|i| {
+        let r = corner * i as f64 / RADIUS_STEPS as f64;
+        // Along both axes: the tangential terms are not round.
+        [(r, 0.0), (0.0, r)].iter().all(|&(x, y)| {
+            t.apply(x, y)
+                .iter()
+                .all(|c| (c.0 - x).hypot(c.1 - y) <= MAX_TCA_SHIFT * r)
+        })
+    })
+}
+
+/// Whether a vignetting sample can be used: it neither blows out nor blanks
+/// the picture ([`MIN_INNER_FALLOFF`], [`MAX_FALLOFF`]).
+pub(crate) fn sane_vignetting(v: &Vignetting, f: &Frame, aspect: f64) -> bool {
+    corner_radius(f, aspect).is_some_and(|corner| {
+        (1..=RADIUS_STEPS).all(|i| {
+            let r = corner * i as f64 / RADIUS_STEPS as f64;
+            let falloff = v.falloff(r * r);
+            let inner = 2 * i <= RADIUS_STEPS;
+            falloff.is_finite()
+                && falloff <= MAX_FALLOFF
+                && (!inner || falloff >= MIN_INNER_FALLOFF)
+        })
+    })
+}
+
+/// Whether a distortion sample can be used: its focal lengths and
+/// coefficients are plausible, the centre isn't flipped, and the radius map
+/// rises all the way to the frame's corner (no blank, mirrored or folded
+/// picture). Both profile readers drop a sample that fails. `aspect` is the
+/// calibration picture's, for a frame that doesn't say it.
+pub(crate) fn sane(d: &Distortion, f: &Frame, aspect: f64) -> bool {
+    let Some(corner) = corner_radius(f, aspect) else {
+        return false;
     };
     let k: Vec<f64> = match *d {
         Distortion::Poly3 { k1 } => vec![k1],
@@ -176,7 +223,6 @@ pub(crate) fn sane(d: &Distortion, f: &Frame) -> bool {
     };
     let scale = d.centre_scale();
     if !k.iter().all(|v| v.is_finite() && v.abs() < MAX_COEFFICIENT)
-        || !corner.is_finite()
         || !scale.is_finite()
         || scale < MIN_CENTRE_SCALE
     {
@@ -576,7 +622,11 @@ impl std::fmt::Display for Distortion {
             Distortion::Acm { k } => write!(f, "acm k={}", nums(&k)),
             Distortion::Dng { k } => write!(f, "dng warp k={}", nums(&k)),
             Distortion::Knots { n, scale } => {
-                write!(f, "radius scale at {n} knots={}", nums(&scale[..n]))
+                write!(
+                    f,
+                    "radius scale at {n} knots={}",
+                    nums(&scale[..n.min(MAX_KNOTS)])
+                )
             }
         }
     }
@@ -637,13 +687,14 @@ mod tests {
 
     #[test]
     fn sane_keeps_a_real_looking_sample() {
-        assert!(sane(&Distortion::Poly3 { k1: 0.02 }, &HUGIN));
+        assert!(sane(&Distortion::Poly3 { k1: 0.02 }, &HUGIN, 1.5));
         assert!(sane(
             &Distortion::Poly5 {
                 k1: -0.05,
                 k2: 0.01
             },
-            &HUGIN
+            &HUGIN,
+            1.5
         ));
         assert!(sane(
             &Distortion::PtLens {
@@ -651,7 +702,8 @@ mod tests {
                 b: -0.03,
                 c: 0.01
             },
-            &HUGIN
+            &HUGIN,
+            1.5
         ));
         let acm = Frame::Acm {
             cx: 0.5,
@@ -664,7 +716,8 @@ mod tests {
             &Distortion::Acm {
                 k: [-0.1, 0.02, 0.0, 0.001, -0.002]
             },
-            &acm
+            &acm,
+            1.5
         ));
     }
 
@@ -680,9 +733,9 @@ mod tests {
         let k = Distortion::Acm {
             k: [-0.1, 0.02, 0.0, 0.0, 0.0],
         };
-        assert!(!sane(&k, &acm(0.0)), "blank: focal length 0");
-        assert!(!sane(&k, &acm(f64::NAN)));
-        assert!(!sane(&k, &acm(100.0)), "focal length past 20");
+        assert!(!sane(&k, &acm(0.0), 1.5), "blank: focal length 0");
+        assert!(!sane(&k, &acm(f64::NAN), 1.5));
+        assert!(!sane(&k, &acm(100.0), 1.5), "focal length past 20");
         assert!(
             !sane(
                 &Distortion::PtLens {
@@ -690,16 +743,69 @@ mod tests {
                     b: 0.6,
                     c: 0.2
                 },
-                &HUGIN
+                &HUGIN,
+                1.5
             ),
             "mirror"
         );
         assert!(
-            !sane(&Distortion::Poly5 { k1: -3.0, k2: 0.0 }, &HUGIN),
+            !sane(&Distortion::Poly5 { k1: -3.0, k2: 0.0 }, &HUGIN, 1.5),
             "fold"
         );
-        assert!(!sane(&Distortion::Poly3 { k1: 1e300 }, &HUGIN), "huge");
-        assert!(!sane(&Distortion::Poly3 { k1: f64::NAN }, &HUGIN));
+        assert!(!sane(&Distortion::Poly3 { k1: 1e300 }, &HUGIN, 1.5), "huge");
+        assert!(!sane(&Distortion::Poly3 { k1: f64::NAN }, &HUGIN, 1.5));
+    }
+
+    #[test]
+    fn an_acm_corner_is_the_calibration_pictures_own() {
+        // Folds between the corner of a 16:9 picture and that of a square one.
+        let k = Distortion::Acm {
+            k: [-0.45, 0.0, 0.0, 0.0, 0.0],
+        };
+        let frame = |h: f64| Frame::Acm {
+            cx: 0.5,
+            cy: 0.5 * h,
+            fx: 0.75,
+            fy: 0.75,
+            cal_crop: 1.0,
+        };
+        assert!(sane(&k, &frame(9.0 / 16.0), 16.0 / 9.0));
+        assert!(!sane(&k, &frame(1.0), 1.0));
+    }
+
+    #[test]
+    fn more_knots_than_there_are_still_print() {
+        let (n, scale) = (MAX_KNOTS + 4, [1.0; MAX_KNOTS]);
+        assert!(!Distortion::Knots { n, scale }.to_string().is_empty());
+    }
+
+    #[test]
+    fn a_colour_or_falloff_sample_no_lens_has_is_refused() {
+        let tca = |kr| Tca::Linear { kr, kb: 0.9995 };
+        assert!(sane_tca(&tca(1.0008), &HUGIN, 1.5));
+        for bad in [1.5, -1.0, f64::NAN, 1e300] {
+            assert!(!sane_tca(&tca(bad), &HUGIN, 1.5), "{bad}");
+        }
+        let corners = Frame::HalfDiagonal { cal_crop: 1.0 };
+        let pa = |k1| Vignetting::Pa {
+            k1,
+            k2: 0.1,
+            k3: -0.05,
+        };
+        assert!(sane_vignetting(&pa(-0.7), &corners, 1.5), "a fast prime");
+        assert!(sane_vignetting(&pa(0.02), &corners, 1.5), "measuring noise");
+        let fisheye = Vignetting::Pa {
+            k1: 3.0,
+            k2: -9.0,
+            k3: 1.0,
+        };
+        assert!(
+            sane_vignetting(&fisheye, &corners, 1.5),
+            "dark past the picture"
+        );
+        for bad in [-5.0, 9.0, f64::NAN, f64::INFINITY] {
+            assert!(!sane_vignetting(&pa(bad), &corners, 1.5), "{bad}");
+        }
     }
 
     #[test]

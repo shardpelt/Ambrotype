@@ -132,6 +132,11 @@ function renderPluginDetail() {
       ? t("Asks to: {list}. (Allowed.)", { list: p.permissions.join("; ") })
       : t("Asks to: {list}.", { list: p.permissions.join("; ") })
     : t("Asks for no permissions: it sees only the photo's settings.");
+  // A task plugin's buttons can run the editor's own commands: say which.
+  const bound = (m?.task?.tools ?? []).filter((tool) => tool.command)
+    .map((tool) => el("li", {}, el("span", { translate: "no" }, tool.label), `: ${toolCommandName(tool)}`));
+  $("plugin-commands").hidden = !bound.length;
+  $("plugin-commands").replaceChildren(t("Its buttons run these editor commands:"), el("ul", {}, ...bound));
   $("plugin-error").hidden = !p.error;
   if (p.error) lineError($("plugin-error"), p.error);
   else $("plugin-error").textContent = "";

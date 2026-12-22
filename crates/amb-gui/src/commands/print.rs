@@ -34,6 +34,27 @@ pub(crate) struct PrintRequest {
     rotate: bool,
 }
 
+/// The picked name with `.pdf`, which some Linux dialogs don't add. The dialog
+/// didn't ask about that name, so a file that has it stays.
+fn with_pdf(out: PathBuf) -> Result<PathBuf, String> {
+    if out
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+    {
+        return Ok(out);
+    }
+    let mut name = out.into_os_string();
+    name.push(".pdf");
+    let out = PathBuf::from(name);
+    if out.exists() {
+        return Err(format!(
+            "{} already exists; choose another name",
+            out.display()
+        ));
+    }
+    Ok(out)
+}
+
 /// The photos on pages in a PDF, saved where the user picks; `None` when
 /// they cancel. Progress goes to the page as "print-progress".
 #[tauri::command]
@@ -61,6 +82,7 @@ pub(crate) async fn print_pdf(
     let Some(out) = out else {
         return Ok(None);
     };
+    let out = with_pdf(out)?;
     crate::state::refuse_source_photo(&out)?;
     state.set_last_pdf(out.clone());
     let o = amb_ops::print::Options {
@@ -96,4 +118,22 @@ pub(crate) fn print_open(
     app.opener()
         .open_path(path, None::<&str>)
         .map_err(|e| format!("couldn't open it: {e}").into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picked_name_gets_pdf_and_never_a_file_that_is_there() {
+        let dir = std::env::temp_dir().join(format!("amb-print-name-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let there = dir.join("album.pdf");
+        std::fs::write(&there, b"x").unwrap();
+        // Picked by its own name, the dialog has asked.
+        assert_eq!(with_pdf(there.clone()).unwrap(), there);
+        assert_eq!(with_pdf(dir.join("a.b")).unwrap(), dir.join("a.b.pdf"));
+        assert!(with_pdf(dir.join("album")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

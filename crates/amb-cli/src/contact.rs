@@ -52,6 +52,9 @@ pub(crate) fn contact(
         export_settings(out, options)?
     };
     export.resize = amb_export::Resize::None;
+    let sources: Vec<&Path> = photos.iter().map(|p| p.as_path()).collect();
+    let files = amb_library::contact::files(photos.len(), &sheet, out);
+    amb_ops::output::refuse_own_outputs(&sources, &files, export.small_copy.is_some())?;
     let written = amb_library::contact::write(&photos, &sheet, &export, out)?;
     let pages = &written.pages;
     if json {

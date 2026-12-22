@@ -56,7 +56,9 @@ fn clamps(v: f32, lo: f32, hi: f32) -> f32 {
 pub fn demosaic(input: &[f32], width: usize, height: usize, pattern: &Pattern) -> Vec<f32> {
     assert_eq!(input.len(), width * height);
     let mut out = vec![0.0f32; width * height * 3];
-    if width < 2 * EDGE || height < 2 * EDGE {
+    // Smaller, the mirrored padding and its 3 x 3 average reach past the picture.
+    let least = PAD as usize + 2;
+    if width < least || height < least {
         border(&mut out, input, width, height, pattern, width.max(height));
         return out;
     }
@@ -256,7 +258,7 @@ impl Tile {
                 self.gmax[i] = max;
                 // Vertical red-blue pairs: hop down to the second pixel, then
                 // back up and right to the next pair.
-                match (row - sgrow) % 3 {
+                match (row - sgrow).rem_euclid(3) {
                     1 => {
                         if row < mrow - 4 {
                             row += 1;
@@ -311,9 +313,9 @@ impl Tile {
         // Red and blue for the solitary green pixels.
         let pad_rb_g = 6;
         let tsz = (TS * TS) as isize;
-        let mut row = (top - sgrow + pad_rb_g + 2) / 3 * 3 + sgrow;
+        let mut row = (top - sgrow + pad_rb_g + 2).div_euclid(3) * 3 + sgrow;
         while row < mrow - pad_rb_g {
-            let mut col = (left - sgcol + pad_rb_g + 2) / 3 * 3 + sgcol;
+            let mut col = (left - sgcol + pad_rb_g + 2).div_euclid(3) * 3 + sgcol;
             while col < mcol - pad_rb_g {
                 let mut rfx = px(0, row - top, col - left);
                 let mut hc = fc(row, col + 1, pat);
@@ -575,6 +577,16 @@ mod tests {
             .flat_map(|y| (0..w).map(move |x| (y, x)))
             .map(|(y, x)| f(x, y)[fc(y as i32, x as i32, &XTRANS)])
             .collect()
+    }
+
+    #[test]
+    fn tiny_pictures_do_not_read_outside() {
+        for (w, h) in [(12, 12), (13, 40), (40, 13), (14, 14)] {
+            let input = mosaic(w, h, |_, _| [0.4, 0.3, 0.2]);
+            for p in demosaic(&input, w, h, &XTRANS).chunks(3) {
+                assert!((p[1] - 0.3).abs() < 1e-4, "{w} x {h}: {p:?}");
+            }
+        }
     }
 
     #[test]

@@ -63,60 +63,6 @@ impl Session {
         }
     }
 
-    /// The straighten angle that levels the photo, in the crop tool's
-    /// degrees (the upright view): Upright's Level fit, which turns the
-    /// photo until its long lines near horizontal and vertical are. `None`
-    /// when it has too few of them.
-    pub fn level_angle(&mut self, lens: &LensSources) -> Option<f64> {
-        let settings = self.state.settings().clone();
-        let develop = self.develop(&settings, lens);
-        let cal = &develop.calibration;
-        let k = amb_engine::upright::analyse(
-            &self.full,
-            &develop.lens,
-            &cal.lens,
-            amb_engine::transform::UprightMode::Level,
-            &cal.upright,
-        )?;
-        // The fit turns the photo by θ counter-clockwise, as a positive
-        // CropAngle does; the upright view flips it for mirrored photos.
-        let crop = amb_engine::crop::Crop {
-            enabled: true,
-            angle: k.theta.to_degrees() * amb_engine::crop::ANGLE_SIGN,
-            ..Default::default()
-        };
-        let r = amb_export::geometry::upright_crop(
-            &crop,
-            self.full.width,
-            self.full.height,
-            self.full.metadata.orientation,
-        );
-        Some((r.angle * 100.0).round() / 100.0)
-    }
-
-    /// The photo's long straight lines for the crop tool to show and snap
-    /// to while straightening, in upright pixels (the tool's frame).
-    pub fn guide_lines(&mut self, lens: &LensSources) -> Vec<[f64; 4]> {
-        let settings = self.state.settings().clone();
-        let develop = self.develop(&settings, lens);
-        let cal = &develop.calibration;
-        let o = self.full.metadata.orientation;
-        let (uw, uh) = amb_export::geometry::oriented_size(self.full.width, self.full.height, o);
-        amb_engine::upright::guide_lines(&self.full, &develop.lens, &cal.lens, &cal.upright, 40)
-            .into_iter()
-            .map(|[x0, y0, x1, y1]| {
-                let a = amb_export::geometry::upright_fraction(o, x0, y0);
-                let b = amb_export::geometry::upright_fraction(o, x1, y1);
-                [
-                    a.0 * uw as f64,
-                    a.1 * uh as f64,
-                    b.0 * uw as f64,
-                    b.1 * uh as f64,
-                ]
-            })
-            .collect()
-    }
-
     /// The commands that set the crop to `rect` (the crop tool's Done). The
     /// whole photo with no angle turns the crop off.
     pub fn crop_commands(&self, rect: &CropRect) -> Vec<Command> {
@@ -397,47 +343,89 @@ impl Session {
             },
         ])
     }
+}
+
+/// The tools that take seconds: they work on a [`DevelopedWork`], with the
+/// session unlocked.
+impl DevelopedWork {
+    /// The straighten angle that levels the photo, in the crop tool's
+    /// degrees (the upright view): Upright's Level fit, which turns the
+    /// photo until its long lines near horizontal and vertical are. `None`
+    /// when it has too few of them.
+    pub fn level_angle(&self) -> Option<f64> {
+        let (full, develop) = (&self.work.full, &self.develop);
+        let cal = &develop.calibration;
+        let k = amb_engine::upright::analyse(
+            full,
+            &develop.lens,
+            &cal.lens,
+            amb_engine::transform::UprightMode::Level,
+            &cal.upright,
+        )?;
+        // The fit turns the photo by θ counter-clockwise, as a positive
+        // CropAngle does; the upright view flips it for mirrored photos.
+        let crop = amb_engine::crop::Crop {
+            enabled: true,
+            angle: k.theta.to_degrees() * amb_engine::crop::ANGLE_SIGN,
+            ..Default::default()
+        };
+        let r = amb_export::geometry::upright_crop(
+            &crop,
+            full.width,
+            full.height,
+            full.metadata.orientation,
+        );
+        Some((r.angle * 100.0).round() / 100.0)
+    }
+
+    /// The photo's long straight lines for the crop tool to show and snap
+    /// to while straightening, in upright pixels (the tool's frame).
+    pub fn guide_lines(&self) -> Vec<[f64; 4]> {
+        let (full, develop) = (&self.work.full, &self.develop);
+        let cal = &develop.calibration;
+        let o = full.metadata.orientation;
+        let (uw, uh) = amb_export::geometry::oriented_size(full.width, full.height, o);
+        amb_engine::upright::guide_lines(full, &develop.lens, &cal.lens, &cal.upright, 40)
+            .into_iter()
+            .map(|[x0, y0, x1, y1]| {
+                let a = amb_export::geometry::upright_fraction(o, x0, y0);
+                let b = amb_export::geometry::upright_fraction(o, x1, y1);
+                [
+                    a.0 * uw as f64,
+                    a.1 * uh as f64,
+                    b.0 * uw as f64,
+                    b.1 * uh as f64,
+                ]
+            })
+            .collect()
+    }
+
+    /// `s` as a matching render develops it: plain, but through this photo's
+    /// lens and camera profiles and Upright.
+    fn plain(&self, s: &amb_engine::matching::Settings) -> DevelopSettings {
+        let mut d = amb_engine::matching::develop_plain(s);
+        d.lens.profile = self.develop.lens.profile.clone();
+        d.camera_profile = self.develop.camera_profile.clone();
+        d.transform.upright = self.develop.transform.upright;
+        d
+    }
 
     /// Lightroom-style Auto for the photo: tone and/or white balance.
-    pub fn auto(
-        &mut self,
-        tone: bool,
-        white: bool,
-        lens: &LensSources,
-    ) -> amb_engine::matching::MatchResult {
-        use amb_engine::matching;
-        let small = raw::downscale(&self.full, amb_library::look::EDGE);
-        let base = self.state.settings().clone();
-        let base_dev = self.develop(&base, lens);
-        let develop = |s: &matching::Settings| {
-            let mut d = matching::develop_plain(s);
-            d.lens.profile = base_dev.lens.profile.clone();
-            d.camera_profile = base_dev.camera_profile.clone();
-            d.transform.upright = base_dev.transform.upright;
-            d
-        };
-        matching::auto(&small, &base, tone, white, &develop)
+    pub fn auto(&self, tone: bool, white: bool) -> amb_engine::matching::MatchResult {
+        let small = raw::downscale(&self.work.full, amb_library::look::EDGE);
+        amb_engine::matching::auto(&small, &self.work.settings, tone, white, &|s| self.plain(s))
     }
 
     /// The settings that bring the photo's look to `target`, searched on a
     /// small copy, with this photo's lens and camera profiles and Upright.
     pub fn match_look(
-        &mut self,
+        &self,
         target: &amb_engine::matching::LookStats,
-        opts: amb_engine::matching::MatchOptions,
-        lens: &LensSources,
+        opts: &amb_engine::matching::MatchOptions,
     ) -> amb_engine::matching::MatchResult {
-        use amb_engine::matching;
-        let small = raw::downscale(&self.full, amb_library::look::EDGE);
-        let base = self.state.settings().clone();
-        let base_dev = self.develop(&base, lens);
-        let develop = |s: &matching::Settings| {
-            let mut d = matching::develop_plain(s);
-            d.lens.profile = base_dev.lens.profile.clone();
-            d.camera_profile = base_dev.camera_profile.clone();
-            d.transform.upright = base_dev.transform.upright;
-            d
-        };
-        matching::solve(&small, &base, target, &opts, &develop)
+        let small = raw::downscale(&self.work.full, amb_library::look::EDGE);
+        amb_engine::matching::solve(&small, &self.work.settings, target, opts, &|s| {
+            self.plain(s)
+        })
     }
 }

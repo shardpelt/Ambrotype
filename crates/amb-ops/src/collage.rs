@@ -8,7 +8,7 @@ use amb_engine::buffer::Image;
 use amb_export::collage::{self, Canvas, Placement, Template};
 use amb_export::{ExportSettings, Format};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Develops one photo (by path) to an upright picture.
@@ -96,6 +96,17 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
     let total: usize = pages.iter().map(|p| p.iter().flatten().count()).sum();
     let stem = opts.out.file_stem().unwrap_or_default().to_string_lossy();
     let ext = opts.out.extension().unwrap_or_default().to_string_lossy();
+    let name = |i: usize| {
+        if pages.len() == 1 && !opts.always_number {
+            opts.out.clone()
+        } else {
+            opts.out
+                .with_file_name(format!("{stem}-{:03}.{ext}", i + 1))
+        }
+    };
+    let sources: Vec<&Path> = opts.photos.iter().map(Path::new).collect();
+    let files: Vec<PathBuf> = (0..pages.len()).map(name).collect();
+    crate::output::refuse_own_outputs(&sources, &files, opts.export.small_copy.is_some())?;
     let mut report = Report {
         errors: shape_errors,
         ..Report::default()
@@ -103,12 +114,7 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
     let mut done = 0;
     let stopped = || opts.stop.is_some_and(|s| s.load(Ordering::Relaxed));
     for (i, page) in pages.iter().enumerate() {
-        let file = if pages.len() == 1 && !opts.always_number {
-            opts.out.clone()
-        } else {
-            opts.out
-                .with_file_name(format!("{stem}-{:03}.{ext}", i + 1))
-        };
+        let file = files[i].clone();
         let made = (|| {
             let mut canvas = Canvas::new(template).map_err(|e| e.to_string())?;
             for (cell, photo) in page.iter().enumerate() {

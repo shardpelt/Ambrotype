@@ -351,7 +351,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
                 );
                 m.apply_defringe(out, &defringe, &cal);
                 m.apply_light(out, &cal.masks);
-                *d.lock().expect("masks") = Some(m);
+                *d.lock().unwrap_or_else(|e| e.into_inner()) = Some(m);
             }),
         });
     } else if !s.lens.defringe.is_neutral() {
@@ -565,7 +565,7 @@ fn masked(
     Step::Cpu {
         name,
         run: Box::new(move |img| {
-            if let Some(m) = drawn.lock().expect("masks").as_ref() {
+            if let Some(m) = drawn.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
                 apply(m, img);
             }
         }),

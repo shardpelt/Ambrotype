@@ -71,7 +71,7 @@ fn finds_specks_and_hairs_but_not_lines_or_grain() {
     let hair: Vec<(usize, usize)> = (0..30)
         .flat_map(|t| {
             let x = 200 + t;
-            let y = 400 + ((t as f64 / 6.0).sin() * 6.0) as usize;
+            let y = (400.0 + (t as f64 / 6.0).sin() * 6.0) as usize;
             [(x, y), (x, y + 1)]
         })
         .collect();

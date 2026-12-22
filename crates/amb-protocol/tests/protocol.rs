@@ -1371,3 +1371,49 @@ fn colour_grading_uses_lightroom_s_names_and_blending() {
     assert_eq!(num(&renamed, "SplitToningHighlightSaturation"), Some(15.0));
     assert!(renamed.get("ColorGradeHighlightSat").is_none());
 }
+
+#[test]
+fn a_long_batch_of_strokes_does_not_keep_every_mask_list() {
+    let points: Vec<[f64; 2]> = (0..100).map(|i| [i as f64 / 100.0, 0.5]).collect();
+    let stroke = |mask: Option<usize>| -> Command {
+        let mut c = json!({"cmd": "paint_mask", "points": points, "size": 0.05});
+        if let Some(m) = mask {
+            c["mask"] = json!(m);
+            c["part"] = json!(0);
+        }
+        serde_json::from_value(c).unwrap()
+    };
+    let mut cmds = vec![set("Exposure2012", json!(1)), stroke(None)];
+    cmds.extend((0..150).map(|_| stroke(Some(0))));
+    cmds.push(set("Exposure2012", json!(2)));
+
+    let mut st = DevelopState::new();
+    let outcomes = st.execute_all(&cmds).unwrap();
+    assert_eq!(outcomes.len(), cmds.len());
+    // The masks: their last value once, and at most the early ones besides.
+    let masks: Vec<_> = outcomes
+        .iter()
+        .flat_map(|o| &o.diff)
+        .filter(|c| c.name == "MaskGroupBasedCorrections")
+        .collect();
+    assert_eq!(masks.len(), 1, "every step's list was kept");
+    assert_eq!(masks[0].before, None);
+    assert_eq!(masks[0].after.as_ref(), st.get("MaskGroupBasedCorrections"));
+    // A setting changed early and late still adds up to its whole change.
+    let exposure: Vec<_> = outcomes
+        .iter()
+        .flat_map(|o| &o.diff)
+        .filter(|c| c.name == "Exposure2012")
+        .collect();
+    assert_eq!(exposure[0].before, None);
+    assert_eq!(exposure.last().unwrap().after, Some(Value::Number(2.0)));
+
+    // As one step it undoes in one, however many strokes it has.
+    let mut one = DevelopState::new();
+    one.execute_grouped("Paint", &cmds).unwrap();
+    assert_eq!(one.undo_stack().len(), 1);
+    assert_eq!(one.undo_stack()[0].label, "Paint");
+    assert_eq!(one.settings().len(), st.settings().len());
+    one.execute(&Command::Undo).unwrap();
+    assert!(one.settings().is_empty());
+}

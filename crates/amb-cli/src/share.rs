@@ -13,6 +13,7 @@ pub(crate) fn share(
     out: &Path,
     options: &BTreeMap<&str, &str>,
 ) -> Result<String, String> {
+    crate::render::refuse_own_files(photo, out)?;
     let long_edge: u32 = match options.get("--long-edge") {
         Some(v) => v.parse().map_err(|_| format!("bad --long-edge {v:?}"))?,
         None => 2048,
@@ -46,7 +47,8 @@ pub(crate) fn share(
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "Photo".into());
     let html = amb_export::compare::page(&title, &jpegs[0].0, &jpegs[1].0, w, h);
-    std::fs::write(out, &html).map_err(|e| format!("{}: {e}", out.display()))?;
+    amb_presets::files::write_atomic(out, html.as_bytes())
+        .map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(format!(
         "wrote {} ({w}x{h}, {:.1} MB)",
         out.display(),

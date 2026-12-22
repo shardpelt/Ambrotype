@@ -69,21 +69,40 @@ impl Snapshot {
     }
 }
 
+fn changes_bytes(changes: &[Change]) -> usize {
+    changes
+        .iter()
+        .map(|c| {
+            c.name.len()
+                + c.before.as_ref().map_or(0, value_bytes)
+                + c.after.as_ref().map_or(0, value_bytes)
+        })
+        .sum()
+}
+
 impl HistoryEntry {
     fn bytes(&self) -> usize {
-        let changes: usize = self
-            .changes
-            .iter()
-            .map(|c| {
-                c.name.len()
-                    + c.before.as_ref().map_or(0, value_bytes)
-                    + c.after.as_ref().map_or(0, value_bytes)
-            })
-            .sum();
         self.label.len()
-            + changes
+            + changes_bytes(&self.changes)
             + snapshots_bytes(&self.snapshots_before)
             + snapshots_bytes(&self.snapshots_after)
+    }
+
+    /// Take the step after this one in: a setting's first "before" and last
+    /// "after".
+    fn merge(&mut self, next: HistoryEntry) {
+        for c in next.changes {
+            match self.changes.iter_mut().find(|e| e.name == c.name) {
+                Some(existing) => existing.after = c.after,
+                None => self.changes.push(c),
+            }
+        }
+        if self.snapshots_before.is_none() {
+            self.snapshots_before = next.snapshots_before;
+        }
+        if next.snapshots_after.is_some() {
+            self.snapshots_after = next.snapshots_after;
+        }
     }
 
     pub(crate) fn settings_step(label: String, changes: Vec<Change>) -> Self {
@@ -101,7 +120,9 @@ impl HistoryEntry {
 pub struct Outcome {
     /// The command's label (for undo/redo: the step that was reverted or re-applied).
     pub command: String,
-    /// Settings that changed, sorted by name. Empty when nothing changed.
+    /// Settings that changed, sorted by name. Empty when nothing changed. In
+    /// a batch whose changes pass [`MAX_OUTCOME_BYTES`], a setting's change
+    /// is told once, over the whole batch, with the last command that made it.
     pub diff: Vec<Change>,
     /// Numbers pulled back into their registry range.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -152,6 +173,11 @@ const HISTORY_BUDGET: usize = 512 * 1024;
 /// [`HISTORY_BUDGET`]. Every command copies the state for a rollback, so an
 /// unbounded history made a long painting session slower with each stroke.
 pub const MAX_HISTORY_BYTES: usize = 64 * 1024 * 1024;
+
+/// Most memory (bytes, estimated as above) the changes one batch reports may
+/// hold. A brush stroke's change is the whole mask list before and after, so
+/// a thousand strokes in one batch would hold gigabytes.
+const MAX_OUTCOME_BYTES: usize = 16 * 1024 * 1024;
 
 /// A fingerprint of settings (FNV-1a over their JSON; stable across runs).
 fn fingerprint(settings: &BTreeMap<String, Value>) -> String {
@@ -400,17 +426,21 @@ impl DevelopState {
     /// Run several commands as one transaction: if any fails, the state is
     /// left exactly as it was and the error names the failing command.
     pub fn execute_all(&mut self, cmds: &[Command]) -> Result<Vec<Outcome>, Error> {
-        let outcomes = self.run_all(cmds);
+        let outcomes = self.run_all(cmds, None);
         self.trim_history();
         outcomes
     }
 
-    fn run_all(&mut self, cmds: &[Command]) -> Result<Vec<Outcome>, Error> {
+    /// The commands in turn; as one undo step called `group`, if given.
+    fn run_all(&mut self, cmds: &[Command], group: Option<&str>) -> Result<Vec<Outcome>, Error> {
         let saved = self.clone();
+        let depth = self.undo.len();
         let mut outcomes = Vec::with_capacity(cmds.len());
+        // What the outcomes hold, and the history's new steps since a trim.
+        let (mut told, mut kept) = (0, 0);
         for (i, cmd) in cmds.iter().enumerate() {
-            match self.execute_step(cmd) {
-                Ok(o) => outcomes.push(o),
+            let mut outcome = match self.execute_step(cmd) {
+                Ok(o) => o,
                 Err(e) => {
                     *self = saved;
                     return Err(Error::InCommand {
@@ -419,6 +449,33 @@ impl DevelopState {
                         source: Box::new(e),
                     });
                 }
+            };
+            let bytes = changes_bytes(&outcome.diff);
+            told += bytes;
+            kept += bytes;
+            if told > MAX_OUTCOME_BYTES {
+                tell_once(&mut outcomes, &mut outcome.diff);
+            }
+            outcomes.push(outcome);
+            if group.is_some() {
+                // Step by step, so the steps in between are never all kept.
+                if self.undo.len() > depth + 1
+                    && let Some(next) = self.undo.pop()
+                    && let Some(step) = self.undo.last_mut()
+                {
+                    step.merge(next);
+                }
+            } else if kept > MAX_OUTCOME_BYTES {
+                self.trim_history();
+                kept = 0;
+            }
+        }
+        if let (Some(label), Some(step)) = (group, self.undo.get_mut(depth)) {
+            step.label = label.to_string();
+            step.changes.retain(|c| c.before != c.after);
+            step.changes.sort_by(|a, b| a.name.cmp(&b.name));
+            if step.changes.is_empty() && step.snapshots_before == step.snapshots_after {
+                self.undo.pop();
             }
         }
         Ok(outcomes)
@@ -442,39 +499,25 @@ impl DevelopState {
                 reason: "undo/redo cannot be part of a grouped edit".into(),
             });
         }
-        let depth = self.undo.len();
-        let outcomes = self.run_all(cmds)?;
-        if self.undo.len() > depth + 1 {
-            // Merge the new steps: first "before" and last "after" per setting.
-            let steps: Vec<HistoryEntry> = self.undo.drain(depth..).collect();
-            let mut changes: Vec<Change> = Vec::new();
-            let snaps = (
-                steps.iter().find_map(|s| s.snapshots_before.clone()),
-                steps.iter().rev().find_map(|s| s.snapshots_after.clone()),
-            );
-            for step in steps {
-                for c in step.changes {
-                    match changes.iter_mut().find(|e| e.name == c.name) {
-                        Some(existing) => existing.after = c.after,
-                        None => changes.push(c),
-                    }
-                }
-            }
-            changes.retain(|c| c.before != c.after);
-            changes.sort_by(|a, b| a.name.cmp(&b.name));
-            if !changes.is_empty() || snaps.0 != snaps.1 {
-                self.undo.push(HistoryEntry {
-                    label: label.to_string(),
-                    changes,
-                    snapshots_before: snaps.0,
-                    snapshots_after: snaps.1,
-                });
-            }
-        } else if let Some(last) = self.undo.get_mut(depth) {
-            last.label = label.to_string();
-        }
+        let outcomes = self.run_all(cmds, Some(label))?;
         self.trim_history();
         Ok(outcomes)
+    }
+}
+
+/// Move what the outcomes before said of the settings in `diff` into it: each
+/// setting's change over the whole batch, told once.
+fn tell_once(before: &mut [Outcome], diff: &mut [Change]) {
+    for c in diff {
+        let mut first = None;
+        for o in before.iter_mut() {
+            if let Some(i) = o.diff.iter().position(|e| e.name == c.name) {
+                first.get_or_insert(o.diff.remove(i).before);
+            }
+        }
+        if let Some(value) = first {
+            c.before = value;
+        }
     }
 }
 

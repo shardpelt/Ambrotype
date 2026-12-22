@@ -562,5 +562,7 @@ mod tests {
         let last = img.get(img.width - 1, 500)[0];
         assert!((f64::from(first) - 2f64.powi(-14)).abs() < 1e-6);
         assert!((f64::from(last) - 1.0).abs() < 1e-6);
+        let patch = |i: u32| img.get(i % 16 * (img.width / 16), i / 16 * 128)[0];
+        assert!((1..64).all(|i| patch(i - 1) < patch(i)));
     }
 }

@@ -555,18 +555,35 @@ pub fn dab_area(radius: f64) -> f64 {
     (4.0 * radius * radius).min(1.0)
 }
 
-/// What a stroke's `Dabs` stamp in all, in frames. `radius` is the stroke's,
-/// until an `r` token changes it.
-pub fn dabs_area(tokens: &[Value], mut radius: f64) -> f64 {
-    let mut area = 0.0;
-    for t in tokens.iter().filter_map(Value::as_str) {
-        match parse_dab_token(t) {
-            Some(DabToken::Radius(r)) => radius = r,
-            Some(DabToken::Dab(..)) => area += dab_area(radius),
-            _ => {}
+/// What one stroke of dabs (x, y, radius) costs to draw, in frames: what the
+/// dabs stamp, or the box around them when that is larger. A stroke is laid
+/// over its whole box once, however little its dabs cover.
+pub fn stroke_area(dabs: impl Iterator<Item = (f64, f64, f64)>) -> f64 {
+    let mut stamped = 0.0;
+    let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+    for (x, y, r) in dabs {
+        stamped += dab_area(r);
+        for (i, v) in [x, y].into_iter().enumerate() {
+            lo[i] = lo[i].min(v - r);
+            hi[i] = hi[i].max(v + r);
         }
     }
-    area
+    let side = |i: usize| (hi[i].min(1.0) - lo[i].max(0.0)).max(0.0);
+    f64::max(stamped, side(0) * side(1))
+}
+
+/// [`stroke_area`] of a stroke's `Dabs`. `radius` is the stroke's, until an
+/// `r` token changes it.
+pub fn dabs_area(tokens: &[Value], mut radius: f64) -> f64 {
+    let tokens = tokens.iter().filter_map(Value::as_str);
+    stroke_area(tokens.filter_map(|t| match parse_dab_token(t)? {
+        DabToken::Radius(r) => {
+            radius = r;
+            None
+        }
+        DabToken::Dab(x, y) => Some((x, y, radius)),
+        _ => None,
+    }))
 }
 
 /// One brush dab, `"d x y"`, in image fractions.

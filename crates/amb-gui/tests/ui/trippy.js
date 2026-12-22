@@ -97,3 +97,29 @@ await t.step("Save as preset keeps the trip's effects, in the Trippy group", asy
     await switchTask("develop");
   },
 });
+
+let pluginsWere = null;
+await t.step("Plugins says which editor commands a task plugin's buttons run", async () => {
+  pluginsWere = { list: pluginUi.list, selected: pluginUi.selected };
+  const tools = [{ label: "Pop pink", command: "flag-reject" }, { label: "Acid", effect: "hue-trip" }];
+  const plugin = { id: "ui-test-task", builtin: false, permissions: [], manifest: { name: "UI test task", kind: "task", task: { tools } } };
+  pluginUi.list = [plugin];
+  pluginUi.selected = plugin.id;
+  renderPluginDetail();
+  const name = KEY_ACTIONS.find((a) => a.id === "flag-reject").label;
+  const said = [...$("plugin-commands").querySelectorAll("li")].map((li) => li.textContent);
+  t.expect(!$("plugin-commands").hidden && said.join() === `Pop pink: ${name}`, `said: ${said}`);
+  tools.length = 0;
+  renderPluginDetail();
+  t.expect($("plugin-commands").hidden, "nothing said when no button runs one");
+}, { cleanup: () => { Object.assign(pluginUi, pluginsWere); renderPluginDetail(); } });
+
+await t.step("an installed plugin that says it belongs to the trip isn't taken off with it", () => {
+  const mine = { id: "ui-test-fx", builtin: false, manifest: { kind: "effect", home: "trip" } };
+  fx.plugins.push(mine);
+  try {
+    t.expect(!isTripPlugin("ui-test-fx") && isTripPlugin("hue-trip"), "only built-in ones are the trip's");
+  } finally {
+    fx.plugins.splice(fx.plugins.indexOf(mine), 1);
+  }
+});

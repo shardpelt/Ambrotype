@@ -41,6 +41,22 @@ pub fn refuse_own_files(sources: &[&Path], out: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// [`refuse_own_files`] for every file an export writes: each of `outs`, and
+/// its smaller copy when `small_copy`.
+pub fn refuse_own_outputs(
+    sources: &[&Path],
+    outs: &[PathBuf],
+    small_copy: bool,
+) -> Result<(), String> {
+    for out in outs {
+        refuse_own_files(sources, out)?;
+        if small_copy {
+            refuse_own_files(sources, &amb_export::small_path(out))?;
+        }
+    }
+    Ok(())
+}
+
 /// [`refuse_own_files`], and a named `out` that already exists is refused too:
 /// the caller chose the name, so it must not replace a file by surprise.
 pub(crate) fn check_named_output(sources: &[&Path], out: &Path) -> Result<(), String> {

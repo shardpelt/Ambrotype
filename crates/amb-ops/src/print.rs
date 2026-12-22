@@ -242,6 +242,18 @@ pub fn run(o: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Repo
             DPI_RANGE.0, DPI_RANGE.1
         ));
     }
+    let sources: Vec<&Path> = o.photos.iter().map(PathBuf::as_path).collect();
+    crate::output::refuse_own_files(&sources, &o.out)?;
+    if !o
+        .out
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+    {
+        return Err(format!(
+            "{}: print writes a PDF; give a name ending in .pdf",
+            o.out.display()
+        ));
+    }
     let cells = cells(o, paper, layout)?;
     let (pw, ph) = if o.landscape {
         (paper.height_mm, paper.width_mm)

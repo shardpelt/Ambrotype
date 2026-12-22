@@ -126,10 +126,15 @@ pub fn delete(dir: &Path, name: &str) -> Result<(), String> {
     std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// The solved settings blended at `amount` (1.0 = 100 %) onto `base`, as
-/// commands: the settings that end up different from `base`.
+/// The most a style is applied at (1.0 = 100 %).
+pub const MAX_AMOUNT: f64 = 1.5;
+
+/// The solved settings blended at `amount` (1.0 = 100 %, at most
+/// [`MAX_AMOUNT`]) onto `base`, as commands: the settings that end up
+/// different from `base`.
 pub fn commands(base: &Settings, result: &MatchResult, amount: f64) -> Vec<Command> {
     let solved: Settings = result.changes.iter().cloned().collect();
+    let amount = amount.clamp(0.0, MAX_AMOUNT);
     let blended = amb_presets::amount::blend(base, &solved, amount, Registry::builtin());
     let changes: Vec<_> = result
         .changes
@@ -239,5 +244,8 @@ mod tests {
         assert_eq!(value(0.0), None);
         assert_eq!(value(1.0), Some(2.0));
         assert_eq!(value(0.5), Some(1.0));
+        // Past the most a style takes, or below nothing: held there.
+        assert_eq!(value(50.0), value(MAX_AMOUNT));
+        assert_eq!(value(-2.0), None);
     }
 }

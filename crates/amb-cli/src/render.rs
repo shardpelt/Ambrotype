@@ -76,6 +76,9 @@ pub(crate) fn render(
 ) -> Result<(), String> {
     use amb_engine::{pipeline, raw};
     refuse_own_files(input, out)?;
+    if options.contains_key("--small-copy") {
+        refuse_own_files(input, &amb_export::small_path(out))?;
+    }
     let start = std::time::Instant::now();
     // A virtual copy (IMG.copy-2.xmp) renders its photo.
     let source = amb_engine::source_path(input);

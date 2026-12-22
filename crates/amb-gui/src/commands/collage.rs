@@ -47,6 +47,7 @@ pub(crate) async fn share_collage_template(
     else {
         return Ok(None);
     };
+    crate::state::refuse_source_photo(&path)?;
     let text = serde_json::to_string_pretty(&template)? + "\n";
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(Some(path.display().to_string()))

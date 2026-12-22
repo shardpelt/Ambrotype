@@ -139,7 +139,7 @@ fn js_regex_end(b: &[u8], i: usize) -> Option<usize> {
     None
 }
 
-/// The lines of `text` without its `#[cfg(test)]` items. An item is the
+/// The lines of `text` without its `#[cfg(test)]` (or `all(test, …)`) items. An item is the
 /// attribute line, the attribute, comment and blank lines after it, then
 /// lines up to the first where `{ [ (` are closed and the line ends in `;`,
 /// `}` or `,` (counted on quieted text, so brackets in strings don't count). Lines come back as written.
@@ -151,7 +151,11 @@ pub fn production_lines(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < lines.len() {
-        if !quiet_lines[i].trim_start().starts_with("#[cfg(test)]") {
+        let line = quiet_lines[i].trim_start();
+        if !["#[cfg(test)]", "#[cfg(all(test,"]
+            .iter()
+            .any(|a| line.starts_with(a))
+        {
             out.push(lines[i]);
             i += 1;
             continue;

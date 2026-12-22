@@ -171,6 +171,7 @@ pub(crate) async fn share_compare(
     let Some(out) = out else {
         return Ok(None);
     };
+    crate::state::refuse_source_photo(&out)?;
     let slot = state.session.clone();
     let lens = state.lens.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -287,6 +288,8 @@ pub(crate) async fn export(
         let mut guard = locked(&slot);
         let session = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
+        crate::state::refuse_source_photo(Path::new(&path))?;
+        amb_ops::output::refuse_own_files(&[&session.path], Path::new(&path))?;
         let label = amb_ops::ai_label::check(session.state.settings());
         let r = session.export(Path::new(&path), &s, lens)?;
         Ok(Exported {
@@ -437,6 +440,7 @@ pub(crate) async fn share_border_preset(
     else {
         return Ok(None);
     };
+    crate::state::refuse_source_photo(&path)?;
     let text = serde_json::to_string_pretty(&border)? + "\n";
     std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(Some(path.display().to_string()))

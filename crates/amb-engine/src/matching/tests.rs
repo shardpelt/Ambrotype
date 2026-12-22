@@ -396,3 +396,14 @@ fn flat(v: &serde_json::Value, out: &mut Vec<f64>) {
         _ => {}
     }
 }
+
+#[test]
+fn one_broken_pixel_does_not_spoil_the_look() {
+    let mut img = pipeline::render(&photo(48, 32), &develop_plain(&Settings::new()));
+    let good = look_stats(&img);
+    img.rgb[300] = f32::NAN;
+    img.rgb[600] = f32::INFINITY;
+    let s = look_stats(&img);
+    assert!(s.spread.iter().chain(&s.lightness).all(|v| v.is_finite()));
+    assert!((s.lightness[2] - good.lightness[2]).abs() < 1.0);
+}

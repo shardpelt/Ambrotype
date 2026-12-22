@@ -132,11 +132,11 @@ mod template;
 mod tests;
 
 pub use eject::eject;
-use plan::same_file;
 pub use plan::{ImportPlan, plan, plan_with_unreadable};
-pub(crate) use run::copy_file;
+use plan::{one_file, same_file};
 use run::is_leftover;
 pub use run::run;
+pub(crate) use run::{copy_file, verify_copy};
 pub(crate) use source::split_name;
 use source::{Group, capture_time, group, scan};
 pub(crate) use template::clean;

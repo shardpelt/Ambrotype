@@ -12,7 +12,7 @@ repository.workspace = true
 amb-engine = { path = "../amb-engine" }
 bytemuck = { version = "1", features = ["derive"] }
 pollster = "0.4"
-wgpu = { version = "26", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12", "gles"] }
+wgpu = { version = "26", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "metal", "dx12"] }
 
 # Asking the driver how much GPU memory is free (src/memory.rs): the same
 # versions wgpu uses.

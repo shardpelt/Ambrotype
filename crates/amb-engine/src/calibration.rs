@@ -21,8 +21,10 @@ use crate::tone::{LegacyToneStrengths, ToneStrengths};
 use crate::transform::TransformStrengths;
 use crate::upright::UprightStrengths;
 
+// A mistyped section is an error, not a fit that is silently not used. The
+// sections themselves still accept old files' keys.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct Calibration {
     pub tone: ToneStrengths,
     pub color: ColorStrengths,
@@ -67,5 +69,10 @@ mod tests {
         assert_eq!(c.color, ColorStrengths::default());
         let round: Calibration = serde_json::from_str(&c.to_json()).unwrap();
         assert_eq!(round, c);
+    }
+
+    #[test]
+    fn a_mistyped_section_is_an_error() {
+        assert!(serde_json::from_str::<Calibration>(r#"{"tonne": {"contrast": 0.9}}"#).is_err());
     }
 }

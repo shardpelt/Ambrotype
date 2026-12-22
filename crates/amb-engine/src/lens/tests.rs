@@ -598,3 +598,40 @@ fn manual_distortion_moves_as_lightrooms() {
     assert!((plus - 1.072).abs() < 0.005, "+25: {plus}");
     assert!((minus - 0.908).abs() < 0.006, "-25: {minus}");
 }
+
+#[test]
+fn runaway_calibration_and_empty_windows_are_survived() {
+    let (w, h) = (60, 40);
+    let rgb = vec![0.5f32; w * h * 3];
+    // At -100 this strength makes the map divide by zero.
+    let k = LensStrengths {
+        manual_distortion_negative: 1.0,
+        ca_max_shift: 1e9,
+        ..DEFAULT_STRENGTHS
+    };
+    let lc = LensCorrections {
+        manual_distortion: -100.0,
+        auto_ca: true,
+        ..Default::default()
+    };
+    let out = apply_camera(&rgb, w, h, None, &lc, &k);
+    let middle = out.rgb[(h / 2 * w + w / 2) * 3 + 1];
+    assert!((middle - 0.5).abs() < 1e-3, "{middle}");
+    let input = CameraInput {
+        rgb: &rgb,
+        width: w,
+        height: h,
+        crop_factor: None,
+        lc: &lc,
+        k: &k,
+        crop: None,
+        warp: None,
+        window: Some(crate::buffer::Rect {
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+        }),
+    };
+    assert!(matches!(plan_camera(&input), CameraWork::Done(p) if p.rgb.is_empty()));
+}

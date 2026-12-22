@@ -268,6 +268,11 @@ fn move_file(from: &Path, to: &Path) -> Result<(), String> {
         // Another drive: copy instead.
         Err(_) => {}
     }
+    move_by_copy(from, to)
+}
+
+/// [`move_file`] across drives.
+fn move_by_copy(from: &Path, to: &Path) -> Result<(), String> {
     import::copy_file(from, to)?;
     if let Err(e) = import::verify_copy(from, to) {
         let _ = std::fs::remove_file(to);
@@ -674,6 +679,19 @@ mod tests {
             assert!(lost.contains("already exists"), "{lost}");
             assert_eq!(std::fs::read(&to).unwrap(), bytes[won[0]]);
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_stored_wrong_keeps_the_original() {
+        let d = folder("bad-copy");
+        touch(&d, &["a.NEF"]);
+        let other = d.join("other-drive");
+        crate::safety::bad_disk::add(&other);
+        let why = move_by_copy(&d.join("a.NEF"), &other.join("a.NEF")).unwrap_err();
+        assert!(why.contains("doesn't match"), "{why}");
+        assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
+        assert!(names(&other).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 

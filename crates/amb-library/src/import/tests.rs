@@ -387,6 +387,21 @@ fn a_backup_that_fails_leaves_the_originals_where_they_are() {
 }
 
 #[test]
+fn a_move_whose_copy_is_stored_wrong_keeps_the_original() {
+    let (root, card, lib) = small_card("movebadcopy");
+    crate::safety::bad_disk::add(&lib);
+    let options = flat(|o| o.mode = ImportMode::Move);
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert!(
+        report.errors.iter().any(|e| e.contains("doesn't match")),
+        "{report:?}"
+    );
+    assert!(card.join("A.CR2").exists() && card.join("B.CR2").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn only_the_picked_photos_are_planned() {
     let (root, card, lib) = small_card("only");
     let options = flat(|o| o.only = vec!["b.cr2".into()]);

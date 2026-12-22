@@ -98,12 +98,34 @@ fn open_uncached(path: &Path) -> std::io::Result<std::fs::File> {
 /// is read the ordinary way; a read that fails is an error.
 pub(crate) fn sha256_on_disk(path: &Path) -> std::io::Result<String> {
     use std::io::ErrorKind;
+    #[cfg(test)]
+    if bad_disk::holds(path) {
+        return Ok("a byte stored wrong".into());
+    }
     match hash_uncached(path) {
         Err(e) if matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported) => {
             let hash = sha256_file(path, &AtomicBool::new(false))?;
             Ok(hash.expect("nothing asks it to stop"))
         }
         done => done,
+    }
+}
+
+/// Folders whose files read from the disk with a wrong byte, for the tests
+/// (per thread, so tests don't meet).
+#[cfg(test)]
+pub(crate) mod bad_disk {
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+
+    thread_local!(static FOLDERS: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) });
+
+    pub(crate) fn add(folder: &Path) {
+        FOLDERS.with_borrow_mut(|f| f.push(folder.to_path_buf()));
+    }
+
+    pub(super) fn holds(file: &Path) -> bool {
+        FOLDERS.with_borrow(|f| f.iter().any(|dir| file.starts_with(dir)))
     }
 }
 

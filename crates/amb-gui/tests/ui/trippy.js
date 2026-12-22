@@ -16,7 +16,8 @@ await t.step("Trippy, a task plugin: its tools put effects on and take them off"
   const fxOn = () => effectsOf(currentValue("amb:Effects")).map((e) => e.plugin);
   const steps = t.historyLength();
   t.click(tile("Trip me"));
-  await t.until("a trip", () => fxOn().some((p) => p === "hue-trip" || p === "holographic"));
+  // A random mix: colour, foil, or now and then heat-camera colours alone.
+  await t.until("a trip", () => fxOn().some((p) => ["hue-trip", "holographic", "heat-camera"].includes(p)));
   t.expect(t.historyLength() === steps + 1, "one history step");
   t.click(tile("Acid"));
   await t.until("Acid", () => effectsOf(currentValue("amb:Effects")).find((e) => e.plugin === "hue-trip")?.params.turn === 120);

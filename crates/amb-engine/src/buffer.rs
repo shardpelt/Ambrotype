@@ -91,10 +91,11 @@ pub fn luminance_weights() -> [f32; 3] {
 
 impl Image {
     pub fn new(width: usize, height: usize) -> Image {
+        let len = width.checked_mul(height).and_then(|n| n.checked_mul(3));
         Image {
             width,
             height,
-            rgb: vec![0.0; width * height * 3],
+            rgb: vec![0.0; len.expect("a picture's size fits in memory")],
         }
     }
 
@@ -105,7 +106,7 @@ impl Image {
     ) -> Image {
         let mut img = Image::new(width, height);
         img.rgb
-            .par_chunks_mut(width * 3)
+            .par_chunks_mut((width * 3).max(1))
             .enumerate()
             .for_each(|(y, row)| {
                 for x in 0..width {
@@ -152,5 +153,24 @@ impl Image {
             let out = f([p[0], p[1], p[2]], i);
             p.copy_from_slice(&out);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_picture_is_made_without_a_panic() {
+        for (w, h) in [(0, 5), (5, 0), (0, 0)] {
+            assert!(Image::from_fn(w, h, |_, _| [1.0; 3]).rgb.is_empty());
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "fits in memory")]
+    fn a_size_that_wraps_is_refused() {
+        // Times 3 this wraps round to a small number.
+        Image::new(usize::MAX / 3 + 1, 1);
     }
 }

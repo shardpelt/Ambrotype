@@ -52,7 +52,8 @@ pub enum CameraWork {
 /// The pass for `input`, its resample left to a backend.
 pub fn plan_camera(input: &CameraInput) -> CameraWork {
     let (src, map, win) = prepare(input);
-    let Some(map) = map else {
+    // An empty window has nothing to warp.
+    let Some(map) = map.filter(|_| win.width > 0 && win.height > 0) else {
         return CameraWork::Done(super::camera::copy_window(
             src,
             input.width,

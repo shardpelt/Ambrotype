@@ -286,8 +286,9 @@ impl Estimate {
         k: &DehazeStrengths,
     ) -> Estimate {
         let short = sw.min(sh) as f64;
-        let patch = ((k.patch_radius * short).round() as usize).max(1);
-        let refine = ((k.refine_radius * short).round() as usize).max(1);
+        // A radius past the picture blurs no further, whatever the calibration says.
+        let radius = |share: f64| ((share * short).round() as usize).clamp(1, sw.max(sh).max(1));
+        let (patch, refine) = (radius(k.patch_radius), radius(k.refine_radius));
         let lum = luminance_weights();
 
         // Airlight: mean colour of the brightest dark-channel pixels, searched

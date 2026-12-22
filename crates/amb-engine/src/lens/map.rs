@@ -56,7 +56,9 @@ impl LensMap {
         } else {
             k.manual_distortion
         };
-        let manual_k = strength * lc.manual_distortion.clamp(-100.0, 100.0) / 100.0;
+        // At -1 the map below divides by zero; the shipped strengths stay under 0.5.
+        let manual_k =
+            (strength * lc.manual_distortion.clamp(-100.0, 100.0) / 100.0).clamp(-0.9, 0.9);
         if distortion.is_none()
             && manual_k == 0.0
             && auto_ca.is_none()

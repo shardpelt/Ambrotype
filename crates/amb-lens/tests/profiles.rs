@@ -669,12 +669,21 @@ fn lensfun_drops_samples_that_blank_mirror_or_fold() {
         <distortion model="ptlens" focal="36" a="0.6" b="0.6" c="0.2"/>
         <distortion model="poly5" focal="37" k1="-3" k2="0"/>
         <distortion model="poly3" focal="38" k1="1e300"/>
+        <tca model="linear" focal="35" kr="1.0004" kb="0.9997"/>
+        <tca model="linear" focal="36" kr="10004" kb="0.9997"/>
+        <vignetting model="pa" focal="35" aperture="2" distance="10" k1="-0.6" k2="0.2" k3="0"/>
+        <vignetting model="pa" focal="35" aperture="4" distance="10" k1="-60" k2="0.2" k3="0"/>
         </calibration></lens></lensdatabase>"#;
     let mut db = LensfunDb::default();
     db.load_str(xml, Path::new("odd.xml")).unwrap();
-    let d = &db.lenses[0].calibrations[0].distortion;
+    let c = &db.lenses[0].calibrations[0];
+    let d = &c.distortion;
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].0, 35.0);
+    assert_eq!(c.tca.len(), 1, "{:?}", c.tca);
+    assert_eq!(c.tca[0].0, 35.0);
+    assert_eq!(c.vignetting.len(), 1, "{:?}", c.vignetting);
+    assert_eq!(c.vignetting[0].aperture, 2.0);
 }
 
 #[test]
@@ -694,6 +703,33 @@ fn lcp_drops_a_sample_with_no_focal_length() {
     let blank = LcpFile::parse_str(&blank, "blank.lcp").unwrap();
     let c = blank.correction(&s);
     assert!(c.is_none_or(|c| c.distortion.is_none()));
+}
+
+#[test]
+fn lcp_drops_a_colour_or_vignetting_sample_no_lens_has() {
+    let text = std::fs::read_to_string(fixtures().join("lcp").join(ZOOMAR_LCP)).unwrap();
+    let mut s = zoomar("FF-1", 24.0);
+    s.aperture = Some(4.0);
+    let good = LcpFile::parse_str(&text, "good.lcp").unwrap();
+    let good = good.correction(&s).unwrap();
+    assert!(good.tca.is_some() && good.vignetting.is_some());
+    let odd = |field: &str| {
+        let (open, close) = (
+            format!("<stCamera:{field}>"),
+            format!("</stCamera:{field}>"),
+        );
+        let text: Vec<String> = text
+            .lines()
+            .map(|l| match l.contains(&open) {
+                true => format!("{open}-90{close}"),
+                false => l.to_string(),
+            })
+            .collect();
+        let odd = LcpFile::parse_str(&text.join("\n"), "odd.lcp").unwrap();
+        odd.correction(&s).unwrap()
+    };
+    assert!(odd("ScaleFactor").tca.is_none());
+    assert!(odd("VignetteModelParam1").vignetting.is_none());
 }
 
 /// Copies of the fixture profile under names that say nothing of the lens, so

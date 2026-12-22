@@ -12,7 +12,10 @@
 use std::path::{Path, PathBuf};
 
 use crate::interp::{self, DEFAULT_DISTANCE_M, VigPoint};
-use crate::model::{Correction, Distortion, Frame, Source, Tca, Vignetting, sane};
+use crate::model::{
+    Correction, DEFAULT_ASPECT, Distortion, Frame, Source, Tca, Vignetting, sane, sane_tca,
+    sane_vignetting,
+};
 use crate::names;
 use crate::xml::Element;
 use crate::{Error, ShotInfo};
@@ -102,6 +105,20 @@ impl LcpEntry {
             .unwrap_or(DEFAULT_DISTANCE_M)
     }
 
+    /// The calibration picture's width and height; 3:2 when it doesn't say.
+    fn size(&self) -> (f64, f64) {
+        match (self.image_width, self.image_length) {
+            (Some(w), Some(h)) if w > 0.0 && h > 0.0 => (w, h),
+            _ => (DEFAULT_ASPECT, 1.0),
+        }
+    }
+
+    /// Its longest side over its height, as the [`Frame::Acm`] units have it.
+    fn aspect(&self) -> f64 {
+        let (w, h) = self.size();
+        w.max(h) / h
+    }
+
     /// The ACM frame for this entry's model, optionally with the vignette
     /// model's own focal lengths.
     fn frame(&self, m: &CameraModel, focal_xy: Option<(f64, f64)>, focal: f64) -> Frame {
@@ -111,10 +128,7 @@ impl LcpEntry {
             .unwrap_or(1.0);
         // Defaults: the image centre, and the focal length over the longest side
         // of a 3:2 sensor of this crop.
-        let (w, h) = match (self.image_width, self.image_length) {
-            (Some(w), Some(h)) if w > 0.0 && h > 0.0 => (w, h),
-            _ => (3.0, 2.0),
-        };
+        let (w, h) = self.size();
         let long = w.max(h);
         let default_f = focal * crop / 36.0;
         let (fx, fy) = focal_xy.unwrap_or((
@@ -269,7 +283,7 @@ impl LcpFile {
                     m.tangential[1],
                 ];
                 let sample = (Distortion::Acm { k }, e.frame(m, None, e.focal_length?));
-                sane(&sample.0, &sample.1).then_some(sample)
+                sane(&sample.0, &sample.1, e.aspect()).then_some(sample)
             });
             interp::interpolate(&samples, f, |a, b, t| {
                 Some((a.0.lerp(&b.0, t)?, a.1.lerp(&b.1, t)?))
@@ -300,7 +314,8 @@ impl LcpFile {
                     red: ch(m.chromatic_red_green),
                     blue: ch(m.chromatic_blue_green),
                 };
-                Some((tca, e.frame(m, None, e.focal_length?)))
+                let sample = (tca, e.frame(m, None, e.focal_length?));
+                sane_tca(&sample.0, &sample.1, e.aspect()).then_some(sample)
             });
             interp::interpolate(&samples, f, |a, b, t| {
                 Some((a.0.lerp(&b.0, t)?, a.1.lerp(&b.1, t)?))
@@ -317,18 +332,13 @@ impl LcpFile {
                     let focal_xy = v
                         .focal_length_x
                         .map(|fx| (fx, v.focal_length_y.unwrap_or(fx)));
-                    Some(VigPoint {
+                    let [k1, k2, k3] = v.params;
+                    let value = (Vignetting::Acm { k1, k2, k3 }, e.frame(m, focal_xy, focal));
+                    sane_vignetting(&value.0, &value.1, e.aspect()).then_some(VigPoint {
                         focal,
                         aperture: e.f_number().filter(|a| a.is_finite() && *a > 0.0)?,
                         distance: e.distance(),
-                        value: (
-                            Vignetting::Acm {
-                                k1: v.params[0],
-                                k2: v.params[1],
-                                k3: v.params[2],
-                            },
-                            e.frame(m, focal_xy, focal),
-                        ),
+                        value,
                     })
                 })
                 .collect();

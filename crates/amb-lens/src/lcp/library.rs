@@ -3,7 +3,7 @@
 //! a shot needs one, and the best match for it remembered.
 
 use super::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 /// A profile found for a shot.
@@ -101,12 +101,7 @@ impl LcpLibrary {
     /// parsing them. Missing directories are skipped.
     pub fn scan<P: AsRef<Path>>(dirs: impl IntoIterator<Item = P>) -> LcpLibrary {
         let dirs: Vec<P> = dirs.into_iter().collect();
-        let mut files = Vec::new();
-        for dir in &dirs {
-            collect_lcp(dir.as_ref(), &mut files, 0);
-        }
-        files.sort();
-        files.dedup();
+        let files = lcp_files(&dirs);
         LcpLibrary {
             files,
             cache: Mutex::default(),
@@ -202,8 +197,7 @@ impl LcpLibrary {
 
     /// Pick up the profiles added to the folders since the scan.
     fn rescan(&self) {
-        let mut now = Vec::new();
-        self.dirs.iter().for_each(|d| collect_lcp(d, &mut now, 0));
+        let mut now = lcp_files(&self.dirs);
         now.retain(|p| self.files.binary_search(p).is_err());
         *self.added.lock().unwrap_or_else(|e| e.into_inner()) = now;
     }
@@ -270,9 +264,20 @@ impl LcpLibrary {
     }
 }
 
-fn collect_lcp(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
-    // Guard against symlink loops.
-    if depth > 16 {
+/// The `.lcp` files under `dirs`, sorted.
+fn lcp_files<P: AsRef<Path>>(dirs: &[P]) -> Vec<PathBuf> {
+    let (mut files, mut seen) = (Vec::new(), HashSet::new());
+    for dir in dirs {
+        collect_lcp(dir.as_ref(), &mut files, &mut seen);
+    }
+    files.sort();
+    files
+}
+
+/// `seen` holds the folders read so far by their real path, so links that
+/// lead back to one are not followed round and round.
+fn collect_lcp(dir: &Path, out: &mut Vec<PathBuf>, seen: &mut HashSet<PathBuf>) {
+    if !std::fs::canonicalize(dir).is_ok_and(|real| seen.insert(real)) {
         return;
     }
     let Ok(entries) = std::fs::read_dir(dir) else {
@@ -281,7 +286,7 @@ fn collect_lcp(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_lcp(&path, out, depth + 1);
+            collect_lcp(&path, out, seen);
         } else if path
             .extension()
             .and_then(|e| e.to_str())
@@ -289,5 +294,27 @@ fn collect_lcp(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
         {
             out.push(path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[cfg(unix)]
+    fn folders_that_link_to_each_other_are_read_once() {
+        use super::lcp_files;
+        let dir = std::env::temp_dir().join(format!("amb-lcp-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub/a.lcp"), "").unwrap();
+        for link in ["x", "y"] {
+            std::os::unix::fs::symlink(&dir, dir.join("sub").join(link)).unwrap();
+        }
+        assert_eq!(lcp_files(&[&dir]).len(), 1);
+        // A folder that is itself a link still counts.
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(dir.join("sub"), &link).unwrap();
+        assert_eq!(lcp_files(&[&link]).len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -14,8 +14,8 @@
 //! photo can be changed and exported again. A photo the user edited already
 //! keeps that edit with Camera and Auto. A photo whose JPEG this conversion
 //! made already (`.amb-export.json` in the folder says which) is left out,
-//! so a stopped run carries on where it was; any other file is never
-//! written over.
+//! so a stopped run carries on where it was, unless the photo's edit changed
+//! since; any other file is never written over.
 //!
 //! Photos are developed on the GPU when there is one ([`amb_gpu::full`]),
 //! and a few at a time, so one is read while another is developed and a
@@ -137,7 +137,7 @@ pub fn convert(
         .iter()
         .map(|photo| {
             let stem = photo.file_stem().unwrap_or_default().to_string_lossy();
-            folder.place(photo, &stem, ext, &settings, false, small)
+            folder.place(photo, &stem, ext, &noted(&settings, photo), false, small)
         })
         .collect();
     let folder = Mutex::new(folder);
@@ -160,8 +160,11 @@ pub fn convert(
                         )),
                         Place::Write(out) => match crate::guard::run(|| job.one(photo, out)) {
                             Ok(camera_jpeg) => {
+                                // Again: Auto, Like and Style wrote their
+                                // settings into the sidecar meanwhile.
+                                let noted = noted(&settings, photo);
                                 let mut folder = folder.lock().unwrap_or_else(|e| e.into_inner());
-                                folder.made(out, photo, &settings, small);
+                                folder.made(out, photo, &noted, small);
                                 Outcome::Written(out.clone(), camera_jpeg)
                             }
                             Err(e) => Outcome::Failed(format!("{}: {e}", photo.display())),
@@ -199,6 +202,18 @@ pub fn convert(
     done.warnings.extend(folder.save().err());
     done.developed = amb_gpu::full::last_where();
     done
+}
+
+/// What the folder's marker notes a photo's file was made with: the run's
+/// settings, and the photo's own edit (develop settings, masks and spots;
+/// not its rating, label or keywords), so a changed edit is converted again.
+fn noted(run: &str, photo: &Path) -> String {
+    match look::photo_settings(photo) {
+        Ok(s) if !s.is_empty() => {
+            format!("{run}-{}", fnv_hex(&serde_json::json!(s).to_string()))
+        }
+        _ => run.to_string(),
+    }
 }
 
 #[derive(Clone)]
@@ -548,6 +563,49 @@ mod tests {
         export.quality = 50;
         assert_eq!(run(&[&c], &export), (vec![out.join("X-6.jpg")], 0));
         assert_eq!(std::fs::read(out.join("X-5.jpg")).unwrap(), old);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_changed_edit_is_converted_again() {
+        let dir = std::env::temp_dir().join(format!("amb-ops-convedit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+        let export = amb_export::ExportSettings::new(amb_export::Format::Jpeg);
+        let reference = dir.join("ref.dng");
+        amb_testkit::dng::write(&reference, &img, &Default::default()).unwrap();
+        let looks = [Look::Camera, Look::Auto, Look::Like(reference)];
+        for (i, look) in looks.iter().enumerate() {
+            for edits in [false, true] {
+                let photo = dir.join(format!("{i}{edits}.dng"));
+                amb_testkit::dng::write(&photo, &img, &Default::default()).unwrap();
+                let out = dir.join(format!("out{i}{edits}"));
+                let run = || {
+                    let photos = std::slice::from_ref(&photo);
+                    let done = convert(photos, look, &export, &out, edits, None, &|_, _| {});
+                    assert!(done.errors.is_empty(), "{:?}", done.errors);
+                    (done.written, done.skipped)
+                };
+                assert_eq!(run().0.len(), 1);
+                assert_eq!(run(), (vec![], 1), "{look:?} {edits}: nothing changed");
+                amb_library::info::update_info(&photo, |i| i.rating = Some(4)).unwrap();
+                assert_eq!(run(), (vec![], 1), "{look:?} {edits}: only a rating");
+                let mut edit = amb_library::edit::load(&photo).unwrap();
+                edit.state
+                    .execute(&amb_protocol::Command::SetParam {
+                        name: "Exposure2012".into(),
+                        value: serde_json::json!(1.25),
+                    })
+                    .unwrap();
+                edit.save().unwrap();
+                let first = out.join(format!("{i}{edits}.jpg"));
+                let old = std::fs::read(&first).unwrap();
+                let second = out.join(format!("{i}{edits}-2.jpg"));
+                assert_eq!(run(), (vec![second], 0), "{look:?} {edits}: edit changed");
+                assert_eq!(std::fs::read(&first).unwrap(), old);
+            }
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

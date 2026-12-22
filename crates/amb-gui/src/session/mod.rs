@@ -625,9 +625,10 @@ impl Session {
         }
         // No sidecar yet: it starts from the edit the photo keeps inside its
         // own file (a DNG from Lightroom), which it would hide otherwise.
-        let base = on_disk
-            .filter(|text| !text.trim().is_empty())
-            .or_else(|| amb_library::info::inside_to_keep(&self.path));
+        let base = match on_disk.filter(|text| !text.trim().is_empty()) {
+            Some(text) => Some(text),
+            None => amb_library::info::inside_to_keep(&self.path)?,
+        };
         let text = sidecar::with_info(base.as_deref(), info).map_err(|e| e.to_string())?;
         sidecar::write_atomic(&self.sidecar, &text).map_err(|e| e.to_string())?;
         self.info = sidecar::read_info(&text);

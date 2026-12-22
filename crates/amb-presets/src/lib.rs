@@ -487,41 +487,61 @@ mod tests {
         let _ = std::fs::remove_file(&p);
     }
 
-    #[test]
-    fn a_tiffs_tag_wins_in_a_big_file() {
-        let (old, new) = (PACKET.replace("7", "1"), PACKET.replace("7", "2"));
-        // Header, a preview's older packet, filler past a chunk, the named
-        // packet, then the directory.
+    /// A TIFF of over 3 MB: its header, a preview's `old` packet, filler past
+    /// a chunk, the directory and at the end the `named` packet.
+    fn tiff(old: &str, named: &str) -> Vec<u8> {
         let mut bytes = b"II*\0".to_vec();
-        let new_at = 8 + old.len() + (3 << 20);
-        let directory = new_at + new.len();
+        let directory = 8 + old.len() + (3 << 20);
+        let named_at = directory + 2 + 12 + 4;
         bytes.extend((directory as u32).to_le_bytes());
         bytes.extend(old.bytes());
-        bytes.resize(new_at, b'.');
-        bytes.extend(new.bytes());
+        bytes.resize(directory, b'.');
         bytes.extend(1u16.to_le_bytes());
         for v in [700u16, 1] {
             bytes.extend(v.to_le_bytes());
         }
-        bytes.extend((new.len() as u32).to_le_bytes());
-        bytes.extend((new_at as u32).to_le_bytes());
+        bytes.extend((named.len() as u32).to_le_bytes());
+        bytes.extend((named_at as u32).to_le_bytes());
         bytes.extend(0u32.to_le_bytes());
-        let p = temp_file("tiff", &bytes);
-        let got = read_embedded_xmp(&p).unwrap();
-        assert_eq!(got.as_deref(), Some(new.as_str()));
-        assert_eq!(got.as_deref(), find_embedded_xmp(&bytes));
+        bytes.extend(named.bytes());
+        bytes
+    }
+
+    #[test]
+    fn a_named_packet_over_the_cap_is_an_error_not_an_older_one() {
+        let named = format!(
+            "<x:xmpmeta>{}</x:xmpmeta>",
+            " ".repeat(limits::MAX_PACKET_BYTES as usize)
+        );
+        let p = temp_file("named-big", &tiff(PACKET, &named));
+        assert!(read_embedded_xmp(&p).is_err());
         let _ = std::fs::remove_file(&p);
     }
 
     #[test]
-    fn an_open_or_too_big_packet_is_none() {
+    fn a_tiffs_tag_wins_in_a_big_file() {
+        let (old, new) = (PACKET.replace("7", "1"), PACKET.replace("7", "2"));
+        let bytes = tiff(&old, &new);
+        let p = temp_file("tiff", &bytes);
+        let got = read_embedded_xmp(&p).unwrap();
+        assert_eq!(got.as_deref(), Some(new.as_str()));
+        assert_eq!(got.as_deref(), find_embedded_xmp(&bytes));
+        // However big the file is: only the directory and the packet are read.
+        let f = std::fs::OpenOptions::new().write(true).open(&p).unwrap();
+        f.set_len(limits::MAX_EMBEDDED_BYTES + 1).unwrap();
+        assert_eq!(read_embedded_xmp(&p).unwrap(), got);
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn an_open_packet_is_none_and_a_too_big_one_an_error() {
         let p = temp_file("open", &PACKET.as_bytes()[..PACKET.len() - 4]);
         assert_eq!(read_embedded_xmp(&p).unwrap(), None);
         let mut big = b"<x:xmpmeta>".to_vec();
         big.resize(limits::MAX_PACKET_BYTES as usize + 100, b' ');
         big.extend_from_slice(b"</x:xmpmeta>");
         std::fs::write(&p, &big).unwrap();
-        assert_eq!(read_embedded_xmp(&p).unwrap(), None);
+        assert!(read_embedded_xmp(&p).is_err());
         // An edit with many brush strokes, past a preset's size, is kept.
         big.clear();
         big.extend_from_slice(b"<x:xmpmeta>");

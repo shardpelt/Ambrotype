@@ -15,6 +15,7 @@
 //! in its pixels, so they are not its edit ([`inside`] leaves them out).
 
 use std::collections::BTreeMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use amb_protocol::edit::{EditReport, EditRequest};
@@ -33,7 +34,8 @@ pub fn sidecar_of(target: &Path) -> PathBuf {
 /// The XMP packet a photo keeps inside its own file: a DNG's, or a rendered
 /// image's (JPEG, TIFF, PNG, WebP). `target` is the photo, or its sidecar
 /// (the photo is then the one beside it). `None` for another kind of file,
-/// one without a packet, or one that can't be read.
+/// one without a packet, or no file at all. A photo that is there and can't
+/// be read is an error: as "no edit", the next save would hide its own.
 ///
 /// A packet whose settings are already in the pixels
 /// ([`amb_presets::Preset::already_applied`], every JPEG and TIFF Lightroom
@@ -41,49 +43,72 @@ pub fn sidecar_of(target: &Path) -> PathBuf {
 /// applied a second time, and a new sidecar would keep them as one. The rest
 /// of the packet stays (rating, keywords, caption), so a new sidecar starts
 /// from that and an empty edit.
-pub fn inside(target: &Path) -> Option<String> {
+pub fn inside(target: &Path) -> Result<Option<String>, Error> {
+    let unread = |p: &Path, e: std::io::Error| {
+        Error::Io(format!(
+            "couldn't read {}, which may hold the photo's edit ({e})",
+            p.display()
+        ))
+    };
     let photo = if has_extension(target, "xmp") {
-        photo_beside(target)?
+        match photo_beside(target).map_err(|e| unread(target, e))? {
+            Some(photo) => photo,
+            None => return Ok(None),
+        }
     } else {
         target.to_path_buf()
     };
     if !(amb_engine::raster::is_raster(&photo) || has_extension(&photo, "dng")) {
-        return None;
+        return Ok(None);
     }
-    let packet = &amb_presets::read_embedded_xmp(&photo).ok()??;
+    let packet = &match amb_presets::read_embedded_xmp(&photo) {
+        Ok(Some(packet)) => packet,
+        Ok(None) => return Ok(None),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(unread(&photo, e)),
+    };
     let applied = amb_presets::Preset::parse_xmp(packet).is_ok_and(|p| p.already_applied());
     if applied {
         // The packet with no Camera Raw settings, and everything else in it.
-        return amb_protocol::sidecar::merge(packet, &BTreeMap::new()).ok();
+        return Ok(amb_protocol::sidecar::merge(packet, &BTreeMap::new()).ok());
     }
-    Some(packet.to_string())
+    Ok(Some(packet.to_string()))
 }
 
 /// The photo whose sidecar is `sidecar`, when it is of a kind that keeps
 /// its edit inside: `photo.jpg` for `photo.jpg.xmp`, the DNG of the same
 /// name for `photo.xmp`. A virtual copy (`photo.copy-2.xmp`) is its own
 /// edit, so it has none.
-fn photo_beside(sidecar: &Path) -> Option<PathBuf> {
+fn photo_beside(sidecar: &Path) -> std::io::Result<Option<PathBuf>> {
     if amb_engine::virtual_copy_of(sidecar).is_some() {
-        return None;
+        return Ok(None);
     }
     // A rendered image keeps its extension in its sidecar's name.
     let direct = sidecar.with_extension("");
     if amb_engine::raster::is_raster(&direct) && direct.is_file() {
-        return Some(direct);
+        return Ok(Some(direct));
     }
     // The DNG's name as it is on disk (`IMG.dng` or `IMG.DNG`), read from
     // the folder rather than guessed.
-    let stem = sidecar.file_stem()?;
+    let Some(stem) = sidecar.file_stem() else {
+        return Ok(None);
+    };
     let dir = match sidecar.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir,
         _ => Path::new("."),
     };
-    std::fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .find(|p| p.file_stem() == Some(stem) && has_extension(p, "dng") && p.is_file())
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let p = entry?.path();
+        if p.file_stem() == Some(stem) && has_extension(&p, "dng") && p.is_file() {
+            return Ok(Some(p));
+        }
+    }
+    Ok(None)
 }
 
 fn has_extension(path: &Path, ext: &str) -> bool {
@@ -466,7 +491,7 @@ mod tests {
 
         // Rendering reads no edit (`amb_ops::render::read_edit` does this),
         // and still the photo's stars and keyword.
-        let (state, packet) = DevelopState::inside_or_new(inside(&photo));
+        let (state, packet) = DevelopState::inside_or_new(inside(&photo).unwrap());
         assert!(state.settings().is_empty(), "{:?}", state.settings());
         let stars_and_keywords = |xmp: &str| {
             let info = amb_protocol::sidecar::read_info(xmp);
@@ -509,24 +534,44 @@ mod tests {
     }
 
     #[test]
+    fn a_photo_that_cant_be_read_is_an_error_and_nothing_is_written() {
+        let dir = folder("unreadable");
+        // Past the largest packet we take: there is an edit, and we can't
+        // read it. (A drive that fails takes the same way.)
+        let photo = dir.join("IMG_0009.dng");
+        with_packet(&photo, "<x:xmpmeta>");
+        let f = std::fs::OpenOptions::new().write(true).open(&photo);
+        f.unwrap()
+            .set_len(amb_presets::limits::MAX_PACKET_BYTES + 100)
+            .unwrap();
+        let sidecar = dir.join("IMG_0009.xmp");
+        assert!(load(&photo).is_err() && load(&sidecar).is_err());
+        let e = run(&photo, &EXPOSURE).unwrap_err().to_string();
+        assert!(e.contains("IMG_0009.dng"), "{e}");
+        assert!(crate::info::update_info(&photo, |i| i.rating = Some(3)).is_err());
+        assert!(!sidecar.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn only_a_dng_or_a_rendered_image_keeps_its_edit_inside() {
         let dir = folder("kinds");
         // Another raw's packet is left alone, as rendering leaves it.
         let raw = dir.join("IMG_0004.nef");
         with_edit_inside(&raw);
-        assert!(inside(&raw).is_none());
+        assert!(inside(&raw).unwrap().is_none());
         let loaded = load(&raw).unwrap();
         assert!(loaded.created && !loaded.from_photo());
         assert!(loaded.state.settings().is_empty());
         // A virtual copy is its own edit, never the photo's.
         let photo = dir.join("IMG_0005.dng");
         with_edit_inside(&photo);
-        assert!(inside(&dir.join("IMG_0005.copy-2.xmp")).is_none());
+        assert!(inside(&dir.join("IMG_0005.copy-2.xmp")).unwrap().is_none());
         // A file without a packet, and no file at all.
         let plain = dir.join("IMG_0006.dng");
         std::fs::write(&plain, [0u8; 64]).unwrap();
-        assert!(inside(&plain).is_none());
-        assert!(inside(&dir.join("IMG_0007.dng")).is_none());
+        assert!(inside(&plain).unwrap().is_none());
+        assert!(inside(&dir.join("IMG_0007.dng")).unwrap().is_none());
         assert!(!load(&dir.join("IMG_0007.dng")).unwrap().from_photo());
         // A packet that isn't XMP we can read is left alone too.
         let broken = dir.join("IMG_0008.dng");

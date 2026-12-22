@@ -152,6 +152,12 @@ pub fn convert(
                     let Some(photo) = photos.get(i) else { break };
                     let result = match &names[i] {
                         Place::Done(_) => Outcome::Skipped,
+                        // The names were chosen when the run began.
+                        Place::Write(out) if out.exists() => Outcome::Failed(format!(
+                            "{}: not converted: {} appeared during the run and was kept; run it again",
+                            photo.display(),
+                            out.display()
+                        )),
                         Place::Write(out) => match crate::guard::run(|| job.one(photo, out)) {
                             Ok(camera_jpeg) => {
                                 let mut folder = folder.lock().unwrap_or_else(|e| e.into_inner());
@@ -542,6 +548,41 @@ mod tests {
         export.quality = 50;
         assert_eq!(run(&[&c], &export), (vec![out.join("X-6.jpg")], 0));
         assert_eq!(std::fs::read(out.join("X-5.jpg")).unwrap(), old);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_appears_during_the_run_is_kept() {
+        let dir = std::env::temp_dir().join(format!("amb-ops-convlate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+        // More photos than are developed at once, so the last one waits.
+        let photos: Vec<PathBuf> = (0..40).map(|i| dir.join(format!("{i:02}.dng"))).collect();
+        for p in &photos {
+            amb_testkit::dng::write(p, &img, &Default::default()).unwrap();
+        }
+        let late = dir.join("out/39.jpg");
+        let mut export = amb_export::ExportSettings::new(amb_export::Format::Jpeg);
+        export.resize = amb_export::Resize::LongEdge(32);
+        let progress = |done: usize, _: usize| {
+            if done == 1 {
+                std::fs::write(&late, b"mine").unwrap();
+            }
+        };
+        let out = dir.join("out");
+        let done = convert(
+            &photos,
+            &Look::Camera,
+            &export,
+            &out,
+            false,
+            None,
+            &progress,
+        );
+        assert_eq!(std::fs::read(&late).unwrap(), b"mine");
+        assert_eq!((done.written.len(), done.errors.len()), (39, 1));
+        assert!(done.errors[0].contains("was kept"), "{:?}", done.errors);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

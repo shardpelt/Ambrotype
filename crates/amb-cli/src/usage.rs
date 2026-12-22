@@ -31,7 +31,8 @@ USAGE:
                                             The same for many raws (e.g. a folder: photos/*.NEF), with the
                                             same preset and export options; one failure doesn't stop the rest.
                                             Again into the same folder replaces that photo's own earlier
-                                            file; any other file there is kept (-2, -3, ...).
+                                            file, unless it changed since; any other file there is kept
+                                            (-2, -3, ...).
                                             --name names the files as Import does: {name} {yyyy} {mm} {dd}
                                             {hh} {min} {ss} {seq} {camera}, e.g. trip_{seq}
     amb render <PHOTO|DIR>... --out-dir DIR [--recursive] [--flat] [--skip-existing] [--dry-run] [--json]

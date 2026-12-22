@@ -98,6 +98,11 @@ fn a_batch_never_replaces_a_photo_it_did_not_make() {
         assert!(work.dir.join("b/X-2.jpg").exists());
         assert!(!work.dir.join("b/X-3.jpg").exists());
     }
+    // Another photo put under the export's name since is not its own.
+    std::fs::write(work.dir.join("b/X-2.jpg"), b"another photo").unwrap();
+    work.amb(&["render", "a/X.jpg", "--out-dir", "b"]);
+    assert_eq!(bytes("b/X-2.jpg"), b"another photo");
+    assert!(work.dir.join("b/X-3.jpg").exists());
     // A photo that has a smaller copy's name is not replaced by one.
     std::fs::create_dir_all(work.dir.join("c")).unwrap();
     std::fs::write(work.dir.join("c/a-small.jpg"), &original).unwrap();

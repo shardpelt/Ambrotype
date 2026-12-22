@@ -398,6 +398,7 @@ impl Batch {
             let made = Made {
                 source: full_path(source),
                 settings: self.settings.clone(),
+                file: None,
             };
             m.record(file_name(out), made);
             *dirty = true;

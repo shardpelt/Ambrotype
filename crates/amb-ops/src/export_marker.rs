@@ -27,6 +27,20 @@ pub(crate) struct Made {
     pub source: String,
     /// [`settings_hash`] of the export.
     pub settings: String,
+    /// The file as it was written ([`stamp`]), where it may be replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<(u64, u64)>,
+}
+
+/// Modified times this close (seconds) are the same: some drives keep them
+/// only to two seconds.
+const SAME_TIME_SECS: u64 = 2;
+
+/// A file's length and modified time (seconds since 1970).
+fn stamp(p: &Path) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(p).ok()?;
+    let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
+    Some((m.len(), t.ok()?.as_secs()))
 }
 
 /// The records of one folder, by output file name.
@@ -103,8 +117,8 @@ impl OutFolder {
     }
 
     /// The file for `source`: its own earlier one (with `replace_own`, to be
-    /// written over, whatever its settings; else done, if the settings are
-    /// these), or the first of `stem`, `stem-2`, … that nothing is on. A
+    /// written over, whatever its settings, unless it changed since; else
+    /// done, if the settings are these), or the first of `stem`, `stem-2`, … that nothing is on. A
     /// file this photo didn't make is never written over. With `small`, the
     /// smaller copy beside it ([`small_path`]) has to be as free.
     pub fn place(
@@ -125,7 +139,12 @@ impl OutFolder {
         own.sort();
         let own = (own.into_iter())
             .map(|(_, name)| self.dir.join(name))
-            .find(|p| p.exists() && self.free(p) && (!small || self.small_free(p, &source)));
+            .find(|p| {
+                p.exists()
+                    && self.free(p)
+                    && (!replace_own || self.unchanged(p))
+                    && (!small || self.small_free(p, &source, replace_own))
+            });
         if let Some(out) = own {
             self.take(&out, small);
             return if replace_own {
@@ -140,7 +159,8 @@ impl OutFolder {
                 1 => format!("{stem}.{ext}"),
                 _ => format!("{stem}-{n}.{ext}"),
             });
-            if !out.exists() && self.free(&out) && (!small || self.small_free(&out, &source)) {
+            if !out.exists() && self.free(&out) && (!small || self.small_free(&out, &source, true))
+            {
                 self.take(&out, small);
                 return Place::Write(out);
             }
@@ -153,12 +173,25 @@ impl OutFolder {
         !self.taken.contains(&key(out)) && !self.sources.contains(&full_path(out))
     }
 
+    /// `out` is still the file the marker noted: not one put there since, or
+    /// changed in another program.
+    fn unchanged(&self, out: &Path) -> bool {
+        let noted = (self.marker.files.get(&file_name(out))).and_then(|m| m.file);
+        noted
+            .zip(stamp(out))
+            .is_some_and(|((len, t), (now_len, now_t))| {
+                len == now_len && t.abs_diff(now_t) <= SAME_TIME_SECS
+            })
+    }
+
     /// The smaller copy beside `out` is free too: nothing there, or this
-    /// photo's own.
-    fn small_free(&self, out: &Path, source: &str) -> bool {
+    /// photo's own, and unchanged if it will be written over.
+    fn small_free(&self, out: &Path, source: &str, over: bool) -> bool {
         let small = small_path(out);
-        let own =
-            || (self.marker.files.get(&file_name(&small))).is_some_and(|m| m.source == source);
+        let own = || {
+            (self.marker.files.get(&file_name(&small))).is_some_and(|m| m.source == source)
+                && (!over || self.unchanged(&small))
+        };
         self.free(&small) && (!small.exists() || own())
     }
 
@@ -172,15 +205,16 @@ impl OutFolder {
     /// Note that `out`, and with `small` its smaller copy, was written from
     /// `source`.
     pub fn made(&mut self, out: &Path, source: &Path, settings: &str, small: bool) {
-        let made = Made {
+        let made = |p: &Path| Made {
             source: full_path(source),
             settings: settings.into(),
+            file: stamp(p),
         };
         if small {
-            self.marker
-                .record(file_name(&small_path(out)), made.clone());
+            let copy = small_path(out);
+            self.marker.record(file_name(&copy), made(&copy));
         }
-        self.marker.record(file_name(out), made);
+        self.marker.record(file_name(out), made(out));
         self.dirty = true;
         if self.saved.is_none_or(|t| t.elapsed() >= SAVE_EVERY) {
             // A failure leaves it dirty: `save` tries again and says it.
@@ -257,6 +291,7 @@ mod tests {
             Made {
                 source: "/x/a.nef".into(),
                 settings: "1".into(),
+                file: None,
             },
         );
         m.save(&dir).unwrap();

@@ -120,7 +120,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S4-18 | Nice | open | Slow first phase shows no progress | `crates/amb-ops/src/cleanup.rs:184` | R5 |
 | S4-19 | Nice | open | A guard that the other crates have is missing here: file headers | `crates/amb-ops/src/object/tests.rs:1` | R5 |
 | S4-20 | Nice | fixed 4ff85011 | Moving an object by a huge distance can overflow | `crates/amb-ops/src/object/remove.rs:346` | R5 |
-| S5-1 | Must | fixed 7c0a903a (round 2) | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
+| S5-1 | Must | fixed 7c0a903a, 712dbb87 (round 2) | An export is written in place, over any file already there | `crates/amb-export/src/lib.rs:631` | R6 |
 | S5-2 | Must | fixed 3c47a7f | One export can ask for any picture size, and the process aborts on the allocation | `geometry.rs:234-256` | R6 |
 | S5-3 | Must | fixed 6003b0f | Names with letters outside ASCII are cut in the EXIF, and "Copyright only" has nowhere else for them | `exif.rs:56-66` | R6 |
 | S5-4 | Should | fixed d506b9e | The smaller copy can leave a file over its limit, and loosens a small limit | `small.rs:186,192,204-213` | R6 |

@@ -689,23 +689,176 @@ fn extreme_settings_keep_tiny_odd_black_and_white_images_finite() {
 #[test]
 fn non_finite_sliders_fall_back_to_defaults() {
     let img = textured(40, 20);
-    let p = Sharpening {
-        amount: 60.0,
-        radius: f64::NAN,
-        detail: f64::INFINITY,
-        masking: f64::NAN,
+    let d = Sharpening::default();
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let p = Sharpening {
+            amount: 60.0,
+            radius: bad,
+            detail: bad,
+            masking: bad,
+        };
+        let same = Sharpening { amount: 60.0, ..d };
+        let got = sharpen(&img, p);
+        assert_finite(&got, "sharpen");
+        assert_eq!(got.rgb, sharpen(&img, same).rgb, "sharpen with {bad}");
+        let q = NoiseReduction {
+            luminance: 30.0,
+            luminance_detail: bad,
+            luminance_contrast: bad,
+            color: 30.0,
+            color_detail: bad,
+            color_smoothness: bad,
+            shrunk: 1.0,
+        };
+        let same = NoiseReduction {
+            luminance: 30.0,
+            color: 30.0,
+            ..NoiseReduction::default()
+        };
+        let got = denoise(&img, q);
+        assert_finite(&got, "denoise");
+        assert_eq!(got.rgb, denoise(&img, same).rgb, "denoise with {bad}");
+    }
+}
+
+/// Noise-like texture that repeats every 16 pixels (the noise estimate's tile),
+/// so a crop that starts on a multiple of `TILE_GRID` gets the same estimate as the whole.
+fn periodic(w: usize, h: usize) -> Image {
+    Image::from_fn(w, h, |x, y| {
+        let i = (y % 16) * 16 + x % 16;
+        [
+            0.4 * (1.0 + 0.5 * gauss(i, 11)),
+            0.35 * (1.0 + 0.5 * gauss(i, 12)),
+            0.3 * (1.0 + 0.5 * gauss(i, 13)),
+        ]
+    })
+}
+
+/// Colour NR measures noise on tiles of 16 pixels of its (up to 4x smaller)
+/// working picture: the crop starts on a multiple of 64 so its tiles line up.
+const TILE_GRID: usize = 64;
+/// Largest difference (linear light) counted as equal.
+const REACH_TOLERANCE: f32 = 1e-5;
+/// Extra pixels in a crop beyond its two reaches, so interior tiles outnumber
+/// edge tiles and the noise estimate (a low percentile of tiles) agrees.
+const CROP_MARGIN: usize = 256;
+
+fn window(img: &Image, x0: usize, y0: usize, w: usize, h: usize) -> Image {
+    Image::from_fn(w, h, |x, y| img.get(x0 + x, y0 + y))
+}
+
+/// `run` on the whole image and on a crop (on a `TILE_GRID` multiple) must
+/// agree on every pixel `reach` or more inside the crop; with a quarter of the
+/// reach they must not.
+fn assert_reach_holds(img: &Image, reach: usize, run: &dyn Fn(&Image) -> Image, what: &str) {
+    let (x0, y0) = (TILE_GRID, TILE_GRID);
+    let (cw, ch) = (img.width - 2 * x0, img.height - 2 * y0);
+    assert!(cw > 2 * reach && ch > 2 * reach, "{what}: image too small");
+    let whole = run(img);
+    let crop = run(&window(img, x0, y0, cw, ch));
+    let worst = |m: usize| {
+        let mut d = 0.0f32;
+        for y in m..ch - m {
+            for x in m..cw - m {
+                for (a, b) in whole.get(x0 + x, y0 + y).iter().zip(crop.get(x, y)) {
+                    d = d.max((a - b).abs());
+                }
+            }
+        }
+        d
     };
-    assert_finite(&sharpen(&img, p), "sharpen");
-    let q = NoiseReduction {
-        luminance: 30.0,
-        luminance_detail: f64::NAN,
-        luminance_contrast: f64::NEG_INFINITY,
-        color: 30.0,
-        color_detail: f64::NAN,
-        color_smoothness: f64::NAN,
-        shrunk: 1.0,
+    // The filters' running sums leave rounding noise, not exact equality.
+    assert!(
+        worst(reach) < REACH_TOLERANCE,
+        "{what}: reach {reach} is too short"
+    );
+    // A quarter of the reach is clearly too short: the test can tell.
+    assert!(
+        worst(reach / 4) > REACH_TOLERANCE,
+        "{what}: reach is slack, or the test is blind"
+    );
+}
+
+#[test]
+fn sharpening_reach_covers_what_sharpening_reads() {
+    let k = DetailStrengths::default();
+    for (what, p) in [
+        ("default", Sharpening::default()),
+        (
+            "extreme",
+            Sharpening {
+                amount: 150.0,
+                radius: 3.0,
+                detail: 100.0,
+                masking: 100.0,
+            },
+        ),
+        (
+            "masked",
+            Sharpening {
+                amount: 150.0,
+                radius: 0.5,
+                detail: 0.0,
+                masking: 100.0,
+            },
+        ),
+    ] {
+        let reach = sharpening_reach(&p, &k);
+        let side = 2 * reach + 2 * TILE_GRID + CROP_MARGIN;
+        let img = textured(side, side);
+        assert_reach_holds(&img, reach, &|i| sharpen(i, p), what);
+    }
+}
+
+#[test]
+fn noise_reduction_reach_covers_what_noise_reduction_reads() {
+    let k = DetailStrengths::default();
+    let base = NoiseReduction {
+        luminance: 0.0,
+        color: 0.0,
+        ..NoiseReduction::default()
     };
-    assert_finite(&denoise(&img, q), "denoise");
+    for (what, p) in [
+        (
+            "luminance high",
+            NoiseReduction {
+                luminance: 100.0,
+                luminance_detail: 0.0,
+                luminance_contrast: 100.0,
+                ..base
+            },
+        ),
+        (
+            "luminance low",
+            NoiseReduction {
+                luminance: 10.0,
+                luminance_detail: 100.0,
+                ..base
+            },
+        ),
+        (
+            "colour high",
+            NoiseReduction {
+                color: 100.0,
+                color_detail: 0.0,
+                color_smoothness: 100.0,
+                ..base
+            },
+        ),
+        (
+            "colour low",
+            NoiseReduction {
+                color: 5.0,
+                color_detail: 100.0,
+                color_smoothness: 0.0,
+                ..base
+            },
+        ),
+    ] {
+        let reach = noise_reduction_reach(&p, &k);
+        let side = (2 * reach + 2 * TILE_GRID + CROP_MARGIN).next_multiple_of(TILE_GRID);
+        assert_reach_holds(&periodic(side, side), reach, &|i| denoise(i, p), what);
+    }
 }
 
 #[test]

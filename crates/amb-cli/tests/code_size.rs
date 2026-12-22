@@ -309,3 +309,71 @@ fn functions_stay_within_their_budget() {
     }
     assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
 }
+
+/// The guard reader itself (Z1-5, Z1-6): it lives here so the tests run once.
+mod reader {
+    use super::{production_lines, quiet};
+
+    fn kept(src: &str) -> Vec<&str> {
+        production_lines(src)
+    }
+
+    #[test]
+    fn a_multi_line_test_const_does_not_hide_the_next_fn() {
+        let src = "#[cfg(test)]\nconst S: [&str; 2] = [\n    \"a\",\n    \"b\",\n];\nfn prod() {\n    x();\n}\n";
+        assert_eq!(kept(src), ["fn prod() {", "    x();", "}"]);
+    }
+
+    #[test]
+    fn a_comment_or_blank_between_attribute_and_item_is_skipped() {
+        let src = "#[cfg(test)]\n// why\n\nuse x;\nfn prod() {}\n";
+        assert_eq!(kept(src), ["fn prod() {}"]);
+    }
+
+    #[test]
+    fn a_test_struct_field_ends_at_its_comma() {
+        let src = "struct S {\n    #[cfg(test)]\n    t: u8,\n    p: u8,\n}\n";
+        assert_eq!(kept(src), ["struct S {", "    p: u8,", "}"]);
+    }
+
+    #[test]
+    fn a_multi_line_signature_is_not_ended_early() {
+        let src = "#[cfg(test)]\nfn f(\n    a: A,\n) -> B {\n    body();\n}\nfn prod() {}\n";
+        assert_eq!(kept(src), ["fn prod() {}"]);
+    }
+
+    #[test]
+    fn rust_literals_with_brackets_are_blanked() {
+        for lit in ["'\"'", "r#\"{\"#", "'\\u{7b}'", "\"{\""] {
+            let src = format!("let x = {lit};\nfn a() {{}}\n");
+            assert_eq!(quiet(&src, true).matches('{').count(), 1, "{lit}");
+        }
+        let src = "#[cfg(test)]\nfn t() { let c = '\"'; }\nfn prod() {}\n";
+        assert_eq!(kept(src), ["fn prod() {}"]);
+    }
+
+    #[test]
+    fn a_js_regex_is_blanked_and_its_brace_is_kept() {
+        let line = r#"if (/^[a-z]+:\/\//i.test(t) || t.includes("maps")) {"#;
+        let q = quiet(&format!("{line}\n}}\n"), false);
+        assert!(q.starts_with("if (") && q.contains(".test(t) ||"), "{q}");
+        assert_eq!(q.matches('{').count(), 1, "{q}");
+        assert_eq!(q.lines().count(), 2);
+        // A quote inside a regex doesn't open a string.
+        let q = quiet("x = /\"/; f({\n});\n", false);
+        assert_eq!(q.matches('{').count(), 1, "{q}");
+        // A slash inside a class doesn't close it.
+        let q = quiet("x = /[/]{/;\n", false);
+        assert_eq!(q.matches('{').count(), 0, "{q}");
+    }
+
+    #[test]
+    fn js_division_and_comments_stay_code() {
+        let q = quiet("let r = a / b / c; {\n", false);
+        assert_eq!(q, "let r = a / b / c; {\n");
+        let q = quiet("if (x) { // comment {\n}\n", false);
+        assert_eq!(q.matches('{').count(), 1, "{q}");
+        let q = quiet("x = [ // note }\n];\n", false);
+        assert_eq!(q.matches('}').count(), 0, "{q}");
+    }
+}

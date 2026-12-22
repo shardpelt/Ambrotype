@@ -570,7 +570,12 @@ fn a_masks_curve_applies_only_under_it() {
     let mut img = Image::from_fn(4, 20, |_, _| [0.2, 0.2, 0.2]);
     let drawn = draw(&m, &img, (4, 20), None, |v| v, &MaskStrengths::default());
     drawn.apply_curves(&mut img);
-    assert!(img.get(1, 1)[0] < 0.1, "{:?}", img.get(1, 1));
+    // The curve acts on sRGB-encoded values: encode 0.2, the curve (about half
+    // below 128; it is a smooth spline, so a little off), decode. Applied to
+    // the linear value it reads 0.058: outside the bound.
+    let want = crate::math::srgb_decode(crate::math::srgb_encode(0.2) * 0.5);
+    let got = img.get(1, 1)[0];
+    assert!((got - want).abs() < 0.005, "{got} vs {want}");
     assert!((img.get(1, 18)[0] - 0.2).abs() < 1e-6);
     // An identity curve is no curve.
     let mut id = correction(vec![linear("1", "0")]);
@@ -772,6 +777,36 @@ fn a_crafted_sidecar_is_cut_to_the_caps() {
     let parts: Vec<Value> = (0..100).map(|_| linear("0.55", "0.45")).collect();
     let (m, _) = Masks::from_settings(&settings(vec![correction(parts)]));
     assert_eq!(m.corrections[0].parts.len(), MAX_MASK_PARTS);
+}
+
+#[test]
+fn a_crafted_polygon_and_colour_mask_are_cut_to_their_caps() {
+    use amb_presets::limits::{MAX_COLOR_SAMPLES, MAX_POLYGON_POINTS};
+    let points: String = (0..MAX_POLYGON_POINTS + 1000)
+        .map(|i| format!("0.{} 0.{} ", i % 9 + 1, (i * 7) % 9 + 1))
+        .collect();
+    let (m, _) = Masks::from_settings(&settings(vec![correction(vec![polygon(&points, "0")])]));
+    match &m.corrections[0].parts[0].shape {
+        Shape::Polygon { points, .. } => assert_eq!(points.len(), MAX_POLYGON_POINTS),
+        other => panic!("not a polygon: {other:?}"),
+    }
+
+    let samples: Vec<Value> = (0..100).map(|_| text("0.5 0.5")).collect();
+    let range = st(&[
+        ("What", text("Mask/RangeMask")),
+        (
+            "CorrectionRangeMask",
+            st(&[
+                ("Type", text("1")),
+                (masks::COLOR_SAMPLES, Value::Seq(samples)),
+            ]),
+        ),
+    ]);
+    let (m, _) = Masks::from_settings(&settings(vec![correction(vec![range])]));
+    match &m.corrections[0].parts[0].shape {
+        Shape::Color { samples, .. } => assert_eq!(samples.len(), MAX_COLOR_SAMPLES),
+        other => panic!("not a colour mask: {other:?}"),
+    }
 }
 
 #[test]

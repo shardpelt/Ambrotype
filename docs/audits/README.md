@@ -100,7 +100,7 @@ Paused 2026-12-01 at the owner's request; **resumed 2026-12-01** at the owner's 
 **Now (2026-12-22, on `main`):** paused at the owner's word; the audit is not finished. Reviews 14 to 17 are done, and the branch `claude/loving-knuth-hxts7f` was merged into `main` after the whole workspace's checks, the whole UI suite and a `security-review` of all but its last fixes, which found nothing. That was on Linux only: CI on `main` was red before the merge (Z1-179). Next, in this order:
 
 1. Z1-179: CI on `main` green again on Linux, macOS and Windows.
-2. The rows that can lose a photo or an edit: Z1-142, Z1-143, Z1-150 to Z1-153, Z1-172, Z1-173, Z1-176. A21-5, S4-1, S5-1 (with Z1-140) and S8-9 wait for the owner ([WHATS-NEXT.md](../WHATS-NEXT.md) item 6).
+2. The rows that can lose a photo or an edit: Z1-142, Z1-143, Z1-150 to Z1-153, Z1-172, Z1-173, Z1-176. A21-5 and what is left of Z1-142: the owner decided on 2026-12-22 that the original stays where the copy can't be proven. S4-1, S5-1 (with Z1-140) and S8-9 wait for the owner ([WHATS-NEXT.md](../WHATS-NEXT.md) item 6).
 3. Z1-19 and Z1-20: a crafted raw that ends the program.
 4. The other open, reopened and partly fixed Must and Should rows: `grep -nE "\| (Must|Should) \| (open|partly|reopened|needs owner)" to-fix.md`.
 5. Cold reviews of the fixed rows that never had one, the Must rows first: 74 Must and 211 Should rows say `fixed` and not `reviewed`.

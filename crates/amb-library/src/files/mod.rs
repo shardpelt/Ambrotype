@@ -530,9 +530,7 @@ pub fn find_moved(missing: &[(PathBuf, i64)], folder: &Path) -> Vec<(PathBuf, Pa
 
 #[cfg(test)]
 mod tests {
-    use super::moving::{
-        after_failed_removal, after_failed_rename, folder_of, move_by_copy, place, put_back,
-    };
+    use super::moving::{after_failed_rename, copy_across, place};
     use super::*;
     use crate::safety::bad_disk::{self, Fault};
 
@@ -647,7 +645,7 @@ mod tests {
         touch(&d, &["a.NEF"]);
         let other = d.join("other-drive");
         crate::safety::bad_disk::add(&other);
-        let why = move_by_copy(&d.join("a.NEF"), &other.join("a.NEF")).unwrap_err();
+        let why = copy_across(&d.join("a.NEF"), &other.join("a.NEF")).unwrap_err();
         assert!(why.contains("doesn't match"), "{why}");
         assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
         assert!(names(&other).is_empty());
@@ -655,24 +653,73 @@ mod tests {
     }
 
     #[test]
+    fn a_sidecar_never_stays_behind_alone() {
+        let d = folder("goes-last");
+        touch(&d, &["a.NEF", "a.xmp"]);
+        let (far, odd) = (d.join("far"), d.join("odd"));
+        bad_disk::set(Fault::OtherDrive, &far);
+        bad_disk::add_unproven(&odd);
+        let done = apply(&[Planned {
+            photo: d.join("a.NEF"),
+            to: far.join("a.NEF"),
+            files: vec![
+                (d.join("a.NEF"), far.join("a.NEF")),
+                (d.join("a.xmp"), odd.join("a.xmp")),
+            ],
+        }]);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert_eq!(done.kept, [d.join("a.NEF"), d.join("a.xmp")]);
+        assert!(d.join("a.NEF").is_file() && d.join("a.xmp").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_photo_that_fails_across_drives_never_left() {
+        let d = folder("never-left");
+        touch(&d, &["a.NEF", "a.xmp"]);
+        let far = d.join("far");
+        std::fs::create_dir_all(&far).unwrap();
+        std::fs::write(far.join("a.xmp"), b"theirs").unwrap();
+        bad_disk::set(Fault::OtherDrive, &far);
+        // A copy put back would not be read-only; the original left alone is.
+        let mut only_read = std::fs::metadata(d.join("a.NEF")).unwrap().permissions();
+        only_read.set_readonly(true);
+        std::fs::set_permissions(d.join("a.NEF"), only_read).unwrap();
+        let files = ["a.NEF", "a.xmp"]
+            .map(|n| (d.join(n), far.join(n)))
+            .to_vec();
+        let done = apply(&[Planned {
+            photo: d.join("a.NEF"),
+            to: far.join("a.NEF"),
+            files,
+        }]);
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        assert_eq!(names(&far), ["a.xmp"]);
+        let first = std::fs::metadata(d.join("a.NEF")).unwrap();
+        assert!(first.permissions().readonly(), "not the original");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The removal happens, reports an error, and the old name still shows (a
+    /// network drive's cache): the copy is then the only one.
+    #[test]
     fn a_removal_that_reports_an_error_never_loses_both() {
         let d = folder("lost-removal");
-        touch(&d, &["a.NEF", "file"]);
-        std::fs::create_dir_all(d.join("there")).unwrap();
+        touch(&d, &["a.NEF", "a.xmp"]);
+        let far = d.join("far");
+        bad_disk::set(Fault::OtherDrive, &far);
         bad_disk::set(Fault::LostAnswer, &d.join("a.NEF"));
-        move_by_copy(&d.join("a.NEF"), &d.join("there/a.NEF")).unwrap();
-        assert!(!d.join("a.NEF").exists());
-        assert_eq!(std::fs::read(d.join("there/a.NEF")).unwrap(), b"a.NEF");
-        // Nobody can say whether the original is there: both stay.
-        #[cfg(unix)]
-        {
-            let failed = std::io::Error::other("the drive is gone");
-            let (from, to) = (d.join("file/a.NEF"), d.join("there/a.NEF"));
-            let why = after_failed_removal(&from, &to, failed).unwrap_err();
-            assert!(to.is_file());
-            for place in [from, to] {
-                assert!(why.contains(&place.display().to_string()), "{why}");
-            }
+        let photos = [d.join("a.NEF")];
+        let folder = far.clone();
+        let done = apply(&plan(&photos, &Target::Move { folder }).unwrap());
+        assert_eq!(text(far.join("a.NEF")), "a.NEF");
+        assert_eq!(text(far.join("a.xmp")), "a.xmp");
+        // No removal after the one nobody can tell about.
+        assert_eq!(text(d.join("a.xmp")), "a.xmp");
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        for place in [d.join("a.NEF"), far.join("a.NEF")] {
+            let place = place.display().to_string();
+            assert!(done.errors[0].contains(&place), "{:?}", done.errors);
         }
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -791,28 +838,11 @@ mod tests {
         let to = d.join("sorted");
         bad_disk::set(Fault::OtherDrive, &to);
         bad_disk::set(Fault::LostAnswer, &d.join("a.xmp"));
-        moved_to(&d, &["a.NEF"], &to);
+        let photos = [d.join("a.NEF")];
+        let folder = to.clone();
+        let done = apply(&plan(&photos, &Target::Move { folder }).unwrap());
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
         assert!(to.join("a.xmp").is_symlink() && !d.join("a.xmp").is_symlink());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn putting_back_makes_no_folder_and_stays_on_the_drive() {
-        let d = folder("put-back-gone");
-        std::fs::create_dir_all(d.join("card")).unwrap();
-        touch(&d, &["a.NEF"]);
-        let (from, to) = (d.join("card/a.NEF"), d.join("a.NEF"));
-        let was = folder_of(&from);
-        std::fs::remove_dir(d.join("card")).unwrap();
-        assert!(put_back(&from, &to, was, None).is_err());
-        assert!(!d.join("card").exists() && to.is_file());
-        // An empty mount folder where the drive was: another drive's number.
-        std::fs::create_dir(d.join("card")).unwrap();
-        #[cfg(unix)]
-        assert!(put_back(&from, &to, was.map(|n| n + 1), None).is_err());
-        assert!(to.is_file() && !from.exists());
-        put_back(&from, &to, was, None).unwrap();
-        assert!(from.is_file() && !to.exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -283,7 +283,7 @@ pub(crate) mod bad_disk {
         OtherDrive,
         /// No link can be made there.
         NoLinks,
-        /// A removal happens and its answer is lost.
+        /// A removal happens, its answer is lost and the name still shows.
         LostAnswer,
     }
 

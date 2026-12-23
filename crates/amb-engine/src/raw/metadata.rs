@@ -107,8 +107,7 @@ pub fn read_metadata(path: &Path) -> Result<(amb_lens::ShotInfo, PhotoMetadata),
         return crate::raster::read_metadata(path);
     }
     let md = crate::decode::guarded("raw file", || {
-        let src =
-            rawler::rawsource::RawSource::new(path).map_err(|e| Error::Decode(e.to_string()))?;
+        let src = super::endless::source(path)?;
         let decoder = rawler::get_decoder(&src).map_err(|e| Error::Decode(e.to_string()))?;
         decoder
             .raw_metadata(&src, &rawler::decoders::RawDecodeParams::default())

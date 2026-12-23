@@ -34,7 +34,7 @@ fn crop_tags(path: &Path) -> Option<[usize; 4]> {
     use rawler::formats::tiff::GenericTiffReader;
     use rawler::formats::tiff::reader::TiffReader;
     let read = || -> Option<[usize; 4]> {
-        let src = rawler::rawsource::RawSource::new(path).ok()?;
+        let src = super::endless::source(path).ok()?;
         let tiff = GenericTiffReader::new(&mut src.reader(), 0, 0, None, &[]).ok()?;
         let ifd = tiff.root_ifd();
         let get = |tag: u16| ifd.get_entry(tag)?.value.get_usize(0).ok().flatten();

@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Files that rawler 0.8.0 reads for ever: every way in refuses them.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use amb_engine::raw;
+
+/// What `read` gave, or a failure after 5 s.
+fn within<T: Send + 'static>(path: &Path, read: fn(&Path) -> T) -> T {
+    let (tx, rx) = mpsc::channel();
+    let path = path.to_owned();
+    std::thread::spawn(move || tx.send(read(&path)));
+    rx.recv_timeout(Duration::from_secs(5))
+        .expect("the read hangs")
+}
+
+fn refused(name: &str, bytes: &[u8]) {
+    let dir = std::env::temp_dir().join(format!("amb-endless-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path: PathBuf = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    let errors = [
+        within(&path, |p| {
+            raw::read_metadata(p).err().map(|e| e.to_string())
+        }),
+        within(&path, |p| raw::load(p).err().map(|e| e.to_string())),
+        within(&path, |p| {
+            raw::embedded_preview(p).err().map(|e| e.to_string())
+        }),
+        within(&path, |p| {
+            raw::embedded_thumbnail(p, 64).err().map(|e| e.to_string())
+        }),
+    ];
+    for e in errors {
+        let e = e.expect("an error");
+        assert!(e.contains("Couldn't read this raw file"), "{name}: {e}");
+    }
+    assert_eq!(within(&path, raw::raw_size), None);
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn a_cut_off_jpeg_like_raw_is_refused() {
+    refused("four-bytes.nef", &[0xFF, 0xD8, 0xFF, 0xE1]);
+    // An Exif segment rawler can't read, so it takes what follows as another.
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, 0x10];
+    bytes.extend(b"Exif\0\0XX*\0\x08\0\0\0\xFF\xD9");
+    refused("short.nef", &bytes);
+    // Cut inside a later segment.
+    refused(
+        "cut.nef",
+        &[0xFF, 0xD8, 0xFF, 0xE1, 0, 2, 0xFF, 0xE1, 0, 40, 1, 2],
+    );
+}
+
+/// A CRW whose 40 entries all name the directory they are in.
+#[test]
+fn a_crw_that_holds_itself_is_refused() {
+    const ENTRIES: u16 = 40;
+    let size = 2 + u32::from(ENTRIES) * 10 + 4;
+    let mut bytes = b"II\x1a\0\0\0HEAPCCDR".to_vec();
+    bytes.resize(26, 0);
+    bytes.extend(ENTRIES.to_le_bytes());
+    for _ in 0..ENTRIES {
+        bytes.extend(0x300a_u16.to_le_bytes());
+        bytes.extend(size.to_le_bytes());
+        bytes.extend(0u32.to_le_bytes());
+    }
+    bytes.extend(0u32.to_le_bytes());
+    refused("loop.crw", &bytes);
+}

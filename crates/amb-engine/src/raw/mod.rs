@@ -16,6 +16,7 @@ use crate::{Error, camera_colour, dng_opcodes};
 
 mod claimed;
 mod embedded;
+mod endless;
 mod metadata;
 mod panasonic;
 mod preview;
@@ -106,9 +107,11 @@ fn load_raw(
     path: &Path,
     denoise: Option<&crate::raw_denoise::Denoise<'_>>,
 ) -> Result<CameraImage, Error> {
+    let src = endless::source(path)?;
     // The size from the header first: decoding allocates the whole sensor.
     preview::check_header(path)?;
-    let mut raw = rawler::decode_file(path).map_err(|e| Error::Decode(e.to_string()))?;
+    let mut raw = rawler::decode(&src, &rawler::decoders::RawDecodeParams::default())
+        .map_err(|e| Error::Decode(e.to_string()))?;
     check_levels(&raw.whitelevel, &raw.blacklevel)?;
     panasonic::apply_crop(path, &mut raw);
     if raw.cpp == 1 && raw.cfa_is_four_color() {
@@ -263,7 +266,7 @@ fn read_opcodes(path: &Path) -> Vec<dng_opcodes::Opcode> {
     use rawler::formats::tiff::Value;
     use rawler::tags::DngTag;
     let read = || -> Option<Vec<dng_opcodes::Opcode>> {
-        let src = rawler::rawsource::RawSource::new(path).ok()?;
+        let src = endless::source(path).ok()?;
         let decoder = rawler::get_decoder(&src).ok()?;
         let ifd = decoder.ifd(WellKnownIFD::VirtualDngRawTags).ok()??;
         let mut out = Vec::new();
@@ -287,7 +290,7 @@ fn baseline_exposure(path: &Path) -> f32 {
     use rawler::decoders::WellKnownIFD;
     use rawler::tags::DngTag;
     let read = || -> Option<f32> {
-        let src = rawler::rawsource::RawSource::new(path).ok()?;
+        let src = endless::source(path).ok()?;
         let decoder = rawler::get_decoder(&src).ok()?;
         let ifd = decoder.ifd(WellKnownIFD::VirtualDngRootTags).ok()??;
         ifd.get_entry(DngTag::BaselineExposure)?

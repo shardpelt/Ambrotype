@@ -94,6 +94,36 @@ fn params(part: Part) -> Vec<Param> {
     }
 }
 
+/// Every setting [`solve`](super::solve) may change when it searches `parts`.
+pub fn written(parts: &[Part]) -> std::collections::BTreeSet<String> {
+    let mut set: std::collections::BTreeSet<String> = (parts.iter())
+        .flat_map(|p| params(*p))
+        .map(|p| p.key)
+        .filter(|k| !STAND_INS.contains(&k.as_str()))
+        .collect();
+    // What the stand-ins turn into ([`Start::apply`]).
+    if parts.contains(&Part::WhiteBalance) {
+        set.extend(
+            [
+                "WhiteBalance",
+                "Temperature",
+                "Tint",
+                "IncrementalTemperature",
+                "IncrementalTint",
+            ]
+            .map(String::from),
+        );
+    }
+    if parts.contains(&Part::Grading) {
+        for zone in ["Shadow", "Highlight"] {
+            let [hue, sat, _] = amb_presets::color_grading::wheel(zone);
+            set.extend([hue.to_string(), sat.to_string()]);
+        }
+        set.insert("ColorGradeBlending".into());
+    }
+    set
+}
+
 pub(super) fn num(s: &Settings, key: &str) -> Option<f64> {
     s.get(key).and_then(Value::as_f64)
 }

@@ -30,6 +30,23 @@ pub(crate) struct Made {
     /// The file as it was written ([`stamp`]), where it may be replaced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<(u64, u64)>,
+    /// The photo's own edit that was developed into it (Convert).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<Edit>,
+}
+
+/// A photo's edit as Convert noted it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Edit {
+    /// A hash of the settings, masks and spots that were developed.
+    pub hash: String,
+    /// The same without what the look's own solver writes (Like, Style).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
+    /// The file the edit was read from ([`exact_stamp`]): with this stamp
+    /// still, it isn't read again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<(u64, u64)>,
 }
 
 /// Modified times this close (seconds) are the same: some drives keep them
@@ -41,6 +58,14 @@ pub(crate) fn stamp(p: &Path) -> Option<(u64, u64)> {
     let m = std::fs::metadata(p).ok()?;
     let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
     Some((m.len(), t.ok()?.as_secs()))
+}
+
+/// A file's length and modified time (nanoseconds since 1970), to tell
+/// whether it was written since.
+pub(crate) fn exact_stamp(p: &Path) -> Option<(u64, u64)> {
+    let m = std::fs::metadata(p).ok()?;
+    let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
+    Some((m.len(), u64::try_from(t.ok()?.as_nanos()).ok()?))
 }
 
 /// The records of one folder, by output file name.
@@ -117,6 +142,10 @@ pub enum Place {
     Write(PathBuf),
 }
 
+/// Whether a noted edit is still the photo's; `None` where the photo's own
+/// file is written over instead.
+pub(crate) type DoneIf<'a, E> = Option<&'a dyn Fn(&Edit) -> Result<bool, E>>;
+
 /// One output folder during a run: its marker and the names in use.
 pub struct OutFolder {
     dir: PathBuf,
@@ -163,25 +192,54 @@ impl OutFolder {
         replace_own: bool,
         small: bool,
     ) -> Place {
+        let any = |_: &Edit| Ok::<_, std::convert::Infallible>(true);
+        let done_if: DoneIf<_> = (!replace_own).then_some(&any);
+        self.place_where(source, stem, ext, settings, small, done_if)
+            .unwrap_or_else(|never| match never {})
+    }
+
+    /// [`Self::place`] with `done_if` for `replace_own` off: the photo's own
+    /// file is done only if it says the edit noted with it is still the
+    /// photo's. A file noted with no edit counts as current.
+    pub(crate) fn place_where<E>(
+        &mut self,
+        source: &Path,
+        stem: &str,
+        ext: &str,
+        settings: &str,
+        small: bool,
+        done_if: DoneIf<E>,
+    ) -> Result<Place, E> {
+        let replace_own = done_if.is_none();
         let source = full_path(source);
         // Its own file first: a name before it may have become free.
         let settings = (!replace_own).then_some(settings);
-        let own = (self.marker.made_from(&source, stem, ext, settings))
-            .into_iter()
-            .map(|name| self.dir.join(name))
-            .find(|p| {
-                p.exists()
-                    && self.not_given(p)
-                    && (!replace_own || self.marker.unchanged(p))
-                    && (!small || self.small_free(p, &source, replace_own))
-            });
+        let mut own = None;
+        for name in self.marker.made_from(&source, stem, ext, settings) {
+            let p = self.dir.join(name);
+            let there = p.exists()
+                && self.not_given(&p)
+                && (!replace_own || self.marker.unchanged(&p))
+                && (!small || self.small_free(&p, &source, replace_own));
+            if !there {
+                continue;
+            }
+            let noted = self.marker.files.get(name).and_then(|m| m.edit.as_ref());
+            if let (Some(done_if), Some(noted)) = (done_if, noted)
+                && !done_if(noted)?
+            {
+                continue;
+            }
+            own = Some(p);
+            break;
+        }
         if let Some(out) = own {
             self.take(&out, small);
-            return if replace_own {
+            return Ok(if replace_own {
                 Place::Write(out)
             } else {
                 Place::Done(out)
-            };
+            });
         }
         let mut n = 1;
         loop {
@@ -192,7 +250,7 @@ impl OutFolder {
             if !out.exists() && self.free(&out) && (!small || self.small_free(&out, &source, true))
             {
                 self.take(&out, small);
-                return Place::Write(out);
+                return Ok(Place::Write(out));
             }
             n += 1;
         }
@@ -234,10 +292,23 @@ impl OutFolder {
     /// Note that `out`, and with `small` its smaller copy, was written from
     /// `source`.
     pub fn made(&mut self, out: &Path, source: &Path, settings: &str, small: bool) {
+        self.made_with(out, source, settings, small, None);
+    }
+
+    /// [`Self::made`], noting the photo's own edit too.
+    pub(crate) fn made_with(
+        &mut self,
+        out: &Path,
+        source: &Path,
+        settings: &str,
+        small: bool,
+        edit: Option<Edit>,
+    ) {
         let made = |p: &Path| Made {
             source: full_path(source),
             settings: settings.into(),
             file: stamp(p),
+            edit: edit.clone(),
         };
         if small {
             let copy = small_path(out);
@@ -357,6 +428,7 @@ mod tests {
                 source: "/x/a.nef".into(),
                 settings: "1".into(),
                 file: None,
+                edit: None,
             },
         );
         m.save(&dir).unwrap();

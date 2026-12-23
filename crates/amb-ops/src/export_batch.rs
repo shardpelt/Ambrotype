@@ -406,6 +406,7 @@ impl Batch {
         let mut markers = self.markers.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((m, dirty)) = markers.get_mut(out.parent().unwrap_or(Path::new(""))) {
             let made = Made {
+                edit: None,
                 source: full_path(source),
                 settings: self.settings.clone(),
                 file: stamp(out),

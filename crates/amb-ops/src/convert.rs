@@ -21,6 +21,7 @@
 //! and a few at a time, so one is read while another is developed and a
 //! third saved.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -29,8 +30,9 @@ use amb_engine::matching::{self, LookStats, MatchOptions};
 use amb_engine::pipeline;
 
 use amb_library::look;
+use amb_protocol::DevelopState;
 
-use crate::export_marker::{OutFolder, Place, fnv_hex};
+use crate::export_marker::{Edit, OutFolder, Place, exact_stamp, fnv_hex};
 
 /// The camera's own JPEG is used as it is when it is (about) full size:
 /// from this long side up, and at least `FULL_SIZE` of the raw's. A smaller
@@ -133,11 +135,12 @@ pub fn convert(
     let settings = fnv_hex(&format!("{export:?} {like} {edits}"));
     let small = export.small_copy.is_some();
     let mut folder = OutFolder::open(out_dir, photos.iter().map(PathBuf::as_path));
-    let names: Vec<Place> = photos
+    let names: Vec<Result<Place, String>> = photos
         .iter()
         .map(|photo| {
             let stem = photo.file_stem().unwrap_or_default().to_string_lossy();
-            folder.place(photo, &stem, ext, &noted(&settings, photo), false, small)
+            let done_if = |noted: &Edit| job.still(photo, noted);
+            folder.place_where(photo, &stem, ext, &settings, small, Some(&done_if))
         })
         .collect();
     let folder = Mutex::new(folder);
@@ -151,20 +154,19 @@ pub fn convert(
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(photo) = photos.get(i) else { break };
                     let result = match &names[i] {
-                        Place::Done(_) => Outcome::Skipped,
+                        Err(e) => Outcome::Failed(format!("{}: {e}", photo.display())),
+                        Ok(Place::Done(_)) => Outcome::Skipped,
                         // The names were chosen when the run began.
-                        Place::Write(out) if out.exists() => Outcome::Failed(format!(
+                        Ok(Place::Write(out)) if out.exists() => Outcome::Failed(format!(
                             "{}: not converted: {} appeared during the run and was kept; run it again",
                             photo.display(),
                             out.display()
                         )),
-                        Place::Write(out) => match crate::guard::run(|| job.one(photo, out)) {
-                            Ok(camera_jpeg) => {
-                                // Again: Auto, Like and Style wrote their
-                                // settings into the sidecar meanwhile.
-                                let noted = noted(&settings, photo);
+                        Ok(Place::Write(out)) => match crate::guard::run(|| job.one(photo, out)) {
+                            Ok((camera_jpeg, developed)) => {
+                                let noted = Some(job.note(photo, &developed));
                                 let mut folder = folder.lock().unwrap_or_else(|e| e.into_inner());
-                                folder.made(out, photo, &noted, small);
+                                folder.made_with(out, photo, &settings, small, noted);
                                 Outcome::Written(out.clone(), camera_jpeg)
                             }
                             Err(e) => Outcome::Failed(format!("{}: {e}", photo.display())),
@@ -204,15 +206,24 @@ pub fn convert(
     done
 }
 
-/// What the folder's marker notes a photo's file was made with: the run's
-/// settings, and the photo's own edit (develop settings, masks and spots;
-/// not its rating, label or keywords), so a changed edit is converted again.
-fn noted(run: &str, photo: &Path) -> String {
-    match look::photo_settings(photo) {
-        Ok(s) if !s.is_empty() => {
-            format!("{run}-{}", fnv_hex(&serde_json::json!(s).to_string()))
-        }
-        _ => run.to_string(),
+/// A hash of an edit's settings, masks and spots (not its rating, label or
+/// keywords), without the settings in `skip`. The settings are taken as a
+/// sidecar keeps them: saving rounds numbers and adds the process version.
+fn hash(edit: &matching::Settings, skip: &BTreeSet<String>) -> String {
+    let xmp = DevelopState::from_settings(edit.clone()).to_xmp();
+    let saved = DevelopState::from_xmp_str(&xmp);
+    let edit = saved.as_ref().map_or(edit, |s| s.settings());
+    let kept: Vec<_> = edit.iter().filter(|(k, _)| !skip.contains(*k)).collect();
+    fnv_hex(&serde_json::json!(kept).to_string())
+}
+
+/// The file `photo`'s edit is read from: its sidecar, else the photo itself.
+fn edit_file(photo: &Path) -> PathBuf {
+    let sidecar = amb_library::edit::sidecar_of(photo);
+    if sidecar.exists() {
+        sidecar
+    } else {
+        amb_engine::source_path(photo)
     }
 }
 
@@ -234,11 +245,60 @@ struct Job<'a> {
 }
 
 impl Job<'_> {
-    /// Convert one photo to `out`; true when the camera's own JPEG was used.
-    fn one(&self, photo: &Path, out: &Path) -> Result<bool, String> {
+    /// What this look solves and writes into `photo`'s edit (Like, Style):
+    /// those settings, and the name of its undo step.
+    fn writes(&self, photo: &Path) -> Option<(BTreeSet<String>, String)> {
+        match self.look {
+            Look::Style(style, _) => Some((
+                matching::written(&style.focus.parts()),
+                format!("Style: {}", style.name),
+            )),
+            Look::Like(reference) if reference != photo => {
+                Some((matching::written(&matching::Part::ALL), "Match look".into()))
+            }
+            _ => None,
+        }
+    }
+
+    /// What to note of `photo`'s edit after `developed` went into its file.
+    /// The stamp is kept only when the edit, read after it was taken, is
+    /// still the one developed.
+    fn note(&self, photo: &Path, developed: &matching::Settings) -> Edit {
+        let all = BTreeSet::new();
+        let noted = hash(developed, &all);
+        let file = exact_stamp(&edit_file(photo));
+        let same = look::photo_settings(photo).is_ok_and(|now| hash(&now, &all) == noted);
+        Edit {
+            kept: self.writes(photo).map(|(w, _)| hash(developed, &w)),
+            file: file.filter(|_| same),
+            hash: noted,
+        }
+    }
+
+    /// Whether `photo`'s edit is still the one noted. When the last step of
+    /// its history is this look's own (run again for another folder, size or
+    /// quality), what that step solves doesn't count.
+    fn still(&self, photo: &Path, noted: &Edit) -> Result<bool, String> {
+        if noted.file.is_some() && noted.file == exact_stamp(&edit_file(photo)) {
+            return Ok(true);
+        }
+        let edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
+        let now = edit.state.settings();
+        if hash(now, &BTreeSet::new()) == noted.hash {
+            return Ok(true);
+        }
+        let last = edit.state.undo_stack().last();
+        Ok(self.writes(photo).is_some_and(|(w, step)| {
+            last.is_some_and(|l| l.label == step) && noted.kept == Some(hash(now, &w))
+        }))
+    }
+
+    /// Convert one photo to `out`: whether the camera's own JPEG was used,
+    /// and the photo's edit that was developed.
+    fn one(&self, photo: &Path, out: &Path) -> Result<(bool, matching::Settings), String> {
         let (export, edits) = (self.export, self.edits);
         let developed = |edits: bool, label: &str, solve: &Solver| {
-            developed(photo, export, out, edits, label, self.gpu, solve).map(|()| false)
+            developed(photo, export, out, edits, label, self.gpu, solve).map(|s| (false, s))
         };
         // A photo the user edited already keeps that edit (Camera, Auto).
         let edited = look::photo_settings(photo).is_ok_and(|s| !s.is_empty());
@@ -318,16 +378,16 @@ fn camera(
     out: &Path,
     edits: bool,
     gpu: Option<&amb_gpu::Gpu>,
-) -> Result<bool, String> {
+) -> Result<(bool, matching::Settings), String> {
     let source = amb_engine::source_path(photo);
     // A preview that can't be read counts as none.
     let preview = amb_engine::raw::embedded_preview(&source).ok().flatten();
     let Some(preview) = preview else {
         // No JPEG inside: Auto is the nearest thing.
-        developed(photo, export, out, edits, "Auto", gpu, &|img, base, d| {
+        return developed(photo, export, out, edits, "Auto", gpu, &|img, base, d| {
             matching::auto(img, base, true, true, d)
-        })?;
-        return Ok(false);
+        })
+        .map(|s| (false, s));
     };
     // Through a file, so it reads like any photo (sRGB, as the camera saved
     // it); PNG, so the camera's JPEG isn't compressed a second time.
@@ -350,7 +410,7 @@ fn camera(
                 amb_engine::raw::read_metadata(&source).map_err(|e| e.to_string())?;
             meta.orientation = 1;
             amb_export::export(&rendered, &meta, export, out).map_err(|e| e.to_string())?;
-            Ok(true)
+            Ok((true, Default::default()))
         })()
     } else {
         look::reference_look(tmp).and_then(|target: LookStats| {
@@ -363,7 +423,7 @@ fn camera(
                 gpu,
                 &|img, base, d| matching::solve(img, base, &target, &MatchOptions::default(), d),
             )
-            .map(|()| false)
+            .map(|s| (false, s))
         })
     }
 }
@@ -399,7 +459,8 @@ type Solver<'a> = dyn Fn(
 
 /// Solve settings on the photo developed small, keep them in its sidecar
 /// (with `edits`, as one undo step called `label`), and export it developed
-/// at full size with them (on `gpu` when given).
+/// at full size with them (on `gpu` when given). Gives back the edit that
+/// was developed, as it is saved: without `edits`, the one read.
 fn developed(
     photo: &Path,
     export: &amb_export::ExportSettings,
@@ -408,7 +469,7 @@ fn developed(
     label: &str,
     gpu: Option<&amb_gpu::Gpu>,
     solve: &Solver,
-) -> Result<(), String> {
+) -> Result<matching::Settings, String> {
     let source = amb_engine::source_path(photo);
     let full = amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let small = amb_engine::raw::downscale(&full, look::EDGE);
@@ -427,13 +488,16 @@ fn developed(
     let develop = matching::develop_plain(edit.state.settings());
     let (rendered, _) = amb_gpu::full::render(gpu, &full, &develop);
     amb_export::export(&rendered, &full.metadata, export, out).map_err(|e| e.to_string())?;
-    Ok(())
+    Ok(if edits {
+        edit.state.settings().clone()
+    } else {
+        base
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use amb_protocol::DevelopState;
 
     #[test]
     fn looks_read_from_text() {
@@ -607,6 +671,144 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A folder of its own with `names` as photos.
+    fn photos(tag: &str, names: &[&str]) -> (PathBuf, Vec<PathBuf>) {
+        let dir = std::env::temp_dir().join(format!("amb-ops-conv{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+        let paths = names.iter().map(|n| dir.join(n)).collect::<Vec<_>>();
+        for p in &paths {
+            amb_testkit::dng::write(p, &img, &Default::default()).unwrap();
+        }
+        (dir, paths)
+    }
+
+    fn jpeg(quality: u8) -> amb_export::ExportSettings {
+        let mut export = amb_export::ExportSettings::new(amb_export::Format::Jpeg);
+        export.quality = quality;
+        export
+    }
+
+    /// (written, skipped) of one run with `edits` on, which must not fail.
+    fn counts(photos: &[PathBuf], look: &Look, quality: u8, out: &Path) -> (usize, usize) {
+        let done = convert(photos, look, &jpeg(quality), out, true, None, &|_, _| {});
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        (done.written.len(), done.skipped)
+    }
+
+    fn set_exposure(photo: &Path, value: f64) {
+        let mut edit = amb_library::edit::load(photo).unwrap();
+        edit.state
+            .execute(&amb_protocol::Command::SetParam {
+                name: "Exposure2012".into(),
+                value: serde_json::json!(value),
+            })
+            .unwrap();
+        edit.save().unwrap();
+    }
+
+    fn like_and_style(dir: &Path) -> [Look; 2] {
+        let (_, reference) = photos("-ref", &["ref.dng"]);
+        let from = &reference[0];
+        let reference = dir.join("ref.dng");
+        std::fs::copy(from, &reference).unwrap();
+        set_exposure(&reference, 1.0);
+        let style = amb_library::styles::from_photos(
+            "Bright",
+            &[reference.as_path()],
+            amb_engine::matching::Focus::All,
+        );
+        [
+            Look::Like(reference),
+            Look::Style(Box::new(style.unwrap()), 1.0),
+        ]
+    }
+
+    #[test]
+    fn like_and_style_run_again_make_no_more_copies() {
+        let (dir, shots) = photos("again", &["a.dng", "b.nef"]);
+        for (i, look) in like_and_style(&dir).iter().enumerate() {
+            let out = dir.join(format!("out{i}"));
+            let one = &shots[..1];
+            assert_eq!(counts(one, look, 90, &out), (1, 0), "{look:?}");
+            assert_eq!(counts(one, look, 50, &out), (1, 0), "{look:?}");
+            assert_eq!(counts(one, look, 90, &out), (0, 1), "{look:?}");
+            assert_eq!(counts(one, look, 50, &out), (0, 1), "{look:?}");
+        }
+        // Two raws of one name share a sidecar: each solve moves the other's.
+        let (dir, raws) = photos("pair", &["p.dng"]);
+        let pair = [raws[0].clone(), dir.join("p.nef")];
+        std::fs::copy(&pair[0], &pair[1]).unwrap();
+        for (i, look) in like_and_style(&dir).iter().enumerate() {
+            let out = dir.join(format!("out{i}"));
+            assert_eq!(counts(&pair[..1], look, 90, &out), (1, 0));
+            assert_eq!(counts(&pair[1..], look, 90, &out), (1, 0));
+            assert_eq!(counts(&pair, look, 90, &out), (0, 2), "{look:?}");
+            assert_eq!(counts(&pair, look, 90, &out), (0, 2), "{look:?}");
+        }
+    }
+
+    #[test]
+    fn a_marker_from_before_skips_every_photo() {
+        let (dir, shots) = photos("oldmarker", &["a.dng", "b.dng"]);
+        set_exposure(&shots[0], 0.5);
+        let out = dir.join("out");
+        assert_eq!(counts(&shots, &Look::Auto, 90, &out), (2, 0));
+        let marker = out.join(crate::export_marker::MARKER);
+        let mut noted: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&marker).unwrap()).unwrap();
+        for made in noted["files"].as_object_mut().unwrap().values_mut() {
+            made.as_object_mut().unwrap().remove("edit");
+        }
+        std::fs::write(&marker, noted.to_string()).unwrap();
+        set_exposure(&shots[0], 1.5);
+        assert_eq!(counts(&shots, &Look::Auto, 90, &out), (0, 2));
+    }
+
+    #[test]
+    fn an_edit_saved_during_the_conversion_is_converted_at_the_next_run() {
+        let (dir, shots) = photos("meanwhile", &["a.dng"]);
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        set_exposure(&shots[0], 0.5);
+        let export = jpeg(90);
+        let job = Job {
+            look: &Look::Auto,
+            target: None,
+            export: &export,
+            edits: true,
+            gpu: None,
+        };
+        // As `convert` does it, with a save between the render and the note.
+        let file = out.join("a.jpg");
+        let (_, developed) = job.one(&shots[0], &file).unwrap();
+        set_exposure(&shots[0], 1.5);
+        let settings = fnv_hex(&format!("{export:?} {:?} true", Look::Auto));
+        let mut folder = OutFolder::open(&out, [shots[0].as_path()]);
+        let noted = Some(job.note(&shots[0], &developed));
+        folder.made_with(&file, &shots[0], &settings, false, noted);
+        folder.save().unwrap();
+        assert_eq!(counts(&shots, &Look::Auto, 90, &out), (1, 0));
+    }
+
+    #[test]
+    fn unchanged_photos_are_not_read_again() {
+        let (dir, shots) = photos("unread", &["a.dng", "b.dng"]);
+        set_exposure(&shots[0], 0.5);
+        let out = dir.join("out");
+        assert_eq!(counts(&shots, &Look::Camera, 90, &out), (2, 0));
+        // The files the edits are read from: garbage, with the same stamps.
+        for photo in &shots {
+            let file = edit_file(photo);
+            let m = std::fs::metadata(&file).unwrap();
+            std::fs::write(&file, vec![0xff; m.len() as usize]).unwrap();
+            let f = std::fs::File::options().write(true).open(&file).unwrap();
+            f.set_modified(m.modified().unwrap()).unwrap();
+        }
+        assert_eq!(counts(&shots, &Look::Camera, 90, &out), (0, 2));
     }
 
     #[test]

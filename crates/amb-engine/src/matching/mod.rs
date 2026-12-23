@@ -33,7 +33,7 @@ mod tests;
 
 pub use auto::{auto, auto_target};
 pub use explain::{Reason, explain};
-pub use solve::solve;
+pub use solve::{solve, written};
 pub use stats::{
     L_PERCENTILES, LookStats, NEUTRAL_CHROMA, average, distance, distance_with, look_stats,
 };

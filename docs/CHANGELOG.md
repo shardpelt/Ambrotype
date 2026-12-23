@@ -2,6 +2,7 @@
 
 What landed, newest first. The newest 15 entries are in WHATS-NEXT.md's Recently done; they move here as newer ones arrive.
 
+- 2026-12-13: **Sharpening and noise reduction as Lightroom's** (part of `fit-model-constants`): sharpening did a tenth to a quarter of Lightroom's and now does 75 to 100 %, without wide halos; Color noise reduction works from its first steps. Both show in the preview as they will in the export. Every raw edit looks crisper than before, as sharpening is on by default ([lightroom-findings.md](lightroom-findings.md))
 - 2026-12-13: **Dehaze as Lightroom's, both ways** (part of `fit-model-constants`): +50 is 2.2 ΔE00 from Lightroom's (was 3.3), +100 4.2 (was 7.5), and adding haze fits better too ([lightroom-findings.md](lightroom-findings.md))
 - 2026-12-13: **Shadow Tint as Lightroom's** (part of `fit-model-constants`): the Calibration panel's last slider raises the photo's black in green or magenta as Lightroom does; before, it had a third of the effect ([lightroom-findings.md](lightroom-findings.md))
 - 2026-12-13: **The Calibration panel as Lightroom's**: the Red, Green and Blue Hue and Saturation sliders do what Lightroom's do (median ΔE00 1.1–1.8 at ±100 on raws, was 1.6–3.3; raising a saturation was less than half as strong). Presets with teal and orange built there look right now.

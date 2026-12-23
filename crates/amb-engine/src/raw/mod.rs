@@ -14,6 +14,7 @@ use rayon::prelude::*;
 
 use crate::{Error, camera_colour, dng_opcodes};
 
+mod claimed;
 mod embedded;
 mod metadata;
 mod panasonic;

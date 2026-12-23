@@ -530,7 +530,7 @@ pub fn find_moved(missing: &[(PathBuf, i64)], folder: &Path) -> Vec<(PathBuf, Pa
 
 #[cfg(test)]
 mod tests {
-    use super::moving::{after_failed_rename, copy_across, place};
+    use super::moving::{after_failed_rename, copy_across};
     use super::*;
     use crate::safety::bad_disk::{self, Fault};
 
@@ -774,6 +774,7 @@ mod tests {
     }
 
     /// `plan` and `apply` a move of `photos` to `to`, which must go well.
+    #[cfg(unix)]
     fn moved_to(d: &Path, photos: &[&str], to: &Path) -> Done {
         let photos: Vec<PathBuf> = photos.iter().map(|p| d.join(p)).collect();
         let folder = to.to_path_buf();
@@ -1069,7 +1070,7 @@ mod tests {
         assert_eq!(done.files, 3);
         let target = |n: &str| std::fs::read_link(to.join(n)).unwrap();
         assert_eq!(target("a.xmp"), Path::new("/nowhere/a.xmp"));
-        assert_eq!(target("a.dop"), place(&d).join("away/a.dop"));
+        assert_eq!(target("a.dop"), moving::place(&d).join("away/a.dop"));
         // To another drive, where there is one to try: made anew there.
         let other = Path::new("/dev/shm").join(format!("amb-links-{}", std::process::id()));
         if std::fs::create_dir_all(&other).is_ok() {

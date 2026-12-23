@@ -2,6 +2,9 @@
 //! Develop state: a sparse Camera Raw settings map with undo/redo history.
 
 mod files;
+mod paint_run;
+#[cfg(test)]
+mod paint_run_tests;
 mod plan;
 mod query;
 mod snapshots;
@@ -436,7 +439,30 @@ impl DevelopState {
         let mut outcomes = Vec::with_capacity(cmds.len());
         // What the outcomes hold, and the history's new steps since a trim.
         let (mut told, mut kept) = (0, 0);
-        for (i, cmd) in cmds.iter().enumerate() {
+        let mut next = 0;
+        while let Some(cmd) = cmds.get(next) {
+            let i = next;
+            next += 1;
+            match self.paint_run(&cmds[i..], group.is_some(), &mut outcomes, &mut told) {
+                Ok(0) => {}
+                Ok(run) => {
+                    next = i + run;
+                    merge_group(&mut self.undo, group, depth);
+                    if group.is_none() {
+                        self.trim_history();
+                        kept = 0;
+                    }
+                    continue;
+                }
+                Err((at, e)) => {
+                    *self = saved;
+                    return Err(Error::InCommand {
+                        index: i + at,
+                        label: cmds[i + at].label(),
+                        source: Box::new(e),
+                    });
+                }
+            }
             let mut outcome = match self.execute_step(cmd) {
                 Ok(o) => o,
                 Err(e) => {
@@ -455,15 +481,9 @@ impl DevelopState {
                 tell_once(&mut outcomes, &mut outcome.diff);
             }
             outcomes.push(outcome);
-            if group.is_some() {
-                // Step by step, so the steps in between are never all kept.
-                if self.undo.len() > depth + 1
-                    && let Some(next) = self.undo.pop()
-                    && let Some(step) = self.undo.last_mut()
-                {
-                    step.merge(next);
-                }
-            } else if kept > MAX_OUTCOME_BYTES {
+            // Step by step, so the steps in between are never all kept.
+            merge_group(&mut self.undo, group, depth);
+            if group.is_none() && kept > MAX_OUTCOME_BYTES {
                 self.trim_history();
                 kept = 0;
             }
@@ -500,6 +520,17 @@ impl DevelopState {
         let outcomes = self.run_all(cmds, Some(label))?;
         self.trim_history();
         Ok(outcomes)
+    }
+}
+
+/// In a group, the newest step joins the group's one, at `depth`.
+fn merge_group(undo: &mut Vec<HistoryEntry>, group: Option<&str>, depth: usize) {
+    if group.is_some()
+        && undo.len() > depth + 1
+        && let Some(next) = undo.pop()
+        && let Some(step) = undo.last_mut()
+    {
+        step.merge(next);
     }
 }
 

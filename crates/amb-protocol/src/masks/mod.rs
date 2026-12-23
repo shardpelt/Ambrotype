@@ -87,6 +87,10 @@ fn room_for_parts(list: &[Value], adding: usize) -> Result<(), Error> {
     Ok(())
 }
 
+// The dabs the paint budget has read, to hold how a batch's work grows.
+#[cfg(test)]
+thread_local!(pub(crate) static DABS_READ: std::cell::Cell<usize> = Default::default());
+
 /// What a mask's brush strokes cost to draw, in frames; nothing for a mask
 /// that is switched off, which a render leaves out.
 fn painted(c: &Fields) -> f64 {
@@ -101,22 +105,29 @@ fn painted(c: &Fields) -> f64 {
         })
         .flatten()
         .map(|s| match s.get("Dabs") {
-            Some(Value::Seq(d)) => masks::dabs_area(d, masks::num(s, "Radius").unwrap_or(0.05)),
+            Some(Value::Seq(d)) => {
+                #[cfg(test)]
+                DABS_READ.with(|n| n.set(n.get() + d.len()));
+                masks::dabs_area(d, masks::num(s, "Radius").unwrap_or(0.05))
+            }
             _ => 0.0,
         })
         .sum()
 }
 
-/// `adding` more painted frames keep all the brushes under
-/// [`MAX_BRUSH_AREA`]: past it a render leaves the mask out.
-fn room_for_paint(list: &[Value], adding: f64) -> Result<(), Error> {
-    let used: f64 = list
-        .iter()
+/// What all the masks' brush strokes cost to draw, in frames.
+pub(crate) fn painted_all(list: &[Value]) -> f64 {
+    list.iter()
         .map(|v| match v {
             Value::Struct(c) => painted(c),
             _ => 0.0,
         })
-        .sum();
+        .sum()
+}
+
+/// `adding` more painted frames keep the brushes, `used` so far, under
+/// [`MAX_BRUSH_AREA`]: past it a render leaves the mask out.
+fn room_for_paint(used: f64, adding: f64) -> Result<(), Error> {
     if used + adding > MAX_BRUSH_AREA {
         return Err(invalid(
             "mask",
@@ -394,6 +405,49 @@ pub fn paint(
     stroke: &Stroke,
     clamped: &mut Vec<Clamp>,
 ) -> Result<(), Error> {
+    let mut list = corrections(next);
+    let used = painted_all(&list);
+    paint_into(&mut list, used, mask, part, mode, stroke, clamped)?;
+    store(next, list);
+    Ok(())
+}
+
+/// The strokes of the brush part a stroke to `mask` and `part` is appended
+/// to, when it is one that keeps them in a list of its own.
+pub(crate) fn part_strokes_mut(
+    list: &mut [Value],
+    mask: usize,
+    part: usize,
+) -> Option<&mut Vec<Value>> {
+    let c = correction_mut(list, mask).ok()?;
+    let range = part_range(c, mask, part).ok()?;
+    let Some(Value::Struct(first)) = components_mut(c).get_mut(range.start) else {
+        return None;
+    };
+    if MaskKind::of(first) != MaskKind::Brush
+        || masks::text(first, "What").as_deref() != Some("Mask/Aggregate")
+        || masks::uses_brush_table(first)
+    {
+        return None;
+    }
+    match first.get_mut("Masks") {
+        Some(Value::Seq(items)) => Some(items),
+        _ => None,
+    }
+}
+
+/// [`paint`] on the mask list itself, `used` being what it already costs to
+/// draw. Returns what the stroke adds to that. After an error the list may be
+/// half changed.
+pub(crate) fn paint_into(
+    list: &mut Vec<Value>,
+    used: f64,
+    mask: Option<usize>,
+    part: Option<usize>,
+    mode: Option<&str>,
+    stroke: &Stroke,
+    clamped: &mut Vec<Clamp>,
+) -> Result<f64, Error> {
     check_stroke(stroke)?;
     // Given dabs: the brush's radius is the first one's.
     let size = match stroke.dabs.and_then(|d| d.first()) {
@@ -459,17 +513,20 @@ pub fn paint(
         e
     };
 
-    let mut list = corrections(next);
-    room_for_paint(&list, masks::dabs_area(&tokens, size))?;
+    let area = masks::dabs_area(&tokens, size);
+    room_for_paint(used, area)?;
     let index = mask.unwrap_or(list.len());
     if mask.is_none() {
-        room_for_mask(&list)?;
+        room_for_mask(list)?;
         list.push(Value::Struct(new_correction(index)));
     }
     if part.is_none() {
-        room_for_parts(&list, 1)?;
+        room_for_parts(list, 1)?;
     }
-    let c = correction_mut(&mut list, index)?;
+    let c = correction_mut(list, index)?;
+    // A mask that is off costs a render nothing.
+    let off = masks::flag(c, "CorrectionActive") == Some(false);
+    let adds = if off { 0.0 } else { area };
     let Some(p) = part else {
         room_for_part(c, index)?;
         if stroke.erase {
@@ -482,8 +539,7 @@ pub fn paint(
         // inside (Lightroom's current layout).
         let e = paint_entry(0, false, masks::new_sync_id(), density);
         components_mut(c).push(Value::Struct(new_aggregate(mode, e)));
-        store(next, list);
-        return Ok(());
+        return Ok(adds);
     };
     let range = part_range(c, index, p)?;
     let at = format!("mask {index} part {p}");
@@ -529,8 +585,7 @@ pub fn paint(
         let e = paint_entry(blend, inverted, sync_id, value);
         comps.insert(range.end, Value::Struct(e));
     }
-    store(next, list);
-    Ok(())
+    Ok(adds)
 }
 
 /// `remove_mask`: a whole mask, or one part (the mask goes with its last part).
@@ -564,7 +619,7 @@ pub fn duplicate(next: &mut BTreeMap<String, Value>, mask: usize) -> Result<(), 
     room_for_mask(&list)?;
     let mut copy = correction_mut(&mut list, mask)?.clone();
     room_for_parts(&list, masks::parts(masks::components(&copy)).len())?;
-    room_for_paint(&list, painted(&copy))?;
+    room_for_paint(painted_all(&list), painted(&copy))?;
     copy.insert("CorrectionSyncID".into(), Value::Text(masks::new_sync_id()));
     let name = masks::text(&copy, "CorrectionName").unwrap_or_else(|| format!("Mask {}", mask + 1));
     copy.insert("CorrectionName".into(), Value::Text(format!("{name} copy")));

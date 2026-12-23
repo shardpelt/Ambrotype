@@ -261,4 +261,33 @@ mod tests {
         assert_eq!(of("/mnt/a.NEF"), Some("tmpfs"));
         assert!(!PROVEN_FILE_SYSTEMS.contains(&"fuseblk"));
     }
+
+    /// The bytes this thread has had from storage, where the system counts.
+    #[cfg(target_os = "linux")]
+    fn read_from_disk() -> Option<u64> {
+        let io = std::fs::read_to_string("/proc/thread-self/io").ok()?;
+        io.lines()
+            .find_map(|l| l.strip_prefix("read_bytes: "))?
+            .parse()
+            .ok()
+    }
+
+    /// The stand-in answers for the other tests; this one holds the read.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_check_reads_the_disk_not_memory() {
+        const LEN: usize = 3 << 20;
+        let file = std::env::temp_dir().join(format!("amb-read-disk-{}", std::process::id()));
+        std::fs::write(&file, vec![7u8; LEN]).unwrap();
+        std::fs::File::open(&file).unwrap().sync_all().unwrap();
+        match read_from_disk() {
+            Some(before) if by_system(&file) => {
+                sha256_on_disk(&file).unwrap();
+                let read = read_from_disk().unwrap() - before;
+                assert!(read >= LEN as u64, "{read} of {LEN} bytes from the disk");
+            }
+            _ => eprintln!("skipped: the read from disk can't be measured here"),
+        }
+        let _ = std::fs::remove_file(&file);
+    }
 }

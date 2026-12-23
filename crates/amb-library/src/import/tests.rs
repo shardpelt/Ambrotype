@@ -444,6 +444,20 @@ fn a_move_whose_copies_cannot_be_proven_keeps_the_originals() {
 }
 
 #[test]
+fn a_lost_answer_stops_a_photos_removals() {
+    use crate::safety::bad_disk::{self, Fault};
+    let (root, card, lib) = small_card("movelost");
+    bad_disk::set(Fault::LostAnswer, &card.join("A.CR2"));
+    let options = flat(|o| o.mode = ImportMode::Move);
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert_eq!(report.errors.len(), 1, "{report:?}");
+    assert!(card.join("A.JPG").is_file() && card.join("A.xmp").is_file());
+    assert!(!card.join("B.CR2").exists() && lib.join("A.CR2").is_file());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn a_copy_under_way_is_young_however_old_the_photo() {
     let (root, card, lib) = small_card("young-temp");
     let from = card.join("A.CR2");

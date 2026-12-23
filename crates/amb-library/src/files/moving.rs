@@ -198,12 +198,9 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
     if !(cfg!(windows) && meta.permissions().readonly()) {
         match std::fs::hard_link(from, to) {
             Ok(()) => {
-                return std::fs::remove_file(from).or_else(|e| {
-                    if std::fs::symlink_metadata(from).is_ok() {
+                return remove_original(from).inspect_err(|e| {
+                    if surely_not_done(e, false) {
                         let _ = std::fs::remove_file(to);
-                        Err(e)
-                    } else {
-                        Ok(())
                     }
                 });
             }
@@ -221,7 +218,7 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
 /// What a rename onto a reserved name that reported `failed` really did. A
 /// network drive can lose the answer of one that happened: `to` is then the
 /// only copy. It did happen when `from` is gone and `to` has the `len` bytes
-/// `from` had. Only the reserved empty file is ever removed.
+/// `from` had. The reserved empty file goes only when it surely didn't.
 pub(super) fn after_failed_rename(
     from: &Path,
     to: &Path,
@@ -234,10 +231,25 @@ pub(super) fn after_failed_rename(
     if gone && there.as_ref().is_ok_and(|m| m.len() == len) {
         return Ok(());
     }
-    if there.is_ok_and(|m| m.is_file() && m.len() == 0) {
+    if surely_not_done(&failed, true) && there.is_ok_and(|m| m.is_file() && m.len() == 0) {
         let _ = std::fs::remove_file(to);
     }
     Err(failed)
+}
+
+/// Whether an error says that the removal, or the `rename`, did not happen.
+/// Any other (an I/O error, a time-out, a stale handle) says nothing, and
+/// then nothing is removed.
+pub(crate) fn surely_not_done(e: &std::io::Error, rename: bool) -> bool {
+    use std::io::ErrorKind::*;
+    matches!(
+        e.kind(),
+        PermissionDenied | ReadOnlyFilesystem | ResourceBusy
+    ) || rename
+        && matches!(
+            e.kind(),
+            CrossesDevices | Unsupported | InvalidInput | StorageFull | AlreadyExists
+        )
 }
 
 /// Get one file to its new place, never over another: a rename (`None`), or
@@ -258,8 +270,9 @@ fn move_file(
     match rename_on_drive(from, to) {
         Ok(()) => return Ok(None),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(taken(to)),
-        // Another drive: copy instead.
-        Err(_) => {}
+        // Another drive, or one that refused: copy instead.
+        Err(e) if surely_not_done(&e, true) => {}
+        Err(e) => return Err(in_both(from, to, &e)),
     }
     match links.links.get(from) {
         Some(link) => move_link(from, to, link, &links.planned, moves),
@@ -358,7 +371,7 @@ pub(super) fn copy_across(from: &Path, to: &Path) -> Result<Proof, String> {
 /// Remove an original whose copy is in place. Gone already is done; after any
 /// other error its copy stays, whatever the old name then shows: a network
 /// drive can lose the answer of a removal that happened.
-fn remove_original(from: &Path) -> std::io::Result<()> {
+pub(crate) fn remove_original(from: &Path) -> std::io::Result<()> {
     let removed = std::fs::remove_file(from);
     #[cfg(test)]
     let removed = removed.and_then(|()| {

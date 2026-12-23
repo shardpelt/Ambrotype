@@ -320,10 +320,14 @@ fn remove_originals(p: &Planned, proof: Proof, name: &str, report: &mut Report) 
             ));
         } else if proof == Proof::FromMemory {
             report.kept.push(from.clone());
-        } else if let Err(e) = std::fs::remove_file(from) {
+        } else if let Err(e) = crate::files::remove_original(from) {
             report
                 .errors
                 .push(format!("{name}: could not delete {}: {e}", from.display()));
+            // Nobody can say what happened: the rest stays.
+            if !crate::files::surely_not_done(&e, false) {
+                break;
+            }
         }
     }
 }

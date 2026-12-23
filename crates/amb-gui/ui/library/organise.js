@@ -149,7 +149,7 @@ async function movePhotosTo(paths, folder) {
 
 // What a Move says when it kept originals (import.js too).
 function orgKeptLine(n) {
-  return t("{n} originals left where they are: this drive can't show what it really stored, so the copies can't be proven. Check them, then delete the originals yourself.", { n });
+  return t("Originals left where they are: {n}. This drive can't show what it really stored, so the copies can't be proven. Check them, then delete the originals yourself.", { n });
 }
 
 // Collections that couldn't follow moved photos.

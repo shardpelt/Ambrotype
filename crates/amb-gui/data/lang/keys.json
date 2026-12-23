@@ -5200,6 +5200,9 @@
   "develop/history.js",
   "tools/croptool.js"
  ],
+ "Originals left where they are: {n}. This drive can't show what it really stored, so the copies can't be proven. Check them, then delete the originals yourself.": [
+  "library/organise.js"
+ ],
  "Other": [
   "develop/preset-edit.js"
  ],
@@ -9362,9 +9365,6 @@
  ],
  "{n} on drives that are not plugged in, left out": [
   "library/safety.js"
- ],
- "{n} originals left where they are: this drive can't show what it really stored, so the copies can't be proven. Check them, then delete the originals yourself.": [
-  "library/organise.js"
  ],
  "{n} page|{n} pages": [
   "collage/collage-tray.js",

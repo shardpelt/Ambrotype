@@ -94,7 +94,7 @@ pub struct Done {
 /// the same words).
 pub fn kept_line(n: usize) -> String {
     format!(
-        "{n} originals left where they are: this drive can't show what it really stored, \
+        "Originals left where they are: {n}. This drive can't show what it really stored, \
          so the copies can't be proven. Check them, then delete the originals yourself."
     )
 }

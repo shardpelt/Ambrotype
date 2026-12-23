@@ -138,7 +138,7 @@ fn header_size(path: &Path) -> Result<Option<Header>, Error> {
         return Ok(None);
     }
     guarded("raw file", || {
-        let src = rawler::rawsource::RawSource::new(path).ok();
+        let src = super::endless::source(path).ok();
         let size = src.and_then(|src| {
             let decoder = rawler::get_decoder(&src).ok()?;
             let frame = largest_ljpeg(src.buf());
@@ -213,7 +213,7 @@ fn embedded_jpeg_unguarded(
     path: &Path,
     largest: bool,
 ) -> Result<Option<image::DynamicImage>, Error> {
-    let src = rawler::rawsource::RawSource::new(path).map_err(|e| Error::Decode(e.to_string()))?;
+    let src = super::endless::source(path)?;
     let decoder = rawler::get_decoder(&src).map_err(|e| Error::Decode(e.to_string()))?;
     let params = rawler::decoders::RawDecodeParams::default();
     let found = match decoder.preview_image(&src, &params) {

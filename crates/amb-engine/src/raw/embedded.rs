@@ -27,7 +27,7 @@ pub(super) fn embedded_curve(path: &Path) -> Option<EmbeddedCurve> {
     use rawler::decoders::WellKnownIFD;
     use rawler::tags::DngTag;
     let read = || -> Option<EmbeddedCurve> {
-        let src = rawler::rawsource::RawSource::new(path).ok()?;
+        let src = super::endless::source(path).ok()?;
         let decoder = rawler::get_decoder(&src).ok()?;
         let ifd = decoder.ifd(WellKnownIFD::VirtualDngRootTags).ok()??;
         let value = &ifd.get_entry(DngTag::ProfileToneCurve)?.value;

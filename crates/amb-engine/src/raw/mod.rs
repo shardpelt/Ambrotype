@@ -16,6 +16,7 @@ use crate::{Error, camera_colour, dng_opcodes};
 
 mod claimed;
 mod embedded;
+mod endless;
 mod metadata;
 mod panasonic;
 mod preview;
@@ -106,9 +107,11 @@ fn load_raw(
     path: &Path,
     denoise: Option<&crate::raw_denoise::Denoise<'_>>,
 ) -> Result<CameraImage, Error> {
+    let src = endless::source(path)?;
     // The size from the header first: decoding allocates the whole sensor.
     preview::check_header(path)?;
-    let mut raw = rawler::decode_file(path).map_err(|e| Error::Decode(e.to_string()))?;
+    let mut raw = rawler::decode(&src, &rawler::decoders::RawDecodeParams::default())
+        .map_err(|e| Error::Decode(e.to_string()))?;
     check_levels(&raw.whitelevel, &raw.blacklevel)?;
     panasonic::apply_crop(path, &mut raw);
     if raw.cpp == 1 && raw.cfa_is_four_color() {
@@ -263,7 +266,7 @@ fn read_opcodes(path: &Path) -> Vec<dng_opcodes::Opcode> {
     use rawler::formats::tiff::Value;
     use rawler::tags::DngTag;
     let read = || -> Option<Vec<dng_opcodes::Opcode>> {
-        let src = rawler::rawsource::RawSource::new(path).ok()?;
+        let src = endless::source(path).ok()?;
         let decoder = rawler::get_decoder(&src).ok()?;
         let ifd = decoder.ifd(WellKnownIFD::VirtualDngRawTags).ok()??;
         let mut out = Vec::new();
@@ -275,10 +278,13 @@ fn read_opcodes(path: &Path) -> Vec<dng_opcodes::Opcode> {
         }
         Some(out)
     };
-    std::panic::catch_unwind(read)
-        .ok()
-        .flatten()
-        .unwrap_or_default()
+    crate::decode::guarded("raw file", || Ok(read().unwrap_or_default())).unwrap_or_else(|e| {
+        eprintln!(
+            "{}: opened without its DNG corrections. {e}",
+            path.display()
+        );
+        Vec::new()
+    })
 }
 
 /// A DNG's `BaselineExposure` in stops, within [`MAX_BASELINE_STOPS`]; 0 for
@@ -287,7 +293,7 @@ fn baseline_exposure(path: &Path) -> f32 {
     use rawler::decoders::WellKnownIFD;
     use rawler::tags::DngTag;
     let read = || -> Option<f32> {
-        let src = rawler::rawsource::RawSource::new(path).ok()?;
+        let src = endless::source(path).ok()?;
         let decoder = rawler::get_decoder(&src).ok()?;
         let ifd = decoder.ifd(WellKnownIFD::VirtualDngRootTags).ok()??;
         ifd.get_entry(DngTag::BaselineExposure)?
@@ -927,5 +933,19 @@ mod tests {
         assert!(small.width >= 1 && small.height >= 1);
         assert_eq!(small.rgb.len(), small.width * small.height * 3);
         assert!(small.rgb.iter().all(|v| (v - 0.5).abs() < 1e-5));
+    }
+}
+
+#[cfg(test)]
+mod opcode_tests {
+    /// Z1-17: a panic is caught by the shared guard and said, not dropped.
+    /// No file is known that panics only here, so the source is read.
+    #[test]
+    fn opcodes_are_read_under_the_shared_guard() {
+        let src = include_str!("mod.rs");
+        let body = src.split("\nfn read_opcodes(").nth(1).expect("there");
+        let body = body.split("\n}\n").next().expect("there");
+        assert!(body.contains("guarded(") && body.contains("eprintln!("));
+        assert!(!body.contains("catch_unwind"));
     }
 }

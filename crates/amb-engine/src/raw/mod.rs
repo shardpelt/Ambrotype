@@ -278,10 +278,13 @@ fn read_opcodes(path: &Path) -> Vec<dng_opcodes::Opcode> {
         }
         Some(out)
     };
-    std::panic::catch_unwind(read)
-        .ok()
-        .flatten()
-        .unwrap_or_default()
+    crate::decode::guarded("raw file", || Ok(read().unwrap_or_default())).unwrap_or_else(|e| {
+        eprintln!(
+            "{}: opened without its DNG corrections. {e}",
+            path.display()
+        );
+        Vec::new()
+    })
 }
 
 /// A DNG's `BaselineExposure` in stops, within [`MAX_BASELINE_STOPS`]; 0 for
@@ -930,5 +933,19 @@ mod tests {
         assert!(small.width >= 1 && small.height >= 1);
         assert_eq!(small.rgb.len(), small.width * small.height * 3);
         assert!(small.rgb.iter().all(|v| (v - 0.5).abs() < 1e-5));
+    }
+}
+
+#[cfg(test)]
+mod opcode_tests {
+    /// Z1-17: a panic is caught by the shared guard and said, not dropped.
+    /// No file is known that panics only here, so the source is read.
+    #[test]
+    fn opcodes_are_read_under_the_shared_guard() {
+        let src = include_str!("mod.rs");
+        let body = src.split("\nfn read_opcodes(").nth(1).expect("there");
+        let body = body.split("\n}\n").next().expect("there");
+        assert!(body.contains("guarded(") && body.contains("eprintln!("));
+        assert!(!body.contains("catch_unwind"));
     }
 }

@@ -749,6 +749,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// No name is reserved on another drive: the answer comes at once.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_rename_to_another_drive_reserves_nothing() {
+        let d = folder("cross");
+        touch(&d, &["a.NEF"]);
+        let other = Path::new("/dev/shm").join(format!("amb-cross-{}", std::process::id()));
+        if std::fs::create_dir_all(&other).is_err() {
+            eprintln!("skipped: no /dev/shm here");
+            return;
+        }
+        // A file made and removed again would still change the folder's time.
+        let old = std::time::SystemTime::UNIX_EPOCH;
+        std::fs::File::open(&other)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        let why = rename_new(&d.join("a.NEF"), &other.join("a.NEF")).unwrap_err();
+        assert_eq!(why.kind(), std::io::ErrorKind::CrossesDevices);
+        assert_eq!(std::fs::metadata(&other).unwrap().modified().unwrap(), old);
+        let _ = std::fs::remove_dir_all(&other);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// `plan` and `apply` a move of `photos` to `to`, which must go well.
     fn moved_to(d: &Path, photos: &[&str], to: &Path) -> Done {
         let photos: Vec<PathBuf> = photos.iter().map(|p| d.join(p)).collect();

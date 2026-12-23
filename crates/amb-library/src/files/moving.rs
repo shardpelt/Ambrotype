@@ -210,7 +210,15 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
                     }
                 });
             }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(e),
+            // Another drive: no name is reserved there.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::CrossesDevices
+                ) =>
+            {
+                return Err(e);
+            }
             Err(_) => {}
         }
     }

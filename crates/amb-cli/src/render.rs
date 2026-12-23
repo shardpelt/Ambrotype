@@ -60,6 +60,20 @@ fn own_edit(input: &Path) -> Option<String> {
     (edit.xmp.is_some() && !edit.state.settings().is_empty()).then(|| input.display().to_string())
 }
 
+/// [`own_edit`] for a render, unless a preset is given: none must mean there
+/// is none, so a sidecar that can't be read (a link to a drive that is away)
+/// is an error, not a picture without the edit.
+fn edit_unless(preset: bool, input: &Path) -> Result<Option<String>, String> {
+    if preset {
+        return Ok(None);
+    }
+    let own = own_edit(input);
+    if own.is_none() {
+        amb_ops::render::read_edit(input)?;
+    }
+    Ok(own)
+}
+
 /// `amb_ops::output::refuse_own_files` for one photo.
 pub(crate) fn refuse_own_files(photo: &Path, out: &Path) -> Result<(), String> {
     amb_ops::output::refuse_own_files(&[photo], out)
@@ -105,7 +119,7 @@ pub(crate) fn render(
         img.make, img.model, img.width, img.height
     );
     // The photo's own edit, as Lightroom exports it, unless a preset is given.
-    let own = preset.is_none().then(|| own_edit(input)).flatten();
+    let own = edit_unless(preset.is_some(), input)?;
     let own_edit = own.is_some();
     let preset = preset.or(own.as_deref());
     let (develop, not_rendered, notes) =
@@ -202,7 +216,7 @@ pub(crate) fn render_quiet(
     let mut img =
         amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let preset = options.get("--preset").map(|p| p.to_string());
-    let own = preset.is_none().then(|| own_edit(input)).flatten();
+    let own = edit_unless(preset.is_some(), input)?;
     let (develop, _, _) = develop_settings(
         &mut img,
         preset.as_deref().or(own.as_deref()),

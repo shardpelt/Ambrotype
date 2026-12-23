@@ -434,6 +434,33 @@ fn raws_without_a_preview_are_compared_by_their_picture() {
 }
 
 #[test]
+fn a_move_that_fails_fails_with_json_too() {
+    let lib = Lib::new("move-json-error");
+    std::fs::write(lib.dir.join("q"), b"a file where the folder should be").unwrap();
+    for extra in [&[][..], &["--json"]] {
+        let out = launch::amb()
+            .args([
+                "move",
+                "p/IMG_2.dng",
+                "--to",
+                "q",
+                "--catalog",
+                "catalog.sqlite",
+            ])
+            .args(extra)
+            .current_dir(&lib.dir)
+            .env("XDG_CONFIG_HOME", lib.dir.join("config"))
+            .env("XDG_DATA_HOME", lib.dir.join("data"))
+            .env("HOME", &lib.dir)
+            .env("APPDATA", lib.dir.join("config"))
+            .output()
+            .expect("amb runs");
+        assert!(!out.status.success(), "{extra:?}");
+    }
+    assert!(lib.has("p/IMG_2.dng"));
+}
+
+#[test]
 fn move_takes_the_sidecar_along() {
     let lib = Lib::new("move");
     lib.amb(&["tag", "p/IMG_2.dng", "--rating", "3"]);
@@ -460,8 +487,14 @@ fn import_can_move_and_pick_photos() {
     assert!(out.contains("imported 2"), "{out}");
     assert!(lib.has("lib/day/IMG_1.dng") && lib.has("lib/day/IMG_3.dng"));
     assert!(!lib.has("lib/day/IMG_2.dng"));
-    // Moved ones are gone from the source; the one not picked stays.
-    assert!(!lib.has("p/IMG_1.dng") && !lib.has("p/IMG_3.dng"));
+    // Moved ones are gone from the source, or stay and are said to, where a
+    // copy can't be proven: always on a Mac, on Linux by the temp folder's
+    // file system. The one not picked stays.
+    let kept = out.contains("Originals left where they are");
+    assert!(kept || !cfg!(target_os = "macos"), "{out}");
+    assert!(!(kept && cfg!(windows)), "{out}");
+    assert_eq!(lib.has("p/IMG_1.dng"), kept);
+    assert_eq!(lib.has("p/IMG_3.dng"), kept);
     assert!(lib.has("p/IMG_2.dng"));
 }
 

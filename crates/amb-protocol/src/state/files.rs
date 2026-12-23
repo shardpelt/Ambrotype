@@ -196,6 +196,9 @@ impl DevelopState {
         if path.exists() || amb_presets::linked::get(path).is_some() {
             return Ok((Self::load(path)?, None));
         }
+        // A link to a sidecar that is away is not "no sidecar".
+        amb_presets::files::read_existing(path)
+            .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
         Ok(Self::inside_or_new(inside()?))
     }
 

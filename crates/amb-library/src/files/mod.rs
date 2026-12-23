@@ -16,6 +16,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+mod moving;
+pub use moving::apply;
+pub(crate) use moving::{remove_original, rename_new, surely_not_done};
+
 /// Most paths in one call to the system's trash helper (PowerShell, the
 /// Finder): Windows caps a command line near 32,000 characters, and a
 /// Finder call that runs past its 2-minute timeout stops half done.
@@ -36,7 +40,9 @@ pub fn companions(photo: &Path) -> Vec<PathBuf> {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p != &main && p.is_file() && import::split_name(p).0.to_lowercase() == stem)
+        // A link whose drive is away is the photo's too.
+        .filter(|p| p.is_file() || p.is_symlink() && !p.exists())
+        .filter(|p| p != &main && import::split_name(p).0.to_lowercase() == stem)
         .filter(|p| {
             !p.file_name()
                 .is_some_and(|n| n.to_string_lossy().starts_with('.'))
@@ -79,6 +85,18 @@ pub struct Done {
     /// Every file moved, old and new: to follow them in the catalogue and
     /// collections, and to undo.
     pub moves: Vec<(PathBuf, PathBuf)>,
+    /// Originals that stayed though they count as moved: their copies, at the
+    /// new place, can't be proven to be on the disk.
+    pub kept: Vec<PathBuf>,
+}
+
+/// The one line `amb` says after a Move that kept originals (the editor has
+/// the same words).
+pub fn kept_line(n: usize) -> String {
+    format!(
+        "Originals left where they are: {n}. This drive can't show what it really stored, \
+         so the copies can't be proven. Check them, then delete the originals yourself."
+    )
 }
 
 /// Plan moving `photos` to `target`. Photos already where they'd go are
@@ -183,84 +201,6 @@ pub fn is_photo_file(f: &Path) -> bool {
         .any(|p| {
             p != f && crate::folder::is_photo(&p) && import::split_name(&p).0.to_lowercase() == stem
         })
-}
-
-/// Why a planned file can't move: not a photo's file, or its new name
-/// changes what kind of file it is.
-fn refuse_move(from: &Path, to: &Path) -> Option<String> {
-    if !is_photo_file(from) {
-        return Some(format!(
-            "{}: not a photo or one of its files, left alone",
-            from.display()
-        ));
-    }
-    (import::split_name(from).1.to_lowercase() != import::split_name(to).1.to_lowercase()).then(
-        || {
-            format!(
-                "{}: its name can only change before the extension",
-                to.display()
-            )
-        },
-    )
-}
-
-/// Move the files as planned. A photo whose files can't all be moved is
-/// put back as it was. A file that isn't a photo's is refused into
-/// `errors`, and the rest carries on.
-pub fn apply(plan: &[Planned]) -> Done {
-    let mut done = Done::default();
-    for p in plan {
-        if let Some(e) = p.files.iter().find_map(|(a, b)| refuse_move(a, b)) {
-            done.errors.push(e);
-            continue;
-        }
-        let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
-        let mut failed = None;
-        for (from, to) in &p.files {
-            match move_file(from, to) {
-                Ok(()) => moved.push((from.clone(), to.clone())),
-                Err(e) => {
-                    failed = Some(e);
-                    break;
-                }
-            }
-        }
-        if let Some(e) = failed {
-            for (from, to) in moved.iter().rev() {
-                let _ = move_file(to, from);
-            }
-            done.errors.push(e);
-            continue;
-        }
-        done.photos += 1;
-        done.files += moved.len();
-        done.moves.extend(moved);
-    }
-    done
-}
-
-/// Move one file, never over another: a rename, or across drives a checked
-/// copy and then the original removed.
-fn move_file(from: &Path, to: &Path) -> Result<(), String> {
-    if to.exists() {
-        return Err(format!("{}: already exists", to.display()));
-    }
-    if let Some(dir) = to.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    }
-    if std::fs::rename(from, to).is_ok() {
-        return Ok(());
-    }
-    import::copy_file(from, to)?;
-    if let Err(e) = import::verify_copy(from, to) {
-        let _ = std::fs::remove_file(to);
-        return Err(e);
-    }
-    // Not in both places: if the original can't go, the copy goes.
-    std::fs::remove_file(from).map_err(|e| {
-        let _ = std::fs::remove_file(to);
-        format!("{}: {e}", from.display())
-    })
 }
 
 /// Move `photos` and all their files to the system's trash. Returns how
@@ -590,7 +530,9 @@ pub fn find_moved(missing: &[(PathBuf, i64)], folder: &Path) -> Vec<(PathBuf, Pa
 
 #[cfg(test)]
 mod tests {
+    use super::moving::{after_failed_rename, copy_across, place};
     use super::*;
+    use crate::safety::bad_disk::{self, Fault};
 
     fn folder(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("amb-files-{name}-{}", std::process::id()));
@@ -613,6 +555,536 @@ mod tests {
             .collect();
         v.sort();
         v
+    }
+
+    #[test]
+    fn a_rename_never_replaces_a_file() {
+        let d = folder("rename-new");
+        touch(&d, &["a.NEF", "b.NEF"]);
+        let taken = rename_new(&d.join("a.NEF"), &d.join("b.NEF")).unwrap_err();
+        assert_eq!(taken.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
+        assert_eq!(std::fs::read(d.join("b.NEF")).unwrap(), b"b.NEF");
+        // A rename that fails leaves no reserved name behind.
+        assert!(rename_new(&d.join("gone"), &d.join("c.NEF")).is_err());
+        assert_eq!(names(&d), ["a.NEF", "b.NEF"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_rename_that_reports_an_error_never_loses_the_file() {
+        let d = folder("lost-answer");
+        let failed = || std::io::Error::other("the answer was lost");
+        let (from, to) = (d.join("a"), d.join("b"));
+        let refused = || std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        // Nobody can say: nothing is removed, and both places are named.
+        std::fs::write(&to, b"").unwrap();
+        assert!(after_failed_rename(&from, &to, 5, failed()).is_err());
+        assert!(to.exists());
+        // It happened: `to` is the only copy.
+        std::fs::write(&to, b"photo").unwrap();
+        assert!(after_failed_rename(&from, &to, 5, failed()).is_ok());
+        assert_eq!(std::fs::read(&to).unwrap(), b"photo");
+        // It didn't, and a file that isn't ours to remove is there.
+        touch(&d, &["a"]);
+        assert!(after_failed_rename(&from, &to, 5, failed()).is_err());
+        assert_eq!(std::fs::read(&to).unwrap(), b"photo");
+        // It surely didn't: the reserved name goes.
+        std::fs::write(&to, b"").unwrap();
+        assert!(after_failed_rename(&from, &to, 5, refused()).is_err());
+        assert_eq!(names(&d), ["a"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_read_only_file_moves() {
+        let d = folder("read-only");
+        touch(&d, &["a.NEF"]);
+        let mut only = std::fs::metadata(d.join("a.NEF")).unwrap().permissions();
+        only.set_readonly(true);
+        std::fs::set_permissions(d.join("a.NEF"), only).unwrap();
+        rename_new(&d.join("a.NEF"), &d.join("b.NEF")).unwrap();
+        assert_eq!(names(&d), ["b.NEF"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_copies_to_one_name_leave_one_whole_file() {
+        let d = folder("two-copies");
+        let bytes = [vec![b'a'; 100_000], vec![b'b'; 100_000]];
+        std::fs::write(d.join("a"), &bytes[0]).unwrap();
+        std::fs::write(d.join("b"), &bytes[1]).unwrap();
+        // Again and again, for the two to meet.
+        for i in 0..50 {
+            let to = d.join(format!("{i}.NEF"));
+            let start = std::sync::Barrier::new(2);
+            let done: Vec<_> = std::thread::scope(|s| {
+                ["a", "b"]
+                    .map(|n| {
+                        let (from, to, start) = (d.join(n), &to, &start);
+                        s.spawn(move || {
+                            start.wait();
+                            import::copy_file(&from, to)
+                        })
+                    })
+                    .map(|t| t.join().unwrap())
+                    .into()
+            });
+            let won: Vec<usize> = (0..2).filter(|&n| done[n].is_ok()).collect();
+            assert_eq!(won.len(), 1, "round {i}: {done:?}");
+            let lost = done[1 - won[0]].as_ref().unwrap_err();
+            assert!(lost.contains("already exists"), "{lost}");
+            assert_eq!(std::fs::read(&to).unwrap(), bytes[won[0]]);
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_stored_wrong_keeps_the_original() {
+        let d = folder("bad-copy");
+        touch(&d, &["a.NEF"]);
+        let other = d.join("other-drive");
+        crate::safety::bad_disk::add(&other);
+        let why = copy_across(&d.join("a.NEF"), &other.join("a.NEF")).unwrap_err();
+        assert!(why.contains("doesn't match"), "{why}");
+        assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
+        assert!(names(&other).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_sidecar_never_stays_behind_alone() {
+        let d = folder("goes-last");
+        touch(&d, &["a.NEF", "a.xmp"]);
+        let (far, odd) = (d.join("far"), d.join("odd"));
+        bad_disk::set(Fault::OtherDrive, &far);
+        bad_disk::add_unproven(&odd);
+        let done = apply(&[Planned {
+            photo: d.join("a.NEF"),
+            to: far.join("a.NEF"),
+            files: vec![
+                (d.join("a.NEF"), far.join("a.NEF")),
+                (d.join("a.xmp"), odd.join("a.xmp")),
+            ],
+        }]);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert_eq!(done.kept, [d.join("a.NEF"), d.join("a.xmp")]);
+        assert!(d.join("a.NEF").is_file() && d.join("a.xmp").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_photo_that_fails_across_drives_never_left() {
+        let d = folder("never-left");
+        touch(&d, &["a.NEF", "a.xmp"]);
+        let far = d.join("far");
+        std::fs::create_dir_all(&far).unwrap();
+        std::fs::write(far.join("a.xmp"), b"theirs").unwrap();
+        bad_disk::set(Fault::OtherDrive, &far);
+        // A copy put back would not be read-only; the original left alone is.
+        let mut only_read = std::fs::metadata(d.join("a.NEF")).unwrap().permissions();
+        only_read.set_readonly(true);
+        std::fs::set_permissions(d.join("a.NEF"), only_read).unwrap();
+        let files = ["a.NEF", "a.xmp"]
+            .map(|n| (d.join(n), far.join(n)))
+            .to_vec();
+        let done = apply(&[Planned {
+            photo: d.join("a.NEF"),
+            to: far.join("a.NEF"),
+            files,
+        }]);
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        assert_eq!(names(&far), ["a.xmp"]);
+        let first = std::fs::metadata(d.join("a.NEF")).unwrap();
+        assert!(first.permissions().readonly(), "not the original");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The removal happens, reports an error, and the old name still shows (a
+    /// network drive's cache): the copy is then the only one.
+    #[test]
+    fn a_removal_that_reports_an_error_never_loses_both() {
+        let d = folder("lost-removal");
+        touch(&d, &["a.NEF", "a.xmp"]);
+        let far = d.join("far");
+        bad_disk::set(Fault::OtherDrive, &far);
+        bad_disk::set(Fault::LostAnswer, &d.join("a.NEF"));
+        let photos = [d.join("a.NEF")];
+        let folder = far.clone();
+        let done = apply(&plan(&photos, &Target::Move { folder }).unwrap());
+        assert_eq!(text(far.join("a.NEF")), "a.NEF");
+        assert_eq!(text(far.join("a.xmp")), "a.xmp");
+        // No removal after the one nobody can tell about.
+        assert_eq!(text(d.join("a.xmp")), "a.xmp");
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        for place in [d.join("a.NEF"), far.join("a.NEF")] {
+            let place = place.display().to_string();
+            assert!(done.errors[0].contains(&place), "{:?}", done.errors);
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_whose_photo_stayed_follows_its_target() {
+        let d = folder("links-stayed");
+        std::fs::create_dir_all(d.join("to")).unwrap();
+        touch(&d, &["a.NEF", "b.NEF", "b.xmp", "to/a.NEF"]);
+        std::os::unix::fs::symlink("b.xmp", d.join("a.xmp")).unwrap();
+        let plan = |n: &str, x: &str| Planned {
+            photo: d.join(n),
+            to: d.join("to").join(n),
+            files: [x, n].map(|f| (d.join(f), d.join("to").join(f))).to_vec(),
+        };
+        // a's place is taken after its link moved; b moves.
+        let done = apply(&[plan("a.NEF", "a.xmp"), plan("b.NEF", "b.xmp")]);
+        assert_eq!(
+            (done.photos, done.errors.len()),
+            (1, 1),
+            "{:?}",
+            done.errors
+        );
+        assert!(d.join("a.xmp").is_symlink());
+        assert_eq!(text(d.join("a.xmp")), "b.xmp");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// No name is reserved on another drive: the answer comes at once.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_rename_to_another_drive_reserves_nothing() {
+        let d = folder("cross");
+        touch(&d, &["a.NEF"]);
+        let other = Path::new("/dev/shm").join(format!("amb-cross-{}", std::process::id()));
+        if std::fs::create_dir_all(&other).is_err() {
+            eprintln!("skipped: no /dev/shm here");
+            return;
+        }
+        // A file made and removed again would still change the folder's time.
+        let old = std::time::SystemTime::UNIX_EPOCH;
+        std::fs::File::open(&other)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        let why = rename_new(&d.join("a.NEF"), &other.join("a.NEF")).unwrap_err();
+        assert_eq!(why.kind(), std::io::ErrorKind::CrossesDevices);
+        assert_eq!(std::fs::metadata(&other).unwrap().modified().unwrap(), old);
+        let _ = std::fs::remove_dir_all(&other);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// `plan` and `apply` a move of `photos` to `to`, which must go well.
+    fn moved_to(d: &Path, photos: &[&str], to: &Path) -> Done {
+        let photos: Vec<PathBuf> = photos.iter().map(|p| d.join(p)).collect();
+        let folder = to.to_path_buf();
+        let done = apply(&plan(&photos, &Target::Move { folder }).unwrap());
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        done
+    }
+
+    fn text(p: PathBuf) -> String {
+        std::fs::read_to_string(p).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_another_photo_of_the_move_follows_it() {
+        for order in [["a.NEF", "b.NEF"], ["b.NEF", "a.NEF"]] {
+            let d = folder("links-photos");
+            touch(&d, &["a.NEF", "b.NEF", "b.xmp"]);
+            std::os::unix::fs::symlink("b.xmp", d.join("a.xmp")).unwrap();
+            // In place, both renamed.
+            let template = "t-{seq}".to_string();
+            let photos = order.map(|p| d.join(p));
+            let done = apply(&plan(&photos, &Target::Rename { template }).unwrap());
+            assert!(done.errors.is_empty(), "{:?}", done.errors);
+            assert_eq!(text(d.join("t-0001.xmp")), "b.xmp");
+            // And to another folder, on this drive and another.
+            for (from, to, other) in [
+                (d.clone(), "sorted", false),
+                (d.join("sorted"), "far", true),
+            ] {
+                let to = d.join(to);
+                if other {
+                    bad_disk::set(Fault::OtherDrive, &to);
+                }
+                moved_to(&from, &["t-0001.NEF", "t-0002.NEF"], &to);
+                assert_eq!(text(to.join("t-0001.xmp")), "b.xmp");
+                assert!(to.join("t-0001.xmp").is_symlink());
+            }
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_link_still_reaches_the_file() {
+        use std::os::unix::fs::symlink;
+        let d = folder("links-chain");
+        std::fs::create_dir_all(d.join("store")).unwrap();
+        touch(&d, &["a.NEF", "a.JPG", "store/x.xmp"]);
+        symlink(d.join("store/x.xmp"), d.join("a.xmp")).unwrap();
+        symlink("a.xmp", d.join("a.jpg.xmp")).unwrap();
+        let to = d.join("sorted");
+        moved_to(&d, &["a.NEF"], &to);
+        assert_eq!(text(to.join("a.jpg.xmp")), "store/x.xmp");
+        assert_eq!(
+            std::fs::read_link(to.join("a.jpg.xmp")).unwrap(),
+            Path::new("a.xmp")
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_beside_its_folder_does_not_go_through_the_old_one() {
+        use std::os::unix::fs::symlink;
+        let d = folder("links-dotdot");
+        for sub in ["raw", "sel"] {
+            std::fs::create_dir_all(d.join(sub)).unwrap();
+        }
+        touch(&d, &["raw/x.NEF"]);
+        symlink("../raw/x.NEF", d.join("sel/x.NEF")).unwrap();
+        moved_to(&d, &["sel/x.NEF"], &d.join("pick"));
+        std::fs::remove_dir(d.join("sel")).unwrap();
+        assert_eq!(text(d.join("pick/x.NEF")), "raw/x.NEF");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn where_no_link_can_be_made_the_contents_go() {
+        use std::os::unix::fs::symlink;
+        for other in [false, true] {
+            let d = folder("links-none");
+            std::fs::create_dir_all(d.join("store")).unwrap();
+            touch(&d, &["a.NEF", "a.JPG", "store/a.xmp"]);
+            symlink("store/a.xmp", d.join("a.xmp")).unwrap();
+            // A link to a file that moves too.
+            symlink("a.xmp", d.join("a.jpg.xmp")).unwrap();
+            let to = d.join("sorted");
+            bad_disk::set(Fault::NoLinks, &to);
+            if other {
+                bad_disk::set(Fault::OtherDrive, &to);
+            }
+            moved_to(&d, &["a.NEF"], &to);
+            for name in ["a.xmp", "a.jpg.xmp"] {
+                // On one drive the link to its neighbour still works as it is.
+                let as_it_is = name == "a.jpg.xmp" && !other;
+                assert_eq!(to.join(name).is_symlink(), as_it_is, "{name}");
+                assert_eq!(text(to.join(name)), "store/a.xmp", "{name}");
+            }
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_link_whose_removal_answer_is_lost_is_kept() {
+        let d = folder("links-lost");
+        touch(&d, &["a.NEF"]);
+        std::os::unix::fs::symlink("/nowhere/a.xmp", d.join("a.xmp")).unwrap();
+        let to = d.join("sorted");
+        bad_disk::set(Fault::OtherDrive, &to);
+        bad_disk::set(Fault::LostAnswer, &d.join("a.xmp"));
+        let photos = [d.join("a.NEF")];
+        let folder = to.clone();
+        let done = apply(&plan(&photos, &Target::Move { folder }).unwrap());
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        assert!(to.join("a.xmp").is_symlink() && !d.join("a.xmp").is_symlink());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_that_cannot_be_proven_keeps_both() {
+        let d = folder("unproven-copy");
+        touch(&d, &["a.NEF"]);
+        let other = d.join("other-drive");
+        crate::safety::bad_disk::add_unproven(&other);
+        let planned = plan(
+            &[d.join("a.NEF")],
+            &Target::Move {
+                folder: other.clone(),
+            },
+        )
+        .unwrap();
+        let done = apply(&planned);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert_eq!((done.photos, done.files), (1, 1));
+        assert_eq!(done.kept, [d.join("a.NEF")]);
+        assert_eq!(done.moves, [(d.join("a.NEF"), other.join("a.NEF"))]);
+        assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
+        assert_eq!(std::fs::read(other.join("a.NEF")).unwrap(), b"a.NEF");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_half_way_failure_after_a_kept_file_leaves_no_copy() {
+        let d = folder("unproven-half");
+        touch(&d, &["a.NEF", "a.JPG", "a.xmp"]);
+        let other = d.join("other-drive");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("a.xmp"), b"theirs").unwrap();
+        crate::safety::bad_disk::add_unproven(&other);
+        // A copy put back would not be read-only; the original left alone is.
+        let mut only_read = std::fs::metadata(d.join("a.NEF")).unwrap().permissions();
+        only_read.set_readonly(true);
+        std::fs::set_permissions(d.join("a.NEF"), only_read).unwrap();
+        let files = ["a.NEF", "a.JPG", "a.xmp"]
+            .map(|n| (d.join(n), other.join(n)))
+            .to_vec();
+        let done = apply(&[Planned {
+            photo: d.join("a.NEF"),
+            to: other.join("a.NEF"),
+            files,
+        }]);
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        assert!(
+            done.errors[0].ends_with("already exists"),
+            "{:?}",
+            done.errors
+        );
+        assert!(done.kept.is_empty() && done.moves.is_empty());
+        assert_eq!(names(&d), ["a.JPG", "a.NEF", "a.xmp", "other-drive"]);
+        assert_eq!(names(&other), ["a.xmp"]);
+        let first = std::fs::metadata(d.join("a.NEF")).unwrap();
+        assert!(first.permissions().readonly(), "not the original");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_stays_beside_an_original_that_is_kept() {
+        let d = folder("unproven-link");
+        std::fs::create_dir_all(d.join("store")).unwrap();
+        touch(&d, &["a.NEF", "store/a.xmp"]);
+        std::os::unix::fs::symlink("store/a.xmp", d.join("a.xmp")).unwrap();
+        let other = d.join("other-drive");
+        crate::safety::bad_disk::add_unproven(&other);
+        let planned = plan(
+            &[d.join("a.NEF")],
+            &Target::Move {
+                folder: other.clone(),
+            },
+        )
+        .unwrap();
+        let done = apply(&planned);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert!(d.join("a.xmp").is_symlink() && !other.join("a.xmp").is_symlink());
+        assert_eq!(std::fs::read(other.join("a.xmp")).unwrap(), b"store/a.xmp");
+        assert_eq!(done.kept.len(), 2);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_moved_relative_link_still_reaches_its_file() {
+        let d = folder("relative-link");
+        std::fs::create_dir_all(d.join("store")).unwrap();
+        touch(&d, &["a.NEF", "store/a.xmp"]);
+        std::os::unix::fs::symlink("store/a.xmp", d.join("a.xmp")).unwrap();
+        let to = d.join("sorted");
+        let planned = plan(&[d.join("a.NEF")], &Target::Move { folder: to.clone() }).unwrap();
+        let done = apply(&planned);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert!(to.join("a.xmp").is_symlink() && !d.join("a.xmp").is_symlink());
+        assert_eq!(std::fs::read(to.join("a.xmp")).unwrap(), b"store/a.xmp");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_reach_their_target_when_both_move() {
+        use std::os::unix::fs::symlink;
+        let d = folder("links-both");
+        std::fs::create_dir_all(d.join("store")).unwrap();
+        touch(&d, &["a.NEF", "a.xmp", "b.JPG", "store/c.xmp", "c.NEF"]);
+        symlink("a.xmp", d.join("a.jpg.xmp")).unwrap();
+        symlink(d.join("a.xmp"), d.join("a.pp3")).unwrap();
+        symlink("b.JPG", d.join("b.tif")).unwrap();
+        symlink("store/c.xmp", d.join("c.xmp")).unwrap();
+        let read = |p: PathBuf| std::fs::read_to_string(p).unwrap();
+        let photos = [d.join("a.NEF"), d.join("b.tif"), d.join("c.NEF")];
+        let to = d.join("sorted");
+        let planned = plan(&photos, &Target::Move { folder: to.clone() }).unwrap();
+        let done = apply(&planned);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert_eq!(read(to.join("a.jpg.xmp")), "a.xmp");
+        assert_eq!(read(to.join("a.pp3")), "a.xmp");
+        assert_eq!(read(to.join("b.tif")), "b.JPG");
+        assert_eq!(read(to.join("c.xmp")), "store/c.xmp");
+        let rename = Target::Rename {
+            template: "trip-{seq}".into(),
+        };
+        let planned = plan(&[to.join("a.NEF")], &rename).unwrap();
+        assert!(apply(&planned).errors.is_empty());
+        assert_eq!(read(to.join("trip-0001.jpg.xmp")), "a.xmp");
+        assert_eq!(read(to.join("trip-0001.pp3")), "a.xmp");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_put_back_has_the_target_it_had() {
+        let d = folder("links-back");
+        std::fs::create_dir_all(d.join("to")).unwrap();
+        touch(&d, &["a.NEF", "a.xmp", "to/taken.xmp"]);
+        std::os::unix::fs::symlink("a.xmp", d.join("a.jpg.xmp")).unwrap();
+        std::os::unix::fs::symlink("a.xmp", d.join("a.z.xmp")).unwrap();
+        // The last link's place is taken, after the file and a link moved.
+        let file = |n: &str, to: &str| (d.join(n), d.join("to").join(to));
+        let done = apply(&[Planned {
+            photo: d.join("a.NEF"),
+            to: d.join("to/a.NEF"),
+            files: vec![
+                file("a.NEF", "a.NEF"),
+                file("a.xmp", "b.xmp"),
+                file("a.jpg.xmp", "b.jpg.xmp"),
+                file("a.z.xmp", "taken.xmp"),
+            ],
+        }]);
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        for link in ["a.jpg.xmp", "a.z.xmp"] {
+            assert_eq!(
+                std::fs::read_link(d.join(link)).unwrap(),
+                Path::new("a.xmp")
+            );
+        }
+        assert_eq!(names(&d.join("to")), ["taken.xmp"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_whose_drive_is_away_moves_with_its_photo() {
+        use std::os::unix::fs::symlink;
+        let d = folder("links-away");
+        touch(&d, &["a.NEF"]);
+        symlink("/nowhere/a.xmp", d.join("a.xmp")).unwrap();
+        symlink("away/a.dop", d.join("a.dop")).unwrap();
+        let to = d.join("sorted");
+        let planned = plan(&[d.join("a.NEF")], &Target::Move { folder: to.clone() }).unwrap();
+        let done = apply(&planned);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert_eq!(done.files, 3);
+        let target = |n: &str| std::fs::read_link(to.join(n)).unwrap();
+        assert_eq!(target("a.xmp"), Path::new("/nowhere/a.xmp"));
+        assert_eq!(target("a.dop"), place(&d).join("away/a.dop"));
+        // To another drive, where there is one to try: made anew there.
+        let other = Path::new("/dev/shm").join(format!("amb-links-{}", std::process::id()));
+        if std::fs::create_dir_all(&other).is_ok() {
+            let target = Target::Move {
+                folder: other.clone(),
+            };
+            let done = apply(&plan(&[to.join("a.NEF")], &target).unwrap());
+            assert!(done.errors.is_empty(), "{:?}", done.errors);
+            assert_eq!(
+                std::fs::read_link(other.join("a.xmp")).unwrap(),
+                Path::new("/nowhere/a.xmp")
+            );
+            let _ = std::fs::remove_dir_all(&other);
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -708,6 +1180,33 @@ mod tests {
         assert_eq!(names(&to), ["IMG_1.xmp"]);
         assert_eq!(std::fs::read(to.join("IMG_1.xmp")).unwrap(), b"theirs");
         assert_eq!(std::fs::read(d.join("IMG_1.NEF")).unwrap(), b"IMG_1.NEF");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_put_back_is_named_with_both_places() {
+        let d = folder("stuck");
+        std::fs::create_dir_all(d.join("d")).unwrap();
+        touch(&d, &["a.NEF", "b.NEF", "c.NEF", "d/c.NEF"]);
+        let to = d.join("d");
+        // The second file's new folder takes the first one's old name, and the
+        // third one's place is taken: the first can't go back.
+        let files = vec![
+            (d.join("a.NEF"), to.join("a.NEF")),
+            (d.join("b.NEF"), d.join("a.NEF/b.NEF")),
+            (d.join("c.NEF"), to.join("c.NEF")),
+        ];
+        let done = apply(&[Planned {
+            photo: d.join("a.NEF"),
+            to: to.join("a.NEF"),
+            files,
+        }]);
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        for place in [to.join("a.NEF"), d.join("a.NEF")] {
+            let place = place.display().to_string();
+            assert!(done.errors[0].contains(&place), "{:?}", done.errors);
+        }
+        assert!(to.join("a.NEF").is_file() && d.join("b.NEF").is_file());
         let _ = std::fs::remove_dir_all(&d);
     }
 

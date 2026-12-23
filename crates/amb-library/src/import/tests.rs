@@ -387,6 +387,154 @@ fn a_backup_that_fails_leaves_the_originals_where_they_are() {
 }
 
 #[test]
+fn a_move_whose_copy_is_stored_wrong_keeps_the_original() {
+    let (root, card, lib) = small_card("movebadcopy");
+    crate::safety::bad_disk::add(&lib);
+    let options = flat(|o| o.mode = ImportMode::Move);
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert!(
+        report.errors.iter().any(|e| e.contains("doesn't match")),
+        "{report:?}"
+    );
+    assert!(card.join("A.CR2").exists() && card.join("B.CR2").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_move_whose_backup_is_stored_wrong_keeps_the_originals() {
+    let (root, card, lib) = small_card("movebadbackup");
+    crate::safety::bad_disk::add(&root.join("backup"));
+    let options = moving_with_backup(&root);
+    let planned = plan(&card, &lib, &options).unwrap();
+    // A new backup, then the same one already there.
+    for _ in 0..2 {
+        let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+        assert!(
+            report
+                .errors
+                .iter()
+                .any(|e| e.contains("no backup copy") && e.contains("doesn't match")),
+            "{report:?}"
+        );
+        assert!(card.join("A.CR2").exists() && card.join("B.CR2").exists());
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_move_whose_copies_cannot_be_proven_keeps_the_originals() {
+    // The library's copy, then only the backup's.
+    for unproven in ["lib", "backup"] {
+        let (root, card, lib) = small_card(&format!("moveunproven-{unproven}"));
+        crate::safety::bad_disk::add_unproven(&root.join(unproven));
+        let options = moving_with_backup(&root);
+        let planned = plan(&card, &lib, &options).unwrap();
+        let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert_eq!(report.imported, 2);
+        let mut kept = report.kept.clone();
+        kept.sort();
+        let all = ["A.CR2", "A.JPG", "A.xmp", "B.CR2"].map(|f| card.join(f));
+        assert_eq!(kept, all);
+        assert!(all.iter().all(|f| f.is_file()));
+        assert!(lib.join("A.CR2").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[test]
+fn a_lost_answer_stops_a_photos_removals() {
+    use crate::safety::bad_disk::{self, Fault};
+    let (root, card, lib) = small_card("movelost");
+    bad_disk::set(Fault::LostAnswer, &card.join("A.CR2"));
+    let options = flat(|o| o.mode = ImportMode::Move);
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert_eq!(report.errors.len(), 1, "{report:?}");
+    assert!(card.join("A.JPG").is_file() && card.join("A.xmp").is_file());
+    assert!(!card.join("B.CR2").exists() && lib.join("A.CR2").is_file());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// Importing from the backup folder, with that folder as the backup.
+#[test]
+fn a_backup_that_is_the_original_keeps_it() {
+    let (root, card, lib) = small_card("backup-self");
+    let copy = flat(|o| o.backup = Some(root.join("backup")));
+    let planned = plan(&card, &lib, &copy).unwrap();
+    run(&planned, &copy, &NO_STOP, &mut |_, _, _| {});
+    let day = std::fs::read_dir(root.join("backup"))
+        .unwrap()
+        .flatten()
+        .next()
+        .unwrap()
+        .path();
+    let options = moving_with_backup(&root);
+    let lib2 = root.join("lib2");
+    let planned = plan(&day, &lib2, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert!(
+        report
+            .errors
+            .iter()
+            .any(|e| e.contains("the original itself")),
+        "{report:?}"
+    );
+    assert!(day.join("A.CR2").is_file() && day.join("B.CR2").is_file());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_copy_under_way_is_young_however_old_the_photo() {
+    let (root, card, lib) = small_card("young-temp");
+    let from = card.join("A.CR2");
+    old(&from);
+    let time = |f: &Path| std::fs::metadata(f).unwrap().modified().unwrap();
+    let tmp = lib.join(".A.CR2.1.amb-import");
+    std::fs::create_dir_all(&lib).unwrap();
+    run::copy_into(&from, &tmp).unwrap();
+    assert!(time(&tmp).elapsed().unwrap().as_secs() < 600);
+    // The finished copy has the photo's time.
+    copy_file(&from, &lib.join("A.CR2")).unwrap();
+    assert_eq!(time(&lib.join("A.CR2")), time(&from));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_leftover_of_another_photo_with_the_same_name_is_kept() {
+    let (root, card, lib) = small_card("leftover-same-name");
+    let other = lib.join(".A.CR2.4711.amb-import");
+    write(&other, b"raw of another card");
+    write(&lib.join(".B.CR2.4711.amb-import"), b"raw");
+    old(&other);
+    old(&lib.join(".B.CR2.4711.amb-import"));
+    let options = flat(|_| {});
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert_eq!(report.cleared, 1, "{report:?}");
+    assert!(other.exists());
+    assert!(!lib.join(".B.CR2.4711.amb-import").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn an_empty_sidecar_in_place_is_replaced_by_the_real_one() {
+    let (root, card, lib) = small_card("empty-sidecar");
+    write(&lib.join("A.CR2"), b"raw a");
+    write(&lib.join("A.xmp"), b"");
+    let options = flat(|_| {});
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert_eq!(
+        std::fs::read(lib.join("A.xmp")).unwrap(),
+        std::fs::read(card.join("A.xmp")).unwrap()
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn only_the_picked_photos_are_planned() {
     let (root, card, lib) = small_card("only");
     let options = flat(|o| o.only = vec!["b.cr2".into()]);
@@ -507,7 +655,7 @@ fn a_copy_with_a_flipped_byte_is_not_proven_and_its_original_stays() {
     write(to, &bytes);
     assert!(run::verify_copy(from, to).is_err());
     let mut report = Report::default();
-    assert!(!run::copies_verified(p, "B.CR2", &mut report));
+    assert!(run::copies_verified(p, "B.CR2", &mut report).is_none());
     assert!(report.errors[0].contains("B.CR2"), "{:?}", report.errors);
     assert!(from.exists());
     // A true copy passes.
@@ -587,8 +735,9 @@ fn a_failed_copy_leaves_no_temporary_file() {
 #[test]
 fn a_fresh_temporary_file_may_be_another_import_s_and_is_left() {
     let (root, card, lib) = small_card("fresh-temp");
-    write(&lib.join(".A.CR2.4242.amb-import"), b"half of anot");
-    write(&lib.join(".B.CR2.4243.amb-import"), b"stale");
+    // Both the start of their originals, so only the age tells them apart.
+    write(&lib.join(".A.CR2.4242.amb-import"), b"raw");
+    write(&lib.join(".B.CR2.4243.amb-import"), b"raw");
     old(&lib.join(".B.CR2.4243.amb-import"));
     let options = flat(|_| {});
     let planned = plan(&card, &lib, &options).unwrap();

@@ -240,7 +240,7 @@ async function importStart() {
   let againBad = false; // an error, not a note
   try {
     const r = await invoke("import_run", { source, dest: f.dest.value, options: { ...importOptions(), only: importPicked() } });
-    imp.result = imp.result ? { ...r, folders: [...new Set([...imp.result.folders, ...r.folders])] } : r;
+    imp.result = imp.result ? { ...r, folders: [...new Set([...imp.result.folders, ...r.folders])], kept: [...imp.result.kept, ...r.kept] } : r;
     const done = r.skipped
       ? t("Imported {photos}, skipped {skipped} already there", { photos: plural(r.imported, "photo"), skipped: r.skipped })
       : t("Imported {photos}", { photos: plural(r.imported, "photo") });
@@ -266,6 +266,9 @@ async function importStart() {
     off();
     importRunning(false);
   }
+  // Said in the dialog, which stays open for it.
+  const kept = imp.result?.kept.length ? orgKeptLine(imp.result.kept.length) : "";
+  if (kept) again = again ? `${kept} ${again}` : kept;
   if (!again) {
     dlg.close("ok");
     return;

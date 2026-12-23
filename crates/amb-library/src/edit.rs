@@ -213,9 +213,74 @@ pub fn run(target: &Path, commands: &Commands) -> Result<EditReport, Error> {
 
 /// `amb edit`: [`amb_protocol::edit::run`] on a state file as given (a
 /// sidecar, a `.json` state). A sidecar that isn't written yet starts from
-/// the edit inside the photo beside it.
+/// the edit inside the photo beside it. Another `out` that is some photo's
+/// sidecar is refused.
 pub fn run_file(req: &EditRequest) -> Result<EditReport, Error> {
+    if let Some(out) = req.out {
+        refuse_another_sidecar(req.sidecar, out)?;
+    }
     amb_protocol::edit::run_inside(req, false, &|| inside(req.sidecar))
+}
+
+/// Writing `input`'s edit to `out` would replace the whole edit of the photo
+/// whose sidecar `out` is, a virtual copy included. A new sidecar would hide
+/// the edit a photo keeps inside its own file.
+fn refuse_another_sidecar(input: &Path, out: &Path) -> Result<(), Error> {
+    if !has_extension(out, "xmp") {
+        return Ok(());
+    }
+    let refused = || {
+        Error::Io(format!(
+            "{}: it is another photo's sidecar, so nothing was written; give --out a new name",
+            out.display()
+        ))
+    };
+    if !out.exists() {
+        let own = std::path::absolute(out).ok() == std::path::absolute(input).ok();
+        let hidden = !own
+            && inside(out)?.is_some_and(|packet| {
+                !DevelopState::inside_or_new(Some(packet))
+                    .0
+                    .settings()
+                    .is_empty()
+            });
+        return if hidden { Err(refused()) } else { Ok(()) };
+    }
+    let failed = |e: std::io::Error| Error::Io(format!("{}: {e}", out.display()));
+    let real = out.canonicalize().map_err(failed)?;
+    if input.canonicalize().is_ok_and(|i| i == real) {
+        return Ok(());
+    }
+    // As named and, for a link, as what it points at.
+    for path in [std::path::absolute(out).map_err(failed)?, real] {
+        if is_a_photos_sidecar(&path).map_err(failed)? {
+            return Err(refused());
+        }
+    }
+    Ok(())
+}
+
+/// Whether a photo in `sidecar`'s folder has it as its sidecar.
+fn is_a_photos_sidecar(sidecar: &Path) -> std::io::Result<bool> {
+    if amb_engine::virtual_copy_of(sidecar).is_some() {
+        return Ok(true);
+    }
+    let (Some(dir), Some(name)) = (sidecar.parent(), sidecar.file_name()) else {
+        return Ok(false);
+    };
+    // Letter case is left out: on many disks it doesn't count.
+    let name = name.to_string_lossy().to_lowercase();
+    for entry in std::fs::read_dir(dir)? {
+        let photo = entry?.path();
+        if crate::folder::is_photo(&photo)
+            && amb_engine::sidecar_path(&photo)
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().to_lowercase() == name)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Answer `queries` (JSON) about the edit of `target` (a photo, or its
@@ -249,6 +314,28 @@ mod tests {
         std::fs::create_dir(&sidecar).unwrap();
         let e = loaded.save().unwrap_err().to_string();
         assert_eq!(e.matches("x.xmp").count(), 1, "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_sidecar_that_is_away_is_never_replaced() {
+        let dir = folder("away");
+        let (photo, sidecar) = (dir.join("x.nef"), dir.join("x.xmp"));
+        std::fs::write(&photo, b"raw").unwrap();
+        let target = dir.join("drive/x.xmp");
+        std::os::unix::fs::symlink(&target, &sidecar).unwrap();
+        let commands = Commands {
+            text: "exp=+1",
+            compact: true,
+            ..Commands::default()
+        };
+        let edit = run(&photo, &commands).unwrap_err().to_string();
+        let info = crate::info::update_info(&photo, |i| i.rating = Some(3)).unwrap_err();
+        for e in [edit, info] {
+            assert!(e.contains("can't be reached"), "{e}");
+        }
+        assert_eq!(std::fs::read_link(&sidecar).unwrap(), target);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

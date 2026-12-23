@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Import's run: the safe copy, then keywords, preset and backup copies.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::*;
+use crate::safety::Proof;
 
 /// What a hidden temporary copy's name ends with: `.IMG_1.NEF.amb-import`.
 const TEMP_SUFFIX: &str = ".amb-import";
+
+/// Tells apart the temporary copies of one process's threads.
+static TEMP_COUNT: AtomicU64 = AtomicU64::new(0);
 
 /// A temporary copy younger than this may belong to an import running
 /// now (the editor and `amb` at once), so it is left alone (seconds; one
@@ -28,16 +32,38 @@ fn copy_of(temp: &str) -> Option<&str> {
     })
 }
 
+/// Whether `part` holds the start of `whole`, or all of it. A file that
+/// can't be read through is not proven.
+fn cut_off_of(part: &Path, whole: &Path) -> bool {
+    let same = || -> std::io::Result<bool> {
+        let (mut a, mut b) = (std::fs::File::open(part)?, std::fs::File::open(whole)?);
+        let (mut x, mut y) = (vec![0; 1 << 16], vec![0; 1 << 16]);
+        loop {
+            let n = a.read(&mut x)?;
+            if n == 0 {
+                return Ok(true);
+            }
+            b.read_exact(&mut y[..n])?;
+            if x[..n] != y[..n] {
+                return Ok(false);
+            }
+        }
+    };
+    same().unwrap_or(false)
+}
+
 /// Delete the temporary copies an earlier, stopped import left in the
 /// folders `plan` writes to (only those older than `LEFTOVER_MIN_AGE_SECS`,
-/// and only of files this plan has the originals of: another one may be all
-/// that is left of a photo). How many.
+/// and only one proven to be of an original in this plan: another one may
+/// be all that is left of a photo). How many.
 fn clear_leftovers(plan: &[Planned]) -> usize {
-    let mut dirs: BTreeMap<&Path, HashSet<String>> = BTreeMap::new();
-    for (_, to) in plan.iter().flat_map(|p| &p.files) {
+    // Per folder, each target name and the originals that go to it.
+    let mut dirs: BTreeMap<&Path, BTreeMap<String, Vec<&Path>>> = BTreeMap::new();
+    for (from, to) in plan.iter().flat_map(|p| &p.files) {
         if let (Some(dir), Some(name)) = (to.parent(), to.file_name()) {
             let names = dirs.entry(dir).or_default();
-            names.insert(name.to_string_lossy().into_owned());
+            let name = name.to_string_lossy().into_owned();
+            names.entry(name).or_default().push(from);
         }
     }
     let mut cleared = 0;
@@ -51,8 +77,10 @@ fn clear_leftovers(plan: &[Planned]) -> usize {
             };
             let name = e.file_name().to_string_lossy().into_owned();
             let leftover = is_leftover(&name)
-                && copy_of(&name).is_some_and(|n| names.contains(n))
-                && e.metadata().is_ok_and(|m| m.is_file() && old(&m));
+                && e.metadata().is_ok_and(|m| m.is_file() && old(&m))
+                && copy_of(&name)
+                    .and_then(|n| names.get(n))
+                    .is_some_and(|froms| froms.iter().any(|f| cut_off_of(&e.path(), f)));
             if leftover && std::fs::remove_file(e.path()).is_ok() {
                 cleared += 1;
             }
@@ -62,24 +90,34 @@ fn clear_leftovers(plan: &[Planned]) -> usize {
 }
 
 /// Copy `from` to `to` through a hidden temporary file (named with this
-/// process's id, so two imports don't share one), keeping the modified time.
+/// process's id and a count, so two imports don't share one), keeping the
+/// modified time. Never over a file that is there.
 pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
     let err = |e: std::io::Error| format!("{}: {e}", to.display());
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir).map_err(err)?;
     }
+    let taken = || format!("{}: already exists", to.display());
     if to.exists() {
-        return Err(format!("{}: already exists", to.display()));
+        return Err(taken());
     }
     let name = to.file_name().unwrap_or_default().to_string_lossy();
-    let tmp = to.with_file_name(format!(".{name}.{}{TEMP_SUFFIX}", std::process::id()));
+    // All digits: `copy_of` takes them off again.
+    let tmp = to.with_file_name(format!(
+        ".{name}.{}{:04}{TEMP_SUFFIX}",
+        std::process::id(),
+        TEMP_COUNT.fetch_add(1, Ordering::Relaxed)
+    ));
     // A fresh file, not `fs::copy`: that gives the temp the source's
     // read-only bit, and a protected original could then not be imported.
     let copied = copy_into(from, &tmp);
-    let (copied, len) = match copied {
+    let (copied, len, modified) = match copied {
         Ok(v) => v,
         Err(e) => {
-            let _ = std::fs::remove_file(&tmp);
+            // A file of that name that we didn't make is not ours to delete.
+            if e.kind() != std::io::ErrorKind::AlreadyExists {
+                let _ = std::fs::remove_file(&tmp);
+            }
             return Err(err(e));
         }
     };
@@ -88,20 +126,31 @@ pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
         return Err(format!("{}: copied {copied} of {len} bytes", to.display()));
     }
     // Another import may have put a file here since the check above.
-    if to.exists() {
+    crate::files::rename_new(&tmp, to).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
-        return Err(format!("{}: already exists", to.display()));
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            taken()
+        } else {
+            err(e)
+        }
+    })?;
+    // Only now: a temporary copy with the photo's old time would look like a
+    // leftover to an import running beside this one.
+    if let Some(modified) = modified
+        && let Ok(copy) = std::fs::File::options().write(true).open(to)
+    {
+        let _ = copy.set_modified(modified);
     }
-    std::fs::rename(&tmp, to).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        err(e)
-    })
+    Ok(())
 }
 
-/// Write `from`'s bytes to a new file `tmp`, with its modified time, on
-/// disk before the original may go (a Move deletes it next). The bytes
-/// copied and the source's size.
-fn copy_into(from: &Path, tmp: &Path) -> std::io::Result<(u64, u64)> {
+/// Write `from`'s bytes to a new file `tmp`, on disk before the original may
+/// go (a Move deletes it next). The bytes copied, the source's size and its
+/// modified time.
+pub(super) fn copy_into(
+    from: &Path,
+    tmp: &Path,
+) -> std::io::Result<(u64, u64, Option<std::time::SystemTime>)> {
     let mut src = std::fs::File::open(from)?;
     let meta = src.metadata()?;
     let mut dst = std::fs::File::options()
@@ -109,18 +158,23 @@ fn copy_into(from: &Path, tmp: &Path) -> std::io::Result<(u64, u64)> {
         .create_new(true)
         .open(tmp)?;
     let copied = std::io::copy(&mut src, &mut dst)?;
-    if let Ok(modified) = meta.modified() {
-        let _ = dst.set_modified(modified);
-    }
     dst.sync_all()?;
-    Ok((copied, meta.len()))
+    Ok((copied, meta.len(), meta.modified().ok()))
 }
 
 /// Whether `to` is already `from`'s copy: the same bytes, or a sidecar
 /// (which keywords, a preset or an edit change after import).
 pub(super) fn in_place(from: &Path, to: &Path) -> bool {
     let sidecar = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
-    to.is_file() && (sidecar(to) && sidecar(from) || same_file(from, to))
+    to.is_file()
+        && (sidecar(to) && sidecar(from) && !cut_off_empty(from, to) || same_file(from, to))
+}
+
+/// Whether `to` is an empty file where `from` has something: a move that the
+/// power cut off after reserving the name. Nothing is lost by replacing it.
+fn cut_off_empty(from: &Path, to: &Path) -> bool {
+    let empty = |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() == 0);
+    empty(to) && !empty(from)
 }
 
 /// Add `keywords` to the sidecar of `photo` (making one if needed, from the
@@ -171,8 +225,8 @@ fn backup_folder(backup: &Path) -> PathBuf {
 }
 
 /// Copy `from` into `dir` under its own name; a file with the same bytes
-/// already there is left, another one gets `-2`, `-3`, ….
-fn back_up(from: &Path, dir: &Path) -> Result<(), String> {
+/// already there is left, another one gets `-2`, `-3`, …. Where the copy is.
+fn back_up(from: &Path, dir: &Path) -> Result<PathBuf, String> {
     let (stem, ext) = split_name(from);
     for n in 1.. {
         let name = if n == 1 {
@@ -181,11 +235,18 @@ fn back_up(from: &Path, dir: &Path) -> Result<(), String> {
             format!("{stem}-{n}{ext}")
         };
         let to = dir.join(name);
+        // Importing out of the backup folder: there would be no second copy.
+        if one_file(from, &to) {
+            return Err(format!(
+                "{}: the backup would be the original itself",
+                from.display()
+            ));
+        }
         if !to.exists() {
-            return copy_file(from, &to);
+            return copy_file(from, &to).map(|()| to);
         }
         if same_file(from, &to) {
-            return Ok(());
+            return Ok(to);
         }
     }
     unreachable!("some name is free")
@@ -211,41 +272,50 @@ fn sync_name(file: &Path) -> std::io::Result<()> {
 /// original; the size check in `copy_file` alone misses a copy whose bytes
 /// went wrong. `copy_file` has already synced the copy's bytes; they aren't
 /// flushed again here, because Windows refuses to flush a file opened only
-/// for reading.
-pub(crate) fn verify_copy(from: &Path, to: &Path) -> Result<(), String> {
+/// for reading. `FromMemory` when they match but the copy's bytes may not have
+/// come from the disk: the original is then not to be deleted.
+pub(crate) fn verify_copy(from: &Path, to: &Path) -> Result<Proof, String> {
     let err = |e: std::io::Error| format!("{}: {e}", to.display());
     sync_name(to).map_err(err)?;
-    let a = crate::safety::sha256_on_disk(from).map_err(|e| format!("{}: {e}", from.display()))?;
-    let b = crate::safety::sha256_on_disk(to).map_err(err)?;
+    // Only the copy has to be proven: the original is what is kept.
+    let (a, _) =
+        crate::safety::sha256_on_disk(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    let (b, proof) = crate::safety::sha256_on_disk(to).map_err(err)?;
     if a != b {
         return Err(format!(
             "{}: the copy doesn't match the original",
             to.display()
         ));
     }
-    Ok(())
+    Ok(proof)
 }
 
-/// Verify each copy of a photo's files before a Move. False (with the
-/// reasons in the report) when any copy can't be proven.
-pub(super) fn copies_verified(p: &Planned, name: &str, report: &mut Report) -> bool {
-    let mut ok = true;
+/// Verify each copy of a photo's files before a Move. `None` (with the
+/// reasons in the report) when any copy doesn't match; `FromMemory` when
+/// they all match but not all are proven.
+pub(super) fn copies_verified(p: &Planned, name: &str, report: &mut Report) -> Option<Proof> {
+    let (mut ok, mut all) = (true, Proof::Proven);
     for (from, to) in &p.files {
-        if let Err(e) = verify_copy(from, to) {
-            ok = false;
-            report
-                .errors
-                .push(format!("{name}: {} left where it was: {e}", from.display()));
+        match verify_copy(from, to) {
+            Ok(Proof::Proven) => {}
+            Ok(Proof::FromMemory) => all = Proof::FromMemory,
+            Err(e) => {
+                ok = false;
+                report
+                    .errors
+                    .push(format!("{name}: {} left where it was: {e}", from.display()));
+            }
         }
     }
-    ok
+    ok.then_some(all)
 }
 
 /// Delete a moved photo's originals, each only if its copy is in place (it
 /// was verified right after it was copied; a sidecar may have grown since,
 /// with keywords or a preset). A file that can't be deleted is reported,
-/// not fatal. One that is its own copy stays.
-fn remove_originals(p: &Planned, name: &str, report: &mut Report) {
+/// not fatal. One that is its own copy stays. When the copies aren't proven,
+/// all stay and are listed as kept.
+fn remove_originals(p: &Planned, proof: Proof, name: &str, report: &mut Report) {
     for (from, to) in &p.files {
         if one_file(from, to) {
             continue;
@@ -255,10 +325,16 @@ fn remove_originals(p: &Planned, name: &str, report: &mut Report) {
                 "{name}: {} left where it was, its copy isn't there",
                 from.display()
             ));
-        } else if let Err(e) = std::fs::remove_file(from) {
+        } else if proof == Proof::FromMemory {
+            report.kept.push(from.clone());
+        } else if let Err(e) = crate::files::remove_original(from) {
             report
                 .errors
                 .push(format!("{name}: could not delete {}: {e}", from.display()));
+            // Nobody can say what happened: the rest stays.
+            if !crate::files::surely_not_done(&e, false) {
+                break;
+            }
         }
     }
 }
@@ -311,16 +387,24 @@ pub fn run(
         match p.files.iter().try_for_each(|(from, to)| {
             // A cut-off import may have left some of the photo's files.
             if in_place(from, to) {
-                Ok(())
-            } else {
-                copy_file(from, to)
+                return Ok(());
             }
+            let sidecar = to
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
+            if sidecar && cut_off_empty(from, to) {
+                // If it stays, the copy says "already exists".
+                let _ = std::fs::remove_file(to);
+            }
+            copy_file(from, to)
         }) {
             Ok(()) => {
                 report.imported += 1;
                 // Before keywords or a preset change the copied sidecar.
-                let verified =
-                    options.mode != ImportMode::Move || copies_verified(p, &name, &mut report);
+                let mut proof = match options.mode {
+                    ImportMode::Move => copies_verified(p, &name, &mut report),
+                    ImportMode::Copy => Some(Proof::Proven),
+                };
                 if let Some(dir) = main_dest.parent() {
                     if !report.folders.iter().any(|f| f == dir) {
                         report.folders.push(dir.to_path_buf());
@@ -345,17 +429,28 @@ pub fn run(
                 let mut backed_up = true;
                 if let Some(dir) = &backup {
                     for (from, _) in &p.files {
-                        if let Err(e) = back_up(from, dir) {
-                            backed_up = false;
-                            report.errors.push(format!("{name}: no backup copy: {e}"));
+                        // Before a Move the backup is read back too.
+                        let done = back_up(from, dir).and_then(|to| match options.mode {
+                            ImportMode::Move => verify_copy(from, &to),
+                            ImportMode::Copy => Ok(Proof::Proven),
+                        });
+                        match done {
+                            Ok(Proof::Proven) => {}
+                            Ok(Proof::FromMemory) => proof = proof.and(Some(Proof::FromMemory)),
+                            Err(e) => {
+                                backed_up = false;
+                                report.errors.push(format!("{name}: no backup copy: {e}"));
+                            }
                         }
                     }
                 }
                 if options.mode == ImportMode::Move {
-                    if !verified {
+                    let Some(proof) = proof else {
                         // Its errors are in the report already.
-                    } else if backed_up {
-                        remove_originals(p, &name, &mut report);
+                        continue;
+                    };
+                    if backed_up {
+                        remove_originals(p, proof, &name, &mut report);
                     } else {
                         report.errors.push(format!(
                             "{name}: not moved, the originals stay where they are"

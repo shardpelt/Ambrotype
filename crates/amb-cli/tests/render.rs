@@ -233,3 +233,21 @@ fn a_folder_export_never_replaces_a_photo_it_did_not_make() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_render_with_a_sidecar_that_is_away_is_an_error_not_a_picture_without_the_edit() {
+    let work = Work::new("away");
+    std::os::unix::fs::symlink(work.dir.join("drive/a.xmp"), work.dir.join("a.xmp")).unwrap();
+    let out = launch::amb()
+        .args(["render", "a.dng", "out.png"])
+        .current_dir(&work.dir)
+        .output()
+        .expect("amb runs");
+    let why = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success() && why.contains("can't be reached"),
+        "{why}"
+    );
+    assert!(!work.dir.join("out.png").exists());
+}

@@ -654,12 +654,15 @@ impl Session {
         info: &amb_protocol::sidecar::PhotoInfo,
     ) -> Result<amb_protocol::sidecar::PhotoInfo, String> {
         use amb_protocol::sidecar;
-        let mut on_disk = std::fs::read_to_string(&self.sidecar).ok();
+        let read = |path: &Path| {
+            amb_presets::files::read_existing(path).map_err(|e| format!("{}: {e}", path.display()))
+        };
+        let mut on_disk = read(&self.sidecar)?;
         // Another writer's develop change is adopted first, not written over
         // by this save of the rating.
         if self.develop_changed_on_disk(on_disk.as_deref()) {
             self.reload_sidecar()?;
-            on_disk = std::fs::read_to_string(&self.sidecar).ok();
+            on_disk = read(&self.sidecar)?;
         }
         // No sidecar yet: it starts from the edit the photo keeps inside its
         // own file (a DNG from Lightroom), which it would hide otherwise.

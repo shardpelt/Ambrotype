@@ -244,6 +244,8 @@ USAGE:
                                             also copies the originals to DIR/Imported on YYYY-MM-DD.
                                             --move deletes each original (and its JPEG and .xmp) once
                                             its copy is checked; --only imports just the named photos;
+                                            (on a Mac, a network drive, or an NTFS or exFAT drive
+                                            under Linux, --move copies and leaves the originals)
                                             --eject unmounts the card afterwards, if all went well.
                                             Stopped (Ctrl+C)? Run it again: photos in place are skipped
     amb collage list [--json]               The built-in collage layouts

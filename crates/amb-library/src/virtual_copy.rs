@@ -28,7 +28,8 @@ pub fn create(
 
 /// A virtual copy of `photo` with the edit and keywords saved in its sidecar.
 pub fn create_from_sidecar(photo: &Path) -> Result<PathBuf, String> {
-    let text = amb_engine::sidecar_text(photo);
+    let text = amb_engine::sidecar_read(photo)
+        .map_err(|e| format!("{}: {e}", amb_engine::sidecar_path(photo).display()))?;
     let settings = text
         .as_deref()
         .and_then(|t| amb_presets::xmp::parse_crs(t).ok())

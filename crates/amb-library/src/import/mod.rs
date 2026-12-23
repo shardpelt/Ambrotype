@@ -16,7 +16,8 @@
 //!   brings its own edit in a sidecar), and a second copy of the originals,
 //!   as they were named, can go to a backup folder.
 //! - Move instead of copy deletes the card's files, but only once the copy
-//!   (and the backup) is in place. Only some photos can be picked.
+//!   (and the backup) is in place and proven to be on the disk; where that
+//!   can't be proven they stay. Only some photos can be picked.
 //! - An import that was stopped, or cut off, carries on when run again:
 //!   photos already in place are skipped and half-copied leftovers cleared.
 //! - `eject` hands a finished card to the system to unmount.
@@ -121,6 +122,9 @@ pub struct Report {
     pub stopped: bool,
     /// Half-copied files of an earlier, cut-off import that were cleared.
     pub cleared: usize,
+    /// A Move's originals that stayed because their copies can't be proven
+    /// to be on the disk. Not an error.
+    pub kept: Vec<PathBuf>,
 }
 
 mod eject;

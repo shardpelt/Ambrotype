@@ -75,13 +75,24 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
+/// The error for `path`, a link whose target can't be reached; `None` when
+/// it isn't a link. Such a file is not "no file": one written here would
+/// replace the link.
+pub fn link_away(path: &Path) -> Option<std::io::Error> {
+    let target = std::fs::read_link(path).ok()?;
+    Some(std::io::Error::other(format!(
+        "it is a link to {}, which can't be reached (is its drive plugged in?)",
+        target.display()
+    )))
+}
+
 /// A text file's contents: `Ok(None)` only when it doesn't exist. Any other
-/// error (bad bytes, no permission, a drive gone) is returned, so a caller
-/// never writes over a file it couldn't read.
+/// error (bad bytes, no permission, a drive gone, a link to a file that is
+/// away) is returned, so a caller never writes over a file it couldn't read.
 pub fn read_existing(path: &Path) -> std::io::Result<Option<String>> {
     match std::fs::read_to_string(path) {
         Ok(t) => Ok(Some(t)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) if e.kind() == ErrorKind::NotFound => link_away(path).map_or(Ok(None), Err),
         Err(e) => Err(e),
     }
 }

@@ -38,15 +38,14 @@ pub(crate) struct Made {
 /// A photo's edit as Convert noted it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Edit {
-    /// A hash of the settings, masks and spots that were developed.
-    pub hash: String,
-    /// The same without what the look's own solver writes (Like, Style).
+    /// A hash of the settings, masks and spots before the look's own work;
+    /// `None` when there was no sidecar to read it from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kept: Option<String>,
-    /// The file the edit was read from ([`exact_stamp`]): with this stamp
-    /// still, it isn't read again.
+    pub hash: Option<String>,
+    /// The stamp of what the edit is read from: with this stamp still, it
+    /// isn't read again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub file: Option<(u64, u64)>,
+    pub file: Option<(i64, i64)>,
 }
 
 /// Modified times this close (seconds) are the same: some drives keep them
@@ -58,14 +57,6 @@ pub(crate) fn stamp(p: &Path) -> Option<(u64, u64)> {
     let m = std::fs::metadata(p).ok()?;
     let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
     Some((m.len(), t.ok()?.as_secs()))
-}
-
-/// A file's length and modified time (nanoseconds since 1970), to tell
-/// whether it was written since.
-pub(crate) fn exact_stamp(p: &Path) -> Option<(u64, u64)> {
-    let m = std::fs::metadata(p).ok()?;
-    let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
-    Some((m.len(), u64::try_from(t.ok()?.as_nanos()).ok()?))
 }
 
 /// The records of one folder, by output file name.
@@ -142,9 +133,9 @@ pub enum Place {
     Write(PathBuf),
 }
 
-/// Whether a noted edit is still the photo's; `None` where the photo's own
-/// file is written over instead.
-pub(crate) type DoneIf<'a, E> = Option<&'a dyn Fn(&Edit) -> Result<bool, E>>;
+/// Whether a noted edit is still the photo's, noting it where there is none
+/// yet; `None` where the photo's own file is written over instead.
+pub(crate) type DoneIf<'a, E> = Option<&'a dyn Fn(&mut Option<Edit>) -> Result<bool, E>>;
 
 /// One output folder during a run: its marker and the names in use.
 pub struct OutFolder {
@@ -192,7 +183,7 @@ impl OutFolder {
         replace_own: bool,
         small: bool,
     ) -> Place {
-        let any = |_: &Edit| Ok::<_, std::convert::Infallible>(true);
+        let any = |_: &mut Option<Edit>| Ok::<_, std::convert::Infallible>(true);
         let done_if: DoneIf<_> = (!replace_own).then_some(&any);
         self.place_where(source, stem, ext, settings, small, done_if)
             .unwrap_or_else(|never| match never {})
@@ -200,7 +191,7 @@ impl OutFolder {
 
     /// [`Self::place`] with `done_if` for `replace_own` off: the photo's own
     /// file is done only if it says the edit noted with it is still the
-    /// photo's. A file noted with no edit counts as current.
+    /// photo's.
     pub(crate) fn place_where<E>(
         &mut self,
         source: &Path,
@@ -215,8 +206,9 @@ impl OutFolder {
         // Its own file first: a name before it may have become free.
         let settings = (!replace_own).then_some(settings);
         let mut own = None;
-        for name in self.marker.made_from(&source, stem, ext, settings) {
-            let p = self.dir.join(name);
+        let names = self.marker.made_from(&source, stem, ext, settings);
+        for name in names.into_iter().cloned().collect::<Vec<_>>() {
+            let p = self.dir.join(&name);
             let there = p.exists()
                 && self.not_given(&p)
                 && (!replace_own || self.marker.unchanged(&p))
@@ -224,11 +216,12 @@ impl OutFolder {
             if !there {
                 continue;
             }
-            let noted = self.marker.files.get(name).and_then(|m| m.edit.as_ref());
-            if let (Some(done_if), Some(noted)) = (done_if, noted)
-                && !done_if(noted)?
-            {
-                continue;
+            if let (Some(done_if), Some(made)) = (done_if, self.marker.files.get_mut(&name)) {
+                let unnoted = made.edit.is_none();
+                if !done_if(&mut made.edit)? {
+                    continue;
+                }
+                self.dirty |= unnoted && made.edit.is_some();
             }
             own = Some(p);
             break;

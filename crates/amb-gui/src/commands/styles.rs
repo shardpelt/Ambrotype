@@ -138,36 +138,33 @@ pub(crate) async fn styles_apply_batch(
         };
         if let Some(path) = open.clone() {
             let lens = lens.get().unwrap_or_else(|| empty_lens());
-            let applied = long_job_on(
-                &slot,
-                |s| s.developed_work(lens),
-                |w| Ok(solve_open(w, &style)),
-                |s, w, result| {
-                    if s.path != Path::new(&path) {
-                        return Err(session::PHOTO_CHANGED.into());
-                    }
-                    let cmds = styles::commands(&w.work.settings, &result, amount);
-                    if cmds.is_empty() {
-                        batch.report.unchanged.push(PathBuf::from(&path));
-                        return Ok(());
-                    }
-                    s.execute_asking(
-                        &cmds,
-                        Some(&format!("Style: {}", style.name)),
-                        ai_ok.unwrap_or(false),
-                    )?;
-                    s.save_sidecar()?;
-                    batch.state = Some(s.state_info());
-                    batch.report.changed.push(PathBuf::from(&path));
-                    Ok(())
-                },
-            );
-            let still_open = locked(&slot)
-                .as_ref()
-                .is_some_and(|s| s.path == Path::new(&path));
-            if still_open {
-                applied?;
-            } else if applied.is_err() {
+            let done_open = on_open_photo(&slot, Path::new(&path), || {
+                long_job_on(
+                    &slot,
+                    |s| s.developed_work(lens),
+                    |w| Ok(solve_open(w, &style)),
+                    |s, w, result| {
+                        if s.path != Path::new(&path) {
+                            return Err(session::PHOTO_CHANGED.into());
+                        }
+                        let cmds = styles::commands(&w.work.settings, &result, amount);
+                        if cmds.is_empty() {
+                            batch.report.unchanged.push(PathBuf::from(&path));
+                            return Ok(());
+                        }
+                        s.execute_asking(
+                            &cmds,
+                            Some(&format!("Style: {}", style.name)),
+                            ai_ok.unwrap_or(false),
+                        )?;
+                        s.save_sidecar()?;
+                        batch.state = Some(s.state_info());
+                        batch.report.changed.push(PathBuf::from(&path));
+                        Ok(())
+                    },
+                )
+            })?;
+            if !done_open {
                 // It was closed meanwhile: it is done with the rest, in its
                 // sidecar (its edits were saved above).
                 open = None;
@@ -196,4 +193,69 @@ pub(crate) async fn styles_apply_batch(
         Ok(batch)
     })
     .await?
+}
+
+/// `attempt` a long job on the open photo at `path`, again when that photo
+/// was closed and opened again meanwhile. False when it failed because the
+/// photo isn't the open one any more.
+fn on_open_photo(
+    slot: &Mutex<Option<Session>>,
+    path: &Path,
+    mut attempt: impl FnMut() -> Res<()>,
+) -> Res<bool> {
+    loop {
+        let applied = attempt();
+        let still_open = locked(slot).as_ref().is_some_and(|s| s.path == path);
+        match applied {
+            Ok(()) => return Ok(true),
+            Err(_) if !still_open => return Ok(false),
+            // The same photo, opened again: work it out on this opening.
+            Err(e) if e.text() == session::PHOTO_CHANGED => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_photo_closed_and_opened_again_is_not_another_photo() {
+        let dir = std::env::temp_dir().join(format!("amb-gui-restyle-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let [a, b] = ["a.png", "b.png"].map(|name| {
+            let p = dir.join(name);
+            image::RgbImage::from_pixel(32, 32, image::Rgb([90, 120, 150]))
+                .save(&p)
+                .unwrap();
+            p
+        });
+        let slot = Mutex::new(Some(Session::open(&a).unwrap()));
+        // Opens `next` while the first attempt's job runs.
+        let run = |next: &Path| {
+            let (mut tries, mut done) = (0, 0);
+            let applied = on_open_photo(&slot, &a, || {
+                tries += 1;
+                long_job_on(
+                    &slot,
+                    |s| s.work(),
+                    |_| {
+                        if tries == 1 {
+                            *locked(&slot) = Some(Session::open(next).unwrap());
+                        }
+                        Ok(())
+                    },
+                    |_, _, ()| {
+                        done += 1;
+                        Ok(())
+                    },
+                )
+            });
+            (applied.ok(), done)
+        };
+        assert_eq!(run(&a), (Some(true), 1));
+        assert_eq!(run(&b), (Some(false), 0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

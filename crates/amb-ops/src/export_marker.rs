@@ -30,6 +30,22 @@ pub(crate) struct Made {
     /// The file as it was written ([`stamp`]), where it may be replaced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file: Option<(u64, u64)>,
+    /// The photo's own edit that was developed into it (Convert).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edit: Option<Edit>,
+}
+
+/// A photo's edit as Convert noted it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Edit {
+    /// A hash of the settings, masks and spots before the look's own work;
+    /// `None` when there was no sidecar to read it from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    /// The stamp of what the edit is read from: with this stamp still, it
+    /// isn't read again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<(i64, i64)>,
 }
 
 /// Modified times this close (seconds) are the same: some drives keep them
@@ -117,12 +133,20 @@ pub enum Place {
     Write(PathBuf),
 }
 
+/// Whether a noted edit is still the photo's, noting it where there is none
+/// yet; `None` where the photo's own file is written over instead.
+pub(crate) type DoneIf<'a, E> = Option<&'a dyn Fn(&mut Option<Edit>) -> Result<bool, E>>;
+
 /// One output folder during a run: its marker and the names in use.
 pub struct OutFolder {
     dir: PathBuf,
     marker: Marker,
-    /// Names given out in this run, lower-cased.
+    /// Names given out in this run, lower-cased, so no new name differs
+    /// from one of them only in letter case.
     taken: HashSet<String>,
+    /// The same names as written: a photo's own noted file is its own also
+    /// beside one that differs only in letter case.
+    given: HashSet<PathBuf>,
     /// The run's own photos, which no output may replace.
     sources: HashSet<String>,
     saved: Option<Instant>,
@@ -135,6 +159,7 @@ impl OutFolder {
             dir: dir.to_path_buf(),
             marker: Marker::load(dir),
             taken: HashSet::new(),
+            given: HashSet::new(),
             // A virtual copy's photo is a source too.
             sources: (sources.into_iter())
                 .flat_map(|p| [full_path(p), full_path(&amb_engine::source_path(p))])
@@ -158,25 +183,56 @@ impl OutFolder {
         replace_own: bool,
         small: bool,
     ) -> Place {
+        let any = |_: &mut Option<Edit>| Ok::<_, std::convert::Infallible>(true);
+        let done_if: DoneIf<_> = (!replace_own).then_some(&any);
+        self.place_where(source, stem, ext, settings, small, done_if)
+            .unwrap_or_else(|never| match never {})
+    }
+
+    /// [`Self::place`] with `done_if` for `replace_own` off: the photo's own
+    /// file is done only if it says the edit noted with it is still the
+    /// photo's.
+    pub(crate) fn place_where<E>(
+        &mut self,
+        source: &Path,
+        stem: &str,
+        ext: &str,
+        settings: &str,
+        small: bool,
+        done_if: DoneIf<E>,
+    ) -> Result<Place, E> {
+        let replace_own = done_if.is_none();
         let source = full_path(source);
         // Its own file first: a name before it may have become free.
         let settings = (!replace_own).then_some(settings);
-        let own = (self.marker.made_from(&source, stem, ext, settings))
-            .into_iter()
-            .map(|name| self.dir.join(name))
-            .find(|p| {
-                p.exists()
-                    && self.free(p)
-                    && (!replace_own || self.marker.unchanged(p))
-                    && (!small || self.small_free(p, &source, replace_own))
-            });
+        let mut own = None;
+        let names = self.marker.made_from(&source, stem, ext, settings);
+        for name in names.into_iter().cloned().collect::<Vec<_>>() {
+            let p = self.dir.join(&name);
+            let there = p.exists()
+                && self.not_given(&p)
+                && (!replace_own || self.marker.unchanged(&p))
+                && (!small || self.small_free(&p, &source, replace_own));
+            if !there {
+                continue;
+            }
+            if let (Some(done_if), Some(made)) = (done_if, self.marker.files.get_mut(&name)) {
+                let unnoted = made.edit.is_none();
+                if !done_if(&mut made.edit)? {
+                    continue;
+                }
+                self.dirty |= unnoted && made.edit.is_some();
+            }
+            own = Some(p);
+            break;
+        }
         if let Some(out) = own {
             self.take(&out, small);
-            return if replace_own {
+            return Ok(if replace_own {
                 Place::Write(out)
             } else {
                 Place::Done(out)
-            };
+            });
         }
         let mut n = 1;
         loop {
@@ -187,7 +243,7 @@ impl OutFolder {
             if !out.exists() && self.free(&out) && (!small || self.small_free(&out, &source, true))
             {
                 self.take(&out, small);
-                return Place::Write(out);
+                return Ok(Place::Write(out));
             }
             n += 1;
         }
@@ -198,6 +254,11 @@ impl OutFolder {
         !self.taken.contains(&key(out)) && !self.sources.contains(&full_path(out))
     }
 
+    /// [`Self::free`] for a file that is there and is the photo's own.
+    fn not_given(&self, out: &Path) -> bool {
+        !self.given.contains(out) && !self.sources.contains(&full_path(out))
+    }
+
     /// The smaller copy beside `out` is free too: nothing there, or this
     /// photo's own, and unchanged if it will be written over.
     fn small_free(&self, out: &Path, source: &str, over: bool) -> bool {
@@ -206,23 +267,41 @@ impl OutFolder {
             (self.marker.files.get(&file_name(&small))).is_some_and(|m| m.source == source)
                 && (!over || self.marker.unchanged(&small))
         };
-        self.free(&small) && (!small.exists() || own())
+        if small.exists() {
+            self.not_given(&small) && own()
+        } else {
+            self.free(&small)
+        }
     }
 
     fn take(&mut self, out: &Path, small: bool) {
-        self.taken.insert(key(out));
-        if small {
-            self.taken.insert(key(&small_path(out)));
+        let copy = small.then(|| small_path(out));
+        for p in std::iter::once(out.to_path_buf()).chain(copy) {
+            self.taken.insert(key(&p));
+            self.given.insert(p);
         }
     }
 
     /// Note that `out`, and with `small` its smaller copy, was written from
     /// `source`.
     pub fn made(&mut self, out: &Path, source: &Path, settings: &str, small: bool) {
+        self.made_with(out, source, settings, small, None);
+    }
+
+    /// [`Self::made`], noting the photo's own edit too.
+    pub(crate) fn made_with(
+        &mut self,
+        out: &Path,
+        source: &Path,
+        settings: &str,
+        small: bool,
+        edit: Option<Edit>,
+    ) {
         let made = |p: &Path| Made {
             source: full_path(source),
             settings: settings.into(),
             file: stamp(p),
+            edit: edit.clone(),
         };
         if small {
             let copy = small_path(out);
@@ -295,6 +374,42 @@ mod tests {
     }
 
     #[test]
+    fn names_that_differ_only_in_case_make_no_more_copies() {
+        let dir = std::env::temp_dir().join(format!("amb-marker-case-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (big, little) = (("/a/X.dng", "X"), ("/b/x.dng", "x"));
+        // What each run wrote, with and without the smaller copy.
+        for small in [false, true] {
+            let out_dir = dir.join(small.to_string());
+            std::fs::create_dir_all(&out_dir).unwrap();
+            let run = |photos: &[(&str, &str)]| {
+                let mut folder = OutFolder::open(&out_dir, []);
+                let mut wrote = Vec::new();
+                for (source, stem) in photos {
+                    let source = Path::new(source);
+                    let place = folder.place(source, stem, "jpg", "s", false, small);
+                    if let Place::Write(out) = place {
+                        std::fs::write(&out, b"jpg").unwrap();
+                        if small {
+                            std::fs::write(small_path(&out), b"small").unwrap();
+                        }
+                        folder.made(&out, source, "s", small);
+                        wrote.push(out);
+                    }
+                }
+                folder.save().unwrap();
+                wrote
+            };
+            assert_eq!(run(&[big]).len(), 1);
+            assert_eq!(run(&[little]).len(), 1);
+            assert_eq!(run(&[big, little]), Vec::<PathBuf>::new());
+            assert_eq!(run(&[little, big]), Vec::<PathBuf>::new());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_marker_round_trips_and_a_bad_one_is_empty() {
         let dir = std::env::temp_dir().join(format!("amb-marker-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -306,6 +421,7 @@ mod tests {
                 source: "/x/a.nef".into(),
                 settings: "1".into(),
                 file: None,
+                edit: None,
             },
         );
         m.save(&dir).unwrap();

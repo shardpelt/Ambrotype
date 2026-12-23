@@ -412,7 +412,8 @@ fn a_batch_doesnt_block_the_server_and_its_cancelled_call_writes_nothing() {
 
     let mut s = Server::start_in(Some(&dir));
     s.send(json!([
-        call(1, "editor_state", json!({})),
+        // Changes the edit, so the calls after it wait for it.
+        call(1, "editor_run", json!({ "id": "undo" })),
         call(2, "edit_photo", json!({ "photo": photo, "do": "exp=1" })),
         call(3, "settings_reference", json!({})),
     ]));

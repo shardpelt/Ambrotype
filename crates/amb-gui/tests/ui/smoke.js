@@ -779,6 +779,8 @@ await t.step("only a preset saved in the app can be deleted, to the trash", asyn
     refused = String(e);
   }
   t.expect(refused.includes("Hide it instead"), `refused: ${refused}`);
+  // An edit of its own to save: the steps before don't wait for their undo.
+  t.expect(await run([{ cmd: "set_param", name: "Exposure2012", value: 0.5 }]), "an edit to save");
   ui.presets = await t.invoke("save_preset", { name: "Own look", group: "Tests" });
   renderPresets();
   const p = ui.presets.find((x) => x.name === "Own look");
@@ -803,6 +805,7 @@ await t.step("only a preset saved in the app can be deleted, to the trash", asyn
   t.expect(!ui.presets.some((x) => x.path === p.path), "gone from the list");
   t.expect(![...document.querySelectorAll("#preset-list .preset-tile")].some((x) => x.dataset.path === p.path), "gone from the tab");
   t.expect(ui.presets.some((x) => x.path === shared.path), "the other preset is untouched");
+  await run([{ cmd: "undo" }]);
 });
 
 await t.step("a preset can be duplicated, and the copy edited; others offer Duplicate only", async () => {

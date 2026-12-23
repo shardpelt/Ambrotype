@@ -576,17 +576,22 @@ mod tests {
         let d = folder("lost-answer");
         let failed = || std::io::Error::other("the answer was lost");
         let (from, to) = (d.join("a"), d.join("b"));
+        // `from` is gone and `to` still empty (the drive went away): it
+        // didn't happen, and the reserved name goes.
+        std::fs::write(&to, b"").unwrap();
+        assert!(after_failed_rename(&from, &to, 5, failed()).is_err());
+        assert!(!to.exists());
         // It happened: `to` is the only copy.
         std::fs::write(&to, b"photo").unwrap();
-        assert!(after_failed_rename(&from, &to, failed()).is_ok());
+        assert!(after_failed_rename(&from, &to, 5, failed()).is_ok());
         assert_eq!(std::fs::read(&to).unwrap(), b"photo");
         // It didn't, and a file that isn't ours to remove is there.
         touch(&d, &["a"]);
-        assert!(after_failed_rename(&from, &to, failed()).is_err());
+        assert!(after_failed_rename(&from, &to, 5, failed()).is_err());
         assert_eq!(std::fs::read(&to).unwrap(), b"photo");
         // It didn't: the reserved name goes.
         std::fs::write(&to, b"").unwrap();
-        assert!(after_failed_rename(&from, &to, failed()).is_err());
+        assert!(after_failed_rename(&from, &to, 5, failed()).is_err());
         assert_eq!(names(&d), ["a"]);
         let _ = std::fs::remove_dir_all(&d);
     }

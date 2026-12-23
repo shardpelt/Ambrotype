@@ -120,23 +120,26 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
         .write(true)
         .create_new(true)
         .open(to)?;
-    std::fs::rename(from, to).or_else(|e| after_failed_rename(from, to, e))
+    std::fs::rename(from, to).or_else(|e| after_failed_rename(from, to, meta.len(), e))
 }
 
 /// What a rename onto a reserved name that reported `failed` really did. A
 /// network drive can lose the answer of one that happened: `to` is then the
-/// only copy. Only the reserved empty file is ever removed.
+/// only copy. It did happen when `from` is gone and `to` has the `len` bytes
+/// `from` had. Only the reserved empty file is ever removed.
 pub(super) fn after_failed_rename(
     from: &Path,
     to: &Path,
+    len: u64,
     failed: std::io::Error,
 ) -> std::io::Result<()> {
     let gone =
         std::fs::symlink_metadata(from).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
-    if gone {
+    let there = std::fs::symlink_metadata(to);
+    if gone && there.as_ref().is_ok_and(|m| m.len() == len) {
         return Ok(());
     }
-    if std::fs::symlink_metadata(to).is_ok_and(|m| m.is_file() && m.len() == 0) {
+    if there.is_ok_and(|m| m.is_file() && m.len() == 0) {
         let _ = std::fs::remove_file(to);
     }
     Err(failed)

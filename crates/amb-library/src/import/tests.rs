@@ -444,6 +444,22 @@ fn a_move_whose_copies_cannot_be_proven_keeps_the_originals() {
 }
 
 #[test]
+fn a_copy_under_way_is_young_however_old_the_photo() {
+    let (root, card, lib) = small_card("young-temp");
+    let from = card.join("A.CR2");
+    old(&from);
+    let time = |f: &Path| std::fs::metadata(f).unwrap().modified().unwrap();
+    let tmp = lib.join(".A.CR2.1.amb-import");
+    std::fs::create_dir_all(&lib).unwrap();
+    run::copy_into(&from, &tmp).unwrap();
+    assert!(time(&tmp).elapsed().unwrap().as_secs() < 600);
+    // The finished copy has the photo's time.
+    copy_file(&from, &lib.join("A.CR2")).unwrap();
+    assert_eq!(time(&lib.join("A.CR2")), time(&from));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn a_leftover_of_another_photo_with_the_same_name_is_kept() {
     let (root, card, lib) = small_card("leftover-same-name");
     let other = lib.join(".A.CR2.4711.amb-import");

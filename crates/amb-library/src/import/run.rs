@@ -111,7 +111,7 @@ pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
     // A fresh file, not `fs::copy`: that gives the temp the source's
     // read-only bit, and a protected original could then not be imported.
     let copied = copy_into(from, &tmp);
-    let (copied, len) = match copied {
+    let (copied, len, modified) = match copied {
         Ok(v) => v,
         Err(e) => {
             // A file of that name that we didn't make is not ours to delete.
@@ -133,13 +133,24 @@ pub(crate) fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
         } else {
             err(e)
         }
-    })
+    })?;
+    // Only now: a temporary copy with the photo's old time would look like a
+    // leftover to an import running beside this one.
+    if let Some(modified) = modified
+        && let Ok(copy) = std::fs::File::options().write(true).open(to)
+    {
+        let _ = copy.set_modified(modified);
+    }
+    Ok(())
 }
 
-/// Write `from`'s bytes to a new file `tmp`, with its modified time, on
-/// disk before the original may go (a Move deletes it next). The bytes
-/// copied and the source's size.
-fn copy_into(from: &Path, tmp: &Path) -> std::io::Result<(u64, u64)> {
+/// Write `from`'s bytes to a new file `tmp`, on disk before the original may
+/// go (a Move deletes it next). The bytes copied, the source's size and its
+/// modified time.
+pub(super) fn copy_into(
+    from: &Path,
+    tmp: &Path,
+) -> std::io::Result<(u64, u64, Option<std::time::SystemTime>)> {
     let mut src = std::fs::File::open(from)?;
     let meta = src.metadata()?;
     let mut dst = std::fs::File::options()
@@ -147,11 +158,8 @@ fn copy_into(from: &Path, tmp: &Path) -> std::io::Result<(u64, u64)> {
         .create_new(true)
         .open(tmp)?;
     let copied = std::io::copy(&mut src, &mut dst)?;
-    if let Ok(modified) = meta.modified() {
-        let _ = dst.set_modified(modified);
-    }
     dst.sync_all()?;
-    Ok((copied, meta.len()))
+    Ok((copied, meta.len(), meta.modified().ok()))
 }
 
 /// Whether `to` is already `from`'s copy: the same bytes, or a sidecar

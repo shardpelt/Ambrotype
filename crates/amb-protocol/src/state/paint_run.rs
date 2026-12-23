@@ -8,6 +8,16 @@
 use super::*;
 use amb_presets::masks::MASK_TAG;
 
+/// Strokes in a row that make a run. A run copies the list a few times
+/// whatever its length, so a short one costs more than the strokes on their
+/// own: 600 strokes of 20 dabs with a slider change after every third take
+/// 4.2 s in runs and 3.2 s one by one; after every fourth, 3.6 and 3.7 s.
+const MIN_RUN: usize = 4;
+
+// The runs started, to hold that a short one costs nothing.
+#[cfg(test)]
+thread_local!(pub(super) static RUNS: std::cell::Cell<usize> = Default::default());
+
 /// The mask and part a command strokes into, when both are named.
 fn target(cmd: &Command) -> Option<(usize, usize)> {
     match cmd {
@@ -34,9 +44,13 @@ impl DevelopState {
         let fits = |list: &mut Vec<Value>, cmd| {
             target(cmd).filter(|&(m, p)| masks::part_strokes_mut(list, m, p).is_some())
         };
-        if cmds.first().and_then(|c| fits(list, c)).is_none() {
+        // Looked at before anything is copied or read.
+        let ahead = cmds.iter().take(MIN_RUN);
+        if ahead.take_while(|c| fits(list, c).is_some()).count() < MIN_RUN {
             return Ok(0);
         }
+        #[cfg(test)]
+        RUNS.with(|n| n.set(n.get() + 1));
         let start = list.clone();
         let mut used = masks::painted_all(list);
         let mut bytes = 32 + list.iter().map(value_bytes).sum::<usize>();
@@ -112,21 +126,8 @@ impl DevelopState {
             (false, true) => 0,
             (false, false) => fitting,
         };
-        // Newest first: the change of each stroke that is built.
-        let mut changes = Vec::with_capacity(build);
-        let mut now = list.clone();
-        for &((mask, part), _, _) in done.iter().rev().take(build) {
-            let after = Value::Seq(now.clone());
-            if let Some(strokes) = masks::part_strokes_mut(&mut now, mask, part) {
-                strokes.pop();
-            }
-            changes.push(Change {
-                name: MASK_TAG.to_string(),
-                before: Some(Value::Seq(now.clone())),
-                after: Some(after),
-            });
-        }
-        changes.reverse();
+        let steps = done.iter().rev().take(build).map(|d| d.0);
+        let changes = taken_off(list, steps);
         // The whole run's change, for a group's step and the last outcome.
         let whole = Change {
             name: MASK_TAG.to_string(),
@@ -170,4 +171,25 @@ impl DevelopState {
         }
         Ok(count)
     }
+}
+
+/// The changes of the strokes at `steps` (mask and part, newest first), built
+/// by taking them off `list` again; oldest first.
+fn taken_off(list: &[Value], steps: impl Iterator<Item = (usize, usize)>) -> Vec<Change> {
+    let mut now = list.to_vec();
+    let mut changes: Vec<Change> = steps
+        .map(|(mask, part)| {
+            let after = Value::Seq(now.clone());
+            if let Some(strokes) = masks::part_strokes_mut(&mut now, mask, part) {
+                strokes.pop();
+            }
+            Change {
+                name: MASK_TAG.to_string(),
+                before: Some(Value::Seq(now.clone())),
+                after: Some(after),
+            }
+        })
+        .collect();
+    changes.reverse();
+    changes
 }

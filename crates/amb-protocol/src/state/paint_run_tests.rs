@@ -139,3 +139,22 @@ fn a_batch_of_strokes_reads_each_dab_a_few_times_at_most() {
         "100 strokes read {few}, 300 read {many}"
     );
 }
+
+/// Between other commands a run is short, and drawing it in place costs more
+/// than one stroke at a time: none is started.
+#[test]
+fn strokes_between_sliders_go_one_at_a_time() {
+    let mut cmds = vec![stroke(0, 10, None)];
+    for i in 1..20 {
+        cmds.push(stroke(i, 10, Some((0, 0))));
+        cmds.push(cmd(
+            json!({"cmd": "set_param", "name": "Exposure2012", "value": (i % 4) as f64}),
+        ));
+    }
+    DABS_READ.with(|n| n.set(0));
+    paint_run::RUNS.with(|n| n.set(0));
+    DevelopState::new().execute_all(&cmds).expect("works");
+    // One command at a time reads the dabs painted before each stroke.
+    assert!(DABS_READ.with(|n| n.get()) <= 10 * (0..20).sum::<usize>());
+    assert_eq!(paint_run::RUNS.with(|n| n.get()), 0);
+}

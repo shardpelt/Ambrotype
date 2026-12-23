@@ -443,12 +443,14 @@ impl DevelopState {
         while let Some(cmd) = cmds.get(next) {
             let i = next;
             next += 1;
+            let before = told;
             match self.paint_run(&cmds[i..], group.is_some(), &mut outcomes, &mut told) {
                 Ok(0) => {}
                 Ok(run) => {
                     next = i + run;
                     merge_group(&mut self.undo, group, depth);
-                    if group.is_none() {
+                    kept += told - before;
+                    if group.is_none() && kept > MAX_OUTCOME_BYTES {
                         self.trim_history();
                         kept = 0;
                     }

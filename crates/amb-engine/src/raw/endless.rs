@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Files rawler 0.8.0 reads for ever, refused before it gets them. Every
-//! rawler parser starts from [`source`].
+//! Three kinds of file rawler 0.8.0 reads for ever, refused before it gets
+//! them: a cut-off JPEG-like raw, a CRW that names its directories over and
+//! over, and a TIFF whose directories go round. Every rawler parser starts
+//! from [`source`]. Other crafted files still get through and can hang it or
+//! take all memory (Z1-180, docs/research/watchlist.md).
 
 use crate::Error;
 use rawler::bits::Endian;
@@ -66,7 +69,7 @@ impl Seek for Tripwire<'_> {
 /// can't read it tries again, for ever once the file has ended. Its own
 /// parser is run, so nothing else is refused.
 fn endless_jfif(bytes: &[u8]) -> bool {
-    if !matches!(bytes.get(..4), Some([0xFF, 0xD8, 0xFF, 0xE0 | 0xE1])) {
+    if !matches!(bytes.get(..4), Some([0xFF, 0xD8, 0xFF, 0xE1])) {
         return false;
     }
     let mut tripped = Tripwire {
@@ -201,6 +204,12 @@ mod tests {
         let whole = [0xFF, 0xD8, 0xFF, 0xE1, 0, 2, 0xFF, 0xD9];
         assert!(!endless_jfif(&whole));
         assert!(!endless_jfif(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 1]));
+        // rawler parses no `FF D8 FF E0` file this way, so none is refused,
+        // not even one its parser would go round on.
+        let mut jfif = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 16];
+        jfif.extend(b"JFIF\0\x01\x02\0\0\x48\0\x48\0\0");
+        jfif.extend([0xFF, 0xE1]);
+        assert!(!endless_jfif(&jfif));
         assert!(!endless_jfif(&[
             0xFF, 0xD8, 0xFF, 0xE1, 0, 2, 0xFF, 0xDA, 1
         ]));

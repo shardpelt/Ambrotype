@@ -724,6 +724,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_link_whose_photo_stayed_follows_its_target() {
+        let d = folder("links-stayed");
+        std::fs::create_dir_all(d.join("to")).unwrap();
+        touch(&d, &["a.NEF", "b.NEF", "b.xmp", "to/a.NEF"]);
+        std::os::unix::fs::symlink("b.xmp", d.join("a.xmp")).unwrap();
+        let plan = |n: &str, x: &str| Planned {
+            photo: d.join(n),
+            to: d.join("to").join(n),
+            files: [x, n].map(|f| (d.join(f), d.join("to").join(f))).to_vec(),
+        };
+        // a's place is taken after its link moved; b moves.
+        let done = apply(&[plan("a.NEF", "a.xmp"), plan("b.NEF", "b.xmp")]);
+        assert_eq!(
+            (done.photos, done.errors.len()),
+            (1, 1),
+            "{:?}",
+            done.errors
+        );
+        assert!(d.join("a.xmp").is_symlink());
+        assert_eq!(text(d.join("a.xmp")), "b.xmp");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// `plan` and `apply` a move of `photos` to `to`, which must go well.
     fn moved_to(d: &Path, photos: &[&str], to: &Path) -> Done {
         let photos: Vec<PathBuf> = photos.iter().map(|p| d.join(p)).collect();

@@ -138,8 +138,9 @@ fn in_both(from: &Path, to: &Path, e: &std::io::Error) -> String {
     )
 }
 
-/// Point each moved link at where the file it pointed at is now: by a new
-/// link, or where none can be made, by a copy of that file in its place.
+/// Point each link at where the file it pointed at is now, whether the link
+/// moved or not: by a new link, or where none can be made, by a copy of that
+/// file in its place. A link that stayed keeps a target that is still there.
 fn repoint(done: &mut Done, links: &HashMap<PathBuf, Link>) {
     if links.is_empty() {
         return;
@@ -149,12 +150,17 @@ fn repoint(done: &mut Done, links: &HashMap<PathBuf, Link>) {
         .iter()
         .map(|(a, b)| (place(a), place(b)))
         .collect();
-    for (from, to) in &done.moves {
-        let (Some(link), Ok(text)) = (links.get(from), std::fs::read_link(to)) else {
+    let moved = done.moves.iter().cloned();
+    let stayed = links.keys().map(|from| (from.clone(), from.clone()));
+    for (from, at) in moved.chain(stayed).collect::<Vec<_>>() {
+        let (Some(link), Ok(text)) = (links.get(&from), std::fs::read_link(&at)) else {
             continue;
         };
+        if at == from && link.at.symlink_metadata().is_ok() {
+            continue;
+        }
         let target = went.get(&link.at).unwrap_or(&link.at);
-        let new = place(to);
+        let new = place(&at);
         let Some(dir) = new.parent() else {
             continue;
         };
@@ -165,12 +171,12 @@ fn repoint(done: &mut Done, links: &HashMap<PathBuf, Link>) {
             Some(name) if target.parent() == Some(dir) => Path::new(name),
             _ => target,
         };
-        let pointed = relink(text, to)
-            .or_else(|_| amb_presets::files::write_atomic(to, &std::fs::read(target)?));
+        let pointed = relink(text, &at)
+            .or_else(|_| amb_presets::files::write_atomic(&at, &std::fs::read(target)?));
         if let Err(e) = pointed {
             done.errors.push(format!(
                 "{}: it is a link and couldn't be pointed at {} ({e})",
-                to.display(),
+                at.display(),
                 target.display()
             ));
         }

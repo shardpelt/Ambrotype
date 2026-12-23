@@ -158,3 +158,28 @@ fn strokes_between_sliders_go_one_at_a_time() {
     assert!(DABS_READ.with(|n| n.get()) <= 10 * (0..20).sum::<usize>());
     assert_eq!(paint_run::RUNS.with(|n| n.get()), 0);
 }
+
+/// A radius that the file rounds up counts as the file has it, so a batch
+/// stops at the paint budget where one stroke at a time does.
+#[test]
+fn a_run_counts_a_stroke_as_it_is_stored() {
+    // 2,000 dabs of this radius are under 20 frames, of the stored 0.05, 20.
+    let at = |count: usize, into: bool| {
+        let dabs: Vec<[f64; 3]> = (0..count).map(|_| [0.5, 0.5, 0.0499996]).collect();
+        let mut v = json!({"cmd": "paint_mask", "points": [], "dabs": dabs});
+        if into {
+            v["mask"] = json!(0);
+            v["part"] = json!(0);
+        }
+        cmd(v)
+    };
+    let mut cmds = vec![at(2000, false)];
+    cmds.extend((1..250).map(|_| at(2000, true)));
+    cmds.push(at(2, true));
+    let refused = DevelopState::new().execute_all(&cmds);
+    assert!(
+        matches!(refused, Err(Error::InCommand { index: 250, .. })),
+        "{:?}",
+        refused.err()
+    );
+}

@@ -115,6 +115,17 @@ fn painted(c: &Fields) -> f64 {
         .sum()
 }
 
+/// What a new stroke in mask `c` adds to the paint budget: its area as the
+/// file has it (the radius rounded), which `painted` reads back, and nothing
+/// in a mask that is off, which a render leaves out.
+fn budget_cost(c: &Fields, tokens: &[Value], size: f64) -> f64 {
+    if masks::flag(c, "CorrectionActive") == Some(false) {
+        return 0.0;
+    }
+    let stored = number(size).as_str().and_then(|r| r.parse().ok());
+    masks::dabs_area(tokens, stored.unwrap_or(size))
+}
+
 /// What all the masks' brush strokes cost to draw, in frames.
 pub(crate) fn painted_all(list: &[Value]) -> f64 {
     list.iter()
@@ -524,9 +535,7 @@ pub(crate) fn paint_into(
         room_for_parts(list, 1)?;
     }
     let c = correction_mut(list, index)?;
-    // A mask that is off costs a render nothing.
-    let off = masks::flag(c, "CorrectionActive") == Some(false);
-    let adds = if off { 0.0 } else { area };
+    let adds = budget_cost(c, &tokens, size);
     let Some(p) = part else {
         room_for_part(c, index)?;
         if stroke.erase {

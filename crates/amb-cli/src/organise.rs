@@ -435,7 +435,11 @@ pub(crate) fn relocate(
         follow(&d.moves, options);
     }
     if json {
-        return print_json(&serde_json::json!({ "plan": plan, "done": done }));
+        print_json(&serde_json::json!({ "plan": plan, "done": done }))?;
+        return match done {
+            Some(d) if !d.errors.is_empty() => Err(format!("{} couldn't be moved", d.errors.len())),
+            _ => Ok(()),
+        };
     }
     for p in &plan {
         println!("{} -> {}", p.photo.display(), p.to.display());

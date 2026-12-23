@@ -161,7 +161,8 @@ async function applyFiles(plan, undo = false) {
   try {
     await previewSettled();
     const r = await invoke("files_apply", { plan });
-    if (r.errors.length) toast(t("{n} couldn't be moved: {error}", { n: r.errors.length, error: r.errors[0] }), true);
+    const failed = r.errors.length ? t("{n} couldn't be moved: {error}", { n: r.errors.length, error: r.errors[0] }) : "";
+    const kept = r.kept.length ? orgKeptLine(r.kept.length) : "";
     orgCollectionErrors(r.collection_errors);
     if (!undo) {
       // A kept original is still in its place: nothing to put back there.
@@ -173,10 +174,9 @@ async function applyFiles(plan, undo = false) {
     }
     const vars = { photos: plural(r.photos, "photo"), files: r.files };
     status(undo ? t("Moved back {photos} ({files} files)", vars) : t("Moved {photos} ({files} files) · Organise → Undo puts them back", vars));
-    if (r.kept.length) {
-      status(orgKeptLine(r.kept.length));
-      toast(orgKeptLine(r.kept.length), true);
-    }
+    if (kept) status(kept);
+    // One toast for both, the error first: a second would hide it.
+    if (failed || kept) toast([failed, kept].filter(Boolean).join(" "), true);
     // The selection follows the photos.
     const moved = new Map(r.moves);
     lib.selected = new Set([...lib.selected].map((p) => moved.get(p) ?? p));

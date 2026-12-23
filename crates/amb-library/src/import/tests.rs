@@ -457,6 +457,34 @@ fn a_lost_answer_stops_a_photos_removals() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// Importing from the backup folder, with that folder as the backup.
+#[test]
+fn a_backup_that_is_the_original_keeps_it() {
+    let (root, card, lib) = small_card("backup-self");
+    let copy = flat(|o| o.backup = Some(root.join("backup")));
+    let planned = plan(&card, &lib, &copy).unwrap();
+    run(&planned, &copy, &NO_STOP, &mut |_, _, _| {});
+    let day = std::fs::read_dir(root.join("backup"))
+        .unwrap()
+        .flatten()
+        .next()
+        .unwrap()
+        .path();
+    let options = moving_with_backup(&root);
+    let lib2 = root.join("lib2");
+    let planned = plan(&day, &lib2, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert!(
+        report
+            .errors
+            .iter()
+            .any(|e| e.contains("the original itself")),
+        "{report:?}"
+    );
+    assert!(day.join("A.CR2").is_file() && day.join("B.CR2").is_file());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 #[test]
 fn a_copy_under_way_is_young_however_old_the_photo() {
     let (root, card, lib) = small_card("young-temp");

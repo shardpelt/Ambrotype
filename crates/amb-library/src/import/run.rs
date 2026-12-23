@@ -235,6 +235,13 @@ fn back_up(from: &Path, dir: &Path) -> Result<PathBuf, String> {
             format!("{stem}-{n}{ext}")
         };
         let to = dir.join(name);
+        // Importing out of the backup folder: there would be no second copy.
+        if one_file(from, &to) {
+            return Err(format!(
+                "{}: the backup would be the original itself",
+                from.display()
+            ));
+        }
         if !to.exists() {
             return copy_file(from, &to).map(|()| to);
         }

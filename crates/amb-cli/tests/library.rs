@@ -418,6 +418,33 @@ fn raws_without_a_preview_are_compared_by_their_picture() {
 }
 
 #[test]
+fn a_move_that_fails_fails_with_json_too() {
+    let lib = Lib::new("move-json-error");
+    std::fs::write(lib.dir.join("q"), b"a file where the folder should be").unwrap();
+    for extra in [&[][..], &["--json"]] {
+        let out = launch::amb()
+            .args([
+                "move",
+                "p/IMG_2.dng",
+                "--to",
+                "q",
+                "--catalog",
+                "catalog.sqlite",
+            ])
+            .args(extra)
+            .current_dir(&lib.dir)
+            .env("XDG_CONFIG_HOME", lib.dir.join("config"))
+            .env("XDG_DATA_HOME", lib.dir.join("data"))
+            .env("HOME", &lib.dir)
+            .env("APPDATA", lib.dir.join("config"))
+            .output()
+            .expect("amb runs");
+        assert!(!out.status.success(), "{extra:?}");
+    }
+    assert!(lib.has("p/IMG_2.dng"));
+}
+
+#[test]
 fn move_takes_the_sidecar_along() {
     let lib = Lib::new("move");
     lib.amb(&["tag", "p/IMG_2.dng", "--rating", "3"]);

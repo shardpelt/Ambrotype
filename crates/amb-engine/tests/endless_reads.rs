@@ -71,3 +71,24 @@ fn a_crw_that_holds_itself_is_refused() {
     bytes.extend(0u32.to_le_bytes());
     refused("loop.crw", &bytes);
 }
+
+/// Nine directories, one inside another, each naming the next 40 times:
+/// no circle, and 40^8 directories to read.
+#[test]
+fn a_crw_that_names_its_directories_over_and_over_is_refused() {
+    let mut dir = vec![0u8; 6];
+    for _ in 1..9 {
+        let size = dir.len() as u32;
+        dir.extend(40u16.to_le_bytes());
+        for _ in 0..40 {
+            dir.extend(0x300a_u16.to_le_bytes());
+            dir.extend(size.to_le_bytes());
+            dir.extend(0u32.to_le_bytes());
+        }
+        dir.extend(size.to_le_bytes());
+    }
+    let mut bytes = b"II\x1a\0\0\0HEAPCCDR".to_vec();
+    bytes.resize(26, 0);
+    bytes.extend(dir);
+    refused("shared.crw", &bytes);
+}

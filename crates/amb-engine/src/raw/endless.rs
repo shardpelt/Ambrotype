@@ -5,7 +5,6 @@
 use crate::Error;
 use rawler::formats::jfif::Jfif;
 use rawler::rawsource::RawSource;
-use std::collections::HashSet;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
@@ -13,16 +12,19 @@ use std::path::Path;
 /// (a parse that ends makes a few).
 const MAX_EMPTY_READS: u32 = 1000;
 
-/// Nesting of CRW directories no camera writes.
-const MAX_CIFF_DEPTH: usize = 20;
+/// How deep rawler follows a CRW's directories into each other.
+const CIFF_DEPTH: usize = 10;
+
+/// Directories one CRW names, counted each time (no camera writes 20).
+const MAX_CIFF_DIRS: usize = 256;
 
 /// Open a raw for rawler.
 pub(super) fn source(path: &Path) -> Result<RawSource, Error> {
     let src = RawSource::new(path).map_err(|e| Error::Decode(e.to_string()))?;
     let why = if endless_jfif(src.buf()) {
         "it ends before its picture does."
-    } else if circular_ciff(src.buf()) {
-        "its directories go round in a circle."
+    } else if endless_ciff(src.buf()) {
+        "its directories are named over and over."
     } else {
         return Ok(src);
     };
@@ -73,19 +75,18 @@ fn endless_jfif(bytes: &[u8]) -> bool {
     std::panic::catch_unwind(parse).is_err() && tripped.empty > MAX_EMPTY_READS
 }
 
-/// Whether a CRW has a directory inside itself, or one nested too deep.
-fn circular_ciff(bytes: &[u8]) -> bool {
+/// Whether rawler would read more CRW directories than any camera writes.
+/// It reads one again each time it is named, ten deep, so a few dozen names
+/// of the same one never end.
+fn endless_ciff(bytes: &[u8]) -> bool {
     if bytes.get(6..14) != Some(b"HEAPCCDR") {
         return false;
     }
-    le(bytes, 2, 4).is_some_and(|start| {
-        circular_dir(
-            bytes,
-            (start, bytes.len()),
-            &mut Vec::new(),
-            &mut HashSet::new(),
-        )
-    })
+    let mut dirs = 0;
+    if let Some(start) = le(bytes, 2, 4) {
+        ciff_dirs(bytes, start, bytes.len(), 1, &mut dirs);
+    }
+    dirs > MAX_CIFF_DIRS
 }
 
 /// The little-endian number of `len` bytes at `at`.
@@ -94,52 +95,33 @@ fn le(bytes: &[u8], at: usize, len: usize) -> Option<usize> {
     Some(b.iter().rev().fold(0, |n, &v| n << 8 | usize::from(v)))
 }
 
-/// `dir` is the directory's start and end; `above` the ones it is inside and
-/// `seen` all met so far (each is looked at once). What can't be read is left
-/// for rawler to say.
-fn circular_dir(
-    bytes: &[u8],
-    dir: (usize, usize),
-    above: &mut Vec<(usize, usize)>,
-    seen: &mut HashSet<(usize, usize)>,
-) -> bool {
-    if above.contains(&dir) || above.len() >= MAX_CIFF_DEPTH {
-        return true;
+/// Count the directories rawler reads from the one at `start..end`, as its
+/// `CiffIFD::new` walks them. `None` ends the whole walk: past the cap, or
+/// where rawler panics and reads no further.
+fn ciff_dirs(bytes: &[u8], start: usize, end: usize, depth: usize, dirs: &mut usize) -> Option<()> {
+    *dirs += 1;
+    if *dirs > MAX_CIFF_DIRS {
+        return None;
     }
-    if !seen.insert(dir) {
-        return false;
-    }
-    let (start, end) = dir;
-    let table = end
-        .checked_sub(4)
-        .and_then(|at| start.checked_add(le(bytes, at, 4)?));
-    let Some((table, count)) = table.and_then(|t| Some((t, le(bytes, t, 2)?))) else {
-        return false;
-    };
-    above.push(dir);
-    let circular = (0..count).any(|i| {
+    let table = start.checked_add(le(bytes, end.checked_sub(4)?, 4)?)?;
+    for i in 0..le(bytes, table, 2)? {
         let entry = table + 2 + i * 10;
-        let Some(tag) = le(bytes, entry, 2) else {
-            return false;
+        let tag = le(bytes, entry, 2)?;
+        let (at, size) = match tag & 0xc000 {
+            0 => (
+                le(bytes, entry + 6, 4)?.checked_add(start)?,
+                le(bytes, entry + 2, 4)?,
+            ),
+            0x4000 => (entry + 2, 8),
+            // An error for rawler: it leaves this directory here.
+            _ => return Some(()),
         };
-        // Sub-directories, where rawler finds their bytes.
-        if !matches!(tag & 0x3800, 0x2800 | 0x3000) {
-            return false;
+        let data_end = at.checked_add(size).filter(|&e| e <= bytes.len())?;
+        if matches!(tag & 0x3800, 0x2800 | 0x3000) && depth < CIFF_DEPTH {
+            ciff_dirs(bytes, at, data_end, depth + 1, dirs)?;
         }
-        let place = match tag & 0xc000 {
-            0 => le(bytes, entry + 6, 4)
-                .and_then(|at| at.checked_add(start))
-                .zip(le(bytes, entry + 2, 4)),
-            0x4000 => Some((entry + 2, 8)),
-            _ => None,
-        };
-        place
-            .and_then(|(at, size)| Some((at, at.checked_add(size)?)))
-            .filter(|&(_, end)| end <= bytes.len())
-            .is_some_and(|sub| circular_dir(bytes, sub, above, seen))
-    });
-    above.pop();
-    circular
+    }
+    Some(())
 }
 
 #[cfg(test)]
@@ -167,8 +149,9 @@ mod tests {
 
     #[test]
     fn only_endless_files_are_tripped() {
-        assert!(!circular_ciff(&nested(5)));
-        assert!(circular_ciff(&nested(25)));
+        assert!(!endless_ciff(&nested(5)));
+        // rawler stops at ten deep, so this ends too.
+        assert!(!endless_ciff(&nested(25)));
         // A whole JPEG, and one cut in its picture: both end.
         let whole = [0xFF, 0xD8, 0xFF, 0xE1, 0, 2, 0xFF, 0xD9];
         assert!(!endless_jfif(&whole));

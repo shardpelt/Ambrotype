@@ -27,7 +27,7 @@ fn refuse_move(from: &Path, to: &Path) -> Option<String> {
 }
 
 /// A planned file that is a link, as it was before anything moved.
-struct Link {
+pub(super) struct Link {
     /// Its target, as written in it.
     text: PathBuf,
     /// The place that points at.
@@ -74,13 +74,17 @@ pub fn apply(plan: &[Planned]) -> Done {
         // The originals among them that stayed, their copies not proven.
         let mut kept: Vec<PathBuf> = Vec::new();
         let mut failed = None;
+        // The folders the files were in, to go back to those and no others.
+        let mut folders = Vec::new();
         for (from, to) in &p.files {
+            let folder = folder_of(from);
             match move_file(from, to, &links, [&done.moves, &moved]) {
                 Ok(proof) => {
                     if proof == Proof::FromMemory {
                         kept.push(from.clone());
                     }
                     moved.push((from.clone(), to.clone()));
+                    folders.push(folder);
                 }
                 Err(e) => {
                     failed = Some(e);
@@ -89,11 +93,11 @@ pub fn apply(plan: &[Planned]) -> Done {
             }
         }
         if let Some(mut e) = failed {
-            for (from, to) in moved.iter().rev() {
+            for ((from, to), folder) in moved.iter().zip(&folders).rev() {
                 let back = if kept.contains(from) {
                     remove_copy(from, to)
                 } else {
-                    put_back(from, to, links.links.get(from))
+                    put_back(from, to, *folder, links.links.get(from))
                 };
                 if let Err(stuck) = back {
                     e = format!(
@@ -320,8 +324,29 @@ pub(super) fn place(path: &Path) -> PathBuf {
     }
 }
 
+/// Which folder `file` is in: the number of its drive on Unix, so an empty
+/// mount folder isn't taken for the drive that was there. `None`: no folder.
+pub(super) fn folder_of(file: &Path) -> Option<u64> {
+    let dir = file.parent().filter(|d| !d.as_os_str().is_empty());
+    let meta = std::fs::metadata(dir.unwrap_or(Path::new("."))).ok()?;
+    #[cfg(unix)]
+    let drive = std::os::unix::fs::MetadataExt::dev(&meta);
+    #[cfg(not(unix))]
+    let drive = 0;
+    meta.is_dir().then_some(drive)
+}
+
 /// Undo one file's move; `link` when it was one, to get its old text back.
-fn put_back(from: &Path, to: &Path, link: Option<&Link>) -> Result<(), String> {
+/// Only into the `folder` it left ([`folder_of`]), never making one.
+pub(super) fn put_back(
+    from: &Path,
+    to: &Path,
+    folder: Option<u64>,
+    link: Option<&Link>,
+) -> Result<(), String> {
+    if folder.is_none() || folder_of(from) != folder {
+        return Err("its folder is gone, or is on another drive now".into());
+    }
     match link {
         Some(link) if link_file(&link.text, from).is_ok() => {
             std::fs::remove_file(to).map_err(|e| e.to_string())

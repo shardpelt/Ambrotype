@@ -530,7 +530,9 @@ pub fn find_moved(missing: &[(PathBuf, i64)], folder: &Path) -> Vec<(PathBuf, Pa
 
 #[cfg(test)]
 mod tests {
-    use super::moving::{after_failed_removal, after_failed_rename, move_by_copy, place};
+    use super::moving::{
+        after_failed_removal, after_failed_rename, folder_of, move_by_copy, place, put_back,
+    };
     use super::*;
     use crate::safety::bad_disk::{self, Fault};
 
@@ -791,6 +793,26 @@ mod tests {
         bad_disk::set(Fault::LostAnswer, &d.join("a.xmp"));
         moved_to(&d, &["a.NEF"], &to);
         assert!(to.join("a.xmp").is_symlink() && !d.join("a.xmp").is_symlink());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn putting_back_makes_no_folder_and_stays_on_the_drive() {
+        let d = folder("put-back-gone");
+        std::fs::create_dir_all(d.join("card")).unwrap();
+        touch(&d, &["a.NEF"]);
+        let (from, to) = (d.join("card/a.NEF"), d.join("a.NEF"));
+        let was = folder_of(&from);
+        std::fs::remove_dir(d.join("card")).unwrap();
+        assert!(put_back(&from, &to, was, None).is_err());
+        assert!(!d.join("card").exists() && to.is_file());
+        // An empty mount folder where the drive was: another drive's number.
+        std::fs::create_dir(d.join("card")).unwrap();
+        #[cfg(unix)]
+        assert!(put_back(&from, &to, was.map(|n| n + 1), None).is_err());
+        assert!(to.is_file() && !from.exists());
+        put_back(&from, &to, was, None).unwrap();
+        assert!(from.is_file() && !to.exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 

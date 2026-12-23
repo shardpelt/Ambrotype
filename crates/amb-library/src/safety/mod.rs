@@ -21,7 +21,7 @@ pub use backup::{BackupReport, backup_catalogue, check_backup};
 pub use checksums::{VerifyOptions, VerifyReport, verify};
 #[cfg(test)]
 pub(crate) use proof::bad_disk;
-pub(crate) use proof::{Proof, sha256_on_disk};
+pub(crate) use proof::{Proof, can_prove, sha256_on_disk};
 pub use space::{SpaceReport, space};
 
 /// How much of a file is read at a time while hashing.

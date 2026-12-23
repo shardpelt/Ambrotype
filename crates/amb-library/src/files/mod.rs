@@ -675,6 +675,125 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// `plan` and `apply` a move of `photos` to `to`, which must go well.
+    fn moved_to(d: &Path, photos: &[&str], to: &Path) -> Done {
+        let photos: Vec<PathBuf> = photos.iter().map(|p| d.join(p)).collect();
+        let folder = to.to_path_buf();
+        let done = apply(&plan(&photos, &Target::Move { folder }).unwrap());
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        done
+    }
+
+    fn text(p: PathBuf) -> String {
+        std::fs::read_to_string(p).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_another_photo_of_the_move_follows_it() {
+        for order in [["a.NEF", "b.NEF"], ["b.NEF", "a.NEF"]] {
+            let d = folder("links-photos");
+            touch(&d, &["a.NEF", "b.NEF", "b.xmp"]);
+            std::os::unix::fs::symlink("b.xmp", d.join("a.xmp")).unwrap();
+            // In place, both renamed.
+            let template = "t-{seq}".to_string();
+            let photos = order.map(|p| d.join(p));
+            let done = apply(&plan(&photos, &Target::Rename { template }).unwrap());
+            assert!(done.errors.is_empty(), "{:?}", done.errors);
+            assert_eq!(text(d.join("t-0001.xmp")), "b.xmp");
+            // And to another folder, on this drive and another.
+            for (from, to, other) in [
+                (d.clone(), "sorted", false),
+                (d.join("sorted"), "far", true),
+            ] {
+                let to = d.join(to);
+                if other {
+                    bad_disk::set(Fault::OtherDrive, &to);
+                }
+                moved_to(&from, &["t-0001.NEF", "t-0002.NEF"], &to);
+                assert_eq!(text(to.join("t-0001.xmp")), "b.xmp");
+                assert!(to.join("t-0001.xmp").is_symlink());
+            }
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_link_still_reaches_the_file() {
+        use std::os::unix::fs::symlink;
+        let d = folder("links-chain");
+        std::fs::create_dir_all(d.join("store")).unwrap();
+        touch(&d, &["a.NEF", "a.JPG", "store/x.xmp"]);
+        symlink(d.join("store/x.xmp"), d.join("a.xmp")).unwrap();
+        symlink("a.xmp", d.join("a.jpg.xmp")).unwrap();
+        let to = d.join("sorted");
+        moved_to(&d, &["a.NEF"], &to);
+        assert_eq!(text(to.join("a.jpg.xmp")), "store/x.xmp");
+        assert_eq!(
+            std::fs::read_link(to.join("a.jpg.xmp")).unwrap(),
+            Path::new("a.xmp")
+        );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_beside_its_folder_does_not_go_through_the_old_one() {
+        use std::os::unix::fs::symlink;
+        let d = folder("links-dotdot");
+        for sub in ["raw", "sel"] {
+            std::fs::create_dir_all(d.join(sub)).unwrap();
+        }
+        touch(&d, &["raw/x.NEF"]);
+        symlink("../raw/x.NEF", d.join("sel/x.NEF")).unwrap();
+        moved_to(&d, &["sel/x.NEF"], &d.join("pick"));
+        std::fs::remove_dir(d.join("sel")).unwrap();
+        assert_eq!(text(d.join("pick/x.NEF")), "raw/x.NEF");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn where_no_link_can_be_made_the_contents_go() {
+        use std::os::unix::fs::symlink;
+        for other in [false, true] {
+            let d = folder("links-none");
+            std::fs::create_dir_all(d.join("store")).unwrap();
+            touch(&d, &["a.NEF", "a.JPG", "store/a.xmp"]);
+            symlink("store/a.xmp", d.join("a.xmp")).unwrap();
+            // A link to a file that moves too.
+            symlink("a.xmp", d.join("a.jpg.xmp")).unwrap();
+            let to = d.join("sorted");
+            bad_disk::set(Fault::NoLinks, &to);
+            if other {
+                bad_disk::set(Fault::OtherDrive, &to);
+            }
+            moved_to(&d, &["a.NEF"], &to);
+            for name in ["a.xmp", "a.jpg.xmp"] {
+                // On one drive the link to its neighbour still works as it is.
+                let as_it_is = name == "a.jpg.xmp" && !other;
+                assert_eq!(to.join(name).is_symlink(), as_it_is, "{name}");
+                assert_eq!(text(to.join(name)), "store/a.xmp", "{name}");
+            }
+            let _ = std::fs::remove_dir_all(&d);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_link_whose_removal_answer_is_lost_is_kept() {
+        let d = folder("links-lost");
+        touch(&d, &["a.NEF"]);
+        std::os::unix::fs::symlink("/nowhere/a.xmp", d.join("a.xmp")).unwrap();
+        let to = d.join("sorted");
+        bad_disk::set(Fault::OtherDrive, &to);
+        bad_disk::set(Fault::LostAnswer, &d.join("a.xmp"));
+        moved_to(&d, &["a.NEF"], &to);
+        assert!(to.join("a.xmp").is_symlink() && !d.join("a.xmp").is_symlink());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_copy_that_cannot_be_proven_keeps_both() {
         let d = folder("unproven-copy");
@@ -750,7 +869,8 @@ mod tests {
         .unwrap();
         let done = apply(&planned);
         assert!(done.errors.is_empty(), "{:?}", done.errors);
-        assert!(d.join("a.xmp").is_symlink() && other.join("a.xmp").is_symlink());
+        assert!(d.join("a.xmp").is_symlink() && !other.join("a.xmp").is_symlink());
+        assert_eq!(std::fs::read(other.join("a.xmp")).unwrap(), b"store/a.xmp");
         assert_eq!(done.kept.len(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }

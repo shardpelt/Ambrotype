@@ -223,6 +223,10 @@ pub(crate) mod bad_disk {
         WrongByte,
         /// Reads prove nothing; also another drive.
         Unproven,
+        /// Another drive: no rename into it.
+        OtherDrive,
+        /// No link can be made there.
+        NoLinks,
         /// A removal happens and its answer is lost.
         LostAnswer,
     }

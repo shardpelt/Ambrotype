@@ -842,6 +842,33 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_cannot_be_put_back_is_named_with_both_places() {
+        let d = folder("stuck");
+        std::fs::create_dir_all(d.join("d")).unwrap();
+        touch(&d, &["a.NEF", "b.NEF", "c.NEF", "d/c.NEF"]);
+        let to = d.join("d");
+        // The second file's new folder takes the first one's old name, and the
+        // third one's place is taken: the first can't go back.
+        let files = vec![
+            (d.join("a.NEF"), to.join("a.NEF")),
+            (d.join("b.NEF"), d.join("a.NEF/b.NEF")),
+            (d.join("c.NEF"), to.join("c.NEF")),
+        ];
+        let done = apply(&[Planned {
+            photo: d.join("a.NEF"),
+            to: to.join("a.NEF"),
+            files,
+        }]);
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        for place in [to.join("a.NEF"), d.join("a.NEF")] {
+            let place = place.display().to_string();
+            assert!(done.errors[0].contains(&place), "{:?}", done.errors);
+        }
+        assert!(to.join("a.NEF").is_file() && d.join("b.NEF").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn a_photo_moves_with_its_sidecar_jpeg_and_copies() {
         let d = folder("move");
         touch(

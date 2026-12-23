@@ -24,8 +24,9 @@ fn refuse_move(from: &Path, to: &Path) -> Option<String> {
 }
 
 /// Move the files as planned, links after the files they may point at. A
-/// photo whose files can't all be moved is put back as it was. A file that isn't a photo's is refused into
-/// `errors`, and the rest carries on.
+/// photo whose files can't all be moved is put back as it was, and a file
+/// that can't go back is named with both places. A file that isn't a photo's
+/// is refused into `errors`, and the rest carries on.
 pub fn apply(plan: &[Planned]) -> Done {
     let mut done = Done::default();
     let is_link = |f: &(PathBuf, PathBuf)| f.0.is_symlink();
@@ -55,9 +56,15 @@ pub fn apply(plan: &[Planned]) -> Done {
                 }
             }
         }
-        if let Some(e) = failed {
+        if let Some(mut e) = failed {
             for ((from, to), target) in moved.iter().zip(&targets).rev() {
-                put_back(from, to, target.as_deref());
+                if let Err(stuck) = put_back(from, to, target.as_deref()) {
+                    e = format!(
+                        "{e}; {}: couldn't be put back from {} ({stuck})",
+                        from.display(),
+                        to.display()
+                    );
+                }
             }
             done.errors.push(e);
             continue;
@@ -211,18 +218,14 @@ pub(super) fn place(path: &Path) -> PathBuf {
 }
 
 /// Undo one file's move; `target` is what it pointed at when it was a link.
-fn put_back(from: &Path, to: &Path, target: Option<&Path>) {
+fn put_back(from: &Path, to: &Path, target: Option<&Path>) -> Result<(), String> {
     match target {
         Some(target) if link_file(target, from).is_ok() => {
-            let _ = std::fs::remove_file(to);
+            std::fs::remove_file(to).map_err(|e| e.to_string())
         }
         // Where no link can be made, it was only renamed.
-        Some(_) => {
-            let _ = rename_new(to, from);
-        }
-        None => {
-            let _ = move_file(to, from, [&[], &[]]);
-        }
+        Some(_) => rename_new(to, from).map_err(|e| e.to_string()),
+        None => move_file(to, from, [&[], &[]]),
     }
 }
 

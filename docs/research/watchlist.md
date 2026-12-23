@@ -51,3 +51,22 @@ Reddit can't be read by our tools (blocked for automated readers since 2026-11);
 | Nik Silver Efex (DxO Nik Collection) | Paid, the suite of plug-ins | [17](17-competitors-2026.md) | 2026-11-27 (search) | Nik Collection 9 (Apr 2026): AI masking, new blend modes, ~24 "Trending" presets, a Halation filter in Color Efex; Silver Efex 8 (2025) shows the colour original beside the B&W while you work | The B&W reference people name: film types and grain, toning, control points; plug-in for Lightroom, Photoshop, Affinity |
 | Lightroom / Lightroom Classic | Subscription | [01](01-lightroom-feature-inventory.md), [13](13-adobe-community-ideas.md) | 2026-11-19 (from DPReview and reviews; Adobe's pages give 403) | Classic 16 (10 Nov): Glow (Diffusion, Bloom, Halation, Motion, Streak), vectorscope, colour grading per mask, Depth Range on any photo (AI depth), AI blemish removal, focus points, Projection, white balance down to 1,500 K; ACR 19 adds 3 LUTs and Generative Remove across photos | New tools and XMP tags to read |
 | VSCO Studio Pro (desktop) | Free download; editing with VSCO Pro, from $5 a month | — | 2026-11-19 | New Mac raw editor (17 Nov): 200+ film looks (Portra, Kodachrome, Velvia, Tri-X), film-modelled grain, batch editing; culling in January, AI Remove in early 2027 | Film looks people pay for; no halation yet |
+
+## Libraries we wait on
+
+Faults in a library we use that we leave for its makers to fix. Check at each monthly recheck, and at every update of the library: run the check, and when it passes, close the row in [audits/to-fix.md](../audits/to-fix.md) and the one in [GAPS.md](../GAPS.md), and take the row out here.
+
+| Library | Waiting for | Since | Last checked | Reported to them |
+|---|---|---|---|---|
+| [rawler](https://github.com/dnglab/dnglab) (reads raws) | It reserves memory from a count written in the file, so a crafted raw of under 200 bytes closes Ambrotype (Z1-180; `formats/tiff/entry.rs`, `formats/bmff/`, `decoders/iiq.rs`). No photo is harmed | 2026-12-22 | 2026-12-23: 0.8.0 is the newest release and has it | No (a web search on 2026-12-23 found no report of it either) |
+
+**The check for Z1-180**, on Linux, after updating rawler in `Cargo.toml` and building `amb`. It makes a 90-byte file whose one TIFF entry claims 4 billion values:
+
+```sh
+python3 -c "
+import struct
+open('count.dng','wb').write(b'II*\0' + struct.pack('<IH', 8, 1) + struct.pack('<HHII', 0x9999, 12, 0xffffffff, 0) + bytes(68))"
+(ulimit -v 4000000; amb render count.dng out.jpg; echo "exit $?")
+```
+
+Not fixed: `memory allocation of 34359738360 bytes failed`, exit 134. Fixed: an ordinary error that the raw can't be read. This tries the TIFF part only: read rawler's changes for the other two places before closing the row.

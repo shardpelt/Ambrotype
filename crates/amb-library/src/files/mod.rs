@@ -530,8 +530,9 @@ pub fn find_moved(missing: &[(PathBuf, i64)], folder: &Path) -> Vec<(PathBuf, Pa
 
 #[cfg(test)]
 mod tests {
-    use super::moving::{after_failed_rename, move_by_copy, place};
+    use super::moving::{after_failed_removal, after_failed_rename, move_by_copy, place};
     use super::*;
+    use crate::safety::bad_disk::{self, Fault};
 
     fn folder(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("amb-files-{name}-{}", std::process::id()));
@@ -643,6 +644,29 @@ mod tests {
         assert!(why.contains("doesn't match"), "{why}");
         assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
         assert!(names(&other).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_removal_that_reports_an_error_never_loses_both() {
+        let d = folder("lost-removal");
+        touch(&d, &["a.NEF", "file"]);
+        std::fs::create_dir_all(d.join("there")).unwrap();
+        bad_disk::set(Fault::LostAnswer, &d.join("a.NEF"));
+        move_by_copy(&d.join("a.NEF"), &d.join("there/a.NEF")).unwrap();
+        assert!(!d.join("a.NEF").exists());
+        assert_eq!(std::fs::read(d.join("there/a.NEF")).unwrap(), b"a.NEF");
+        // Nobody can say whether the original is there: both stay.
+        #[cfg(unix)]
+        {
+            let failed = std::io::Error::other("the drive is gone");
+            let (from, to) = (d.join("file/a.NEF"), d.join("there/a.NEF"));
+            let why = after_failed_removal(&from, &to, failed).unwrap_err();
+            assert!(to.is_file());
+            for place in [from, to] {
+                assert!(why.contains(&place.display().to_string()), "{why}");
+            }
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

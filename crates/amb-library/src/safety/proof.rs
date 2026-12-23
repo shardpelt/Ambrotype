@@ -69,7 +69,7 @@ fn open_uncached(path: &Path) -> std::io::Result<std::fs::File> {
 pub(crate) fn sha256_on_disk(path: &Path) -> std::io::Result<(String, Proof)> {
     use std::io::ErrorKind;
     #[cfg(test)]
-    if bad_disk::holds(path) {
+    if bad_disk::has(bad_disk::Fault::WrongByte, path) {
         return Ok(("a byte stored wrong".into(), Proof::Proven));
     }
     let (hash, uncached) = match hash_uncached(path) {
@@ -116,7 +116,7 @@ pub(crate) fn can_prove(file: &Path) -> bool {
     #[cfg(test)]
     {
         let _ = by_system;
-        !bad_disk::unproven(file)
+        !bad_disk::has(bad_disk::Fault::Unproven, file)
     }
     #[cfg(not(test))]
     by_system(file)
@@ -210,31 +210,43 @@ fn unescaped(point: &str) -> String {
     .fold(point.to_string(), |p, (from, to)| p.replace(from, to))
 }
 
-/// The tests' stand-in for the disk: folders whose files read with a wrong
-/// byte, and folders whose reads prove nothing, which also count as another
-/// drive (per thread, so tests don't meet).
+/// The tests' stand-in for drives that misbehave, by folder (per thread, so
+/// tests don't meet).
 #[cfg(test)]
 pub(crate) mod bad_disk {
     use std::cell::RefCell;
     use std::path::{Path, PathBuf};
 
-    thread_local!(static FOLDERS: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) });
-    thread_local!(static UNPROVEN: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) });
+    #[derive(Clone, Copy, PartialEq)]
+    pub(crate) enum Fault {
+        /// Files read back with a wrong byte.
+        WrongByte,
+        /// Reads prove nothing; also another drive.
+        Unproven,
+        /// A removal happens and its answer is lost.
+        LostAnswer,
+    }
+
+    type Faults = Vec<(Fault, PathBuf)>;
+    thread_local!(static FAULTS: RefCell<Faults> = const { RefCell::new(Vec::new()) });
+
+    pub(crate) fn set(fault: Fault, folder: &Path) {
+        FAULTS.with_borrow_mut(|f| f.push((fault, folder.to_path_buf())));
+    }
+
+    pub(crate) fn has(fault: Fault, file: &Path) -> bool {
+        FAULTS.with_borrow(|f| {
+            f.iter()
+                .any(|(what, dir)| *what == fault && file.starts_with(dir))
+        })
+    }
 
     pub(crate) fn add(folder: &Path) {
-        FOLDERS.with_borrow_mut(|f| f.push(folder.to_path_buf()));
+        set(Fault::WrongByte, folder);
     }
 
     pub(crate) fn add_unproven(folder: &Path) {
-        UNPROVEN.with_borrow_mut(|f| f.push(folder.to_path_buf()));
-    }
-
-    pub(super) fn holds(file: &Path) -> bool {
-        FOLDERS.with_borrow(|f| f.iter().any(|dir| file.starts_with(dir)))
-    }
-
-    pub(crate) fn unproven(file: &Path) -> bool {
-        UNPROVEN.with_borrow(|f| f.iter().any(|dir| file.starts_with(dir)))
+        set(Fault::Unproven, folder);
     }
 }
 

@@ -4,6 +4,8 @@
 
 use super::*;
 use crate::safety::Proof;
+#[cfg(test)]
+use crate::safety::bad_disk::{self, Fault};
 
 /// Why a planned file can't move: not a photo's file, or its new name
 /// changes what kind of file it is.
@@ -174,7 +176,7 @@ fn move_file(
 /// whose reads prove nothing is another drive.
 fn rename_on_drive(from: &Path, to: &Path) -> std::io::Result<()> {
     #[cfg(test)]
-    if crate::safety::bad_disk::unproven(to) {
+    if bad_disk::has(Fault::Unproven, to) {
         return Err(std::io::ErrorKind::CrossesDevices.into());
     }
     rename_new(from, to)
@@ -235,10 +237,7 @@ fn move_link(
     if keep {
         return Ok(Proof::FromMemory);
     }
-    std::fs::remove_file(from).map_err(|e| {
-        let _ = std::fs::remove_file(to);
-        format!("{}: {e}", from.display())
-    })?;
+    remove_original(from, to)?;
     Ok(Proof::Proven)
 }
 
@@ -296,10 +295,41 @@ pub(super) fn move_by_copy(from: &Path, to: &Path) -> Result<Proof, String> {
             return Err(e);
         }
     }
-    // Not in both places: if the original can't go, the copy goes.
-    std::fs::remove_file(from).map_err(|e| {
-        let _ = std::fs::remove_file(to);
-        format!("{}: {e}", from.display())
-    })?;
+    remove_original(from, to)?;
     Ok(Proof::Proven)
+}
+
+/// Remove the original of `to`, its copy (or the link made for it).
+fn remove_original(from: &Path, to: &Path) -> Result<(), String> {
+    let removed = std::fs::remove_file(from);
+    #[cfg(test)]
+    let removed = removed.and_then(|()| {
+        if bad_disk::has(Fault::LostAnswer, from) {
+            return Err(std::io::Error::other("the answer was lost"));
+        }
+        Ok(())
+    });
+    removed.or_else(|e| after_failed_removal(from, to, e))
+}
+
+/// What a removal that reported `failed` really did: a network drive can
+/// lose the answer of one that happened. Not in both places when the
+/// original is still there; never in none.
+pub(super) fn after_failed_removal(
+    from: &Path,
+    to: &Path,
+    failed: std::io::Error,
+) -> Result<(), String> {
+    match std::fs::symlink_metadata(from) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Ok(_) => {
+            let _ = std::fs::remove_file(to);
+            Err(format!("{}: {failed}", from.display()))
+        }
+        Err(_) => Err(format!(
+            "{}: {failed}; it may still be there, and its copy is at {}",
+            from.display(),
+            to.display()
+        )),
+    }
 }

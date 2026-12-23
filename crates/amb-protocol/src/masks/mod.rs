@@ -288,7 +288,7 @@ pub fn set(
     }
     // Switched on again, its strokes count again.
     if painted(correction_mut(&mut list, mask)?) > painted_before {
-        room_for_paint(&list, 0.0)?;
+        room_for_paint(painted_all(&list), 0.0)?;
     }
     store(next, list);
     Ok(())

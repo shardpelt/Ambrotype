@@ -3,8 +3,11 @@
 //! rawler parser starts from [`source`].
 
 use crate::Error;
+use rawler::bits::Endian;
 use rawler::formats::jfif::Jfif;
+use rawler::formats::tiff::IFD;
 use rawler::rawsource::RawSource;
+use std::collections::HashSet;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
@@ -25,6 +28,8 @@ pub(super) fn source(path: &Path) -> Result<RawSource, Error> {
         "it ends before its picture does."
     } else if endless_ciff(src.buf()) {
         "its directories are named over and over."
+    } else if circular_tiff(src.buf()) {
+        "its directories go round in a circle."
     } else {
         return Ok(src);
     };
@@ -73,6 +78,46 @@ fn endless_jfif(bytes: &[u8]) -> bool {
     });
     // Any other panic is rawler's to meet again, where it is caught.
     std::panic::catch_unwind(parse).is_err() && tripped.empty > MAX_EMPTY_READS
+}
+
+/// Whether a TIFF's chain of directories comes back to one already read:
+/// rawler follows it until memory is gone. Each step is rawler's own reader,
+/// so the next directory is the one rawler goes to.
+fn circular_tiff(bytes: &[u8]) -> bool {
+    let endian = match bytes.get(..2) {
+        Some(b"II") => Endian::Little,
+        Some(b"MM") => Endian::Big,
+        _ => return false,
+    };
+    let number = |at: usize, len: usize| match endian {
+        Endian::Little => le(bytes, at, len),
+        Endian::Big => bytes
+            .get(at..at + len)
+            .map(|b| b.iter().fold(0, |n, &v| n << 8 | usize::from(v))),
+    };
+    // Plain TIFF, Panasonic's and Olympus's two.
+    if !matches!(number(2, 2), Some(42 | 85 | 21330 | 20306)) {
+        return false;
+    }
+    let Some(mut next) = number(4, 4).and_then(|n| u32::try_from(n).ok()) else {
+        return false;
+    };
+    let walk = std::panic::AssertUnwindSafe(|| {
+        let mut file = Cursor::new(bytes);
+        let mut seen = HashSet::new();
+        while next != 0 {
+            if !seen.insert(next) {
+                return true;
+            }
+            // Where rawler stops with an error, so does this.
+            match IFD::new(&mut file, next, 0, 0, endian, &[]) {
+                Ok(ifd) if !ifd.entries.is_empty() => next = ifd.next_ifd,
+                _ => break,
+            }
+        }
+        false
+    });
+    std::panic::catch_unwind(walk).unwrap_or(false)
 }
 
 /// Whether rawler would read more CRW directories than any camera writes.

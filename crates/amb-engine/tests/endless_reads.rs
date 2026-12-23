@@ -92,3 +92,28 @@ fn a_crw_that_names_its_directories_over_and_over_is_refused() {
     bytes.extend(dir);
     refused("shared.crw", &bytes);
 }
+
+/// A TIFF's directories that lead back to one already read, in either byte
+/// order: the first to itself, and the second to the first.
+#[test]
+fn a_tiff_whose_directories_go_round_is_refused() {
+    // One entry: Make, four bytes of text; then where the next one is.
+    let dir = |next: u32| {
+        let mut d = vec![1, 0, 0x0f, 1, 2, 0, 4, 0, 0, 0, b'a', b'b', 0, 0];
+        d.extend(next.to_le_bytes());
+        d
+    };
+    let mut itself = b"II*\0\x08\0\0\0".to_vec();
+    itself.extend(dir(8));
+    itself.resize(58, 0);
+    refused("self.nef", &itself);
+    let mut two = b"IIU\0\x08\0\0\0".to_vec();
+    two.extend(dir(26));
+    two.extend(dir(8));
+    refused("two.rw2", &two);
+    let mut big = b"MM\0*\0\0\0\x08".to_vec();
+    big.extend([
+        0, 1, 1, 0x0f, 0, 2, 0, 0, 0, 4, b'a', b'b', 0, 0, 0, 0, 0, 8,
+    ]);
+    refused("big.dng", &big);
+}

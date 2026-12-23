@@ -301,7 +301,8 @@ impl Job<'_> {
             developed(photo, export, out, edits, label, self.gpu, solve).map(|s| (false, s))
         };
         // A photo the user edited already keeps that edit (Camera, Auto).
-        let edited = look::photo_settings(photo).is_ok_and(|s| !s.is_empty());
+        // A sidecar that can't be read is this photo's error, not "no edit".
+        let edited = !look::photo_settings(photo)?.is_empty();
         match self.look {
             Look::Camera | Look::Auto if edited => developed(false, "", &|_, _, _| no_change()),
             Look::Camera => camera(photo, export, out, edits, self.gpu),
@@ -792,6 +793,63 @@ mod tests {
         folder.made_with(&file, &shots[0], &settings, false, noted);
         folder.save().unwrap();
         assert_eq!(counts(&shots, &Look::Auto, 90, &out), (1, 0));
+    }
+
+    /// Give the test DNG a full-size camera JPEG, in a second IFD.
+    fn add_camera_jpeg(photo: &Path) {
+        let mut jpeg = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(CAMERA_JPEG_EDGE, 64)
+            .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+            .unwrap();
+        let jpeg = jpeg.into_inner();
+        let mut dng = std::fs::read(photo).unwrap();
+        let entries = u16::from_le_bytes([dng[8], dng[9]]);
+        let next = 10 + 12 * usize::from(entries);
+        let ifd = dng.len() as u32;
+        dng[next..next + 4].copy_from_slice(&ifd.to_le_bytes());
+        dng.extend(2u16.to_le_bytes());
+        // Where the JPEG is, and its length.
+        for (tag, value) in [(513u16, ifd + 30), (514, jpeg.len() as u32)] {
+            dng.extend(tag.to_le_bytes());
+            dng.extend(4u16.to_le_bytes());
+            dng.extend(1u32.to_le_bytes());
+            dng.extend(value.to_le_bytes());
+        }
+        dng.extend(0u32.to_le_bytes());
+        dng.extend(jpeg);
+        std::fs::write(photo, dng).unwrap();
+    }
+
+    #[test]
+    fn an_unreadable_sidecar_is_that_photos_error() {
+        let (dir, shots) = photos("badxmp", &["a.dng", "b.dng"]);
+        shots.iter().for_each(|p| add_camera_jpeg(p));
+        std::fs::write(dir.join("a.xmp"), [0xff, 0xfe]).unwrap();
+        let out = dir.join("out");
+        let done = convert(
+            &shots,
+            &Look::Camera,
+            &jpeg(90),
+            &out,
+            true,
+            None,
+            &|_, _| {},
+        );
+        assert_eq!((done.written.len(), done.errors.len()), (1, 1));
+        assert_eq!(done.camera_jpegs, 1);
+        assert!(done.errors[0].contains("a.xmp"), "{:?}", done.errors);
+        // Converted before, then unreadable: not "already there".
+        std::fs::write(dir.join("b.xmp"), [0xff, 0xfe]).unwrap();
+        let done = convert(
+            &shots,
+            &Look::Camera,
+            &jpeg(90),
+            &out,
+            true,
+            None,
+            &|_, _| {},
+        );
+        assert_eq!((done.skipped, done.errors.len()), (0, 2));
     }
 
     #[test]

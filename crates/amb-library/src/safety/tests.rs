@@ -413,7 +413,7 @@ fn the_disk_and_the_ordinary_read_agree() {
         let bytes: Vec<u8> = (0..len).map(|i| (i * 31 % 251) as u8).collect();
         std::fs::write(&f, bytes).unwrap();
         let plain = sha256_file(&f, &AtomicBool::new(false)).unwrap().unwrap();
-        assert_eq!(sha256_on_disk(&f).unwrap(), plain, "{len} bytes");
+        assert_eq!(sha256_on_disk(&f).unwrap().0, plain, "{len} bytes");
     }
     assert!(sha256_on_disk(&dir.join("none")).is_err());
     let _ = std::fs::remove_dir_all(&dir);

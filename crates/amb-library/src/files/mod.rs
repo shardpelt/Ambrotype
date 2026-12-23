@@ -85,6 +85,18 @@ pub struct Done {
     /// Every file moved, old and new: to follow them in the catalogue and
     /// collections, and to undo.
     pub moves: Vec<(PathBuf, PathBuf)>,
+    /// Originals that stayed though they count as moved: their copies, at the
+    /// new place, can't be proven to be on the disk.
+    pub kept: Vec<PathBuf>,
+}
+
+/// The one line `amb` says after a Move that kept originals (the editor has
+/// the same words).
+pub fn kept_line(n: usize) -> String {
+    format!(
+        "{n} originals left where they are: this drive can't show what it really stored, \
+         so the copies can't be proven. Check them, then delete the originals yourself."
+    )
 }
 
 /// Plan moving `photos` to `target`. Photos already where they'd go are
@@ -631,6 +643,86 @@ mod tests {
         assert!(why.contains("doesn't match"), "{why}");
         assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
         assert!(names(&other).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_that_cannot_be_proven_keeps_both() {
+        let d = folder("unproven-copy");
+        touch(&d, &["a.NEF"]);
+        let other = d.join("other-drive");
+        crate::safety::bad_disk::add_unproven(&other);
+        let planned = plan(
+            &[d.join("a.NEF")],
+            &Target::Move {
+                folder: other.clone(),
+            },
+        )
+        .unwrap();
+        let done = apply(&planned);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert_eq!((done.photos, done.files), (1, 1));
+        assert_eq!(done.kept, [d.join("a.NEF")]);
+        assert_eq!(done.moves, [(d.join("a.NEF"), other.join("a.NEF"))]);
+        assert_eq!(std::fs::read(d.join("a.NEF")).unwrap(), b"a.NEF");
+        assert_eq!(std::fs::read(other.join("a.NEF")).unwrap(), b"a.NEF");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_half_way_failure_after_a_kept_file_leaves_no_copy() {
+        let d = folder("unproven-half");
+        touch(&d, &["a.NEF", "a.JPG", "a.xmp"]);
+        let other = d.join("other-drive");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("a.xmp"), b"theirs").unwrap();
+        crate::safety::bad_disk::add_unproven(&other);
+        // A copy put back would not be read-only; the original left alone is.
+        let mut only_read = std::fs::metadata(d.join("a.NEF")).unwrap().permissions();
+        only_read.set_readonly(true);
+        std::fs::set_permissions(d.join("a.NEF"), only_read).unwrap();
+        let files = ["a.NEF", "a.JPG", "a.xmp"]
+            .map(|n| (d.join(n), other.join(n)))
+            .to_vec();
+        let done = apply(&[Planned {
+            photo: d.join("a.NEF"),
+            to: other.join("a.NEF"),
+            files,
+        }]);
+        assert_eq!(done.errors.len(), 1, "{:?}", done.errors);
+        assert!(
+            done.errors[0].ends_with("already exists"),
+            "{:?}",
+            done.errors
+        );
+        assert!(done.kept.is_empty() && done.moves.is_empty());
+        assert_eq!(names(&d), ["a.JPG", "a.NEF", "a.xmp", "other-drive"]);
+        assert_eq!(names(&other), ["a.xmp"]);
+        let first = std::fs::metadata(d.join("a.NEF")).unwrap();
+        assert!(first.permissions().readonly(), "not the original");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_stays_beside_an_original_that_is_kept() {
+        let d = folder("unproven-link");
+        std::fs::create_dir_all(d.join("store")).unwrap();
+        touch(&d, &["a.NEF", "store/a.xmp"]);
+        std::os::unix::fs::symlink("store/a.xmp", d.join("a.xmp")).unwrap();
+        let other = d.join("other-drive");
+        crate::safety::bad_disk::add_unproven(&other);
+        let planned = plan(
+            &[d.join("a.NEF")],
+            &Target::Move {
+                folder: other.clone(),
+            },
+        )
+        .unwrap();
+        let done = apply(&planned);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        assert!(d.join("a.xmp").is_symlink() && other.join("a.xmp").is_symlink());
+        assert_eq!(done.kept.len(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }
 

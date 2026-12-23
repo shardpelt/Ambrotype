@@ -444,8 +444,12 @@ fn import_can_move_and_pick_photos() {
     assert!(out.contains("imported 2"), "{out}");
     assert!(lib.has("lib/day/IMG_1.dng") && lib.has("lib/day/IMG_3.dng"));
     assert!(!lib.has("lib/day/IMG_2.dng"));
-    // Moved ones are gone from the source; the one not picked stays.
-    assert!(!lib.has("p/IMG_1.dng") && !lib.has("p/IMG_3.dng"));
+    // Moved ones are gone from the source; the one not picked stays. A Mac
+    // can't prove a copy, so there they stay and are said to.
+    let kept = cfg!(target_os = "macos");
+    assert_eq!(lib.has("p/IMG_1.dng"), kept);
+    assert_eq!(lib.has("p/IMG_3.dng"), kept);
+    assert_eq!(out.contains("originals left where they are"), kept, "{out}");
     assert!(lib.has("p/IMG_2.dng"));
 }
 

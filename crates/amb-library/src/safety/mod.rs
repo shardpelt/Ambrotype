@@ -12,12 +12,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub mod backup;
 mod checksums;
+mod proof;
 mod space;
 #[cfg(test)]
 mod tests;
 
 pub use backup::{BackupReport, backup_catalogue, check_backup};
 pub use checksums::{VerifyOptions, VerifyReport, verify};
+#[cfg(test)]
+pub(crate) use proof::bad_disk;
+pub(crate) use proof::{Proof, sha256_on_disk};
 pub use space::{SpaceReport, space};
 
 /// How much of a file is read at a time while hashing.
@@ -44,92 +48,6 @@ pub(crate) fn sha256_file(path: &Path, stop: &AtomicBool) -> std::io::Result<Opt
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// What an uncached read's buffer must be a multiple of, in memory (bytes):
-/// the largest sector size there is.
-const ALIGN: usize = 4096;
-
-/// Open `path` so that reads come from the disk, not from the system's memory.
-#[cfg(all(
-    target_os = "linux",
-    any(target_arch = "x86_64", target_arch = "aarch64")
-))]
-fn open_uncached(path: &Path) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    // O_DIRECT, whose value differs by processor (fcntl.h).
-    let direct = if cfg!(target_arch = "aarch64") {
-        0o200_000
-    } else {
-        0o40_000
-    };
-    std::fs::File::options()
-        .read(true)
-        .custom_flags(direct)
-        .open(path)
-}
-
-#[cfg(windows)]
-fn open_uncached(path: &Path) -> std::io::Result<std::fs::File> {
-    use std::os::windows::fs::OpenOptionsExt;
-    const FILE_FLAG_NO_BUFFERING: u32 = 0x2000_0000;
-    std::fs::File::options()
-        .read(true)
-        .custom_flags(FILE_FLAG_NO_BUFFERING)
-        .open(path)
-}
-
-// shortcut: macOS has no such flag at opening, so there the bytes may come
-// from memory; use fcntl(F_NOCACHE) once a crate for it is wanted.
-#[cfg(not(any(
-    windows,
-    all(
-        target_os = "linux",
-        any(target_arch = "x86_64", target_arch = "aarch64")
-    )
-)))]
-fn open_uncached(path: &Path) -> std::io::Result<std::fs::File> {
-    std::fs::File::open(path)
-}
-
-/// SHA-256 of what the disk itself holds. Right after a copy the system
-/// answers an ordinary read with the bytes it was given to write, so a disk
-/// that stored them wrong would pass. A file system that can't read this way
-/// is read the ordinary way; a read that fails is an error.
-pub(crate) fn sha256_on_disk(path: &Path) -> std::io::Result<String> {
-    use std::io::ErrorKind;
-    #[cfg(test)]
-    if bad_disk::holds(path) {
-        return Ok("a byte stored wrong".into());
-    }
-    match hash_uncached(path) {
-        Err(e) if matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported) => {
-            let hash = sha256_file(path, &AtomicBool::new(false))?;
-            Ok(hash.expect("nothing asks it to stop"))
-        }
-        done => done,
-    }
-}
-
-fn hash_uncached(path: &Path) -> std::io::Result<String> {
-    use sha2::{Digest, Sha256};
-    let mut f = open_uncached(path)?;
-    let len = f.metadata()?.len();
-    let mut room = vec![0u8; CHUNK_BYTES + ALIGN];
-    let start = room.as_ptr().align_offset(ALIGN);
-    let buf = &mut room[start..start + CHUNK_BYTES];
-    let mut hasher = Sha256::new();
-    let mut done = 0;
-    // By length: a read past the end may be an error here, not 0 bytes.
-    while done < len {
-        let n = f.read(buf)?;
-        if n == 0 {
-            return Err(std::io::ErrorKind::UnexpectedEof.into());
-        }
-        hasher.update(&buf[..n]);
-        done += n as u64;
-    }
-    Ok(hex(&hasher.finalize()))
 }
 
 /// Seconds since 1970-01-01.
@@ -198,22 +116,4 @@ struct Known {
     modified: i64,
     sha256: String,
     checked: i64,
-}
-
-/// Folders whose files read from the disk with a wrong byte, for the tests
-/// (per thread, so tests don't meet).
-#[cfg(test)]
-pub(crate) mod bad_disk {
-    use std::cell::RefCell;
-    use std::path::{Path, PathBuf};
-
-    thread_local!(static FOLDERS: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) });
-
-    pub(crate) fn add(folder: &Path) {
-        FOLDERS.with_borrow_mut(|f| f.push(folder.to_path_buf()));
-    }
-
-    pub(super) fn holds(file: &Path) -> bool {
-        FOLDERS.with_borrow(|f| f.iter().any(|dir| file.starts_with(dir)))
-    }
 }

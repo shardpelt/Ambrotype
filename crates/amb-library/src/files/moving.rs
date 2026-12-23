@@ -3,6 +3,7 @@
 //! photo whose files can't all move is put back.
 
 use super::*;
+use crate::safety::Proof;
 
 /// Why a planned file can't move: not a photo's file, or its new name
 /// changes what kind of file it is.
@@ -38,6 +39,8 @@ pub fn apply(plan: &[Planned]) -> Done {
             continue;
         }
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
+        // The originals among them that stayed, their copies not proven.
+        let mut kept: Vec<PathBuf> = Vec::new();
         // What each of them pointed at, for those that are links.
         let mut targets = Vec::new();
         let mut failed = None;
@@ -45,8 +48,13 @@ pub fn apply(plan: &[Planned]) -> Done {
         files.sort_by_key(|f| is_link(f));
         for (from, to) in files {
             let target = std::fs::read_link(from).ok();
-            match move_file(from, to, [&done.moves, &moved]) {
-                Ok(()) => {
+            // Where an original stays, a link to it or beside it stays too.
+            let keep = !(kept.is_empty() && done.kept.is_empty());
+            match move_file(from, to, [&done.moves, &moved], keep) {
+                Ok(proof) => {
+                    if proof == Proof::FromMemory {
+                        kept.push(from.clone());
+                    }
                     moved.push((from.clone(), to.clone()));
                     targets.push(target);
                 }
@@ -58,7 +66,12 @@ pub fn apply(plan: &[Planned]) -> Done {
         }
         if let Some(mut e) = failed {
             for ((from, to), target) in moved.iter().zip(&targets).rev() {
-                if let Err(stuck) = put_back(from, to, target.as_deref()) {
+                let back = if kept.contains(from) {
+                    remove_copy(from, to)
+                } else {
+                    put_back(from, to, target.as_deref())
+                };
+                if let Err(stuck) = back {
                     e = format!(
                         "{e}; {}: couldn't be put back from {} ({stuck})",
                         from.display(),
@@ -72,6 +85,7 @@ pub fn apply(plan: &[Planned]) -> Done {
         done.photos += 1;
         done.files += moved.len();
         done.moves.extend(moved);
+        done.kept.extend(kept);
     }
     done
 }
@@ -128,8 +142,15 @@ pub(super) fn after_failed_rename(
 
 /// Move one file, never over another: a rename, or across drives a checked
 /// copy and then the original removed. `moves` are those made before it, for
-/// a link to one of them.
-fn move_file(from: &Path, to: &Path, moves: [&[(PathBuf, PathBuf)]; 2]) -> Result<(), String> {
+/// a link to one of them. `FromMemory`: the copy is there but not proven, so
+/// the original stayed. With `keep`, a link that has to be made anew stays
+/// at `from` as well.
+fn move_file(
+    from: &Path,
+    to: &Path,
+    moves: [&[(PathBuf, PathBuf)]; 2],
+    keep: bool,
+) -> Result<Proof, String> {
     let taken = || format!("{}: already exists", to.display());
     if to.exists() {
         return Err(taken());
@@ -138,15 +159,25 @@ fn move_file(from: &Path, to: &Path, moves: [&[(PathBuf, PathBuf)]; 2]) -> Resul
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     if let Ok(target) = std::fs::read_link(from) {
-        return move_link(from, to, &target, moves);
+        return move_link(from, to, &target, moves, keep);
     }
-    match rename_new(from, to) {
-        Ok(()) => return Ok(()),
+    match rename_on_drive(from, to) {
+        Ok(()) => return Ok(Proof::Proven),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(taken()),
         // Another drive: copy instead.
         Err(_) => {}
     }
     move_by_copy(from, to)
+}
+
+/// [`rename_new`], which only works inside one drive. In the tests a folder
+/// whose reads prove nothing is another drive.
+fn rename_on_drive(from: &Path, to: &Path) -> std::io::Result<()> {
+    #[cfg(test)]
+    if crate::safety::bad_disk::unproven(to) {
+        return Err(std::io::ErrorKind::CrossesDevices.into());
+    }
+    rename_new(from, to)
 }
 
 /// [`move_file`] of a link: at `to` it must still reach its file, also one
@@ -156,7 +187,8 @@ fn move_link(
     to: &Path,
     target: &Path,
     moves: [&[(PathBuf, PathBuf)]; 2],
-) -> Result<(), String> {
+    keep: bool,
+) -> Result<Proof, String> {
     let (old, new) = (place(from), place(to));
     let (Some(old_dir), Some(new_dir)) = (old.parent(), new.parent()) else {
         return Err(format!("{}: not a file path", from.display()));
@@ -180,8 +212,8 @@ fn move_link(
     let taken = || format!("{}: already exists", to.display());
     let target = match other {
         Some(other) => other,
-        None => match rename_new(from, to) {
-            Ok(()) => return Ok(()),
+        None => match rename_on_drive(from, to) {
+            Ok(()) => return Ok(Proof::Proven),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Err(taken()),
             // Another drive: a file that is there is copied; else the link
             // is made anew.
@@ -200,10 +232,14 @@ fn move_link(
             )
         }
     })?;
+    if keep {
+        return Ok(Proof::FromMemory);
+    }
     std::fs::remove_file(from).map_err(|e| {
         let _ = std::fs::remove_file(to);
         format!("{}: {e}", from.display())
-    })
+    })?;
+    Ok(Proof::Proven)
 }
 
 /// The same path for every way to write a file's place: its folder resolved,
@@ -225,8 +261,19 @@ fn put_back(from: &Path, to: &Path, target: Option<&Path>) -> Result<(), String>
         }
         // Where no link can be made, it was only renamed.
         Some(_) => rename_new(to, from).map_err(|e| e.to_string()),
-        None => move_file(to, from, [&[], &[]]),
+        None => match move_file(to, from, [&[], &[]], false)? {
+            Proof::Proven => Ok(()),
+            Proof::FromMemory => Err("it is back, but that copy can't be proven and stays".into()),
+        },
     }
+}
+
+/// Undo the move of a file whose original stayed: its copy goes, but only
+/// while the original is there.
+fn remove_copy(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::symlink_metadata(from)
+        .and_then(|_| std::fs::remove_file(to))
+        .map_err(|e| e.to_string())
 }
 
 fn link_file(target: &Path, link: &Path) -> std::io::Result<()> {
@@ -239,15 +286,20 @@ fn link_file(target: &Path, link: &Path) -> std::io::Result<()> {
 }
 
 /// [`move_file`] across drives.
-pub(super) fn move_by_copy(from: &Path, to: &Path) -> Result<(), String> {
+pub(super) fn move_by_copy(from: &Path, to: &Path) -> Result<Proof, String> {
     import::copy_file(from, to)?;
-    if let Err(e) = import::verify_copy(from, to) {
-        let _ = std::fs::remove_file(to);
-        return Err(e);
+    match import::verify_copy(from, to) {
+        Ok(Proof::Proven) => {}
+        Ok(Proof::FromMemory) => return Ok(Proof::FromMemory),
+        Err(e) => {
+            let _ = std::fs::remove_file(to);
+            return Err(e);
+        }
     }
     // Not in both places: if the original can't go, the copy goes.
     std::fs::remove_file(from).map_err(|e| {
         let _ = std::fs::remove_file(to);
         format!("{}: {e}", from.display())
-    })
+    })?;
+    Ok(Proof::Proven)
 }

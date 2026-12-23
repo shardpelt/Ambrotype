@@ -423,6 +423,27 @@ fn a_move_whose_backup_is_stored_wrong_keeps_the_originals() {
 }
 
 #[test]
+fn a_move_whose_copies_cannot_be_proven_keeps_the_originals() {
+    // The library's copy, then only the backup's.
+    for unproven in ["lib", "backup"] {
+        let (root, card, lib) = small_card(&format!("moveunproven-{unproven}"));
+        crate::safety::bad_disk::add_unproven(&root.join(unproven));
+        let options = moving_with_backup(&root);
+        let planned = plan(&card, &lib, &options).unwrap();
+        let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert_eq!(report.imported, 2);
+        let mut kept = report.kept.clone();
+        kept.sort();
+        let all = ["A.CR2", "A.JPG", "A.xmp", "B.CR2"].map(|f| card.join(f));
+        assert_eq!(kept, all);
+        assert!(all.iter().all(|f| f.is_file()));
+        assert!(lib.join("A.CR2").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[test]
 fn a_leftover_of_another_photo_with_the_same_name_is_kept() {
     let (root, card, lib) = small_card("leftover-same-name");
     let other = lib.join(".A.CR2.4711.amb-import");
@@ -576,7 +597,7 @@ fn a_copy_with_a_flipped_byte_is_not_proven_and_its_original_stays() {
     write(to, &bytes);
     assert!(run::verify_copy(from, to).is_err());
     let mut report = Report::default();
-    assert!(!run::copies_verified(p, "B.CR2", &mut report));
+    assert!(run::copies_verified(p, "B.CR2", &mut report).is_none());
     assert!(report.errors[0].contains("B.CR2"), "{:?}", report.errors);
     assert!(from.exists());
     // A true copy passes.

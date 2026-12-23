@@ -344,6 +344,9 @@ pub(crate) fn import(
         for e in &report.errors {
             eprintln!("error: {e}");
         }
+        if !report.kept.is_empty() {
+            println!("{}", amb_library::files::kept_line(report.kept.len()));
+        }
     }
     if !report.errors.is_empty() {
         return Err(format!("{} problem(s), see above", report.errors.len()));

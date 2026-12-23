@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::*;
+use crate::safety::Proof;
 
 /// What a hidden temporary copy's name ends with: `.IMG_1.NEF.amb-import`.
 const TEMP_SUFFIX: &str = ".amb-import";
@@ -256,41 +257,50 @@ fn sync_name(file: &Path) -> std::io::Result<()> {
 /// original; the size check in `copy_file` alone misses a copy whose bytes
 /// went wrong. `copy_file` has already synced the copy's bytes; they aren't
 /// flushed again here, because Windows refuses to flush a file opened only
-/// for reading.
-pub(crate) fn verify_copy(from: &Path, to: &Path) -> Result<(), String> {
+/// for reading. `FromMemory` when they match but the copy's bytes may not have
+/// come from the disk: the original is then not to be deleted.
+pub(crate) fn verify_copy(from: &Path, to: &Path) -> Result<Proof, String> {
     let err = |e: std::io::Error| format!("{}: {e}", to.display());
     sync_name(to).map_err(err)?;
-    let a = crate::safety::sha256_on_disk(from).map_err(|e| format!("{}: {e}", from.display()))?;
-    let b = crate::safety::sha256_on_disk(to).map_err(err)?;
+    // Only the copy has to be proven: the original is what is kept.
+    let (a, _) =
+        crate::safety::sha256_on_disk(from).map_err(|e| format!("{}: {e}", from.display()))?;
+    let (b, proof) = crate::safety::sha256_on_disk(to).map_err(err)?;
     if a != b {
         return Err(format!(
             "{}: the copy doesn't match the original",
             to.display()
         ));
     }
-    Ok(())
+    Ok(proof)
 }
 
-/// Verify each copy of a photo's files before a Move. False (with the
-/// reasons in the report) when any copy can't be proven.
-pub(super) fn copies_verified(p: &Planned, name: &str, report: &mut Report) -> bool {
-    let mut ok = true;
+/// Verify each copy of a photo's files before a Move. `None` (with the
+/// reasons in the report) when any copy doesn't match; `FromMemory` when
+/// they all match but not all are proven.
+pub(super) fn copies_verified(p: &Planned, name: &str, report: &mut Report) -> Option<Proof> {
+    let (mut ok, mut all) = (true, Proof::Proven);
     for (from, to) in &p.files {
-        if let Err(e) = verify_copy(from, to) {
-            ok = false;
-            report
-                .errors
-                .push(format!("{name}: {} left where it was: {e}", from.display()));
+        match verify_copy(from, to) {
+            Ok(Proof::Proven) => {}
+            Ok(Proof::FromMemory) => all = Proof::FromMemory,
+            Err(e) => {
+                ok = false;
+                report
+                    .errors
+                    .push(format!("{name}: {} left where it was: {e}", from.display()));
+            }
         }
     }
-    ok
+    ok.then_some(all)
 }
 
 /// Delete a moved photo's originals, each only if its copy is in place (it
 /// was verified right after it was copied; a sidecar may have grown since,
 /// with keywords or a preset). A file that can't be deleted is reported,
-/// not fatal. One that is its own copy stays.
-fn remove_originals(p: &Planned, name: &str, report: &mut Report) {
+/// not fatal. One that is its own copy stays. When the copies aren't proven,
+/// all stay and are listed as kept.
+fn remove_originals(p: &Planned, proof: Proof, name: &str, report: &mut Report) {
     for (from, to) in &p.files {
         if one_file(from, to) {
             continue;
@@ -300,6 +310,8 @@ fn remove_originals(p: &Planned, name: &str, report: &mut Report) {
                 "{name}: {} left where it was, its copy isn't there",
                 from.display()
             ));
+        } else if proof == Proof::FromMemory {
+            report.kept.push(from.clone());
         } else if let Err(e) = std::fs::remove_file(from) {
             report
                 .errors
@@ -370,8 +382,10 @@ pub fn run(
             Ok(()) => {
                 report.imported += 1;
                 // Before keywords or a preset change the copied sidecar.
-                let verified =
-                    options.mode != ImportMode::Move || copies_verified(p, &name, &mut report);
+                let mut proof = match options.mode {
+                    ImportMode::Move => copies_verified(p, &name, &mut report),
+                    ImportMode::Copy => Some(Proof::Proven),
+                };
                 if let Some(dir) = main_dest.parent() {
                     if !report.folders.iter().any(|f| f == dir) {
                         report.folders.push(dir.to_path_buf());
@@ -399,19 +413,25 @@ pub fn run(
                         // Before a Move the backup is read back too.
                         let done = back_up(from, dir).and_then(|to| match options.mode {
                             ImportMode::Move => verify_copy(from, &to),
-                            ImportMode::Copy => Ok(()),
+                            ImportMode::Copy => Ok(Proof::Proven),
                         });
-                        if let Err(e) = done {
-                            backed_up = false;
-                            report.errors.push(format!("{name}: no backup copy: {e}"));
+                        match done {
+                            Ok(Proof::Proven) => {}
+                            Ok(Proof::FromMemory) => proof = proof.and(Some(Proof::FromMemory)),
+                            Err(e) => {
+                                backed_up = false;
+                                report.errors.push(format!("{name}: no backup copy: {e}"));
+                            }
                         }
                     }
                 }
                 if options.mode == ImportMode::Move {
-                    if !verified {
+                    let Some(proof) = proof else {
                         // Its errors are in the report already.
-                    } else if backed_up {
-                        remove_originals(p, &name, &mut report);
+                        continue;
+                    };
+                    if backed_up {
+                        remove_originals(p, proof, &name, &mut report);
                     } else {
                         report.errors.push(format!(
                             "{name}: not moved, the originals stay where they are"

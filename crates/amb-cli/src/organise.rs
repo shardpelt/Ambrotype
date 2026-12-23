@@ -451,6 +451,9 @@ pub(crate) fn relocate(
                 eprintln!("error: {e}");
             }
             eprintln!("Moved {} ({} files)", photos_n(d.photos), d.files);
+            if !d.kept.is_empty() {
+                eprintln!("{}", files::kept_line(d.kept.len()));
+            }
             if !d.errors.is_empty() {
                 return Err(format!("{} couldn't be moved", d.errors.len()));
             }

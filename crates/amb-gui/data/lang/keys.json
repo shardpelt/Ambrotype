@@ -1742,7 +1742,7 @@
  "Copy instructions": [
   "index.html"
  ],
- "Copy leaves the photos on the card. Move deletes each one (with its JPEG and sidecar) from the card once its copy is checked, and its backup copy is written.": [
+ "Copy leaves the photos on the card. Move deletes each one (with its JPEG and sidecar) from the card once its copy is checked, and its backup copy is written. On a Mac, a network drive, or an NTFS or exFAT drive under Linux, Move copies and leaves the originals.": [
   "index.html"
  ],
  "Copy photos from a card or folder (Ctrl+Shift+I)": [
@@ -9362,6 +9362,9 @@
  ],
  "{n} on drives that are not plugged in, left out": [
   "library/safety.js"
+ ],
+ "{n} originals left where they are: this drive can't show what it really stored, so the copies can't be proven. Check them, then delete the originals yourself.": [
+  "library/organise.js"
  ],
  "{n} page|{n} pages": [
   "collage/collage-tray.js",

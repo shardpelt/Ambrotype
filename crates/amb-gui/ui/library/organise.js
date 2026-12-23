@@ -147,6 +147,11 @@ async function movePhotosTo(paths, folder) {
   }
 }
 
+// What a Move says when it kept originals (import.js too).
+function orgKeptLine(n) {
+  return t("{n} originals left where they are: this drive can't show what it really stored, so the copies can't be proven. Check them, then delete the originals yourself.", { n });
+}
+
 // Collections that couldn't follow moved photos.
 function orgCollectionErrors(errors) {
   if (errors.length) toast(t("{n} collections not updated: {error}", { n: errors.length, error: errors[0] }), true);
@@ -159,14 +164,19 @@ async function applyFiles(plan, undo = false) {
     if (r.errors.length) toast(t("{n} couldn't be moved: {error}", { n: r.errors.length, error: r.errors[0] }), true);
     orgCollectionErrors(r.collection_errors);
     if (!undo) {
-      org.last = r.moves;
-      $("lib-undo-move").hidden = !r.moves.length;
+      // A kept original is still in its place: nothing to put back there.
+      org.last = r.moves.filter(([a]) => !r.kept.includes(a));
+      $("lib-undo-move").hidden = !org.last.length;
     } else {
       org.last = null;
       $("lib-undo-move").hidden = true;
     }
     const vars = { photos: plural(r.photos, "photo"), files: r.files };
     status(undo ? t("Moved back {photos} ({files} files)", vars) : t("Moved {photos} ({files} files) · Organise → Undo puts them back", vars));
+    if (r.kept.length) {
+      status(orgKeptLine(r.kept.length));
+      toast(orgKeptLine(r.kept.length), true);
+    }
     // The selection follows the photos.
     const moved = new Map(r.moves);
     lib.selected = new Set([...lib.selected].map((p) => moved.get(p) ?? p));

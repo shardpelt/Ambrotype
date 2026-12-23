@@ -63,29 +63,85 @@ fn open_uncached(path: &Path) -> std::io::Result<std::fs::File> {
 
 /// SHA-256 of what the disk itself holds. Right after a copy the system
 /// answers an ordinary read with the bytes it was given to write, so a disk
-/// that stored them wrong would pass. A file system that can't read this way
-/// is read the ordinary way, which proves nothing; a read that fails is an
-/// error.
+/// that stored them wrong would pass. A read that fails is an error.
 pub(crate) fn sha256_on_disk(path: &Path) -> std::io::Result<(String, Proof)> {
-    use std::io::ErrorKind;
     #[cfg(test)]
     if bad_disk::has(bad_disk::Fault::WrongByte, path) {
         return Ok(("a byte stored wrong".into(), Proof::Proven));
     }
-    let (hash, uncached) = match hash_uncached(path) {
+    let (hash, proof) = proof_of(path, can_prove(path))?;
+    // In the tests the stand-in alone decides, so /tmp's file system doesn't.
+    #[cfg(test)]
+    let proof = {
+        let _ = proof;
+        if can_prove(path) {
+            Proof::Proven
+        } else {
+            Proof::FromMemory
+        }
+    };
+    Ok((hash, proof))
+}
+
+/// The hash of `path`, and its proof: the file system is `listed` as one whose
+/// direct reads come from the disk, and this read was measured to. A list
+/// alone isn't enough (compressed or tiny files on Btrfs, ext4 with
+/// `data=journal`), nor a measure (a network drive counts such bytes too). A
+/// file system that can't read directly is read the ordinary way.
+fn proof_of(path: &Path, listed: bool) -> std::io::Result<(String, Proof)> {
+    use std::io::ErrorKind;
+    let len = std::fs::metadata(path)?.len();
+    let (hash, measured) = match from_storage(len, || hash_uncached(path)) {
         Err(e) if matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported) => {
             let hash = sha256_file(path, &AtomicBool::new(false))?;
             (hash.expect("nothing asks it to stop"), false)
         }
-        done => (done?, true),
+        done => done?,
     };
-    // In the tests the stand-in alone decides, so /tmp's file system doesn't.
-    let proof = if (uncached || cfg!(test)) && can_prove(path) {
+    let proof = if listed && measured {
         Proof::Proven
     } else {
         Proof::FromMemory
     };
     Ok((hash, proof))
+}
+
+/// Runs `read` of a file of `len` bytes, and says whether the system counts
+/// that this thread had them all from storage meanwhile. Linux counts; a
+/// count that can't be had is no, and an empty file needs none.
+fn from_storage<T>(
+    len: u64,
+    read: impl FnOnce() -> std::io::Result<T>,
+) -> std::io::Result<(T, bool)> {
+    #[cfg(target_os = "linux")]
+    {
+        let before = bytes_from_storage();
+        let done = read()?;
+        let all = len == 0
+            || before
+                .zip(bytes_from_storage())
+                .is_some_and(|(a, b)| b.saturating_sub(a) >= len);
+        Ok((done, all))
+    }
+    // Windows reads past its cache for certain; macOS is not listed.
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = len;
+        Ok((read()?, true))
+    }
+}
+
+/// The bytes this thread has had from storage, by the kernel's count.
+#[cfg(target_os = "linux")]
+fn bytes_from_storage() -> Option<u64> {
+    match std::fs::read_to_string("/proc/thread-self/io") {
+        Ok(io) => io
+            .lines()
+            .find_map(|l| l.strip_prefix("read_bytes: "))?
+            .parse()
+            .ok(),
+        Err(_) => None,
+    }
 }
 
 fn hash_uncached(path: &Path) -> std::io::Result<String> {
@@ -278,32 +334,47 @@ mod tests {
         assert!(!PROVEN_FILE_SYSTEMS.contains(&"fuseblk"));
     }
 
-    /// The bytes this thread has had from storage, where the system counts.
+    /// A file of a few MB, on the disk, in `dir`.
     #[cfg(target_os = "linux")]
-    fn read_from_disk() -> Option<u64> {
-        let io = std::fs::read_to_string("/proc/thread-self/io").ok()?;
-        io.lines()
-            .find_map(|l| l.strip_prefix("read_bytes: "))?
-            .parse()
-            .ok()
+    fn written(dir: &Path, name: &str) -> std::path::PathBuf {
+        let file = dir.join(format!("amb-{name}-{}", std::process::id()));
+        std::fs::write(&file, vec![7u8; 3 << 20]).unwrap();
+        std::fs::File::open(&file).unwrap().sync_all().unwrap();
+        file
     }
 
     /// The stand-in answers for the other tests; this one holds the read.
     #[cfg(target_os = "linux")]
     #[test]
     fn the_check_reads_the_disk_not_memory() {
-        const LEN: usize = 3 << 20;
-        let file = std::env::temp_dir().join(format!("amb-read-disk-{}", std::process::id()));
-        std::fs::write(&file, vec![7u8; LEN]).unwrap();
-        std::fs::File::open(&file).unwrap().sync_all().unwrap();
-        match read_from_disk() {
-            Some(before) if by_system(&file) => {
-                sha256_on_disk(&file).unwrap();
-                let read = read_from_disk().unwrap() - before;
-                assert!(read >= LEN as u64, "{read} of {LEN} bytes from the disk");
-            }
-            _ => eprintln!("skipped: the read from disk can't be measured here"),
+        let file = written(&std::env::temp_dir(), "read-disk");
+        let measurable = bytes_from_storage().is_some();
+        if measurable && by_system(&file) {
+            assert_eq!(proof_of(&file, true).unwrap().1, Proof::Proven);
+            assert_eq!(proof_of(&file, false).unwrap().1, Proof::FromMemory);
+        } else {
+            eprintln!("skipped: the read from disk can't be measured here");
         }
+        let _ = std::fs::remove_file(&file);
+    }
+
+    /// Whatever a list says: bytes that came from memory prove nothing.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_read_from_memory_proves_nothing() {
+        let file = written(&std::env::temp_dir(), "buffered");
+        let buffered = from_storage(3 << 20, || std::fs::read(&file)).unwrap();
+        assert!(!buffered.1);
+        let _ = std::fs::remove_file(&file);
+        let shm = Path::new("/dev/shm");
+        if !shm.is_dir() {
+            eprintln!("skipped: no /dev/shm here");
+            return;
+        }
+        let file = written(shm, "tmpfs");
+        assert_eq!(proof_of(&file, true).unwrap().1, Proof::FromMemory);
+        std::fs::write(&file, b"").unwrap();
+        assert_eq!(proof_of(&file, true).unwrap().1, Proof::Proven);
         let _ = std::fs::remove_file(&file);
     }
 }

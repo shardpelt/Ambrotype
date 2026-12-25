@@ -156,3 +156,24 @@ fn a_size_with_a_side_past_the_limit_is_refused() {
     assert!(!dir.join("o.png").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_dng_is_not_written_under_another_formats_name() {
+    let dir = temp("dng-name");
+    for name in ["a.dng", "b.dng"] {
+        dng(&dir.join(name));
+    }
+    let merge = |out: &str| amb(&dir, &["merge", "hdr", "a.dng", "b.dng", "--out", out]);
+    let out = merge("made.jpg");
+    assert!(!out.status.success(), "{}", said(&out));
+    assert!(said(&out).contains(".dng"), "{}", said(&out));
+    assert!(!dir.join("made.jpg").exists());
+    for (given, written) in [("plain", "plain.dng"), ("caps.DNG", "caps.DNG")] {
+        let out = merge(given);
+        assert!(out.status.success(), "{}", said(&out));
+        assert!(dir.join(written).is_file(), "{given}");
+    }
+    let out = amb(&dir, &["testimage", "ramp", "target.tif"]);
+    assert!(!out.status.success(), "{}", said(&out));
+    let _ = std::fs::remove_dir_all(&dir);
+}

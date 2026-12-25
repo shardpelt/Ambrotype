@@ -57,6 +57,19 @@ pub fn refuse_own_outputs(
     Ok(())
 }
 
+/// A named `out` for a file that is always a DNG: with no extension it gets
+/// `.dng`; with another one it is refused, not written under that name.
+pub fn dng_name(out: &Path) -> Result<PathBuf, String> {
+    match out.extension() {
+        None => Ok(out.with_extension("dng")),
+        Some(e) if e.eq_ignore_ascii_case("dng") => Ok(out.to_path_buf()),
+        Some(_) => Err(format!(
+            "{} would be a DNG under another format's name; end the name in .dng",
+            out.display()
+        )),
+    }
+}
+
 /// [`refuse_own_files`], and a named `out` that already exists is refused too:
 /// the caller chose the name, so it must not replace a file by surprise. So is
 /// an `out` whose sidecar is there (a dangling link counts) or is known to a
@@ -80,6 +93,15 @@ pub fn check_named_output(sources: &[&Path], out: &Path) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// The file a named `out` of a merge or a denoise is written to: its own
+/// sources are refused first, then [`dng_name`] and [`check_named_output`].
+pub(crate) fn named_dng(sources: &[&Path], out: &Path) -> Result<PathBuf, String> {
+    refuse_own_files(sources, out)?;
+    let out = dng_name(out)?;
+    check_named_output(sources, &out)?;
+    Ok(out)
 }
 
 #[cfg(test)]

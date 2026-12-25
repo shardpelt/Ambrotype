@@ -45,10 +45,7 @@ pub fn denoise(
     amb_presets::ai_free::check()?;
     let start = std::time::Instant::now();
     let output = match output {
-        Some(o) => {
-            crate::output::check_named_output(&[photo], o)?;
-            o.to_path_buf()
-        }
+        Some(o) => crate::output::named_dng(&[photo], o)?,
         None => default_output(photo).ok_or("no name for the denoised photo")?,
     };
     // Read before the copy is written: an unreadable sidecar stops the job early.

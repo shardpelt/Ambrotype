@@ -27,6 +27,7 @@ mod look;
 mod man;
 mod mcp;
 mod mcp_calls;
+mod mcp_list;
 mod mcp_paths;
 mod mcp_tools;
 mod models;

@@ -445,9 +445,13 @@ mod tests {
             apply(&mut img, &e, &Tile::whole(w, h));
             t.elapsed().as_secs_f64()
         };
-        time(None);
-        let plain = time(None);
-        let placed = time(Place::parse("shadows"));
+        // The best of three each, in turn: other tests run at the same time,
+        // and one slow moment of a small machine (CI's Mac) isn't the loop.
+        let (mut plain, mut placed) = (f64::MAX, f64::MAX);
+        for _ in 0..3 {
+            plain = plain.min(time(None));
+            placed = placed.min(time(Place::parse("shadows")));
+        }
         eprintln!("plain {plain:.3} s, placed {placed:.3} s");
         assert!(
             placed < 2.5 * plain,

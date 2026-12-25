@@ -417,6 +417,39 @@ mod tests {
     }
 
     #[test]
+    fn hdr_and_pano_weigh_the_frames_before_decoding_them() {
+        let dir = std::env::temp_dir().join(format!("amb-merge-big-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Small DNGs whose headers claim 20,000 x 20,000: 9 GiB for two.
+        let photos = ["a.dng", "b.dng"].map(|n| {
+            let path = dir.join(n);
+            let img = amb_testkit::dng::LinearImage::new(64, 48);
+            amb_testkit::dng::write(&path, &img, &Default::default()).unwrap();
+            let mut bytes = std::fs::read(&path).unwrap();
+            assert_eq!(&bytes[..2], b"II");
+            // The first IFD's ImageWidth (256) and ImageLength (257).
+            let at = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+            let entries = usize::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
+            for e in (0..entries).map(|i| at + 2 + i * 12) {
+                if matches!(u16::from_le_bytes([bytes[e], bytes[e + 1]]), 256 | 257) {
+                    // A LONG, so 20,000 fits whatever the writer used.
+                    bytes[e + 2..e + 4].copy_from_slice(&4u16.to_le_bytes());
+                    bytes[e + 8..e + 12].copy_from_slice(&20_000u32.to_le_bytes());
+                }
+            }
+            std::fs::write(&path, bytes).unwrap();
+            path
+        });
+        for e in [
+            hdr(&photos, &HdrOptions::default(), None).unwrap_err(),
+            pano(&photos, &PanoOptions::default(), None, Lenses::default()).unwrap_err(),
+        ] {
+            assert!(e.contains("GB of memory"), "{e}");
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn a_rendered_image_is_refused_before_anything_is_read() {
         // The files don't exist: a decode would fail with another message.
         let photos = ["/nope/a.dng", "/nope/b.JPG"].map(PathBuf::from);

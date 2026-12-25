@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The UI at real load (audit card F22): Select object and Guided Upright
 // close on the next photo; the viewer's rating lands on the photo on screen;
-// a photo is found by path in one step; the Map fits 150k photos; a key
+// a photo is found by path in one step; the Map fits a million photos; a key
 // brings back the built-in look.
 // Run: ambrotype --ui-test crates/amb-gui/tests/ui/f22.js photo.dng
 // (with a second photo: amb testimage ramp more/other.dng, next to it)
@@ -60,8 +60,9 @@ await t.step("a photo is found by path in one step; a rating over everything sho
   select(a, "only");
 });
 
-await t.step("the Map fits 150000 photos without spreading them", async () => {
-  const placed = Array.from({ length: 150000 }, (_, i) => ({ path: `/x/${i}.dng`, gps: [(i % 170) - 85, (i % 350) - 175] }));
+await t.step("the Map fits a million photos without spreading them", async () => {
+  // A million: WebKit still takes a spread of 500,000 values, V8 far fewer.
+  const placed = Array.from({ length: 1000000 }, (_, i) => ({ path: `/x/${i}.dng`, gps: [(i % 170) - 85, (i % 350) - 175] }));
   browse.map.fitted = false;
   fitMap(placed, { clientWidth: 800, clientHeight: 600 });
   t.expect(browse.map.fitted && browse.map.z >= 1 && Number.isFinite(browse.map.x), `fitted at zoom ${browse.map.z}`);

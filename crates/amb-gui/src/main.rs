@@ -226,13 +226,27 @@ fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Quitting and monitor changes.
 fn on_run(app: &tauri::AppHandle, event: tauri::RunEvent) {
-    // Quitting (closing the window, Cmd+Q) writes the open photo's
-    // unsaved edits, and their history, to its sidecar.
     if let tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit = event {
         app.state::<AppState>().agent.stop();
     }
-    if let tauri::RunEvent::ExitRequested { api, .. } = &event {
-        save_before_quit(app, api);
+    // Quitting writes the open photo's unsaved edits, and their history, to
+    // its sidecar. Closing the window: before it goes, so there is an app to
+    // stay in. Quit in the menu: when it asks. The system ending the app (Quit
+    // in the Dock, a shutdown) only says that it does: the last chance.
+    match &event {
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == "main" && !saved_before_quit(app) => api.prevent_close(),
+        tauri::RunEvent::ExitRequested { api, .. } if !saved_before_quit(app) => api.prevent_exit(),
+        tauri::RunEvent::Exit => {
+            let state = app.state::<AppState>();
+            if let Err(e) = save_open_edits(&state.session) {
+                eprintln!("couldn't save the open photo's edits: {}", e.text());
+            }
+        }
+        _ => {}
     }
     // Moved to another monitor: show the preview in its colours.
     if let tauri::RunEvent::WindowEvent {
@@ -273,6 +287,10 @@ fn main() {
                 let _ = commands::settings::show_interface(app, None);
                 return;
             }
+            if event.id().as_ref() == commands::menu::QUIT_ID {
+                app.exit(0);
+                return;
+            }
             let _ = app.emit("menu", event.id().as_ref());
         })
         .setup(setup_app)
@@ -290,18 +308,18 @@ fn warn_person(app: &tauri::AppHandle, text: &str) {
         .show(|_| {});
 }
 
-/// Writes the open photo's unsaved edits at quit. When that fails, the quit
-/// is held back and the person chooses: quit anyway, or stay.
-fn save_before_quit(app: &tauri::AppHandle, api: &tauri::ExitRequestApi) {
+/// Writes the open photo's unsaved edits at quit; whether to go on. When that
+/// fails, the caller holds the quit back and the person chooses: quit anyway,
+/// or stay.
+fn saved_before_quit(app: &tauri::AppHandle) -> bool {
     let state = app.state::<AppState>();
     // "Quit anyway" was chosen: this second request skips the save.
     if state.quit_anyway.load(std::sync::atomic::Ordering::SeqCst) {
-        return;
+        return true;
     }
     let Err(e) = save_open_edits(&state.session) else {
-        return;
+        return true;
     };
-    api.prevent_exit();
     let handle = app.clone();
     app.dialog()
         .message(format!(
@@ -319,6 +337,7 @@ fn save_before_quit(app: &tauri::AppHandle, api: &tauri::ExitRequestApi) {
                 handle.exit(0);
             }
         });
+    false
 }
 
 #[cfg(test)]

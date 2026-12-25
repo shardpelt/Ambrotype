@@ -550,3 +550,13 @@ fn every_delete_asks_first() {
         "these delete without asking (askYes) first: {silent:?}"
     );
 }
+
+/// The system's own Quit item ends the app without `ExitRequested`, so a
+/// failed save of the open photo couldn't hold it back (review 29).
+#[test]
+fn quit_in_the_menu_is_our_own() {
+    for (file, text) in src_text() {
+        let used = text.contains(concat!("PredefinedMenuItem", "::quit"));
+        assert!(!used, "{file}: use commands::menu::quit");
+    }
+}

@@ -40,7 +40,8 @@ pub(crate) enum Entry {
         role: Option<String>,
         items: Vec<Entry>,
     },
-    /// One the system provides and runs itself: "copy", "quit" and so on.
+    /// One the system provides and runs itself: "copy", "hide" and so on;
+    /// and "quit", which is ours ([`QUIT_ID`]).
     Native {
         name: String,
     },
@@ -222,11 +223,12 @@ fn build(
             }
             MenuItemKind::Submenu(sub)
         }
+        Entry::Native { name } if name == "quit" => MenuItemKind::MenuItem(quit(app)?),
         Entry::Native { name } => MenuItemKind::Predefined(native(app, name)?),
     })
 }
 
-/// The system's items the UI can ask for (`native`).
+/// The system's items the UI can ask for ([`native`], and [`quit`]).
 const NATIVE: &[&str] = &[
     "about",
     "services",
@@ -244,6 +246,18 @@ const NATIVE: &[&str] = &[
     "bring_all_to_front",
 ];
 
+/// The Quit item's id; `main` answers it with `exit`.
+pub(crate) const QUIT_ID: &str = "app-quit";
+
+/// Quit, not the system's own: that one ends the app at once, without the
+/// question when the open photo's edits can't be saved.
+fn quit(app: &AppHandle) -> Res<MenuItem<Wry>> {
+    let mac = cfg!(target_os = "macos");
+    let text = if mac { "Quit Ambrotype" } else { "Quit" };
+    let keys = mac.then_some("Cmd+Q");
+    Ok(MenuItem::with_id(app, QUIT_ID, text, true, keys)?)
+}
+
 fn native(app: &AppHandle, name: &str) -> Res<PredefinedMenuItem<Wry>> {
     if !NATIVE.contains(&name) {
         return Err(format!("no system menu item {name:?}").into());
@@ -254,7 +268,6 @@ fn native(app: &AppHandle, name: &str) -> Res<PredefinedMenuItem<Wry>> {
         "hide" => PredefinedMenuItem::hide(app, None),
         "hide_others" => PredefinedMenuItem::hide_others(app, None),
         "show_all" => PredefinedMenuItem::show_all(app, None),
-        "quit" => PredefinedMenuItem::quit(app, None),
         "cut" => PredefinedMenuItem::cut(app, None),
         "copy" => PredefinedMenuItem::copy(app, None),
         "paste" => PredefinedMenuItem::paste(app, None),

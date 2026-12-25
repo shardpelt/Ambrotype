@@ -5,10 +5,16 @@
 //! reads a sidecar reads it through [`text`] (`amb_engine::sidecar_text`
 //! for a photo, `amb_protocol::DevelopState::load` for edits).
 //!
-//! The last change wins: a sidecar written after the catalogue last
-//! changed (by Ambrotype, or Lightroom itself) is read; else the
-//! catalogue's copy. So editing a photo here writes its sidecar as usual,
-//! and editing it in Lightroom again brings the catalogue's back.
+//! The last change wins: a sidecar written after the photo's own last
+//! change in the catalogue (by Ambrotype, or Lightroom itself) is read;
+//! else the catalogue's copy. So editing a photo here writes its sidecar as
+//! usual, and editing it in Lightroom again brings the catalogue's back.
+//!
+//! A source that can't be read now (the catalogue's drive is away) can't
+//! say whether it has the photo's edit. For display that looks like none
+//! ([`text`], [`get`], [`stamp`]). For code that writes a sidecar, or makes
+//! something from the edit, it is an error ([`read`], [`unknown`]) unless
+//! the photo has a sidecar of its own: a first sidecar would hide the edit.
 
 use std::path::Path;
 use std::sync::{Arc, RwLock};
@@ -23,7 +29,21 @@ pub struct Linked {
 }
 
 /// Asked for each sidecar read (by its path, whether or not it exists).
-pub type Source = dyn Fn(&Path) -> Option<Linked> + Send + Sync;
+/// An error, in words for the person, when it can't say now whether it
+/// knows the photo.
+pub type Source = dyn Fn(&Path) -> Result<Option<Linked>, String> + Send + Sync;
+
+/// A source's error, inside the `std::io::Error` of [`read`].
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+struct Unknown(String);
+
+/// The source's own words when [`read`] failed because the source can't say
+/// whether it has the photo's edit; `None` for an error of the sidecar file.
+pub fn unknown(e: &std::io::Error) -> Option<String> {
+    let unknown = e.get_ref()?.downcast_ref::<Unknown>()?;
+    Some(unknown.0.clone())
+}
 
 static SOURCE: RwLock<Option<Arc<Source>>> = RwLock::new(None);
 
@@ -33,27 +53,35 @@ pub fn set_source(source: Option<Arc<Source>>) {
     *SOURCE.write().unwrap_or_else(|e| e.into_inner()) = source;
 }
 
-/// What the linked source knows of the photo whose sidecar is `sidecar`.
+fn ask(sidecar: &Path) -> Result<Option<Linked>, String> {
+    let source = SOURCE.read().unwrap_or_else(|e| e.into_inner()).clone();
+    source.map_or(Ok(None), |source| source(sidecar))
+}
+
+/// What the linked source knows of the photo whose sidecar is `sidecar`,
+/// for display: nothing when it can't say.
 pub fn get(sidecar: &Path) -> Option<Linked> {
-    let source = SOURCE.read().unwrap_or_else(|e| e.into_inner()).clone()?;
-    source(sidecar)
+    ask(sidecar).ok().flatten()
 }
 
 /// A sidecar's text: the file (an empty one counts as none), or the linked
 /// source's when that changed after the file. For display and rendering;
-/// a file that can't be read looks like none. Code that writes back uses
+/// a file or a source that can't be read looks like none. Code that writes back uses
 /// [`read`].
 pub fn text(sidecar: &Path) -> Option<String> {
     read(sidecar).ok().flatten()
 }
 
 /// [`text`], but a sidecar that exists and can't be read (bad bytes, no
-/// permission) is an error, so nothing writes over it.
+/// permission) is an error, so nothing writes over it. So is a source that
+/// can't say now whether it has the edit ([`unknown`]), when the photo has
+/// no sidecar of its own.
 pub fn read(sidecar: &Path) -> std::io::Result<Option<String>> {
     let own = || crate::files::read_existing(sidecar).map(|t| t.filter(|t| !t.trim().is_empty()));
-    Ok(match get(sidecar) {
-        None => own()?,
-        Some(l) => match file_stamp(sidecar) {
+    Ok(match ask(sidecar) {
+        Err(why) => Some(own()?.ok_or_else(|| std::io::Error::other(Unknown(why)))?),
+        Ok(None) => own()?,
+        Ok(Some(l)) => match file_stamp(sidecar) {
             Some((_, modified)) if modified >= l.modified => own()?.or(Some(l.xmp)),
             _ => Some(l.xmp),
         },
@@ -101,10 +129,10 @@ mod tests {
         };
         let changed = at(then);
         set_source(Some(Arc::new(move |p: &Path| {
-            (p == k).then(|| Linked {
+            Ok((p == k).then(|| Linked {
                 xmp: "<lightroom/>".into(),
                 modified: changed,
-            })
+            }))
         })));
         // No sidecar: the catalogue's.
         assert_eq!(text(&known).as_deref(), Some("<lightroom/>"));
@@ -118,6 +146,15 @@ mod tests {
             .unwrap();
         assert_eq!(text(&known).as_deref(), Some("<lightroom/>"));
         assert_eq!(stamp(&known), Some((12, changed)));
+        // The source can't be read: the photo's own sidecar goes on; without
+        // one, nothing to show and an error for a writer.
+        set_source(Some(Arc::new(|_: &Path| Err("the drive is away".into()))));
+        assert_eq!(read(&known).unwrap().as_deref(), Some("<ours/>"));
+        assert_eq!(text(&other), None);
+        let e = read(&other).unwrap_err();
+        assert_eq!(unknown(&e).as_deref(), Some("the drive is away"));
+        std::fs::write(&other, " ").unwrap();
+        assert!(read(&other).is_err(), "an empty sidecar counts as none");
         set_source(None);
         assert_eq!(text(&known).as_deref(), Some("<ours/>"));
         let _ = std::fs::remove_dir_all(&dir);

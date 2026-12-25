@@ -104,7 +104,9 @@ pub fn sidecar_text(photo: &std::path::Path) -> Option<String> {
 }
 
 /// [`sidecar_text`] for code that writes the sidecar back: a sidecar that
-/// exists but can't be read is an error, never "none".
+/// exists but can't be read is an error, never "none", and so is a
+/// catalogue that may know the photo and can't be read now
+/// ([`amb_presets::linked::unknown`]).
 pub fn sidecar_read(photo: &std::path::Path) -> std::io::Result<Option<String>> {
     amb_presets::linked::read(&sidecar_path(photo))
 }

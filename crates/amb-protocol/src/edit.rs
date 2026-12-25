@@ -137,13 +137,12 @@ fn attempt(
         // Writing an XMP sidecar to another .xmp: the photo's own non-crs
         // metadata (rating, keywords, history) must come along, rather than
         // being dropped (new file) or taken from an unrelated existing file.
-        let base = if !created && dest != req.sidecar && is_xmp(dest) && is_xmp(req.sidecar) {
-            Some(
-                std::fs::read_to_string(req.sidecar)
-                    .map_err(|e| Error::Io(format!("{}: {e}", req.sidecar.display())))?,
-            )
+        // A new sidecar keeps what the photo's own packet holds.
+        let base = if dest != req.sidecar && is_xmp(dest) && is_xmp(req.sidecar) {
+            amb_presets::linked::read(req.sidecar)
+                .map_err(io)?
+                .or_else(|| inside.clone())
         } else {
-            // A new sidecar keeps what the photo's own packet holds.
             inside.clone()
         };
         before_write();

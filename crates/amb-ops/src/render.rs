@@ -53,14 +53,18 @@ pub struct Edit {
 
 /// A photo's sidecar text (or its linked catalogue's). A sidecar that exists
 /// but can't be read is an error naming it, never "no edit": the job would
-/// otherwise hand out output made without the photo's edit.
+/// otherwise hand out output made without the photo's edit. So is a linked
+/// catalogue that may have the edit.
 pub(crate) fn read_sidecar(photo: &Path) -> Result<Option<String>, String> {
-    amb_engine::sidecar_read(photo).map_err(|e| {
-        format!(
-            "{} (next to the photo) can't be read: {e}. Fix or move it, then try again.",
-            amb_engine::sidecar_path(photo).display()
-        )
-    })
+    amb_engine::sidecar_read(photo)
+        .map_err(|e| amb_presets::linked::unknown(&e).unwrap_or_else(|| unread(photo, &e)))
+}
+
+fn unread(photo: &Path, e: &std::io::Error) -> String {
+    format!(
+        "{} (next to the photo) can't be read: {e}. Fix or move it, then try again.",
+        amb_engine::sidecar_path(photo).display()
+    )
 }
 
 /// The settings of a photo's edit (empty without a sidecar or when it holds
@@ -75,7 +79,25 @@ pub(crate) fn read_settings(photo: &Path) -> Result<BTreeMap<String, Value>, Str
 /// counts as none; a Lightroom catalogue opened in place may know the photo
 /// instead.
 pub fn read_edit(path: &Path) -> Result<Edit, String> {
-    let (state, xmp) = match read_sidecar(path)? {
+    edit_of(path, read_sidecar(path)?)
+}
+
+/// [`read_edit`] to show the photo: while a linked catalogue that may have
+/// its edit can't be read, the photo opens as if it had none there, and the
+/// answer says so (`true`). Saving is what gives the error then.
+pub fn read_edit_to_show(path: &Path) -> Result<(Edit, bool), String> {
+    let (text, unknown) = match amb_engine::sidecar_read(path) {
+        Ok(text) => (text, false),
+        Err(e) if amb_presets::linked::unknown(&e).is_some() => (None, true),
+        Err(e) => return Err(unread(path, &e)),
+    };
+    Ok((edit_of(path, text)?, unknown))
+}
+
+/// The edit of `path` in `sidecar`, its sidecar's text, or without one the
+/// edit it keeps inside its own file.
+fn edit_of(path: &Path, sidecar: Option<String>) -> Result<Edit, String> {
+    let (state, xmp) = match sidecar {
         Some(text) => {
             let state = DevelopState::from_xmp_str(&text).map_err(|e| {
                 format!(

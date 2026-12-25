@@ -138,7 +138,7 @@ pub(crate) async fn styles_apply_batch(
         };
         if let Some(path) = open.clone() {
             let lens = lens.get().unwrap_or_else(|| empty_lens());
-            let done_open = on_open_photo(&slot, Path::new(&path), || {
+            let applied = on_open_photo(&slot, Path::new(&path), || {
                 long_job_on(
                     &slot,
                     |s| s.developed_work(lens),
@@ -157,17 +157,21 @@ pub(crate) async fn styles_apply_batch(
                             Some(&format!("Style: {}", style.name)),
                             ai_ok.unwrap_or(false),
                         )?;
-                        s.save_sidecar()?;
                         batch.state = Some(s.state_info());
+                        s.save_sidecar()?;
                         batch.report.changed.push(PathBuf::from(&path));
                         Ok(())
                     },
                 )
-            })?;
-            if !done_open {
+            });
+            match applied {
+                Ok(true) => {}
                 // It was closed meanwhile: it is done with the rest, in its
                 // sidecar (its edits were saved above).
-                open = None;
+                Ok(false) => open = None,
+                Err(e) if e.text() == session::AI_ASK => return Err(e),
+                // Its error; the rest go on.
+                Err(e) => batch.report.errors.push(format!("{path}: {}", e.text())),
             }
         }
         if open.is_some() {

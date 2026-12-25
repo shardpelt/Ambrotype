@@ -803,10 +803,10 @@ mod tests {
             state.execute(&exposure_to(exposure)).unwrap();
             let (xmp, known) = (state.to_xmp(), sidecar.clone());
             set_source(Some(std::sync::Arc::new(move |p: &Path| {
-                (p == known).then(|| Linked {
+                Ok((p == known).then(|| Linked {
                     xmp: xmp.clone(),
                     modified,
-                })
+                }))
             })));
         };
         let out = dir.join("out");

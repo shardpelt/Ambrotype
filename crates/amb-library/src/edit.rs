@@ -224,7 +224,8 @@ pub fn run_file(req: &EditRequest) -> Result<EditReport, Error> {
 
 /// Writing `input`'s edit to `out` would replace the whole edit of the photo
 /// whose sidecar `out` is, a virtual copy included. A new sidecar would hide
-/// the edit a photo keeps inside its own file.
+/// the edit a photo keeps inside its own file, or has in a Lightroom
+/// catalogue opened in place.
 fn refuse_another_sidecar(input: &Path, out: &Path) -> Result<(), Error> {
     if !has_extension(out, "xmp") {
         return Ok(());
@@ -238,12 +239,13 @@ fn refuse_another_sidecar(input: &Path, out: &Path) -> Result<(), Error> {
     if !out.exists() {
         let own = std::path::absolute(out).ok() == std::path::absolute(input).ok();
         let hidden = !own
-            && inside(out)?.is_some_and(|packet| {
-                !DevelopState::inside_or_new(Some(packet))
-                    .0
-                    .settings()
-                    .is_empty()
-            });
+            && (amb_presets::linked::get(out).is_some()
+                || inside(out)?.is_some_and(|packet| {
+                    !DevelopState::inside_or_new(Some(packet))
+                        .0
+                        .settings()
+                        .is_empty()
+                }));
         return if hidden { Err(refused()) } else { Ok(()) };
     }
     let failed = |e: std::io::Error| Error::Io(format!("{}: {e}", out.display()));

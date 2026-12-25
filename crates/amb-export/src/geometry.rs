@@ -210,6 +210,23 @@ pub fn orient(img: &Image, orientation: u16) -> Image {
     })
 }
 
+/// The longest side a resize makes, in pixels: what JPEG takes. A picture
+/// under the area cap can still be a few rows of millions of columns, and a
+/// resize keeps a table per column.
+pub const MAX_RESIZE_SIDE: usize = 65_535;
+
+/// Refuses a resize from `from` to `to` (width, height) with a side past
+/// [`MAX_RESIZE_SIDE`]. A picture left as it is may be wider.
+pub fn check_resize(from: (usize, usize), to: (usize, usize)) -> Result<(), crate::Error> {
+    if from != to && to.0.max(to.1) > MAX_RESIZE_SIDE {
+        return Err(crate::Error::Unsupported(format!(
+            "This would make a picture of {} × {} pixels, more than the {MAX_RESIZE_SIDE} pixels Ambrotype makes on a side. Choose a smaller size.",
+            to.0, to.1
+        )));
+    }
+    Ok(())
+}
+
 /// How to size the export (Lightroom's "Resize to Fit" choices).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Resize {

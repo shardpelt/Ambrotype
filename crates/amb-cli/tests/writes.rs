@@ -145,3 +145,14 @@ fn skip_existing_skips_a_photo_noted_under_another_name() {
     assert!(!dir.join("out/a-3.jpg").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_size_with_a_side_past_the_limit_is_refused() {
+    let dir = temp("side");
+    dng(&dir.join("a.dng"));
+    let out = amb(&dir, &["render", "a.dng", "o.png", "--exact", "70000x1"]);
+    assert!(!out.status.success(), "{}", said(&out));
+    assert!(said(&out).contains("65535 pixels"), "{}", said(&out));
+    assert!(!dir.join("o.png").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

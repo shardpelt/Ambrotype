@@ -280,7 +280,7 @@ pub(crate) fn interfaces(state: tauri::State<'_, AppState>) -> Res<Interfaces> {
 
 /// Show a custom interface (a folder with an `index.html`), or the built-in
 /// one with none. The window switches at once; the choice is kept.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn set_interface(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,

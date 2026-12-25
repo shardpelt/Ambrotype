@@ -268,7 +268,7 @@ pub(crate) fn info_state(state: &AppState) -> Res<InfoState> {
 }
 
 /// The open photo's rating and keywords.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn photo_info(state: tauri::State<'_, AppState>) -> Res<InfoState> {
     info_state(state.inner())
 }

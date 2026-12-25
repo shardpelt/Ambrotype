@@ -18,7 +18,9 @@ use std::path::{Path, PathBuf};
 
 mod moving;
 pub use moving::apply;
-pub(crate) use moving::{remove_original, rename_new, surely_not_done};
+pub(crate) use moving::{
+    Stamps, changed_since, remove_original, rename_new, stamps, surely_not_done,
+};
 
 /// Most paths in one call to the system's trash helper (PowerShell, the
 /// Finder): Windows caps a command line near 32,000 characters, and a
@@ -746,6 +748,57 @@ mod tests {
         );
         assert!(d.join("a.xmp").is_symlink());
         assert_eq!(text(d.join("a.xmp")), "b.xmp");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// An edit saved after its sidecar was copied is only in the original.
+    #[test]
+    fn an_edit_saved_during_a_move_to_another_drive_is_kept() {
+        let d = folder("saved-meanwhile");
+        touch(&d, &["a.xmp", "a.NEF", "b.NEF"]);
+        let far = d.join("far");
+        bad_disk::set(Fault::OtherDrive, &far);
+        bad_disk::set(Fault::SavedMeanwhile, &d.join("a.xmp"));
+        let plan = |names: &[&str]| Planned {
+            photo: d.join(names[0]),
+            to: far.join(names[0]),
+            files: names.iter().map(|n| (d.join(n), far.join(n))).collect(),
+        };
+        let done = apply(&[plan(&["a.xmp", "a.NEF"]), plan(&["b.NEF"])]);
+        assert_eq!((done.photos, done.errors.len()), (1, 1));
+        assert!(
+            done.errors[0].contains("a.xmp: changed while"),
+            "{:?}",
+            done.errors
+        );
+        assert_eq!(std::fs::read(d.join("a.xmp")).unwrap(), b"a new edit");
+        assert!(d.join("a.NEF").is_file());
+        assert_eq!(names(&far), ["b.NEF"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Renumbered photos take each other's names: a link follows its own
+    /// target, not the file that has the name now.
+    #[cfg(unix)]
+    #[test]
+    fn links_of_renumbered_photos_keep_their_own_target() {
+        let d = folder("links-renumbered");
+        touch(&d, &["2.NEF", "3.NEF", "4.NEF", "4.xmp", "master.xmp"]);
+        std::os::unix::fs::symlink("4.xmp", d.join("2.xmp")).unwrap();
+        std::os::unix::fs::symlink("master.xmp", d.join("3.xmp")).unwrap();
+        let plan = |a: &str, b: &str| Planned {
+            photo: d.join(format!("{a}.NEF")),
+            to: d.join(format!("{b}.NEF")),
+            files: ["xmp", "NEF"]
+                .map(|e| (d.join(format!("{a}.{e}")), d.join(format!("{b}.{e}"))))
+                .to_vec(),
+        };
+        let done = apply(&[plan("2", "1"), plan("3", "2"), plan("4", "3")]);
+        assert!(done.errors.is_empty(), "{:?}", done.errors);
+        let read = |n: &str| std::fs::read_to_string(d.join(n)).unwrap();
+        assert_eq!(read("1.xmp"), "4.xmp");
+        assert_eq!(read("2.xmp"), "master.xmp");
+        assert_eq!(read("3.xmp"), "4.xmp");
         let _ = std::fs::remove_dir_all(&d);
     }
 

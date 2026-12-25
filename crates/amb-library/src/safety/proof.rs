@@ -283,6 +283,8 @@ pub(crate) mod bad_disk {
         OtherDrive,
         /// No link can be made there.
         NoLinks,
+        /// Another program saves the file right after it was copied.
+        SavedMeanwhile,
         /// A removal happens, its answer is lost and the name still shows.
         LostAnswer,
     }
@@ -299,6 +301,12 @@ pub(crate) mod bad_disk {
             f.iter()
                 .any(|(what, dir)| *what == fault && file.starts_with(dir))
         })
+    }
+
+    pub(crate) fn save_meanwhile(file: &Path) {
+        if has(Fault::SavedMeanwhile, file) {
+            std::fs::write(file, b"a new edit").unwrap();
+        }
     }
 
     pub(crate) fn add(folder: &Path) {

@@ -423,6 +423,21 @@ fn a_move_whose_backup_is_stored_wrong_keeps_the_originals() {
 }
 
 #[test]
+fn an_edit_saved_during_an_import_keeps_the_originals() {
+    use crate::safety::bad_disk;
+    let (root, card, lib) = small_card("movesaved");
+    bad_disk::set(bad_disk::Fault::SavedMeanwhile, &card.join("A.xmp"));
+    let options = moving_with_backup(&root);
+    let planned = plan(&card, &lib, &options).unwrap();
+    let report = run(&planned, &options, &NO_STOP, &mut |_, _, _| {});
+    assert_eq!(report.errors.len(), 1, "{report:?}");
+    assert!(report.errors[0].contains("changed during the import"));
+    assert_eq!(std::fs::read(card.join("A.xmp")).unwrap(), b"a new edit");
+    assert!(card.join("A.CR2").is_file() && !card.join("B.CR2").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn a_move_whose_copies_cannot_be_proven_keeps_the_originals() {
     // The library's copy, then only the backup's.
     for unproven in ["lib", "backup"] {

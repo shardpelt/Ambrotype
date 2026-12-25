@@ -75,6 +75,7 @@ pub fn apply(plan: &[Planned]) -> Done {
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
         // Those that were copied: their originals are still there.
         let mut copied: Vec<(PathBuf, PathBuf)> = Vec::new();
+        let before = stamps(&p.files);
         let mut proven = true;
         let mut failed = None;
         for (from, to) in &p.files {
@@ -91,6 +92,15 @@ pub fn apply(plan: &[Planned]) -> Done {
                     break;
                 }
             }
+        }
+        // The copy has what the file held before: a save since is only here.
+        if failed.is_none() && !copied.is_empty() {
+            failed = changed_since(&before).map(|file| {
+                format!(
+                    "{}: changed while it was being moved, so the photo stays where it was; move it again",
+                    file.display()
+                )
+            });
         }
         if let Some(mut e) = failed {
             for file @ (from, to) in moved.iter().rev() {
@@ -129,6 +139,33 @@ pub fn apply(plan: &[Planned]) -> Done {
     done
 }
 
+/// Each original as it is before it is copied: its size and time, and none
+/// for a link (what it points at stays) or one that can't be asked.
+pub(crate) type Stamps = Vec<(PathBuf, Option<(u64, std::time::SystemTime)>)>;
+
+pub(crate) fn stamps(files: &[(PathBuf, PathBuf)]) -> Stamps {
+    files
+        .iter()
+        .map(|(from, _)| (from.clone(), stamp(from)))
+        .collect()
+}
+
+fn stamp(file: &Path) -> Option<(u64, std::time::SystemTime)> {
+    let meta = std::fs::symlink_metadata(file).ok()?;
+    meta.is_file()
+        .then(|| Some((meta.len(), meta.modified().ok()?)))?
+}
+
+/// The original that was saved again since `before`, asked right before the
+/// originals go: its copy doesn't have that save (review 24).
+pub(crate) fn changed_since(before: &Stamps) -> Option<&Path> {
+    let changed = |file, was| stamp(file).is_some_and(|now| Some(now) != was);
+    let (file, _) = before
+        .iter()
+        .find(|(f, was)| was.is_some() && changed(f, *was))?;
+    Some(file)
+}
+
 /// When nobody can say whether a file left: nothing more is removed.
 fn in_both(from: &Path, to: &Path, e: &std::io::Error) -> String {
     format!(
@@ -140,7 +177,8 @@ fn in_both(from: &Path, to: &Path, e: &std::io::Error) -> String {
 
 /// Point each link at where the file it pointed at is now, whether the link
 /// moved or not: by a new link, or where none can be made, by a copy of that
-/// file in its place. A link that stayed keeps a target that is still there.
+/// file in its place. A link that stayed keeps a target that is still there,
+/// unless that is another file that took its name.
 fn repoint(done: &mut Done, links: &HashMap<PathBuf, Link>) {
     if links.is_empty() {
         return;
@@ -151,12 +189,15 @@ fn repoint(done: &mut Done, links: &HashMap<PathBuf, Link>) {
         .map(|(a, b)| (place(a), place(b)))
         .collect();
     let moved = done.moves.iter().cloned();
-    let stayed = links.keys().map(|from| (from.clone(), from.clone()));
+    let left: HashSet<&PathBuf> = done.moves.iter().map(|(a, _)| a).collect();
+    let stayed = links.keys().filter(|from| !left.contains(from));
+    let stayed: Vec<_> = stayed.map(|from| (from.clone(), from.clone())).collect();
+    let taken: HashSet<PathBuf> = went.values().cloned().collect();
     for (from, at) in moved.chain(stayed).collect::<Vec<_>>() {
         let (Some(link), Ok(text)) = (links.get(&from), std::fs::read_link(&at)) else {
             continue;
         };
-        if at == from && link.at.symlink_metadata().is_ok() {
+        if at == from && link.at.symlink_metadata().is_ok() && !taken.contains(&link.at) {
             continue;
         }
         let target = went.get(&link.at).unwrap_or(&link.at);
@@ -377,9 +418,12 @@ fn link_file(target: &Path, link: &Path) -> std::io::Result<()> {
 /// Copy `from` to `to` and read the copy back. `from` stays.
 pub(super) fn copy_across(from: &Path, to: &Path) -> Result<Proof, String> {
     import::copy_file(from, to)?;
-    import::verify_copy(from, to).inspect_err(|_| {
+    let proof = import::verify_copy(from, to).inspect_err(|_| {
         let _ = std::fs::remove_file(to);
-    })
+    });
+    #[cfg(test)]
+    bad_disk::save_meanwhile(from);
+    proof
 }
 
 /// Remove an original whose copy is in place. Gone already is done; after any

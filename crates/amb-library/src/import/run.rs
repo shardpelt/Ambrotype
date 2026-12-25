@@ -314,8 +314,22 @@ pub(super) fn copies_verified(p: &Planned, name: &str, report: &mut Report) -> O
 /// was verified right after it was copied; a sidecar may have grown since,
 /// with keywords or a preset). A file that can't be deleted is reported,
 /// not fatal. One that is its own copy stays. When the copies aren't proven,
-/// all stay and are listed as kept.
-fn remove_originals(p: &Planned, proof: Proof, name: &str, report: &mut Report) {
+/// all stay and are listed as kept; when one of them was saved again since it
+/// was copied (`before`), all stay too.
+fn remove_originals(
+    p: &Planned,
+    proof: Proof,
+    before: &crate::files::Stamps,
+    name: &str,
+    report: &mut Report,
+) {
+    if let Some(file) = crate::files::changed_since(before) {
+        report.errors.push(format!(
+            "{name}: {} changed during the import; the originals stay, and the copy has it as it was before",
+            file.display()
+        ));
+        return;
+    }
     for (from, to) in &p.files {
         if one_file(from, to) {
             continue;
@@ -384,6 +398,7 @@ pub fn run(
             report.skipped += 1;
             continue;
         }
+        let before = crate::files::stamps(&p.files);
         match p.files.iter().try_for_each(|(from, to)| {
             // A cut-off import may have left some of the photo's files.
             if in_place(from, to) {
@@ -426,6 +441,10 @@ pub fn run(
                             .push(format!("{name}: keywords not added: {e}"));
                     }
                 }
+                #[cfg(test)]
+                for (from, _) in &p.files {
+                    crate::safety::bad_disk::save_meanwhile(from);
+                }
                 let mut backed_up = true;
                 if let Some(dir) = &backup {
                     for (from, _) in &p.files {
@@ -450,7 +469,7 @@ pub fn run(
                         continue;
                     };
                     if backed_up {
-                        remove_originals(p, proof, &name, &mut report);
+                        remove_originals(p, proof, &before, &name, &mut report);
                     } else {
                         report.errors.push(format!(
                             "{name}: not moved, the originals stay where they are"

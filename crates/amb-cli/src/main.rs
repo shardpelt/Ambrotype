@@ -115,8 +115,11 @@ fn main() -> ExitCode {
         amb_ai::hooks::install(&models);
     }
     // Lightroom catalogues opened in place: their photos' edits are read
-    // from them, as in the editor.
-    if let Some(file) = amb_library::lightroom::default_path().filter(|f| f.is_file()) {
+    // from them, as in the editor. A list that is there and can't be read
+    // counts: a photo's first sidecar must not hide an edit it leads to.
+    if let Some(file) =
+        amb_library::lightroom::default_path().filter(|f| f.symlink_metadata().is_ok())
+    {
         amb_library::lightroom::Catalogues::new(file).install();
     }
     amb_engine::plugin_effects::set_resolver(amb_plugin::effect::resolver(move |id| {

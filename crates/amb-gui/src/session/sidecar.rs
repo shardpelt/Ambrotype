@@ -138,3 +138,122 @@ impl Session {
         self.forget_regions();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use amb_presets::linked::{Linked, set_source};
+    use std::sync::{Mutex, MutexGuard};
+
+    /// What a stand-in for a Lightroom catalogue answers for one photo.
+    type Answer = Result<Option<Linked>, String>;
+
+    /// A photo in a folder of its own that a stand-in catalogue is asked
+    /// about. Other photos aren't known, so tests may run beside this; two of
+    /// these can't, as the source is one for the whole program.
+    struct Known {
+        photo: PathBuf,
+        answer: Arc<Mutex<Answer>>,
+        _turn: MutexGuard<'static, ()>,
+    }
+
+    impl Known {
+        fn new(name: &str, answer: Answer) -> Known {
+            static TURN: Mutex<()> = Mutex::new(());
+            let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+            let dir =
+                std::env::temp_dir().join(format!("amb-gui-linked-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let photo = dir.join("a.dng");
+            amb_testkit::dng::write(
+                &photo,
+                &amb_testkit::patterns::generate("ramp").unwrap(),
+                &Default::default(),
+            )
+            .unwrap();
+            let answer = Arc::new(Mutex::new(answer));
+            let (sidecar, said) = (sidecar_path(&photo), answer.clone());
+            set_source(Some(Arc::new(move |p: &Path| {
+                if p == sidecar {
+                    said.lock().unwrap().clone()
+                } else {
+                    Ok(None)
+                }
+            })));
+            Known {
+                photo,
+                answer,
+                _turn: turn,
+            }
+        }
+
+        fn now(&self, answer: Answer) {
+            *self.answer.lock().unwrap() = answer;
+        }
+
+        /// The sidecar as it is on disk.
+        fn on_disk(&self) -> Option<String> {
+            std::fs::read_to_string(sidecar_path(&self.photo)).ok()
+        }
+    }
+
+    impl Drop for Known {
+        fn drop(&mut self) {
+            set_source(None);
+            let _ = std::fs::remove_dir_all(self.photo.parent().unwrap());
+        }
+    }
+
+    fn away() -> Answer {
+        Err("the catalogue is away".into())
+    }
+
+    fn set(name: &str, v: f64) -> Command {
+        Command::SetParam {
+            name: name.into(),
+            value: serde_json::json!(v),
+        }
+    }
+
+    fn value(s: &Session, name: &str) -> Option<f64> {
+        s.state.settings().get(name).and_then(Value::as_f64)
+    }
+
+    /// Z1-214 (review 28).
+    #[test]
+    fn a_photo_opens_while_its_catalogue_is_away_and_a_save_waits() {
+        let known = Known::new("away-save", away());
+        let mut s = Session::open(&known.photo).unwrap();
+        s.execute(&[set("Texture", 30.0)], None).unwrap();
+        assert_eq!(s.save_sidecar().unwrap_err(), "the catalogue is away");
+        assert_eq!(known.on_disk(), None);
+        assert!(s.has_unsaved_edits(), "what was typed stays");
+        assert_eq!(value(&s, "Texture"), Some(30.0));
+        // Not in the catalogue after all.
+        known.now(Ok(None));
+        s.save_sidecar().unwrap();
+        assert!(known.on_disk().unwrap().contains("Texture"));
+    }
+
+    #[test]
+    fn a_save_of_a_photo_with_an_edit_inside_waits_too() {
+        let known = Known::new("away-inside", away());
+        let inside = BTreeMap::from([("Contrast2012".to_string(), Value::Number(20.0))]);
+        let packet = amb_protocol::sidecar::merge("", &inside).unwrap();
+        amb_testkit::dng::write(
+            &known.photo,
+            &amb_testkit::patterns::generate("ramp").unwrap(),
+            &amb_testkit::dng::DngOptions {
+                xmp: Some(&packet),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut s = Session::open(&known.photo).unwrap();
+        assert_eq!(value(&s, "Contrast2012"), Some(20.0));
+        s.execute(&[set("Texture", 30.0)], None).unwrap();
+        assert!(s.save_sidecar().is_err());
+        assert_eq!(known.on_disk(), None);
+    }
+}

@@ -476,7 +476,7 @@ pub(crate) fn photo_rows(db: &Connection, photo: &Photo) -> (Option<String>, Opt
 }
 
 /// Whether the catalogue still has the rows of `photo` it was planned from.
-fn rows_there(db: &Connection, photo: &Photo) -> bool {
+pub(crate) fn rows_there(db: &Connection, photo: &Photo) -> bool {
     [
         ("Adobe_AdditionalMetadata", photo.xmp_row),
         ("Adobe_imageDevelopSettings", photo.develop_row),

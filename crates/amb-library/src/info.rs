@@ -41,14 +41,17 @@ pub fn inside_to_keep(photo: &Path) -> Result<Option<String>, String> {
 /// stays: the sidecar's text, or without a sidecar the packet inside the
 /// photo ([`inside_to_keep`]). `None` when there is neither; an error
 /// naming the file when there is a sidecar (or a photo that may hold an
-/// edit) we can't read, so it is left as it was. Splitting a scan into frames (`amb_ops::frames`) starts from it
-/// too.
+/// edit) we can't read, so it is left as it was, or a Lightroom catalogue
+/// opened in place that may have its edit. Splitting a scan into frames
+/// (`amb_ops::frames`) starts from it too.
 pub fn read_for_write(photo: &Path) -> Result<Option<String>, String> {
     let beside = amb_engine::sidecar_read(photo).map_err(|e| {
-        format!(
-            "Couldn't read {} ({e}), so it was left as it was.",
-            amb_engine::sidecar_path(photo).display()
-        )
+        amb_presets::linked::unknown(&e).unwrap_or_else(|| {
+            format!(
+                "Couldn't read {} ({e}), so it was left as it was.",
+                amb_engine::sidecar_path(photo).display()
+            )
+        })
     })?;
     match beside {
         Some(text) => Ok(Some(text)),

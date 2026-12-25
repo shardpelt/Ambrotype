@@ -132,7 +132,7 @@ The library:
   - `amb lrcat import`, the library's From Lightroom….
 - A catalogue opened in place (`lightroom.rs`):
   - The catalogues are listed, and each is read again when its file changes.
-  - It answers `amb_presets::linked` for every sidecar read.
+  - It answers `amb_presets::linked` for every sidecar read. A catalogue that can't be read now is "none" for display and an error for a photo's first sidecar (`linked::read`).
   - `amb lrcat open`, the Folders panel's Lightroom section, `ui/library/lightroom.js`.
 - Places from GPX tracks (`gpx.rs`).
 - Duplicates and bursts (`duplicates.rs`), its measurements kept in the catalogue.

@@ -357,10 +357,13 @@ impl Session {
         let source = amb_engine::source_path(path);
         let full = raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
         let sidecar = sidecar_path(path);
+        // Shown also while Lightroom's catalogue, which may have its edit,
+        // can't be read; saving is an error then.
+        let (edit, _) = amb_ops::render::read_edit_to_show(path)?;
         let amb_ops::render::Edit {
             state,
             xmp: base_xmp,
-        } = amb_ops::render::read_edit(path)?;
+        } = edit;
         let saved = state.settings().clone();
         let saved_snapshots = state.snapshots().to_vec();
         Ok(Session {

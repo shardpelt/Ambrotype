@@ -163,7 +163,7 @@ impl DevelopState {
         if has_extension(path, "xmp") {
             // A sidecar: with its stored history. A Lightroom catalogue
             // opened in place may know it better (`amb_presets::linked`).
-            let text = match amb_presets::linked::text(path) {
+            let text = match amb_presets::linked::read(path).map_err(|e| unread(path, e))? {
                 Some(t) => t,
                 None => std::fs::read_to_string(path).map_err(|e| at(e.to_string()))?,
             };
@@ -188,18 +188,22 @@ impl DevelopState {
     /// own edit. The packet comes back with it, to save with
     /// ([`save_merged`](Self::save_merged)) so its rating and keywords reach
     /// the new sidecar. A packet that isn't XMP we can read is left alone; a
-    /// photo that can't be read is `inside`'s error.
+    /// photo that can't be read is `inside`'s error. A catalogue that may
+    /// know the photo and can't be read now is an error too.
     pub fn load_or_inside(
         path: &Path,
         inside: impl FnOnce() -> Result<Option<String>, Error>,
     ) -> Result<(Self, Option<String>), Error> {
-        if path.exists() || amb_presets::linked::get(path).is_some() {
+        if path.exists() {
             return Ok((Self::load(path)?, None));
         }
-        // A link to a sidecar that is away is not "no sidecar".
-        amb_presets::files::read_existing(path)
-            .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
-        Ok(Self::inside_or_new(inside()?))
+        // An error, not "no sidecar", for a link to one that is away.
+        match amb_presets::linked::read(path).map_err(|e| unread(path, e))? {
+            Some(text) => Self::from_xmp_str(&text)
+                .map(|state| (state, None))
+                .map_err(|e| Error::Load(format!("{}: {e}", path.display()))),
+            None => Ok(Self::inside_or_new(inside()?)),
+        }
     }
 
     /// The edit a photo keeps inside its own file (`inside`: that XMP
@@ -224,6 +228,8 @@ impl DevelopState {
     /// from) instead of from whatever already exists at `path`. Use it when
     /// writing an edit to a different file, so the photo's own rating,
     /// keywords and history travel with it. `None` behaves like `save`.
+    /// A first `.xmp` is refused while a catalogue that may know its photo
+    /// can't be read: it would hide the edit there.
     pub fn save_merged(&self, path: &Path, base: Option<&str>) -> Result<(), Error> {
         let text = if has_extension(path, "json") {
             let mut s = serde_json::to_string_pretty(&self.to_json())
@@ -233,18 +239,17 @@ impl DevelopState {
         } else if has_extension(path, "xmp") {
             let history = self.history_for_sidecar();
             let snapshots = self.snapshots_for_sidecar();
-            let linked = || amb_presets::linked::get(path).and(amb_presets::linked::text(path));
+            // What a reader sees now: the file, or a Lightroom catalogue
+            // opened in place, whose metadata stays.
+            let now = || amb_presets::linked::read(path).map_err(|e| unread(path, e));
             let original = match base {
-                Some(base) => base.to_string(),
-                // A Lightroom catalogue opened in place: its metadata stays.
-                None if !path.exists() || amb_presets::linked::get(path).is_some() => {
-                    linked().unwrap_or_default()
+                Some(base) => {
+                    if !path.exists() {
+                        now()?;
+                    }
+                    base.to_string()
                 }
-                None => match std::fs::read_to_string(path) {
-                    Ok(existing) => existing,
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-                    Err(e) => return Err(Error::Io(format!("{}: {e}", path.display()))),
-                },
+                None => now()?.unwrap_or_default(),
             };
             let stored = sidecar::Stored {
                 history: history.as_deref(),
@@ -259,6 +264,13 @@ impl DevelopState {
         };
         sidecar::write_atomic(path, &text)
     }
+}
+
+/// The error for a sidecar that can't be read, or in its own words for a
+/// linked catalogue that can't.
+fn unread(path: &Path, e: std::io::Error) -> Error {
+    let why = amb_presets::linked::unknown(&e);
+    Error::Io(why.unwrap_or_else(|| format!("{}: {e}", path.display())))
 }
 
 fn has_extension(path: &Path, ext: &str) -> bool {

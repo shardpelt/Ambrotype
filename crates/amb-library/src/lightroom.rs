@@ -12,6 +12,11 @@
 //! catalogue's back. The catalogue is read again when its file changes
 //! (looked at no more than every two seconds), and never written.
 //!
+//! A catalogue that can't be read now (its drive is away) may hold an edit
+//! that a photo's first sidecar would hide. So [`Catalogues::lookup`] is an
+//! error for each photo in the folders it had photos in when last read,
+//! kept in `lightroom-folders.json` beside the list.
+//!
 //! The list is the user's, beside the library folders:
 //!
 //! ```json
@@ -21,7 +26,7 @@
 //! Virtual copies aren't shown in place (they are files of ours, so they
 //! need From Lightroom…), and smart collections are only named.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -35,6 +40,10 @@ struct File {
     format: String,
     catalogues: Vec<PathBuf>,
 }
+
+/// Beside the list: each catalogue and the folders its photos were in when
+/// last read.
+const FOLDERS_FILE: &str = "lightroom-folders.json";
 
 /// Where the editor keeps the list: its config folder.
 pub fn default_path() -> Option<PathBuf> {
@@ -111,7 +120,8 @@ pub struct Opened {
     /// The catalogue file's modified time (nanoseconds) when read.
     #[serde(skip)]
     modified: i64,
-    /// Each photo's record (without its texts, which are read from the
+    /// Each photo's record, also one whose file wasn't there (its drive may
+    /// come back before the catalogue is read again) (without its texts, which are read from the
     /// catalogue when asked for) and the time (nanoseconds) the catalogue's
     /// copy is from, by its sidecar's path: the photo's own `touchTime`, or
     /// the catalogue file's when it has none.
@@ -137,6 +147,60 @@ impl Opened {
         self.sidecars
             .get(self.resolved.get(place).map_or(place, PathBuf::as_path))
     }
+
+    /// The photo's two texts ([`crate::lrcat::photo_rows`]), or why they
+    /// can't be read now.
+    fn rows(&self, photo: &crate::lrcat::Photo) -> Result<Rows, String> {
+        match &self.db {
+            Some(db) => db.rows(photo),
+            None => read_rows(&crate::lrcat::open_db(&self.catalogue)?, photo),
+        }
+    }
+
+    /// The folders its photos are in, as written and resolved, without those
+    /// below another.
+    fn top_folders(&self) -> Vec<PathBuf> {
+        let all: BTreeSet<&Path> = (self.sidecars.keys())
+            .chain(self.resolved.keys())
+            .filter_map(|sidecar| sidecar.parent())
+            .collect();
+        // A folder sorts right before what is below it.
+        let mut top: Vec<PathBuf> = Vec::new();
+        for folder in all {
+            if !top.last().is_some_and(|t| folder.starts_with(t)) {
+                top.push(folder.to_path_buf());
+            }
+        }
+        top
+    }
+}
+
+/// A photo's XMP and its develop settings in the catalogue.
+type Rows = (Option<String>, Option<String>);
+
+/// [`crate::lrcat::photo_rows`], with an error when the catalogue no longer
+/// gives a row the photo had: without it the text would lack that part.
+fn read_rows(db: &rusqlite::Connection, photo: &crate::lrcat::Photo) -> Result<Rows, String> {
+    let rows = crate::lrcat::photo_rows(db, photo);
+    let lacks = (photo.xmp_row.is_some() && rows.0.is_none())
+        || (photo.develop_row.is_some() && rows.1.is_none());
+    if lacks && !crate::lrcat::rows_there(db, photo) {
+        return Err("it was changed just now, or is damaged".into());
+    }
+    Ok(rows)
+}
+
+/// What the person is told when `catalogue` can't be read and may have a
+/// photo's edit.
+fn away(catalogue: &Path, why: &str) -> String {
+    let name = catalogue.display().to_string();
+    let why = why
+        .strip_prefix(name.as_str())
+        .and_then(|w| w.strip_prefix(": "))
+        .unwrap_or(why);
+    format!(
+        "Lightroom's edit of this photo may be in {name}, which can't be read now ({why}). Connect its drive, or stop showing the catalogue in Ambrotype."
+    )
 }
 
 /// The sidecars that have another path once their folder is resolved, by
@@ -189,19 +253,19 @@ impl Db {
 
     /// The photo's two texts, from a connection that matches the files now.
     /// Only the rows are read under the mutex; the caller builds the text.
-    fn rows(&self, photo: &crate::lrcat::Photo) -> Option<(Option<String>, Option<String>)> {
+    fn rows(&self, photo: &crate::lrcat::Photo) -> Result<Rows, String> {
         let now = stamp(&self.catalogue);
         let mut g = self.conn.lock().unwrap_or_else(|e| e.into_inner());
         if g.1 != now {
             drop(g);
             // Opened outside the mutex; reads meanwhile wait only for the swap.
-            let fresh = crate::lrcat::open_db(&self.catalogue).ok()?;
+            let fresh = crate::lrcat::open_db(&self.catalogue)?;
             g = self.conn.lock().unwrap_or_else(|e| e.into_inner());
             if g.1 != now {
                 *g = (fresh, now);
             }
         }
-        Some(crate::lrcat::photo_rows(&g.0, photo))
+        read_rows(&g.0, photo)
     }
 }
 
@@ -229,11 +293,11 @@ pub fn open(catalogue: &Path) -> Result<Opened, String> {
         }
         if p.action == "missing" {
             missing += 1;
-            continue;
-        }
-        photos += 1;
-        if let Some(dir) = p.photo.parent() {
-            *folders.entry(dir.to_path_buf()).or_default() += 1;
+        } else {
+            photos += 1;
+            if let Some(dir) = p.photo.parent() {
+                *folders.entry(dir.to_path_buf()).or_default() += 1;
+            }
         }
         sidecars.insert(p.sidecar, (p.source, p.touched.unwrap_or(modified)));
     }
@@ -281,6 +345,9 @@ struct Kept {
     /// Another thread is reading it again; the old state is still served.
     reopening: bool,
     opened: Result<Arc<Opened>, String>,
+    /// [`Opened::top_folders`] when it was last read, also by an earlier run
+    /// ([`FOLDERS_FILE`]); `None` when that isn't known.
+    folders: Option<Vec<PathBuf>>,
 }
 
 /// Catalogues whose first read is running, and the wake-up for the threads
@@ -307,19 +374,27 @@ pub struct Catalogues {
     file: PathBuf,
     kept: Mutex<HashMap<PathBuf, Kept>>,
     look: Duration,
-    /// The list, as last read from `file`.
-    list: Mutex<(Option<Instant>, Vec<PathBuf>)>,
+    list: Mutex<Listed>,
 }
+
+/// When the list was last read from its file, and what it said or why it
+/// can't be read.
+type Listed = (Option<Instant>, Result<Vec<PathBuf>, String>);
 
 impl Catalogues {
     /// The catalogues listed in `file` (see [`default_path`]).
     pub fn new(file: PathBuf) -> Arc<Catalogues> {
-        Arc::new(Catalogues {
+        Arc::new(Catalogues::looking(file, LOOK))
+    }
+
+    /// [`new`](Self::new), looking at the catalogues' files every `look`.
+    fn looking(file: PathBuf, look: Duration) -> Catalogues {
+        Catalogues {
             file,
             kept: Mutex::new(HashMap::new()),
-            look: LOOK,
-            list: Mutex::new((None, Vec::new())),
-        })
+            look,
+            list: Mutex::new((None, Ok(Vec::new()))),
+        }
     }
 
     /// Open `catalogue` in place (it must be one Lightroom can read).
@@ -333,21 +408,16 @@ impl Catalogues {
             save(&self.file, &list)?;
             self.changed();
         }
-        self.kept.lock().unwrap_or_else(|e| e.into_inner()).insert(
-            catalogue,
-            Kept {
-                looked: Instant::now(),
-                wait: self.look,
-                reopening: false,
-                opened: Ok(opened.clone()),
-            },
-        );
+        self.keep(&catalogue, Ok(opened.clone()), self.look);
         Ok(opened)
     }
 
     /// Stop showing `catalogue`; its photos' sidecars stay as they are.
     pub fn remove(&self, catalogue: &Path) -> Result<(), String> {
-        let full = crate::lrcat::full_path(catalogue).unwrap_or_else(|_| catalogue.to_path_buf());
+        // One that is away has no full path to look up.
+        let full = crate::lrcat::full_path(catalogue)
+            .or_else(|_| std::path::absolute(catalogue))
+            .unwrap_or_else(|_| catalogue.to_path_buf());
         let mut list = load(&self.file)?;
         list.retain(|c| c != catalogue && *c != full);
         save(&self.file, &list)?;
@@ -355,14 +425,84 @@ impl Catalogues {
         let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
         kept.remove(catalogue);
         kept.remove(&full);
+        drop(kept);
+        for c in [catalogue, &full] {
+            self.remember(c, None);
+        }
         Ok(())
     }
 
-    /// The catalogues listed (the file read again now and then).
+    /// Keep what a read of `catalogue` gave, and the folders it had photos in.
+    fn keep(&self, catalogue: &Path, opened: Result<Arc<Opened>, String>, wait: Duration) {
+        let folders = match &opened {
+            Ok(o) => {
+                let folders = o.top_folders();
+                self.remember(catalogue, Some(&folders));
+                Some(folders)
+            }
+            Err(_) => {
+                let kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+                let before = kept.get(catalogue).and_then(|k| k.folders.clone());
+                drop(kept);
+                before.or_else(|| self.folders_on_file().remove(catalogue))
+            }
+        };
+        self.kept.lock().unwrap_or_else(|e| e.into_inner()).insert(
+            catalogue.to_path_buf(),
+            Kept {
+                looked: Instant::now(),
+                wait,
+                reopening: false,
+                opened,
+                folders,
+            },
+        );
+    }
+
+    /// Each catalogue's folders in [`FOLDERS_FILE`]. A file that can't be
+    /// read gives none: any photo may then be in a catalogue that is away,
+    /// and the next catalogue read writes the file anew.
+    fn folders_on_file(&self) -> BTreeMap<PathBuf, Vec<PathBuf>> {
+        amb_presets::files::read_existing(&self.file.with_file_name(FOLDERS_FILE))
+            .ok()
+            .flatten()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    /// Write `catalogue`'s folders (`None`: it is no longer listed) to
+    /// [`FOLDERS_FILE`] when they changed.
+    fn remember(&self, catalogue: &Path, folders: Option<&[PathBuf]>) {
+        // Two catalogues read at once: the second adds to the first's file.
+        static TURN: Mutex<()> = Mutex::new(());
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let mut all = self.folders_on_file();
+        if all.get(catalogue).map(Vec::as_slice) == folders {
+            return;
+        }
+        match folders {
+            Some(f) => all.insert(catalogue.to_path_buf(), f.to_vec()),
+            None => all.remove(catalogue),
+        };
+        // A failed write only means more photos are refused while the
+        // catalogue is away.
+        if let Ok(text) = serde_json::to_vec_pretty(&all) {
+            let _ =
+                amb_presets::files::write_atomic(&self.file.with_file_name(FOLDERS_FILE), &text);
+        }
+    }
+
+    /// The catalogues listed (the file read again now and then); none while
+    /// the list can't be read.
     pub fn listed(&self) -> Vec<PathBuf> {
+        self.list().unwrap_or_default()
+    }
+
+    /// [`listed`](Self::listed), or why the list can't be read.
+    fn list(&self) -> Result<Vec<PathBuf>, String> {
         let mut list = self.list.lock().unwrap_or_else(|e| e.into_inner());
         if list.0.is_none_or(|t| t.elapsed() >= LOOK) {
-            *list = (Some(Instant::now()), load(&self.file).unwrap_or_default());
+            *list = (Some(Instant::now()), load(&self.file));
         }
         list.1.clone()
     }
@@ -417,41 +557,61 @@ impl Catalogues {
         }
         let started = Instant::now();
         let opened = open(catalogue).map(Arc::new);
-        self.kept.lock().unwrap_or_else(|e| e.into_inner()).insert(
-            catalogue.to_path_buf(),
-            Kept {
-                looked: Instant::now(),
-                wait: self.look.max(started.elapsed()),
-                reopening: false,
-                opened: opened.clone(),
-            },
-        );
+        self.keep(catalogue, opened.clone(), self.look.max(started.elapsed()));
         drop(first);
         opened
     }
 
     /// What the catalogues know of the photo whose sidecar is `sidecar`,
     /// however its path is written: as given, else with it resolved (a
-    /// relative path, a link to the folder).
-    pub fn lookup(&self, sidecar: &Path) -> Option<amb_presets::linked::Linked> {
-        let opened: Vec<Arc<Opened>> = self.all().into_iter().filter_map(|(_, o)| o.ok()).collect();
-        if opened.is_empty() {
-            return None;
+    /// relative path, a link to the folder). An error when none of them
+    /// knows it and one that can't be read now may, or when the list can't
+    /// be read.
+    pub fn lookup(&self, sidecar: &Path) -> Result<Option<amb_presets::linked::Linked>, String> {
+        let list = self.list()?;
+        if list.is_empty()
+            || sidecar
+                .extension()
+                .is_none_or(|e| !e.eq_ignore_ascii_case("xmp"))
+        {
+            return Ok(None);
         }
-        let given = opened
-            .iter()
-            .find_map(|o| Some((o, o.sidecars.get(sidecar)?)));
-        let (o, (photo, modified)) = given.or_else(|| {
-            let place = crate::files::place(sidecar);
-            opened.iter().find_map(|o| Some((o, o.at_place(&place)?)))
-        })?;
-        let rows = match &o.db {
-            Some(db) => db.rows(photo)?,
-            None => crate::lrcat::photo_rows(&crate::lrcat::open_db(&o.catalogue).ok()?, photo),
-        };
-        Some(amb_presets::linked::Linked {
-            xmp: crate::lrcat::photo_text_of(photo, &rows).0,
-            modified: *modified,
+        let read: Vec<_> = list.iter().map(|c| (c, self.get(c))).collect();
+        let opened = || read.iter().filter_map(|(_, o)| o.as_ref().ok());
+        let given = opened().find_map(|o| Some((o, o.sidecars.get(sidecar)?)));
+        let mut place = PathBuf::new();
+        let found = given.or_else(|| {
+            place = crate::files::place(sidecar);
+            opened().find_map(|o| Some((o, o.at_place(&place)?)))
+        });
+        if let Some((o, (photo, modified))) = found {
+            let rows = o.rows(photo).map_err(|why| away(&o.catalogue, &why))?;
+            return Ok(Some(amb_presets::linked::Linked {
+                xmp: crate::lrcat::photo_text_of(photo, &rows).0,
+                modified: *modified,
+            }));
+        }
+        for (catalogue, opened) in &read {
+            if let Err(why) = opened {
+                // A virtual copy is a file of ours: no catalogue has it.
+                if self.may_know(catalogue, [sidecar, &place])
+                    && amb_engine::virtual_copy_of(sidecar).is_none()
+                {
+                    return Err(away(catalogue, why));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether one of `sidecars` is in or below a folder `catalogue` had
+    /// photos in when last read; any may be when that isn't known.
+    fn may_know(&self, catalogue: &Path, sidecars: [&Path; 2]) -> bool {
+        let kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        let folders = kept.get(catalogue).and_then(|k| k.folders.as_ref());
+        folders.is_none_or(|f| {
+            f.iter()
+                .any(|folder| sidecars.iter().any(|s| s.starts_with(folder)))
         })
     }
 
@@ -507,7 +667,7 @@ mod tests {
         let t = Instant::now();
         for id in 2..=5001 {
             let sidecar = amb_engine::sidecar_path(&folder.join(format!("p{id}.dng")));
-            assert!(list.lookup(&sidecar).is_some());
+            assert!(list.lookup(&sidecar).unwrap().is_some());
         }
         let each = t.elapsed() / 5000;
         eprintln!("lookup: {each:?} each");
@@ -536,7 +696,7 @@ mod tests {
             .collect();
         let t = Instant::now();
         for s in &sidecars {
-            assert!(list.lookup(s).is_none());
+            assert!(list.lookup(s).unwrap().is_none());
         }
         eprintln!("100,000 lookups: {:?}", t.elapsed());
         let _ = std::fs::remove_dir_all(&dir);
@@ -554,12 +714,10 @@ mod tests {
         // Its full path, as `add` keeps it (macOS's temp folder is a link).
         let catalog = crate::lrcat::tests::catalogue(&dir, &photos);
         let catalog = crate::lrcat::full_path(&catalog).unwrap();
-        let list = Arc::new(Catalogues {
-            file: dir.join("lightroom-catalogues.json"),
-            kept: Mutex::new(HashMap::new()),
-            look: Duration::from_millis(50),
-            list: Mutex::new((None, Vec::new())),
-        });
+        let list = Arc::new(Catalogues::looking(
+            dir.join("lightroom-catalogues.json"),
+            Duration::from_millis(50),
+        ));
         let first = list.add(&catalog).unwrap();
         let opens = || {
             let h = slow::HOOKS.lock().unwrap();
@@ -703,9 +861,17 @@ mod tests {
             .collect();
         let relative = amb_engine::sidecar_path(&up.join(below));
         if relative.parent().is_some_and(Path::is_dir) {
-            assert!(list.lookup(&relative).is_some(), "{}", relative.display());
+            assert!(
+                list.lookup(&relative).unwrap().is_some(),
+                "{}",
+                relative.display()
+            );
         }
-        assert!(list.lookup(&relative.with_file_name("b.xmp")).is_none());
+        assert!(
+            list.lookup(&relative.with_file_name("b.xmp"))
+                .unwrap()
+                .is_none()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -718,8 +884,8 @@ mod tests {
         let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
         list.add(&catalog).unwrap();
         std::os::unix::fs::symlink(dir.join("photos"), dir.join("link")).unwrap();
-        assert!(list.lookup(&dir.join("link/2024/a.xmp")).is_some());
-        assert!(list.lookup(&dir.join("link/2024/b.xmp")).is_none());
+        assert!(list.lookup(&dir.join("link/2024/a.xmp")).unwrap().is_some());
+        assert!(list.lookup(&dir.join("link/2024/b.xmp")).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -738,8 +904,157 @@ mod tests {
         drop(db);
         let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
         assert_eq!(list.add(&catalog).unwrap().photos, 1);
-        assert!(list.lookup(&dir.join("link/2024/a.xmp")).is_some());
-        assert!(list.lookup(&amb_engine::sidecar_path(&photo)).is_some());
+        assert!(list.lookup(&dir.join("link/2024/a.xmp")).unwrap().is_some());
+        assert!(
+            list.lookup(&amb_engine::sidecar_path(&photo))
+                .unwrap()
+                .is_some()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Z1-214 (review 28): a catalogue whose drive is away was "Lightroom
+    /// knows nothing of this photo".
+    #[test]
+    fn a_catalogue_that_is_away_is_an_error_for_the_photos_in_its_folders() {
+        let (dir, photo) = one_photo("away");
+        std::fs::create_dir_all(dir.join("photos/2024/trip")).unwrap();
+        let (catalog, moved) = (dir.join("Away.lrcat"), dir.join("Elsewhere.lrcat"));
+        crate::lrcat::write_sample(&catalog, std::slice::from_ref(&photo)).unwrap();
+        let file = dir.join("lightroom-catalogues.json");
+        let list = Catalogues::looking(file.clone(), Duration::ZERO);
+        list.add(&catalog).unwrap();
+        let sidecar = amb_engine::sidecar_path(&photo);
+        assert!(list.lookup(&sidecar).unwrap().is_some());
+        // One that never read the catalogue (another run), and this one, but
+        // not on Windows: it can't move a file this one has open.
+        let mut lists = vec![Catalogues::looking(file.clone(), Duration::ZERO)];
+        lists.extend(cfg!(unix).then_some(list));
+        std::fs::rename(&catalog, &moved).unwrap();
+        for list in &lists {
+            let e = list.lookup(&sidecar).unwrap_err();
+            assert_eq!(
+                e,
+                format!(
+                    "Lightroom's edit of this photo may be in {}, which can't be read now (no such file). Connect its drive, or stop showing the catalogue in Ambrotype.",
+                    catalog.display()
+                )
+            );
+            // Another photo there, and one below.
+            assert!(list.lookup(&dir.join("photos/2024/b.xmp")).is_err());
+            assert!(list.lookup(&dir.join("photos/2024/trip/c.xmp")).is_err());
+            // Not in its folders, and a virtual copy (ours alone).
+            assert!(list.lookup(&dir.join("photos/d.xmp")).unwrap().is_none());
+            let copy = dir.join("photos/2024/a.copy-2.xmp");
+            assert!(list.lookup(&copy).unwrap().is_none());
+        }
+        // Read again: found, and once closed forgotten.
+        std::fs::rename(&moved, &catalog).unwrap();
+        assert!(lists[0].lookup(&sidecar).unwrap().is_some());
+        let folders = dir.join(FOLDERS_FILE);
+        assert!(std::fs::read_to_string(&folders).unwrap().contains("2024"));
+        lists[0].remove(&catalog).unwrap();
+        assert!(lists[0].lookup(&sidecar).unwrap().is_none());
+        assert_eq!(std::fs::read_to_string(&folders).unwrap(), "{}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_photo_in_another_catalogue_is_found_while_one_is_away() {
+        let (dir, photo) = one_photo("two");
+        let (away, here) = (dir.join("Away.lrcat"), dir.join("Here.lrcat"));
+        crate::lrcat::write_sample(&away, std::slice::from_ref(&photo)).unwrap();
+        crate::lrcat::write_sample(&here, std::slice::from_ref(&photo)).unwrap();
+        let file = dir.join("lightroom-catalogues.json");
+        let list = Catalogues::new(file.clone());
+        list.add(&away).unwrap();
+        list.add(&here).unwrap();
+        drop(list); // Windows can't remove a file that is open.
+        std::fs::remove_file(&away).unwrap();
+        let sidecar = amb_engine::sidecar_path(&photo);
+        let list = Catalogues::new(file.clone());
+        assert!(list.lookup(&sidecar).unwrap().is_some());
+        assert!(list.lookup(&dir.join("photos/d.xmp")).unwrap().is_none());
+        // Its folders not known (a list from before they were kept): any
+        // photo the other doesn't have may be in it.
+        std::fs::remove_file(dir.join(FOLDERS_FILE)).unwrap();
+        let fresh = Catalogues::new(file);
+        assert!(fresh.lookup(&sidecar).unwrap().is_some());
+        assert!(fresh.lookup(&dir.join("photos/d.xmp")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_photo_that_comes_back_after_its_catalogue_was_read_is_known() {
+        let (dir, photo) = one_photo("photo-back");
+        let catalog = dir.join("Back.lrcat");
+        crate::lrcat::write_sample(&catalog, std::slice::from_ref(&photo)).unwrap();
+        // The photos' drive is away while the catalogue is read.
+        std::fs::rename(dir.join("photos"), dir.join("unplugged")).unwrap();
+        let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+        let opened = list.add(&catalog).unwrap();
+        assert_eq!(
+            (opened.photos, opened.missing, opened.folders.len()),
+            (0, 1, 0)
+        );
+        std::fs::rename(dir.join("unplugged"), dir.join("photos")).unwrap();
+        let sidecar = amb_engine::sidecar_path(&photo);
+        assert!(list.lookup(&sidecar).unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_damaged_list_is_an_error_for_every_photo() {
+        let (dir, photo) = one_photo("bad-list");
+        let file = dir.join("lightroom-catalogues.json");
+        let sidecar = amb_engine::sidecar_path(&photo);
+        assert!(Catalogues::new(file.clone()).lookup(&sidecar).is_ok());
+        std::fs::write(&file, "{ not json").unwrap();
+        let e = Catalogues::new(file.clone()).lookup(&sidecar).unwrap_err();
+        assert!(e.contains(&file.display().to_string()), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Lightroom replaced the photo's settings row since the catalogue was
+    /// read: without them the text would be a rating and no edit.
+    #[test]
+    fn a_row_that_is_gone_is_an_error_not_a_photo_without_an_edit() {
+        let (dir, photo) = one_photo("row-gone");
+        let catalog = dir.join("Row.lrcat");
+        crate::lrcat::write_sample(&catalog, std::slice::from_ref(&photo)).unwrap();
+        let list = Catalogues::looking(
+            dir.join("lightroom-catalogues.json"),
+            Duration::from_secs(3600),
+        );
+        list.add(&catalog).unwrap();
+        let db = rusqlite::Connection::open(&catalog).unwrap();
+        db.execute(
+            "UPDATE Adobe_imageDevelopSettings SET id_local = id_local + 100",
+            [],
+        )
+        .unwrap();
+        drop(db);
+        assert!(list.lookup(&amb_engine::sidecar_path(&photo)).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn top_folders_leave_out_those_below_another() {
+        let (dir, photo) = one_photo("tops");
+        let below = dir.join("photos/2024/trip/b.dng");
+        let beside = dir.join("photos/2024-more/c.dng");
+        for p in [&below, &beside] {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b"x").unwrap();
+        }
+        let catalog = dir.join("Tops.lrcat");
+        crate::lrcat::write_sample(&catalog, &[photo, below, beside]).unwrap();
+        let mut found = open(&catalog).unwrap().top_folders();
+        found.retain(|f| f.starts_with(&dir));
+        assert_eq!(
+            found,
+            [dir.join("photos/2024"), dir.join("photos/2024-more")]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -796,6 +1111,7 @@ mod tests {
             let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
             list.add(catalog).unwrap();
             list.lookup(&sidecar)
+                .unwrap()
                 .expect("the photo is in the catalogue")
                 .modified
         };
@@ -826,17 +1142,16 @@ mod tests {
             .collect();
         let catalog = dir.join("Kept.lrcat");
         crate::lrcat::write_sample(&catalog, &files).unwrap();
-        let list = Catalogues {
-            file: dir.join("lightroom-catalogues.json"),
-            kept: Mutex::new(HashMap::new()),
-            look: Duration::from_secs(3600),
-            list: Mutex::new((None, Vec::new())),
-        };
+        let list = Catalogues::looking(
+            dir.join("lightroom-catalogues.json"),
+            Duration::from_secs(3600),
+        );
         list.add(&catalog).unwrap();
         let sidecar =
             |i: usize| amb_engine::sidecar_path(&crate::lrcat::full_path(&files[i]).unwrap());
         assert!(
             list.lookup(&sidecar(0))
+                .unwrap()
                 .unwrap()
                 .xmp
                 .contains("Exposure2012")
@@ -854,6 +1169,7 @@ mod tests {
             .filter(|&i| {
                 !list
                     .lookup(&sidecar(i))
+                    .unwrap()
                     .is_some_and(|l| l.xmp.contains("Exposure2012"))
             })
             .count();

@@ -282,9 +282,13 @@ fn main() {
             use tauri::Emitter;
             // A way back that works whatever the custom interface does.
             if event.id().as_ref() == "builtin" {
-                let state = app.state::<AppState>();
-                let _ = state.change_prefs(|p| p.interface = None);
-                let _ = commands::settings::show_interface(app, None);
+                // Not here on the UI thread: it takes the photo's lock.
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    let state = app.state::<AppState>();
+                    let _ = state.change_prefs(|p| p.interface = None);
+                    let _ = commands::settings::show_interface(&app, None);
+                });
                 return;
             }
             if event.id().as_ref() == commands::menu::QUIT_ID {

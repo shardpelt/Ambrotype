@@ -74,19 +74,27 @@ impl Session {
         }
         self.edit_unknown = false;
         let changes = self.state.adopt(settings, "Changed outside Ambrotype");
-        // Ours made since the last save stay (still unsaved) unless theirs
-        // has one of that name; the rest are theirs as they are.
-        let mine: Vec<_> = self
-            .state
-            .snapshots()
-            .iter()
-            .filter(|m| !self.saved_snapshots.contains(m))
-            .filter(|m| !theirs.snapshots().iter().any(|t| t.name == m.name))
-            .cloned()
-            .collect();
+        // Theirs, but for those deleted or changed here since the last save;
+        // then ours made since (still unsaved), with a number when theirs has
+        // another of that name.
+        let (ours, before) = (self.state.snapshots(), &self.saved_snapshots);
+        let mut all = theirs.snapshots().to_vec();
+        all.retain(|t| ours.contains(t) || !before.contains(t));
+        for mine in ours.iter().filter(|m| !before.contains(m)) {
+            if all.contains(mine) {
+                continue;
+            }
+            let mut mine = mine.clone();
+            let name = mine.name.clone();
+            let mut n = 2;
+            while all.iter().any(|s| s.name == mine.name) {
+                mine.name = format!("{name} {n}");
+                n += 1;
+            }
+            all.push(mine);
+        }
         self.saved_snapshots = theirs.snapshots().to_vec();
-        self.state
-            .adopt_snapshots([theirs.snapshots(), &mine].concat());
+        self.state.adopt_snapshots(all);
         self.info = amb_protocol::sidecar::read_info(&text);
         self.base_xmp = Some(text);
         self.saved = theirs.settings().clone();

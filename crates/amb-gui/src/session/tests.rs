@@ -638,6 +638,31 @@ fn our_unsaved_snapshot_survives_a_reload() {
     assert!(s.has_unsaved_edits(), "ours is not saved yet");
 }
 
+/// Z1-235 (review 29): a snapshot deleted here came back, and one of a name
+/// theirs has too was gone, without a word.
+#[test]
+fn a_reload_keeps_what_was_done_to_snapshots_here() {
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    let make = |name: &str| Command::SaveSnapshot { name: name.into() };
+    s.execute(&[exposure(0.5), make("A")], None).unwrap();
+    s.save_sidecar().unwrap();
+    other_writer(&path, &[exposure(0.7), snapshot_b()]);
+    let delete = Command::DeleteSnapshot { name: "A".into() };
+    s.execute(&[delete, exposure(0.9), make("B")], None)
+        .unwrap();
+    s.reload_sidecar().unwrap();
+    let names = |s: &Session| -> Vec<_> {
+        let all = s.state.snapshots().iter();
+        all.map(|x| (x.name.clone(), x.settings["Exposure2012"].clone()))
+            .collect()
+    };
+    let both = [("B", 0.7), ("B 2", 0.9)].map(|(n, v)| (n.to_string(), Value::Number(v)));
+    assert_eq!(names(&s), both);
+    s.save_sidecar().unwrap();
+    assert_eq!(names(&Session::open(&path).unwrap()), both);
+}
+
 #[test]
 fn a_reload_of_only_their_snapshot_leaves_nothing_unsaved() {
     let path = synthetic("ramp");

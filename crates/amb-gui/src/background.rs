@@ -188,6 +188,21 @@ fn fill_pool() -> Option<&'static rayon::ThreadPool> {
         .as_ref()
 }
 
+/// The size of `path`'s thumbnail from `make`. When that fails, by an error
+/// or a panic, the photo goes into [`FAILED`].
+fn make_once<E>(path: &Path, make: impl FnOnce() -> Result<Vec<u8>, E>) -> u64 {
+    let mut made = None;
+    survives(&format!("thumbnail of {}", path.display()), || {
+        made = make().ok().map(|jpeg| jpeg.len() as u64);
+    });
+    if made.is_none() {
+        locked(&FAILED)
+            .get_or_insert_with(HashSet::new)
+            .insert(path.to_path_buf());
+    }
+    made.unwrap_or(0)
+}
+
 /// Make the missing thumbnails of the catalogue's photos, newest first,
 /// until the cache is nearly full or `wanted` says the setting went off.
 /// A pass is skipped when the catalogue hasn't changed since the last full one.
@@ -212,16 +227,9 @@ fn prefetch(cache: &Path, wanted: impl Fn() -> bool) {
         if !has_room(used, folder::THUMB_CACHE_BYTES) {
             break;
         }
-        survives(&format!("thumbnail of {}", path.display()), || {
+        used += make_once(&path, || {
             let make = || folder::thumbnail(&path, folder::THUMB_EDGE, Some(cache));
-            match fill_pool().map_or_else(make, |pool| pool.install(make)) {
-                Ok(jpeg) => used += jpeg.len() as u64,
-                Err(_) => {
-                    locked(&FAILED)
-                        .get_or_insert_with(HashSet::new)
-                        .insert(path.clone());
-                }
-            }
+            fill_pool().map_or_else(make, |pool| pool.install(make))
         });
         std::thread::sleep(Duration::from_millis(PREFETCH_PAUSE_MS));
     }
@@ -291,6 +299,18 @@ mod tests {
         assert!(!ok);
         assert!(!indexing());
         drop(try_claim().expect("free again"));
+    }
+
+    #[test]
+    fn a_photo_whose_thumbnail_panics_is_not_tried_again() {
+        let [good, bad, worse] = ["good", "bad", "worse"].map(|n| PathBuf::from(n).join("x.dng"));
+        assert_eq!(make_once(&good, || Ok::<_, ()>(vec![0; 7])), 7);
+        assert_eq!(make_once(&bad, || Err(())), 0);
+        let trips = || -> Result<Vec<u8>, ()> { panic!("a decoder trips") };
+        assert_eq!(make_once(&worse, trips), 0);
+        let failed = locked(&FAILED).clone().unwrap_or_default();
+        assert!(!failed.contains(&good));
+        assert!(failed.contains(&bad) && failed.contains(&worse));
     }
 
     #[test]

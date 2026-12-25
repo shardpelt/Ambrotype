@@ -475,6 +475,14 @@ fn one(job: &Job, batch: &Batch, export: &ExportSettings, render: &Render) -> Ou
         return Outcome::Skipped;
     }
     let (out, over) = batch.place(job);
+    // Its own file under another name: its first one was someone else's.
+    let own = Job {
+        out: out.clone(),
+        ..job.clone()
+    };
+    if batch.skip_existing && over && up_to_date(&own) {
+        return Outcome::Skipped;
+    }
     let Some(dir) = out.parent() else {
         return Outcome::Failed("no folder to write in".into());
     };

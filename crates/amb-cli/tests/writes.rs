@@ -125,3 +125,23 @@ fn an_export_carries_the_photos_credit_as_metadata_says() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn skip_existing_skips_a_photo_noted_under_another_name() {
+    let dir = temp("skip");
+    std::fs::create_dir_all(dir.join("in")).unwrap();
+    std::fs::create_dir_all(dir.join("out")).unwrap();
+    dng(&dir.join("in/a.dng"));
+    std::fs::write(dir.join("out/a.jpg"), "a stranger's").unwrap();
+    let run = || {
+        amb(
+            &dir,
+            &["render", "in", "--out-dir", "out", "--skip-existing"],
+        )
+    };
+    assert!(run().status.success());
+    let again = run();
+    assert!(said(&again).contains("1 skipped"), "{}", said(&again));
+    assert!(!dir.join("out/a-3.jpg").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

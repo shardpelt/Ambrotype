@@ -272,16 +272,25 @@ impl Job<'_> {
         let load = || amb_library::edit::load(photo).map_err(|e| e.to_string());
         let Some(noted) = noted else {
             // The photo itself isn't read for this: only a sidecar.
-            let edit = amb_engine::sidecar_stamp(photo).and_then(|_| load().ok());
-            let hash = edit.map(|e| self.before(photo, &e.state));
+            let edit = amb_engine::sidecar_stamp(photo).map(|_| load());
+            let hash = edit.transpose()?.map(|e| self.before(photo, &e.state));
             *noted = Some(Edit { hash, file });
             return Ok(true);
         };
         if noted.file.is_some() && noted.file == file {
             return Ok(true);
         }
-        let edit = load()?;
-        Ok(noted.hash == Some(self.before(photo, &edit.state)))
+        let edit = self.before(photo, &load()?.state);
+        if noted.hash.is_some() || amb_engine::sidecar_stamp(photo).is_none() {
+            return Ok(noted.hash == Some(edit));
+        }
+        // It had no sidecar when it was noted and has one now: a rating
+        // makes one too, so the edit in it is compared with the photo's own.
+        let own = match amb_library::edit::inside(photo).map_err(|e| e.to_string())? {
+            Some(xmp) => DevelopState::from_xmp_str(&xmp).map_err(|e| e.to_string())?,
+            None => DevelopState::new(),
+        };
+        Ok(edit == hash(own.settings()))
     }
 
     /// Convert one photo to `out`: whether the camera's own JPEG was used,
@@ -745,12 +754,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_marker_from_before_skips_every_photo() {
-        let (dir, shots) = photos("oldmarker", &["a.dng", "b.dng"]);
-        set_exposure(&shots[0], 0.5);
-        let out = dir.join("out");
-        assert_eq!(counts(&shots, &Look::Auto, 90, &out), (2, 0));
+    /// Make `out`'s marker as the version before wrote it: no edits noted.
+    fn drop_notes(out: &Path) {
         let marker = out.join(crate::export_marker::MARKER);
         let mut noted: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&marker).unwrap()).unwrap();
@@ -758,6 +763,43 @@ mod tests {
             made.as_object_mut().unwrap().remove("edit");
         }
         std::fs::write(&marker, noted.to_string()).unwrap();
+    }
+
+    /// Review 25: a rating is not an edit, in a folder from before too.
+    #[test]
+    fn a_rating_after_a_marker_from_before_makes_no_second_file() {
+        let (dir, shots) = photos("oldrated", &["a.dng", "b.dng", "c.dng"]);
+        // c keeps an edit inside.
+        let mut state = DevelopState::new();
+        state.execute(&exposure_to(0.5)).unwrap();
+        let xmp = state.to_xmp();
+        let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+        let opts = amb_testkit::dng::DngOptions {
+            xmp: Some(&xmp),
+            ..Default::default()
+        };
+        amb_testkit::dng::write(&shots[2], &img, &opts).unwrap();
+        let out = dir.join("out");
+        assert_eq!(counts(&shots, &Look::Camera, 90, &out), (3, 0));
+        drop_notes(&out);
+        assert_eq!(counts(&shots, &Look::Camera, 90, &out), (0, 3));
+        for i in [0, 2] {
+            amb_library::info::update_info(&shots[i], |info| info.rating = Some(4)).unwrap();
+        }
+        assert_eq!(counts(&shots, &Look::Camera, 90, &out), (0, 3));
+        // An edit still counts.
+        set_exposure(&shots[1], 0.5);
+        set_exposure(&shots[2], 1.5);
+        assert_eq!(counts(&shots, &Look::Camera, 90, &out), (2, 1));
+    }
+
+    #[test]
+    fn a_marker_from_before_skips_every_photo() {
+        let (dir, shots) = photos("oldmarker", &["a.dng", "b.dng"]);
+        set_exposure(&shots[0], 0.5);
+        let out = dir.join("out");
+        assert_eq!(counts(&shots, &Look::Auto, 90, &out), (2, 0));
+        drop_notes(&out);
         set_exposure(&shots[0], 1.5);
         assert_eq!(counts(&shots, &Look::Auto, 90, &out), (0, 2));
     }
@@ -842,13 +884,7 @@ mod tests {
         set_exposure(&shots[0], 0.5);
         let out = dir.join("out");
         assert_eq!(counts(&shots, &Look::Camera, 90, &out), (2, 0));
-        let marker = out.join(crate::export_marker::MARKER);
-        let mut old: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&marker).unwrap()).unwrap();
-        for made in old["files"].as_object_mut().unwrap().values_mut() {
-            made.as_object_mut().unwrap().remove("edit");
-        }
-        std::fs::write(&marker, old.to_string()).unwrap();
+        drop_notes(&out);
         assert_eq!(counts(&shots, &Look::Camera, 90, &out), (0, 2));
         set_exposure(&shots[0], 1.5);
         assert_eq!(counts(&shots, &Look::Camera, 90, &out), (1, 1));
@@ -924,6 +960,18 @@ mod tests {
         assert!(done.errors[0].contains("a.xmp"), "{:?}", done.errors);
         // Converted before, then unreadable: not "already there".
         std::fs::write(dir.join("b.xmp"), [0xff, 0xfe]).unwrap();
+        let done = convert(
+            &shots,
+            &Look::Camera,
+            &jpeg(90),
+            &out,
+            true,
+            None,
+            &|_, _| {},
+        );
+        assert_eq!((done.skipped, done.errors.len()), (0, 2));
+        // The same in a folder from the version before.
+        drop_notes(&out);
         let done = convert(
             &shots,
             &Look::Camera,

@@ -57,7 +57,11 @@ pub(crate) fn photos(args: &[&str]) -> Result<Vec<PathBuf>, String> {
 }
 
 pub(crate) fn open_catalog(options: &Options) -> Result<Catalog, String> {
-    open_catalog_at(&catalog_path(options)?)
+    let path = catalog_path(options)?;
+    if options.contains_key("--dry-run") {
+        return Catalog::open_copy(&path);
+    }
+    open_catalog_at(&path)
 }
 
 /// `--catalog FILE`, or the editor's own catalogue.

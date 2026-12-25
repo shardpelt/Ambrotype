@@ -138,7 +138,11 @@ fn main() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             "--json" => json = true,
-            "--dry-run" => dry_run = true,
+            "--dry-run" => {
+                dry_run = true;
+                // For what only takes the options (`organise::open_catalog`).
+                options.insert("--dry-run", "true");
+            }
             "--brief" => brief = true,
             "--progressive" | "--enlarge" | "--slides" | "--force" | "--no-subfolders"
             | "--no-align" | "--no-crop" | "--no-lens" | "--apply" | "--ai-ok" | "--tone"

@@ -342,6 +342,8 @@ pub fn names_at(lat: f64, lon: f64) -> Result<PlaceNames, String> {
 pub struct NamesOptions {
     /// Look up photos that already have a City or Country too.
     pub replace: bool,
+    /// Only say which photos would be looked up: nothing is asked or written.
+    pub dry_run: bool,
 }
 
 /// What adding names did.
@@ -353,6 +355,9 @@ pub struct NamesReport {
     /// Had a City or Country, and `replace` wasn't asked for.
     pub skipped_named: usize,
     pub failed: Vec<(PathBuf, String)>,
+    /// With `dry_run`, the photos that would be looked up.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub planned: Vec<PathBuf>,
 }
 
 /// Write the city, state, country and country code of each photo's place
@@ -402,6 +407,10 @@ fn add_names_with(
         };
         if !opts.replace && (r.info.city.is_some() || r.info.country.is_some()) {
             report.skipped_named += 1;
+            continue;
+        }
+        if opts.dry_run {
+            report.planned.push(path.clone());
             continue;
         }
         let near = known.iter().find(|(k, _)| {
@@ -626,7 +635,10 @@ mod tests {
         assert!(!p("c.xmp").exists() && !p("d.xmp").exists());
         // With replace, the named photo is looked up too; failures are listed.
         let mut fail = |_: f64, _: f64| Err("offline".to_string());
-        let again = NamesOptions { replace: true };
+        let again = NamesOptions {
+            replace: true,
+            ..Default::default()
+        };
         let report = add_names_with(&paths[3..4], &again, &|_, _| {}, &record, &mut fail).unwrap();
         assert_eq!((report.named, report.failed.len()), (0, 1));
         std::fs::remove_dir_all(&dir).ok();

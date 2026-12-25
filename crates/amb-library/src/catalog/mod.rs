@@ -29,6 +29,7 @@ use std::sync::Mutex;
 mod damage;
 mod prints;
 mod query;
+mod scratch;
 mod search;
 #[cfg(test)]
 mod tests;
@@ -202,6 +203,8 @@ pub struct Catalog {
     damaged: Option<PathBuf>,
     /// Counts the changes this process made to the photos' rows (see [`Catalog::changes`]).
     changes: std::sync::atomic::AtomicU64,
+    /// The folder of a throwaway copy ([`Catalog::open_copy`]), removed on drop.
+    scratch: Option<PathBuf>,
 }
 
 /// Where the editor keeps its catalogue.
@@ -339,6 +342,7 @@ impl Catalog {
             fts,
             damaged: None,
             changes: std::sync::atomic::AtomicU64::new(0),
+            scratch: None,
         })
     }
 

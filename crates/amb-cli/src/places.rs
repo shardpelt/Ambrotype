@@ -20,7 +20,7 @@ pub(crate) fn place(
         return guess_places(photos, options, dry_run, json);
     }
     if options.contains_key("--names") {
-        return place_names(&photos, options.contains_key("--replace"), json);
+        return place_names(&photos, options.contains_key("--replace"), dry_run, json);
     }
     let gpx = options
         .get("--gpx")
@@ -141,13 +141,13 @@ fn write_guesses(guesses: &[amb_library::places::Guess], write: bool) -> Vec<Str
 
 /// `amb place --names`: the city, state and country of each photo's place,
 /// from OpenStreetMap, written into its sidecar (see amb_library::places).
-fn place_names(photos: &[PathBuf], replace: bool, json: bool) -> Result<(), String> {
+fn place_names(photos: &[PathBuf], replace: bool, dry_run: bool, json: bool) -> Result<(), String> {
     let line = crate::progress::line(json, |done, total| {
         format!("Looking up names… {done} of {total}")
     });
     let report = amb_library::places::add_names(
         photos,
-        &amb_library::places::NamesOptions { replace },
+        &amb_library::places::NamesOptions { replace, dry_run },
         &line,
     )?;
     if json {
@@ -155,6 +155,18 @@ fn place_names(photos: &[PathBuf], replace: bool, json: bool) -> Result<(), Stri
     }
     for (path, why) in &report.failed {
         eprintln!("{}: {why}", path.display());
+    }
+    if dry_run {
+        for path in &report.planned {
+            println!("{}", path.display());
+        }
+        println!(
+            "Would look up names for {} · {} without a place · {} already named (--replace to redo)",
+            report.planned.len(),
+            report.skipped_no_place,
+            report.skipped_named,
+        );
+        return Ok(());
     }
     println!(
         "{} named · {} without a place · {} already named (--replace to redo) · {} failed",

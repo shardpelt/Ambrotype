@@ -58,12 +58,24 @@ pub fn refuse_own_outputs(
 }
 
 /// [`refuse_own_files`], and a named `out` that already exists is refused too:
-/// the caller chose the name, so it must not replace a file by surprise.
-pub(crate) fn check_named_output(sources: &[&Path], out: &Path) -> Result<(), String> {
+/// the caller chose the name, so it must not replace a file by surprise. So is
+/// an `out` whose sidecar is there (a dangling link counts) or is known to a
+/// Lightroom catalogue opened in place: it holds another photo's edit.
+pub fn check_named_output(sources: &[&Path], out: &Path) -> Result<(), String> {
     refuse_own_files(sources, out)?;
     if out.exists() {
         return Err(format!(
             "{} already exists; choose another name",
+            out.display()
+        ));
+    }
+    let sidecar = amb_engine::sidecar_path(out);
+    if sidecar.symlink_metadata().is_ok()
+        || !matches!(amb_presets::linked::read(&sidecar), Ok(None))
+    {
+        return Err(format!(
+            "{} holds another photo's edit, which {} would replace or take over; choose another name",
+            sidecar.display(),
             out.display()
         ));
     }

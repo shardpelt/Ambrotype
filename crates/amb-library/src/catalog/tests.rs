@@ -523,11 +523,11 @@ fn a_scan_finds_damage_inside_and_the_next_start_replaces_the_file() {
     });
     assert_eq!(folded.unwrap(), 0);
     drop(cat);
-    // Every page of the photos table zeroed; the file still opens.
+    // Every page that names a photo zeroed; the file still opens.
     let mut bytes = std::fs::read(&file).unwrap();
     let page = 4096;
     for p in bytes.chunks_mut(page).skip(1) {
-        if p.windows(8).any(|w| w == b"/photos/") {
+        if p.windows(4).any(|w| w == b".jpg") {
             p.fill(0);
         }
     }

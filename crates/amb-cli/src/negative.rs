@@ -281,11 +281,7 @@ pub(crate) fn negative_probe(
     let img = raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let orientation = img.metadata.orientation;
     let mut img = raw::downscale(&img, PROBE_EDGE);
-    let sidecar = amb_engine::sidecar_path(photo);
-    let edit = options
-        .get("--preset")
-        .map(|p| p.to_string())
-        .or_else(|| sidecar.is_file().then(|| sidecar.display().to_string()));
+    let edit = edit_or_preset(options, photo)?;
     let (develop, ..) = develop_settings(&mut img, edit.as_deref(), None, None, None, options)?;
     let stored = amb_export::geometry::stored_fraction(orientation, at[0], at[1]);
     let readout =

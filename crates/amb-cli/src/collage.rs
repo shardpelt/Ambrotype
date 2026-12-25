@@ -73,8 +73,7 @@ pub(crate) fn collage(
         let source = amb_engine::source_path(input);
         let mut img =
             amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
-        let sidecar = amb_engine::sidecar_path(input);
-        let own = sidecar.is_file().then(|| sidecar.display().to_string());
+        let own = edit_unless(false, input)?;
         let (settings, _, _) =
             develop_settings(&mut img, own.as_deref(), None, None, None, options)?;
         let developed = amb_engine::pipeline::render(&img, &settings);

@@ -507,3 +507,30 @@ fn calls_sent_before_stdin_closes_are_still_answered() {
     ids.sort();
     assert_eq!(ids, [1, 2, 3, 4, 5, 6]);
 }
+
+/// Z1-188: a sidecar whose drive is away is an error, not a preview or an
+/// export without the edit.
+#[cfg(unix)]
+#[test]
+fn a_sidecar_that_is_away_is_said() {
+    let dir = std::env::temp_dir().join(format!("amb-cli-mcp-away-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let photo = photo_in(&dir);
+    std::os::unix::fs::symlink(dir.join("drive/a.xmp"), dir.join("a.xmp")).unwrap();
+    let mut s = Server::start();
+    let out = dir.join("out.jpg");
+    for (tool, args) in [
+        ("render_preview", json!({ "photo": photo })),
+        ("photo_stats", json!({ "photo": photo })),
+        ("export_photo", json!({ "photo": photo, "out": out })),
+    ] {
+        let r = s.tool(tool, args);
+        assert_eq!(r["isError"], true, "{tool}: {r}");
+        assert!(text(&r).contains("can't be reached"), "{tool}: {r}");
+    }
+    assert!(!out.exists());
+    drop(s.child.stdin.take());
+    let _ = s.child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}

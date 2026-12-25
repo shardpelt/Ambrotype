@@ -556,16 +556,12 @@ fn amb_render(args: &[String]) -> Result<String, String> {
     }
 }
 
-/// `amb render`'s photo and edit (a preset, or the photo's own sidecar);
-/// the output file goes in at index 1.
+/// `amb render`'s photo and preset (without one it finds the photo's own
+/// edit); the output file goes in at index 1.
 fn render_args(p: &Path, preset: Option<&str>) -> Vec<String> {
     let mut a = vec![p.display().to_string()];
-    let sidecar = amb_engine::sidecar_path(p);
-    let edit = preset
-        .map(PathBuf::from)
-        .or_else(|| sidecar.is_file().then_some(sidecar));
-    if let Some(e) = edit {
-        a.extend(["--preset".into(), e.display().to_string()]);
+    if let Some(e) = preset {
+        a.extend(["--preset".into(), e.to_string()]);
     }
     a
 }

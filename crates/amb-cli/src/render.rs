@@ -63,7 +63,7 @@ fn own_edit(input: &Path) -> Option<String> {
 /// [`own_edit`] for a render, unless a preset is given: none must mean there
 /// is none, so a sidecar that can't be read (a link to a drive that is away)
 /// is an error, not a picture without the edit.
-fn edit_unless(preset: bool, input: &Path) -> Result<Option<String>, String> {
+pub(crate) fn edit_unless(preset: bool, input: &Path) -> Result<Option<String>, String> {
     if preset {
         return Ok(None);
     }
@@ -72,6 +72,18 @@ fn edit_unless(preset: bool, input: &Path) -> Result<Option<String>, String> {
         amb_ops::render::read_edit(input)?;
     }
     Ok(own)
+}
+
+/// The edit a reading command develops `input` with: `--preset`, else the
+/// photo's own ([`edit_unless`]).
+pub(crate) fn edit_or_preset(
+    options: &BTreeMap<&str, &str>,
+    input: &Path,
+) -> Result<Option<String>, String> {
+    match options.get("--preset") {
+        Some(p) => Ok(Some(p.to_string())),
+        None => edit_unless(false, input),
+    }
 }
 
 /// `amb_ops::output::refuse_own_files` for one photo.

@@ -251,3 +251,62 @@ fn a_render_with_a_sidecar_that_is_away_is_an_error_not_a_picture_without_the_ed
     );
     assert!(!work.dir.join("out.png").exists());
 }
+
+/// An edit of the exposure alone, as XMP.
+fn packet(exposure: f64) -> String {
+    let settings = std::collections::BTreeMap::from([(
+        "Exposure2012".to_string(),
+        amb_presets::Value::Number(exposure),
+    )]);
+    amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag)
+}
+
+/// Z1-188: what only reads a photo says so too, instead of developing it
+/// without its edit.
+#[cfg(unix)]
+#[test]
+fn commands_that_read_a_photo_say_when_its_sidecar_is_away() {
+    let work = Work::new("away-read");
+    std::os::unix::fs::symlink(work.dir.join("drive/a.xmp"), work.dir.join("a.xmp")).unwrap();
+    for args in [
+        &["stats", "a.dng"][..],
+        &["collage", "1", "a.dng", "--out", "c.jpg"],
+        &["negative", "probe", "a.dng", "--at", "0.5,0.5"],
+    ] {
+        let out = launch::amb()
+            .args(args)
+            .current_dir(&work.dir)
+            .output()
+            .expect("amb runs");
+        let why = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && why.contains("can't be reached"),
+            "{args:?}: {why}"
+        );
+    }
+    // A preset given is used instead, as `amb render` does.
+    std::fs::write(work.dir.join("p.xmp"), packet(1.0)).unwrap();
+    work.amb(&["stats", "a.dng", "--preset", "p.xmp"]);
+}
+
+#[test]
+fn stats_and_collage_use_the_edit_a_dng_keeps_inside() {
+    let work = Work::new("inside");
+    let xmp = packet(2.0);
+    let img = amb_testkit::patterns::generate("colorchecker").unwrap();
+    let opts = amb_testkit::dng::DngOptions {
+        xmp: Some(&xmp),
+        ..Default::default()
+    };
+    amb_testkit::dng::write(&work.dir.join("edited.dng"), &img, &opts).unwrap();
+    assert_ne!(
+        work.amb(&["stats", "a.dng"]),
+        work.amb(&["stats", "edited.dng"])
+    );
+    work.amb(&["collage", "1", "a.dng", "--out", "plain.png"]);
+    work.amb(&["collage", "1", "edited.dng", "--out", "edited.png"]);
+    assert!(
+        std::fs::read(work.dir.join("plain.png")).unwrap()
+            != std::fs::read(work.dir.join("edited.png")).unwrap()
+    );
+}

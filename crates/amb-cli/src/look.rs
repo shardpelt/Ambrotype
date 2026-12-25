@@ -13,11 +13,7 @@ pub(crate) fn stats(
     let source = amb_engine::source_path(input);
     let img = raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let mut img = raw::downscale(&img, 768);
-    let sidecar = amb_engine::sidecar_path(input);
-    let edit = options
-        .get("--preset")
-        .map(|p| p.to_string())
-        .or_else(|| sidecar.is_file().then(|| sidecar.display().to_string()));
+    let edit = edit_or_preset(options, input)?;
     let (develop, not_rendered, _) = develop_settings(
         &mut img,
         edit.as_deref(),

@@ -13,6 +13,8 @@ pub(crate) struct AppState {
     pub(crate) preset_dirs: Arc<Mutex<Vec<PathBuf>>>,
     /// The saved settings (settings.json), behind one lock: read them with [`AppState::prefs`], change them with [`AppState::change_prefs`].
     pub(crate) prefs: Mutex<Config>,
+    /// Held while the settings file is written (`save_config`).
+    pub(crate) saving: Mutex<()>,
     /// A photo given on the command line, handed to the UI once it asks.
     pub(crate) initial_path: Mutex<Option<String>>,
     /// Where `Config` is saved (the app's config folder), once known.

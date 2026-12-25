@@ -6,23 +6,99 @@ use crate::*;
 /// What the person is told when the settings file couldn't be read.
 pub(crate) const BAD_SETTINGS_NOTICE: &str = "Your settings file couldn't be read, so Ambrotype started with its default settings. The old file is kept as settings.json.bad.";
 
+/// Besides the first bad settings file, how many of the newest are kept.
+const NEWEST_BAD: usize = 3;
+
+/// Where a settings file that can't be read goes (`.bad`, then `.bad-2`, …),
+/// and the older copies to delete once it is there.
+fn bad_copy(path: &Path) -> (PathBuf, Vec<PathBuf>) {
+    let named = |end: String| {
+        let mut p = path.as_os_str().to_owned();
+        p.push(end);
+        PathBuf::from(p)
+    };
+    let first = named(".bad".into());
+    let prefix = format!(
+        "{}.bad-",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    );
+    let mut numbers: Vec<u64> = path
+        .parent()
+        .and_then(|d| std::fs::read_dir(d).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.strip_prefix(&prefix)?.parse().ok())
+        .collect();
+    numbers.sort_unstable_by(|a, b| b.cmp(a));
+    if numbers.is_empty() && !first.exists() {
+        return (first, Vec::new());
+    }
+    let next = numbers.first().map_or(2, |n| n.saturating_add(1));
+    let older = numbers
+        .into_iter()
+        .skip(NEWEST_BAD - 1)
+        .map(|n| named(format!(".bad-{n}")))
+        .collect();
+    (named(format!(".bad-{next}")), older)
+}
+
+/// How many of the bad shortcuts the notice names.
+const NAMED_SHORTCUTS: usize = 10;
+
 /// The saved settings at `path`, or the defaults. No file means defaults;
 /// a file that can't be read or parsed is moved to `<name>.bad` (so the next
 /// save can't overwrite it), and the notice to show comes back with defaults.
+/// A file that can't be moved either is never written over in this run.
 pub(crate) fn read_config(path: &Path) -> (Config, Option<String>) {
+    read_config_moving(path, |from, to| std::fs::rename(from, to))
+}
+
+/// [`read_config`] with the move to `.bad` given, so a test can fail it.
+fn read_config_moving(
+    path: &Path,
+    rename: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> (Config, Option<String>) {
     let parsed = amb_presets::files::read_existing(path)
         .map_err(|e| e.to_string())
         .and_then(|t| {
-            t.map(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+            t.map(|t| serde_json::from_str::<Config>(&t).map_err(|e| e.to_string()))
                 .transpose()
         });
     match parsed {
-        Ok(config) => (config.unwrap_or_default(), None),
+        Ok(config) => {
+            let config = config.unwrap_or_default();
+            let (_, bad) = keys::keep_good(&config.keybindings);
+            let notice = (!bad.is_empty()).then(|| {
+                let names = bad[..bad.len().min(NAMED_SHORTCUTS)].join(", ");
+                format!(
+                    "Some keyboard shortcuts in your settings file aren't allowed and were left out: {names}. The others are kept."
+                )
+            });
+            (config, notice)
+        }
         Err(_) => {
-            let mut bad = path.as_os_str().to_owned();
-            bad.push(".bad");
-            let _ = std::fs::rename(path, bad);
-            (Config::default(), Some(BAD_SETTINGS_NOTICE.into()))
+            let (bad, older) = bad_copy(path);
+            match rename(path, &bad) {
+                Ok(()) => {
+                    for old in older {
+                        let _ = std::fs::remove_file(old);
+                    }
+                    let name = bad.file_name().unwrap_or_default().to_string_lossy();
+                    let notice = BAD_SETTINGS_NOTICE.replace("settings.json.bad", &name);
+                    (Config::default(), Some(notice))
+                }
+                Err(e) => (
+                    Config {
+                        keep_file: true,
+                        ..Config::default()
+                    },
+                    Some(format!(
+                        "Your settings file couldn't be read, so Ambrotype started with its default settings. It couldn't be moved aside either ({e}), so it is left as it is and settings changed now aren't saved: {}",
+                        path.display()
+                    )),
+                ),
+            }
         }
     }
 }
@@ -39,9 +115,10 @@ pub(crate) fn apply_config(state: &AppState, mut config: Config) -> Option<PathB
             }
         }
     }
-    config.keybindings = keys::validate(&config.keybindings).unwrap_or_default();
-    config.interface = config.interface.filter(|d| interface::is_interface(d));
+    config.keybindings = keys::keep_good(&config.keybindings).0;
+    // A folder that is away stays in the settings, for when it is back.
     let interface = config.interface.clone();
+    let interface = interface.filter(|d| interface::is_interface(d));
     *state.prefs.lock().expect("fresh mutex") = config;
     interface
 }
@@ -56,6 +133,10 @@ pub(crate) struct ImportChoice {
 /// Settings kept between runs.
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Config {
+    /// The file at the settings path couldn't be read or moved aside: it is
+    /// not written over in this run.
+    #[serde(skip)]
+    pub(crate) keep_file: bool,
     #[serde(default)]
     pub(crate) preset_dirs: Vec<PathBuf>,
     #[serde(default)]
@@ -195,6 +276,11 @@ pub(crate) struct MaskEffect {
 pub(crate) const BUILTIN_MASK_EFFECTS: &str = include_str!("../data/mask-effects.json");
 
 pub(crate) fn save_config(state: &AppState) -> Res<()> {
+    // One save at a time, so the file is written in the order of the changes:
+    // without it an older text could be written last. The one place two of
+    // the state's locks are held: this one is taken first, only here, so no
+    // holder of another can be waiting for it.
+    let _order = locked(&state.saving);
     let path = state
         .config_path
         .lock()
@@ -203,6 +289,13 @@ pub(crate) fn save_config(state: &AppState) -> Res<()> {
     let Some(path) = path else {
         return Ok(());
     };
+    if state.prefs(|p| p.keep_file)? {
+        return Err(format!(
+            "{}: not saved. This file couldn't be read when Ambrotype started, so it is left as it is.",
+            path.display()
+        )
+        .into());
+    }
     let dirs = state
         .preset_dirs
         .lock()
@@ -274,6 +367,104 @@ mod tests {
         );
         // No file at all is just defaults, no notice.
         assert!(read_config(&f).1.is_none());
+    }
+
+    /// The state with `config` applied, saving to `dir`'s settings file.
+    fn applied(dir: &Path, config: Config) -> AppState {
+        let state = AppState::default();
+        *locked(&state.config_path) = Some(dir.join("settings.json"));
+        apply_config(&state, config);
+        state
+    }
+
+    #[test]
+    fn saving_keeps_an_interface_that_is_away_now() {
+        let d = temp("interface");
+        let away = d.join("unplugged");
+        let config = Config {
+            interface: Some(away.clone()),
+            ..Config::default()
+        };
+        let state = AppState::default();
+        *locked(&state.config_path) = Some(d.join("settings.json"));
+        assert_eq!(apply_config(&state, config), None, "the built-in one now");
+        save_config(&state).unwrap_or_else(|e| panic!("{}", e.text()));
+        let (back, _) = read_config(&d.join("settings.json"));
+        assert_eq!(back.interface, Some(away));
+    }
+
+    #[test]
+    fn one_bad_shortcut_drops_only_itself_and_is_named() {
+        let d = temp("shortcut");
+        let f = d.join("settings.json");
+        std::fs::write(&f, r#"{"keybindings":{"crop":["C"],"Bad Name":["A"]}}"#).unwrap();
+        let (config, notice) = read_config(&f);
+        assert!(notice.expect("a notice").contains("Bad Name"));
+        let state = applied(&d, config);
+        save_config(&state).unwrap_or_else(|e| panic!("{}", e.text()));
+        let (back, notice) = read_config(&f);
+        assert!(notice.is_none());
+        assert_eq!(back.keybindings.keys().collect::<Vec<_>>(), ["crop"]);
+    }
+
+    #[test]
+    fn a_bad_file_that_cant_be_moved_aside_is_not_written_over() {
+        let d = temp("stuck");
+        let f = d.join("settings.json");
+        std::fs::write(&f, b"{cut").unwrap();
+        let (config, notice) =
+            read_config_moving(&f, |_, _| Err(std::io::ErrorKind::PermissionDenied.into()));
+        assert!(
+            notice
+                .expect("a notice")
+                .contains("couldn't be moved aside")
+        );
+        let state = applied(&d, config);
+        let e = save_config(&state).expect_err("not saved");
+        assert!(e.text().contains(&f.display().to_string()), "{}", e.text());
+        assert_eq!(std::fs::read(&f).unwrap(), b"{cut");
+    }
+
+    #[test]
+    fn later_bad_files_keep_the_first_and_the_newest() {
+        let d = temp("bads");
+        let f = d.join("settings.json");
+        for i in 1..=6 {
+            std::fs::write(&f, format!("bad {i}")).unwrap();
+            let notice = read_config(&f).1.expect("a notice");
+            let name = if i == 1 {
+                "settings.json.bad.".into()
+            } else {
+                format!("settings.json.bad-{i}.")
+            };
+            assert!(notice.ends_with(&name), "{notice}");
+        }
+        let mut kept: Vec<String> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
+            .collect();
+        kept.sort();
+        assert_eq!(kept, ["bad 1", "bad 4", "bad 5", "bad 6"]);
+    }
+
+    /// Of two changes at once, the older text is never written last.
+    #[test]
+    fn two_changes_at_once_are_both_in_the_file() {
+        let d = temp("both");
+        let state = applied(&d, Config::default());
+        let add = |word: String| {
+            state
+                .change_prefs(|p| p.recent_keywords.push(word))
+                .unwrap_or_else(|e| panic!("{}", e.text()));
+        };
+        for round in 0..200 {
+            std::thread::scope(|s| {
+                s.spawn(|| add(format!("a{round}")));
+                s.spawn(|| add(format!("b{round}")));
+            });
+            let (back, _) = read_config(&d.join("settings.json"));
+            assert_eq!(back.recent_keywords.len(), 2 * (round + 1), "round {round}");
+        }
     }
 
     /// A preset folder on a drive that isn't plugged in stays in the settings.

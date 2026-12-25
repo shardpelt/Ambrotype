@@ -4,7 +4,7 @@
 
 mod common;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 fn root() -> PathBuf {
@@ -519,9 +519,71 @@ fn loop_tries(text: &str) -> usize {
     n
 }
 
+/// The bodies (signature included) of every `fn` in `quiet`, by name.
+fn add_fns(quiet: &str, fns: &mut HashMap<String, Vec<String>>) {
+    let lines: Vec<&str> = quiet.lines().collect();
+    for (i, l) in lines.iter().enumerate() {
+        for (at, _) in l.match_indices("fn ") {
+            let rest = &l[at + 3..];
+            let name: String = rest.chars().take_while(|&c| is_word(c)).collect();
+            if !name.is_empty() {
+                fns.entry(name).or_default().push(body_from(&lines, i));
+            }
+        }
+    }
+}
+
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// The functions `body` calls with the state or the app: as an argument, or
+/// as a method of the state.
+fn handed_on(body: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for (open, _) in body.match_indices('(') {
+        let before = &body[..open];
+        let head = before.trim_end_matches(is_word);
+        let name = &before[head.len()..];
+        let mut depth = 0;
+        let end = body[open..].find(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            depth == 0
+        });
+        let args = &body[open..open + end.unwrap_or(0)];
+        let given = args
+            .split(|c| !is_word(c))
+            .any(|w| w == "state" || w == "app");
+        let method = head.strip_suffix('.').is_some_and(|h| {
+            let h = h.trim_end();
+            h.ends_with("state") || h.ends_with("state.inner()")
+        });
+        if !name.is_empty() && (given || method) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// Whether `name`, or anything it hands the state to, takes the photo's lock.
+fn takes_session<'a>(
+    name: &'a str,
+    fns: &'a HashMap<String, Vec<String>>,
+    seen: &mut HashSet<&'a str>,
+) -> bool {
+    seen.insert(name);
+    fns.get(name).into_iter().flatten().any(|body| {
+        body.contains(".session")
+            || handed_on(body)
+                .into_iter()
+                .any(|next| !seen.contains(next) && takes_session(next, fns, seen))
+    })
+}
+
 /// Sync `#[tauri::command]` fns (not `async`, not `(async)`) whose body
-/// mentions `session`.
-fn sync_session(text: &str) -> usize {
+/// mentions `session`, or hands the state or the app to a function (to any
+/// depth) that takes the photo's lock.
+fn sync_session(text: &str, fns: &HashMap<String, Vec<String>>) -> usize {
     let quiet = quieted(text);
     let quiet_lines: Vec<&str> = quiet.lines().collect();
     let mut n = 0;
@@ -537,7 +599,13 @@ fn sync_session(text: &str) -> usize {
         if quiet_lines[f].contains("async fn") {
             continue;
         }
-        n += usize::from(body_from(&quiet_lines, f).contains("session"));
+        let body = body_from(&quiet_lines, f);
+        n += usize::from(
+            body.contains("session")
+                || handed_on(&body)
+                    .into_iter()
+                    .any(|next| takes_session(next, fns, &mut HashSet::new())),
+        );
     }
     n
 }
@@ -625,11 +693,17 @@ fn safety_counts_may_only_fall() {
                     .count()
         }),
     );
+    let mut gui_fns = HashMap::new();
+    for (path, _, quiet) in &sources {
+        if path.contains("crates/amb-gui/src") {
+            add_fns(quiet, &mut gui_fns);
+        }
+    }
     report(
         "sync editor commands using session",
         SYNC_SESSION_LIMIT,
         "make it `async` or `#[tauri::command(async)]` (docs/codestyle.md §12)",
-        each(&["crates/amb-gui/src"], &|_, t| sync_session(t)),
+        each(&["crates/amb-gui/src"], &|_, t| sync_session(t, &gui_fns)),
     );
     report(
         "a photo's edit loaded or changed by its sidecar path alone",

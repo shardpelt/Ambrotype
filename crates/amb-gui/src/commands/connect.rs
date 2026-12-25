@@ -40,7 +40,7 @@ fn work_folder(state: &AppState) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn ai_connect_info(state: tauri::State<'_, AppState>) -> AiConnect {
     AiConnect {
         amb: amb_path(),

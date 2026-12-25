@@ -45,6 +45,18 @@ pub fn validate(bindings: &Bindings) -> Result<Bindings, String> {
     Ok(out)
 }
 
+/// The shortcuts that can be kept, and the names of those that can't.
+pub fn keep_good(bindings: &Bindings) -> (Bindings, Vec<String>) {
+    let (mut good, mut bad) = (Bindings::new(), Vec::new());
+    for (id, keys) in bindings {
+        match validate(&Bindings::from([(id.clone(), keys.clone())])) {
+            Ok(one) if good.len() < MAX_ACTIONS => good.extend(one),
+            _ => bad.push(id.chars().take(MAX_LEN).collect()),
+        }
+    }
+    (good, bad)
+}
+
 /// The changed shortcuts as a file to share: the same map as in the
 /// settings file, one action per line.
 pub fn to_file(bindings: &Bindings) -> Result<String, String> {

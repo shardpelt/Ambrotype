@@ -85,7 +85,7 @@ pub(crate) fn ai_free_get() -> bool {
 
 /// Turn AI-free mode on or off: saved, used at once, and renders made with
 /// the other setting are forgotten so the picture shows what it now holds.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn ai_free_set(on: bool, state: tauri::State<'_, AppState>) -> Res<bool> {
     amb_library::ai_free::save(on)?;
     amb_presets::ai_free::set(on);
@@ -129,14 +129,14 @@ pub(crate) fn ai_label(
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn ai_model_use(id: String, state: tauri::State<'_, AppState>) -> Res<ModelsList> {
     amb_ai::choose(&models_dir(&state)?, &id)?;
     forget_renders(&state);
     list(&state)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn ai_model_remove(id: String, state: tauri::State<'_, AppState>) -> Res<ModelsList> {
     amb_ai::remove(&models_dir(&state)?, &id)?;
     forget_renders(&state);

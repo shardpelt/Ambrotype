@@ -2,6 +2,7 @@
 //! Opening a photo and editing it: edits, info, the clipboard, lens database.
 
 use crate::*;
+use commands::library::remember_keywords;
 
 #[derive(Serialize)]
 pub(crate) struct Opened {
@@ -102,6 +103,10 @@ pub(crate) async fn open_photo(
             Some(prev) if prev.has_unsaved_edits() => Some(prev.save_sidecar()?),
             _ => None,
         };
+        // A bulk job may have written this sidecar since it was read above.
+        // One that can't be read now (a Lightroom catalogue is away) doesn't
+        // stop the photo from opening: the first save says so.
+        let _ = s.reload_sidecar();
         let opened = Opened {
             info: s.info(),
             state: s.state_info(),
@@ -268,7 +273,7 @@ pub(crate) fn info_state(state: &AppState) -> Res<InfoState> {
 }
 
 /// The open photo's rating and keywords.
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn photo_info(state: tauri::State<'_, AppState>) -> Res<InfoState> {
     info_state(state.inner())
 }
@@ -311,14 +316,7 @@ fn set_info_on(
         };
         s.set_info(&info)?
     };
-    state.change_prefs(|p| {
-        let recent = &mut p.recent_keywords;
-        for k in saved.keywords.iter().rev() {
-            recent.retain(|r| !r.eq_ignore_ascii_case(k));
-            recent.insert(0, k.clone());
-        }
-        recent.truncate(200);
-    })?;
+    remember_keywords(state, &saved.keywords);
     info_state(state)
 }
 
@@ -552,6 +550,26 @@ mod tests {
                 (Some(n), theirs.keywords.clone())
             );
         }
+    }
+
+    /// The rating is in the sidecar, so it isn't reported as failed because
+    /// the recent keywords can't go to the settings file.
+    #[test]
+    fn a_settings_file_that_cant_be_written_does_not_fail_a_rating() {
+        let (state, open) = with_photo("settings");
+        // Its folder is a file, so nothing can be written there.
+        let in_the_way = Path::new(&open).with_file_name("a.dng");
+        *locked(&state.config_path) = Some(in_the_way.join("settings.json"));
+        let info = amb_protocol::sidecar::PhotoInfo {
+            rating: Some(5),
+            keywords: vec!["sea".into()],
+            ..Default::default()
+        };
+        let saved = set_info_on(&state, info, None, Some(&open))
+            .ok()
+            .expect("saved");
+        assert_eq!(saved.info.rating, Some(5));
+        assert_eq!(saved.recent, ["sea"]);
     }
 
     #[test]

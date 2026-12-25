@@ -316,6 +316,36 @@ pub fn open_state(
     guard.as_ref().map(|s| (s.path.clone(), s.state.clone()))
 }
 
+/// Change the photo at `path`: `open` when it is the open one (its session,
+/// so the editor stays in step), else `file` (its sidecar) with the photo's
+/// lock free, so nothing waits for the disk. A photo opened while `file`
+/// wrote reads the sidecar again, and `reloaded` sees it.
+pub fn open_or_file<T, E: From<String>>(
+    slot: &std::sync::Mutex<Option<crate::session::Session>>,
+    path: &Path,
+    open: impl FnOnce(&mut crate::session::Session) -> Result<T, E>,
+    file: impl FnOnce() -> Result<T, E>,
+    reloaded: impl FnOnce(&crate::session::Session),
+) -> Result<T, E> {
+    if let Some(s) = crate::state::locked(slot)
+        .as_mut()
+        .filter(|s| s.path == path)
+    {
+        return open(s);
+    }
+    let out = file()?;
+    if let Some(s) = crate::state::locked(slot)
+        .as_mut()
+        .filter(|s| s.path == path)
+    {
+        // The change is made, so an error here is not its error.
+        if let Ok(Some(_)) = s.reload_sidecar() {
+            reloaded(s);
+        }
+    }
+    Ok(out)
+}
+
 /// What a batch export did.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ExportedMany {

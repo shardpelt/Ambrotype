@@ -443,6 +443,20 @@ pub fn trash_files(files: &[PathBuf]) -> Result<(), String> {
     })
 }
 
+/// `text` for between single quotes in PowerShell, where the curly quotes
+/// (U+2018 to U+201B) end a text as `'` does: each is doubled.
+#[cfg(any(target_os = "windows", test))]
+fn powershell_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        out.push(c);
+        if matches!(c, '\'' | '\u{2018}'..='\u{201b}') {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// The PowerShell that moves `files` to the Recycle Bin. It goes on past
 /// a file that fails and exits 1 if any did (on its own, PowerShell's exit
 /// code is only the last file's).
@@ -450,7 +464,7 @@ pub fn trash_files(files: &[PathBuf]) -> Result<(), String> {
 fn recycle_script(files: &[PathBuf]) -> String {
     let list: Vec<String> = files
         .iter()
-        .map(|f| format!("'{}'", f.display().to_string().replace('\'', "''")))
+        .map(|f| format!("'{}'", powershell_text(&f.display().to_string())))
         .collect();
     format!(
         "Add-Type -AssemblyName Microsoft.VisualBasic; $failed = 0; foreach ($f in @({})) {{ try {{ [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($f, 'OnlyErrorDialogs', 'SendToRecycleBin') }} catch {{ $failed = 1; [Console]::Error.WriteLine(\"${{f}}: $($_.Exception.Message)\") }} }}; exit $failed",
@@ -774,6 +788,36 @@ mod tests {
         assert_eq!(std::fs::read(d.join("a.xmp")).unwrap(), b"a new edit");
         assert!(d.join("a.NEF").is_file());
         assert_eq!(names(&far), ["b.NEF"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A linked sidecar that another program replaces, and a photo's first
+    /// sidecar, made while it waited for its turn.
+    #[cfg(unix)]
+    #[test]
+    fn a_replaced_link_and_a_first_sidecar_keep_the_photo_in_its_place() {
+        let d = folder("saved-link");
+        touch(&d, &["a.NEF", "b.NEF", "c.NEF", "c.xmp", "master"]);
+        std::os::unix::fs::symlink("master", d.join("a.xmp")).unwrap();
+        let far = d.join("far");
+        bad_disk::set(Fault::OtherDrive, &far);
+        bad_disk::set(Fault::SavedMeanwhile, &d.join("a.xmp"));
+        let photos = ["a.NEF", "b.NEF", "c.NEF"].map(|n| d.join(n));
+        let plan = plan(
+            &photos,
+            &Target::Move {
+                folder: far.clone(),
+            },
+        );
+        std::fs::write(d.join("b.xmp"), "a first edit").unwrap();
+        let done = apply(&plan.unwrap());
+        assert_eq!((done.photos, done.errors.len()), (1, 2));
+        for (error, name) in done.errors.iter().zip(["a.xmp", "b.xmp"]) {
+            assert!(error.contains(&format!("{name}: changed while")), "{error}");
+        }
+        assert_eq!(std::fs::read(d.join("a.xmp")).unwrap(), b"a new edit");
+        assert!(d.join("a.NEF").is_file() && d.join("b.NEF").is_file());
+        assert_eq!(names(&far), ["c.NEF", "c.xmp"]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1162,6 +1206,14 @@ mod tests {
         }
         let odd = [PathBuf::from("it's \"here\".jpg")];
         assert!(recycle_script(&odd).contains("@('it''s \"here\".jpg')"));
+        // PowerShell ends a text at a curly quote too: undoubled, the rest
+        // of the name would run as code.
+        let curly = [PathBuf::from(
+            "Anna\u{2019}s, $(calc), \u{201a}\u{201b}\u{2018}.jpg",
+        )];
+        assert!(recycle_script(&curly).contains(
+            "@('Anna\u{2019}\u{2019}s, $(calc), \u{201a}\u{201a}\u{201b}\u{201b}\u{2018}\u{2018}.jpg')"
+        ));
         assert!(finder_script(&odd).contains(r#"POSIX file "it's \"here\".jpg""#));
     }
 

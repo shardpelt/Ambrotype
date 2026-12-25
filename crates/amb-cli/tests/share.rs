@@ -26,6 +26,23 @@ fn a_page_holds_before_and_after() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The edit is the one `amb render` uses: a sidecar that can't be read is an
+/// error, not a page with the same picture twice.
+#[test]
+fn a_page_of_a_photo_whose_edit_cannot_be_read_is_an_error() {
+    let dir = std::env::temp_dir().join(format!("amb-cli-share-bad-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let amb = |args: &[&str]| launch::amb().args(args).current_dir(&dir).output().unwrap();
+    assert!(amb(&["testimage", "ramp", "p.dng"]).status.success());
+    std::fs::write(dir.join("p.xmp"), b"\xff\xfe not text").unwrap();
+    let out = amb(&["share", "p.dng", "--out", "p.html", "--long-edge", "300"]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && said.contains("p.xmp"), "{said}");
+    assert!(!dir.join("p.html").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_contact_sheet_pages_a_roll() {
     let dir = std::env::temp_dir().join(format!("amb-cli-contact-{}", std::process::id()));

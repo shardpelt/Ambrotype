@@ -325,7 +325,7 @@ fn remove_originals(
 ) {
     if let Some(file) = crate::files::changed_since(before) {
         report.errors.push(format!(
-            "{name}: {} changed during the import; the originals stay, and the copy has it as it was before",
+            "{name}: {} changed during the import, so the originals stay; the copy may not have that change",
             file.display()
         ));
         return;

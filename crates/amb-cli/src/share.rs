@@ -21,9 +21,7 @@ pub(crate) fn share(
     let source = amb_engine::source_path(photo);
     let mut img =
         amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
-    let after = amb_engine::sidecar_text(photo)
-        .and_then(|t| amb_presets::xmp::parse_crs(&t).ok())
-        .unwrap_or_default();
+    let after = amb_library::look::photo_settings(photo)?;
     let before = amb_protocol::catalog::Catalog::builtin().framing(&after);
     let tmp = std::env::temp_dir().join(format!("amb-share-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;

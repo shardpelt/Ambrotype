@@ -505,6 +505,49 @@ fn a_damaged_catalogue_file_is_moved_aside_and_a_new_one_started() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn a_scan_finds_damage_inside_and_the_next_start_replaces_the_file() {
+    let dir = temp_dir("damaged-inside");
+    let photos = dir.join("photos");
+    std::fs::create_dir_all(&photos).unwrap();
+    for i in 0..60 {
+        std::fs::write(photos.join(format!("{i:03}.jpg")), b"not read").unwrap();
+    }
+    let file = dir.join("catalog.sqlite");
+    let cat = Catalog::open(&file).unwrap();
+    assert_eq!(cat.index(&photos, &|_, _| ()).unwrap().photos, 60);
+    let folded = cat.with_db(|db| {
+        db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+            r.get::<_, i64>(0)
+        })
+    });
+    assert_eq!(folded.unwrap(), 0);
+    drop(cat);
+    // Every page of the photos table zeroed; the file still opens.
+    let mut bytes = std::fs::read(&file).unwrap();
+    let page = 4096;
+    for p in bytes.chunks_mut(page).skip(1) {
+        if p.windows(8).any(|w| w == b"/photos/") {
+            p.fill(0);
+        }
+    }
+    std::fs::write(&file, &bytes).unwrap();
+
+    let cat = Catalog::open(&file).unwrap();
+    assert!(cat.damaged_copy().is_none(), "it opens");
+    let e = cat.index(&photos, &|_, _| ()).unwrap_err();
+    assert!(e.contains("damaged") && e.contains("sidecars"), "{e}");
+    drop(cat);
+
+    let cat = Catalog::open(&file).unwrap();
+    assert!(cat.damaged_copy().unwrap().is_file(), "kept, not deleted");
+    assert_eq!(cat.index(&photos, &|_, _| ()).unwrap().photos, 60);
+    assert_eq!(cat.stats().photos, 60);
+    drop(cat);
+    assert!(Catalog::open(&file).unwrap().damaged_copy().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A folder nobody can list (a dropped network call, a card's system
 /// folder). `None` when this user can list it anyway (root).
 #[cfg(unix)]

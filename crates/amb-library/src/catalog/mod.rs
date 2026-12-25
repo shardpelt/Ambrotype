@@ -26,6 +26,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+mod damage;
 mod prints;
 mod query;
 mod search;
@@ -203,42 +204,6 @@ pub struct Catalog {
     changes: std::sync::atomic::AtomicU64,
 }
 
-/// Whether SQLite says the file is not a catalogue it can read at all.
-fn is_damaged(e: &rusqlite::Error) -> bool {
-    matches!(
-        e,
-        rusqlite::Error::SqliteFailure(f, _)
-            if matches!(
-                f.code,
-                rusqlite::ErrorCode::NotADatabase | rusqlite::ErrorCode::DatabaseCorrupt
-            )
-    )
-}
-
-/// Move a damaged catalogue (and its `-wal` and `-shm` files) beside itself
-/// as `<name>.damaged-<unix seconds>`; the main file's new path.
-fn move_aside(path: &Path) -> Result<PathBuf, String> {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let with = |suffix: &str| {
-        let mut name = path.as_os_str().to_os_string();
-        name.push(suffix);
-        PathBuf::from(name)
-    };
-    let tag = format!(".damaged-{secs}");
-    let moved = with(&tag);
-    std::fs::rename(path, &moved).map_err(|e| format!("{}: {e}", path.display()))?;
-    for extra in ["-wal", "-shm"] {
-        let from = with(extra);
-        if from.exists() {
-            std::fs::rename(&from, with(&format!("{extra}{tag}")))
-                .map_err(|e| format!("{}: {e}", from.display()))?;
-        }
-    }
-    Ok(moved)
-}
-
 /// Where the editor keeps its catalogue.
 pub fn default_path() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("AMB_CATALOG").filter(|p| !p.is_empty()) {
@@ -258,6 +223,12 @@ impl Catalog {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let fail = |e: rusqlite::Error| format!("{}: {e}", path.display());
+        // Damage a scan found inside a file that still opens.
+        if let Some(moved) = damage::replace_marked(path)? {
+            let mut cat = Self::setup(Connection::open(path).map_err(fail)?).map_err(fail)?;
+            cat.damaged = Some(moved);
+            return Ok(cat);
+        }
         let db = Connection::open(path).map_err(fail)?;
         match Self::setup(db) {
             Ok(cat) => {
@@ -268,8 +239,8 @@ impl Catalog {
             // A file SQLite can't read would fail every open: put it aside
             // and start again. No backup then, so the empty catalogue
             // doesn't push good ones out.
-            Err(e) if is_damaged(&e) => {
-                let moved = move_aside(path)?;
+            Err(e) if damage::is_damaged(&e) => {
+                let moved = damage::move_aside(path)?;
                 let db = Connection::open(path).map_err(fail)?;
                 let mut cat = Self::setup(db).map_err(fail)?;
                 cat.damaged = Some(moved);
@@ -637,6 +608,7 @@ impl Catalog {
                 ..Default::default()
             });
         }
+        self.with_db(|db| damage::check(db))?;
         let (listed, unreadable) = crate::folder::tree_paths_checked(root)?;
         let paths: Vec<PathBuf> = listed.into_iter().map(|(p, _)| p).collect();
         let mut read = 0;

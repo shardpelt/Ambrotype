@@ -139,9 +139,12 @@ pub fn apply(plan: &[Planned]) -> Done {
     done
 }
 
-/// Each original as it is before it is copied: its size and time, and none
-/// for a link (what it points at stays) or one that can't be asked.
-pub(crate) type Stamps = Vec<(PathBuf, Option<(u64, std::time::SystemTime)>)>;
+/// Each original as it is before it is copied (`None`: it can't be asked).
+pub(crate) type Stamps = Vec<(PathBuf, Option<Stamp>)>;
+
+/// What a link says (`None`: a file), and the size and time of the file
+/// itself, for a link the one it points at (`None`: that is away).
+type Stamp = (Option<PathBuf>, Option<(u64, std::time::SystemTime)>);
 
 pub(crate) fn stamps(files: &[(PathBuf, PathBuf)]) -> Stamps {
     files
@@ -150,20 +153,32 @@ pub(crate) fn stamps(files: &[(PathBuf, PathBuf)]) -> Stamps {
         .collect()
 }
 
-fn stamp(file: &Path) -> Option<(u64, std::time::SystemTime)> {
-    let meta = std::fs::symlink_metadata(file).ok()?;
-    meta.is_file()
-        .then(|| Some((meta.len(), meta.modified().ok()?)))?
+fn stamp(file: &Path) -> Option<Stamp> {
+    let is_link = std::fs::symlink_metadata(file).ok()?.is_symlink();
+    let link = is_link.then(|| std::fs::read_link(file)).transpose().ok()?;
+    let held = std::fs::metadata(file).ok();
+    Some((link, held.and_then(|m| Some((m.len(), m.modified().ok()?)))))
 }
 
-/// The original that was saved again since `before`, asked right before the
-/// originals go: its copy doesn't have that save (review 24).
-pub(crate) fn changed_since(before: &Stamps) -> Option<&Path> {
-    let changed = |file, was| stamp(file).is_some_and(|now| Some(now) != was);
-    let (file, _) = before
-        .iter()
-        .find(|(f, was)| was.is_some() && changed(f, *was))?;
-    Some(file)
+/// The original that was saved again since `before`, or a sidecar the photo
+/// got since its files were listed, asked right before the originals go: the
+/// copy doesn't have that save (reviews 24 and 27).
+pub(crate) fn changed_since(before: &Stamps) -> Option<PathBuf> {
+    let changed = |(file, was): &(PathBuf, Option<Stamp>)| {
+        let (Some((link, held)), Some((link_now, now))) = (was, stamp(file)) else {
+            return false;
+        };
+        *link != link_now || now.is_some() && now != *held
+    };
+    if let Some((file, _)) = before.iter().find(|b| changed(b)) {
+        return Some(file.clone());
+    }
+    let is_new = |f: &PathBuf| {
+        f.extension().is_some_and(|e| e.eq_ignore_ascii_case("xmp"))
+            && !before.iter().any(|(b, _)| b == f)
+    };
+    let (first, _) = before.first()?;
+    super::companions(first).into_iter().find(is_new)
 }
 
 /// When nobody can say whether a file left: nothing more is removed.

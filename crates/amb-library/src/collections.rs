@@ -137,34 +137,40 @@ pub fn list(dir: &Path) -> Vec<Summary> {
 /// `add` make a second file beside the broken one.
 pub fn find(dir: &Path, name: &str) -> Result<Option<(PathBuf, Collection)>, String> {
     let want = name.trim().to_lowercase();
-    let bad = |p: &Path, e: String| {
-        format!(
-            "The collection file {} can't be read: {e}. Fix or remove it, then try again.",
-            p.display()
-        )
-    };
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let p = entry.path();
-        if !p.extension().is_some_and(|e| e == "json") {
-            continue;
-        }
-        let Some(text) =
-            amb_presets::files::read_existing(&p).map_err(|e| bad(&p, e.to_string()))?
-        else {
-            continue;
-        };
-        // A JSON file of another format is not ours to judge.
-        let v: serde_json::Value =
-            serde_json::from_str(&text).map_err(|e| bad(&p, e.to_string()))?;
-        if v.get("format").and_then(|f| f.as_str()) != Some(FORMAT) {
-            continue;
-        }
-        let c: Collection = serde_json::from_value(v).map_err(|e| bad(&p, e.to_string()))?;
+        let Some(c) = parse(&p)? else { continue };
         if c.name.to_lowercase() == want {
             return Ok(Some((p, c)));
         }
     }
     Ok(None)
+}
+
+/// The collection in `path`; `None` for a file that isn't one. One that
+/// can't be read or parsed is an error.
+fn parse(path: &Path) -> Result<Option<Collection>, String> {
+    if !path.extension().is_some_and(|e| e == "json") {
+        return Ok(None);
+    }
+    let bad = |e: String| {
+        format!(
+            "The collection file {} can't be read: {e}. Fix or remove it, then try again.",
+            path.display()
+        )
+    };
+    let Some(text) = amb_presets::files::read_existing(path).map_err(|e| bad(e.to_string()))?
+    else {
+        return Ok(None);
+    };
+    // A JSON file of another format is not ours to judge.
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| bad(e.to_string()))?;
+    if v.get("format").and_then(|f| f.as_str()) != Some(FORMAT) {
+        return Ok(None);
+    }
+    serde_json::from_value(v)
+        .map(Some)
+        .map_err(|e| bad(e.to_string()))
 }
 
 fn write(path: &Path, c: &Collection) -> Result<(), String> {
@@ -251,11 +257,13 @@ pub fn relink(dir: &Path, moves: &[(PathBuf, PathBuf)]) -> Relinked {
     let mut out = Relinked::default();
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
-        let Some(mut c) = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|t| serde_json::from_str::<Collection>(&t).ok())
-        else {
-            continue;
+        let mut c = match parse(&path) {
+            Ok(Some(c)) => c,
+            Ok(None) => continue,
+            Err(e) => {
+                out.errors.push(e);
+                continue;
+            }
         };
         let mut touched = false;
         for p in &mut c.photos {
@@ -380,6 +388,19 @@ mod tests {
             find(&dir, "Rome").unwrap().unwrap().1.photos,
             [PathBuf::from("/q/a.nef")]
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relink_reports_a_collection_it_cannot_read_and_goes_on() {
+        let dir = temp("relink-bad");
+        let moves = [(PathBuf::from("/p/a.nef"), PathBuf::from("/q/a.nef"))];
+        add(&dir, "Rome", &[PathBuf::from("/p/a.nef")]).unwrap();
+        std::fs::write(dir.join("paris.json"), "{\"photos\": [").unwrap();
+        std::fs::write(dir.join("other.json"), "{}").unwrap();
+        let r = relink(&dir, &moves);
+        assert_eq!((r.changed, r.errors.len()), (1, 1), "{:?}", r.errors);
+        assert!(r.errors[0].contains("paris.json"), "{:?}", r.errors);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

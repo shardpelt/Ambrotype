@@ -305,7 +305,10 @@ pub(crate) mod bad_disk {
 
     pub(crate) fn save_meanwhile(file: &Path) {
         if has(Fault::SavedMeanwhile, file) {
-            std::fs::write(file, b"a new edit").unwrap();
+            // As most programs save: a new file over the old name, a link too.
+            let new = file.with_extension("saved");
+            std::fs::write(&new, b"a new edit").unwrap();
+            std::fs::rename(&new, file).unwrap();
         }
     }
 

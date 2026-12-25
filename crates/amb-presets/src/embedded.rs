@@ -6,7 +6,7 @@
 use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::Path;
 
-use crate::{files, find_embedded_xmp, limits};
+use crate::{files, limits};
 
 /// Opens an XMP packet.
 pub(crate) const START: &[u8] = b"<x:xmpmeta";
@@ -29,8 +29,8 @@ pub fn read_embedded_xmp(path: &Path) -> std::io::Result<Option<String>> {
     let mut file = files::open_regular(path)?;
     let len = file.metadata()?.len();
     if let Some(named) = tiff_named(path, &mut file, len)? {
-        if let Some(packet) = find_embedded_xmp(&named) {
-            return Ok(Some(packet.to_string()));
+        if let Some(packet) = scan(path, &mut named.as_slice())? {
+            return Ok(Some(packet));
         }
     }
     if len > limits::MAX_EMBEDDED_BYTES {
@@ -154,7 +154,9 @@ fn scan(path: &Path, file: &mut impl Read) -> std::io::Result<Option<String>> {
             if end as u64 > limits::MAX_PACKET_BYTES {
                 return Err(packet_too_large(path));
             }
-            return Ok(std::str::from_utf8(&window[..end]).ok().map(String::from));
+            // A byte that isn't UTF-8 (an old program's caption) costs that
+            // letter, not the edit beside it.
+            return Ok(Some(String::from_utf8_lossy(&window[..end]).into_owned()));
         }
         if window.len() as u64 > limits::MAX_PACKET_BYTES {
             return Err(packet_too_large(path));
@@ -178,6 +180,16 @@ mod tests {
             }
             self.0.read(buf)
         }
+    }
+
+    #[test]
+    fn a_byte_that_is_not_utf8_costs_only_itself() {
+        let bytes = b"..<x:xmpmeta>caf\xe9 edit</x:xmpmeta>..";
+        let read = scan(Path::new("a.dng"), &mut Faulty(bytes, 0, ErrorKind::Other)).unwrap();
+        assert_eq!(
+            read.as_deref(),
+            Some("<x:xmpmeta>caf\u{fffd} edit</x:xmpmeta>")
+        );
     }
 
     #[test]

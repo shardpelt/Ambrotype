@@ -525,7 +525,7 @@ fn aspect_ratio(s: &str) -> Option<f64> {
         Some((a, b)) => number(a)? / number(b)?,
         None => number(s)?,
     };
-    (v.is_finite() && v > 0.0).then(|| if v < 1.0 { 1.0 / v } else { v })
+    (v.is_finite() && v > 0.0).then_some(if v < 1.0 { 1.0 / v } else { v })
 }
 
 fn parse_camera(el: &Element) -> Option<Camera> {

@@ -449,7 +449,10 @@ EXPORT OPTIONS (amb render):
     --exact WxH                             Exactly W×H (e.g. 1080x1350): centre-cropped if the aspect differs
     --enlarge                              Allow upscaling (default: never enlarge)
     --sharpen screen|matte|glossy[:low|standard|high]   Output sharpening
-    --metadata all|no-location|copyright|none           EXIF to include (default no-location)
+    --metadata all|no-location|copyright|none           Metadata to include (default no-location):
+                                            the camera's, and the photo's creator, copyright, title,
+                                            caption, rating, label and keywords (`copyright`: the
+                                            first two only; `all` adds the place)
     --max-size 500k|2M                      JPEG: lower the quality until the file fits
     --small-copy 3M                         Also write NAME-small.jpg, at most that size (as sharp as fits,
                                             smaller in pixels only when it must be), for sharing

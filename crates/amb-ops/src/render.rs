@@ -239,6 +239,14 @@ pub fn tags(info: &amb_protocol::sidecar::PhotoInfo) -> amb_export::exif::Tags {
     }
 }
 
+/// The tags of the photo's exports, from the info its sidecar holds.
+pub fn photo_tags(photo: &Path) -> Result<amb_export::exif::Tags, String> {
+    let info = read_sidecar(photo)?
+        .map(|t| amb_protocol::sidecar::read_info(&t))
+        .unwrap_or_default();
+    Ok(tags(&info))
+}
+
 /// Render `photo` (or a virtual copy) with its own edit into `out`.
 pub fn photo(
     photo: &Path,
@@ -253,10 +261,7 @@ pub fn photo(
     let edit = read_edit(photo)?;
     let mut export = export.clone();
     if o.include_tags {
-        let info = (edit.xmp.as_deref())
-            .map(amb_protocol::sidecar::read_info)
-            .unwrap_or_default();
-        export.tags = tags(&info);
+        export.tags = photo_tags(photo)?;
     }
     let develop = develop(&mut img, edit.state.settings(), sources);
     let developed = developed(&img, &develop, &export);

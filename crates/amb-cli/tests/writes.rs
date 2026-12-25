@@ -51,13 +51,77 @@ fn a_named_output_never_takes_another_photos_sidecar() {
     assert!(!dir.join("RAW.dng").exists());
     let out = amb(&dir, &["testimage", "ramp", "RAW.dng"]);
     assert!(said(&out).contains("RAW.xmp"), "{}", said(&out));
-    assert_eq!(std::fs::read_to_string(dir.join("RAW.xmp")).unwrap(), "an edit");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("RAW.xmp")).unwrap(),
+        "an edit"
+    );
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink(dir.join("away"), dir.join("linked.xmp")).unwrap();
         let out = merge("linked.dng");
         assert!(said(&out).contains("linked.xmp"), "{}", said(&out));
         assert!(!dir.join("linked.dng").exists());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_export_carries_the_photos_credit_as_metadata_says() {
+    let dir = temp("credit");
+    dng(&dir.join("a.dng"));
+    let tag = [
+        "tag",
+        "a.dng",
+        "--creator",
+        "Iris Credit",
+        "--copyright",
+        "Owned by Iris",
+        "--add",
+        "harbour",
+    ];
+    assert!(amb(&dir, &tag).status.success());
+    let has = |file: &str, what: &str| {
+        let bytes = std::fs::read(dir.join(file)).unwrap();
+        bytes.windows(what.len()).any(|w| w == what.as_bytes())
+    };
+    for (args, file, credit, keywords) in [
+        (&["render", "a.dng", "one.jpg"][..], "one.jpg", true, true),
+        (
+            &["render", "a.dng", "--out-dir", "list"],
+            "list/a.jpg",
+            true,
+            true,
+        ),
+        (
+            &["render", ".", "--out-dir", "made"],
+            "made/a.jpg",
+            true,
+            true,
+        ),
+        (
+            &["render", "a.dng", "look.jpg", "--look", "linear"],
+            "look.jpg",
+            true,
+            true,
+        ),
+        (
+            &["render", "a.dng", "c.jpg", "--metadata", "copyright"],
+            "c.jpg",
+            true,
+            false,
+        ),
+        (
+            &["render", "a.dng", "n.jpg", "--metadata", "none"],
+            "n.jpg",
+            false,
+            false,
+        ),
+    ] {
+        let out = amb(&dir, args);
+        assert!(out.status.success(), "{args:?}: {}", said(&out));
+        assert_eq!(has(file, "Iris Credit"), credit, "{args:?}");
+        assert_eq!(has(file, "Owned by Iris"), credit, "{args:?}");
+        assert_eq!(has(file, "harbour"), keywords, "{args:?}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

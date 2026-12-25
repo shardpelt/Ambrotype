@@ -139,7 +139,9 @@ pub(crate) fn render(
     for n in notes {
         println!("{n}");
     }
-    let export = export_settings(out, options)?;
+    let mut export = export_settings(out, options)?;
+    // As the editor's export does by default; `--metadata` says what of it goes in.
+    export.tags = amb_ops::render::photo_tags(input)?;
     let (developed, on) = match export.master {
         Some(_) => (
             amb_ops::render::developed(&img, &develop, &export),
@@ -221,7 +223,7 @@ pub(crate) fn render_quiet(
     refuse_own_files(input, out)?;
     let flags = ["--preset", "--amount", "--look", "--calibration"];
     if !flags.iter().any(|f| options.contains_key(f)) {
-        let o = amb_ops::render::PhotoOptions::default();
+        let o = amb_ops::render::PhotoOptions { include_tags: true };
         return amb_ops::render::photo(input, out, export, sources, &o).map(|_| ());
     }
     let source = amb_engine::source_path(input);
@@ -238,7 +240,9 @@ pub(crate) fn render_quiet(
         options,
     )?;
     let developed = amb_ops::render::developed(&img, &develop, export);
-    amb_export::export(&developed, &img.metadata, export, out)
+    let mut export = export.clone();
+    export.tags = amb_ops::render::photo_tags(input)?;
+    amb_export::export(&developed, &img.metadata, &export, out)
         .map(|_| ())
         .map_err(|e| format!("{}: {e}", out.display()))
 }

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use amb_engine::matching::{self, MatchOptions};
 use amb_library::look;
 use amb_library::styles::{self, Style};
+use amb_protocol::{Command, DevelopState};
 use serde::Serialize;
 
 pub struct Options<'a> {
@@ -26,12 +27,30 @@ pub struct Report {
     pub errors: Vec<String>,
 }
 
-/// One photo; whether its edit changed.
-pub(crate) fn apply_one(photo: &Path, style: &Style, amount: f64) -> Result<bool, String> {
+/// Undo the steps called `label` at the end of the edit's history.
+pub(crate) fn take_back(state: &mut DevelopState, label: &str) {
+    while (state.undo_stack().last()).is_some_and(|s| s.label == label)
+        && state.execute(&Command::Undo).is_ok()
+    {}
+}
+
+/// One photo; whether its edit changed. With `anew`, the style at the end of
+/// its history is taken back first, so a blend isn't put on top of itself.
+pub(crate) fn apply_one(
+    photo: &Path,
+    style: &Style,
+    amount: f64,
+    anew: bool,
+) -> Result<bool, String> {
     let source = amb_engine::source_path(photo);
     let full = amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let small = amb_engine::raw::downscale(&full, look::EDGE);
     let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
+    let label = format!("Style: {}", style.name);
+    let loaded = edit.state.settings().clone();
+    if anew {
+        take_back(&mut edit.state, &label);
+    }
     let base = edit.state.settings().clone();
     let opts = MatchOptions {
         parts: style.focus.parts(),
@@ -42,12 +61,14 @@ pub(crate) fn apply_one(photo: &Path, style: &Style, amount: f64) -> Result<bool
         matching::develop_plain(s)
     });
     let commands = styles::commands(&base, &result, amount);
-    if commands.is_empty() {
+    if commands.is_empty() && base == loaded {
         return Ok(false);
     }
-    edit.state
-        .execute_grouped(&format!("Style: {}", style.name), &commands)
-        .map_err(|e| e.to_string())?;
+    if !commands.is_empty() {
+        edit.state
+            .execute_grouped(&label, &commands)
+            .map_err(|e| e.to_string())?;
+    }
     edit.save().map_err(|e| e.to_string())?;
     Ok(true)
 }
@@ -59,7 +80,7 @@ pub fn apply(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Report
     let total = opts.photos.len();
     for (i, photo) in opts.photos.iter().enumerate() {
         progress(i, total);
-        match apply_one(photo, opts.style, opts.amount) {
+        match apply_one(photo, opts.style, opts.amount, false) {
             Ok(true) => report.changed.push(photo.clone()),
             Ok(false) => report.unchanged.push(photo.clone()),
             Err(e) => report.errors.push(e),
@@ -73,7 +94,6 @@ pub fn apply(opts: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Report
 mod tests {
     use super::*;
     use amb_engine::matching::Focus;
-    use amb_protocol::DevelopState;
 
     #[test]
     fn a_style_from_a_brighter_photo_raises_a_darker_one() {

@@ -30,7 +30,7 @@ use amb_engine::pipeline;
 
 use amb_library::look;
 use amb_presets::process::changes_look;
-use amb_protocol::{Command, DevelopState};
+use amb_protocol::DevelopState;
 
 use crate::export_marker::{Edit, OutFolder, Place, fnv_hex};
 
@@ -244,28 +244,8 @@ struct Job<'a> {
 }
 
 impl Job<'_> {
-    /// Whether `label` names an undo step this look writes into `photo`'s edit.
-    fn wrote(&self, photo: &Path, label: &str) -> bool {
-        match self.look {
-            Look::Camera => label == "Camera look",
-            Look::Auto => label == "Auto",
-            Look::Style(style, _) => label.strip_prefix("Style: ") == Some(&style.name),
-            Look::Like(reference) => reference != photo && label == "Match look",
-        }
-    }
-
-    /// A hash of the edit as it was before this look's own work: its steps
-    /// at the end of the history are undone, in memory. So a run for another
-    /// folder or quality changes nothing, and a later step by hand counts.
-    fn before(&self, photo: &Path, state: &DevelopState) -> String {
-        let mut state = state.clone();
-        while (state.undo_stack().last()).is_some_and(|s| self.wrote(photo, &s.label))
-            && state.execute(&Command::Undo).is_ok()
-        {}
-        hash(state.settings())
-    }
-
-    /// Whether `photo`'s edit is still the one noted. A file from a folder of
+    /// Whether `photo`'s edit is still the one noted: any change since counts,
+    /// also one another conversion made (the owner's choice, Z1-175). A file from a folder of
     /// the version before has no note: it counts as current, and gets one.
     fn still(&self, photo: &Path, noted: &mut Option<Edit>) -> Result<bool, String> {
         let file = edit_stamp(photo);
@@ -273,14 +253,14 @@ impl Job<'_> {
         let Some(noted) = noted else {
             // The photo itself isn't read for this: only a sidecar.
             let edit = amb_engine::sidecar_stamp(photo).map(|_| load());
-            let hash = edit.transpose()?.map(|e| self.before(photo, &e.state));
+            let hash = edit.transpose()?.map(|e| hash(e.state.settings()));
             *noted = Some(Edit { hash, file });
             return Ok(true);
         };
         if noted.file.is_some() && noted.file == file {
             return Ok(true);
         }
-        let edit = self.before(photo, &load()?.state);
+        let edit = hash(load()?.state.settings());
         if noted.hash.is_some() || amb_engine::sidecar_stamp(photo).is_none() {
             return Ok(noted.hash == Some(edit));
         }
@@ -309,7 +289,7 @@ impl Job<'_> {
             // The style is the edit, so its sidecar is written whatever `edits`
             // says; the photo is then developed from it.
             Look::Style(style, amount) => {
-                crate::style::apply_one(photo, style, *amount)?;
+                crate::style::apply_one(photo, style, *amount, true)?;
                 developed("", &|_, _, _| no_change())
             }
             Look::Like(reference) if reference == photo => developed("", &|_, _, _| no_change()),
@@ -374,7 +354,7 @@ impl Job<'_> {
     /// Solve settings on the photo developed small, keep them in its sidecar
     /// (with `edits`, as one undo step called `label`), and export it
     /// developed at full size with them (on the GPU when there is one). Gives
-    /// back what [`Self::one`] does: the note is of the edit as loaded.
+    /// back what [`Self::one`] does: the note is of the edit as it is kept now.
     fn developed(
         &self,
         photo: &Path,
@@ -389,10 +369,11 @@ impl Job<'_> {
         // Stamped before it is read, so a save in between is seen next time.
         let file = edit_stamp(photo);
         let mut edit = amb_library::edit::load(photo).map_err(|e| e.to_string())?;
-        let mut noted = Edit {
-            hash: Some(self.before(photo, &edit.state)),
-            file,
-        };
+        let loaded = hash(edit.state.settings());
+        // From an earlier conversion: solved anew, not on top of itself.
+        if !label.is_empty() {
+            crate::style::take_back(&mut edit.state, label);
+        }
         let base = edit.state.settings().clone();
         let result = solve(&small, &base, &|s| matching::develop_plain(s));
         let commands = look::commands(&result.changes);
@@ -400,10 +381,18 @@ impl Job<'_> {
             edit.state
                 .execute_grouped(label, &commands)
                 .map_err(|e| e.to_string())?;
-            if self.edits {
-                edit.save().map_err(|e| e.to_string())?;
-                noted.file = edit_stamp(photo);
-            }
+        }
+        let solved = hash(edit.state.settings());
+        let mut noted = Edit {
+            hash: Some(loaded),
+            file,
+        };
+        if self.edits && noted.hash.as_ref() != Some(&solved) {
+            edit.save().map_err(|e| e.to_string())?;
+            noted = Edit {
+                hash: Some(solved),
+                file: edit_stamp(photo),
+            };
         }
         let develop = matching::develop_plain(edit.state.settings());
         let (rendered, _) = amb_gpu::full::render(self.gpu, &full, &develop);
@@ -856,14 +845,49 @@ mod tests {
         assert_eq!(counts(&shots, &Look::Camera, 90, &out), (1, 0));
     }
 
+    /// Convert's own Auto, then one by hand: told apart by the edit, not by
+    /// the step's name.
     #[test]
-    fn an_undone_look_is_still_already_there() {
+    fn auto_pressed_by_hand_after_converts_own_is_converted() {
+        let (dir, shots) = photos("autoauto", &["a.dng"]);
+        let out = dir.join("out");
+        assert_eq!(counts(&shots, &Look::Auto, 90, &out), (1, 0));
+        let mut edit = amb_library::edit::load(&shots[0]).unwrap();
+        edit.state
+            .execute_grouped("Auto", &[exposure_to(1.5)])
+            .unwrap();
+        edit.save().unwrap();
+        assert_eq!(counts(&shots, &Look::Auto, 90, &out), (1, 0));
+        assert_eq!(counts(&shots, &Look::Auto, 90, &out), (0, 1));
+    }
+
+    /// A style at half strength is not put on top of itself for each folder.
+    #[test]
+    fn a_blended_style_gives_the_same_edit_for_every_folder() {
+        let (dir, shots) = photos("blended", &["a.dng"]);
+        let [_, Look::Style(style, _)] = like_and_style(&dir) else {
+            unreachable!("the second is the style")
+        };
+        let look = Look::Style(style, 0.5);
+        let mut kept = Vec::new();
+        for folder in ["one", "two"] {
+            assert_eq!(counts(&shots, &look, 90, &dir.join(folder)), (1, 0));
+            kept.push(look::photo_settings(&shots[0]).unwrap());
+        }
+        assert!(changes_look(&kept[0]));
+        assert!(kept.iter().all(|k| *k == kept[0]), "{kept:?}");
+        assert_eq!(counts(&shots, &look, 90, &dir.join("one")), (0, 1));
+    }
+
+    #[test]
+    fn an_undone_look_is_converted_again() {
         let (dir, shots) = photos("undone", &["a.dng"]);
         for (i, look) in like_and_style(&dir).iter().enumerate() {
             let out = dir.join(format!("out{i}"));
             let _ = std::fs::remove_file(amb_engine::sidecar_path(&shots[0]));
             assert_eq!(counts(&shots, look, 90, &out), (1, 0), "{look:?}");
             undo(&shots[0]);
+            assert_eq!(counts(&shots, look, 90, &out), (1, 0), "{look:?}");
             assert_eq!(counts(&shots, look, 90, &out), (0, 1), "{look:?}");
         }
     }

@@ -38,7 +38,7 @@ pub(crate) struct Made {
 /// A photo's edit as Convert noted it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Edit {
-    /// A hash of the settings, masks and spots before the look's own work;
+    /// A hash of the settings, masks and spots as the conversion left them;
     /// `None` when there was no sidecar to read it from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,

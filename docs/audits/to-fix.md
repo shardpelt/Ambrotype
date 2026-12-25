@@ -623,8 +623,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-231 | Should | fixed ef3ebdc5 | Settings lost: an interface on an absent drive, all changed shortcuts after one bad one, a bad file that can't be moved aside (run) | `crates/amb-gui/src/config.rs:25,42` | R54 |
 | Z1-232 | Nice | fixed 0c31bf46 | Two setting changes at once: the older text can be written last; a second bad `settings.json` replaces the first kept copy (run) | `crates/amb-gui/src/state.rs:76`, `config.rs:25` | R54 |
 | Z1-233 | Nice | open | A lost GPU is never recognised, so each preview tries it again and says "out of memory?" (run) | `crates/amb-gpu/src/full.rs:158` | R54 |
-| Z1-234 | Nice | open | A photo whose thumbnail panics is decoded again at each background pass (read) | `crates/amb-gui/src/background.rs:212` | R54 |
-| Z1-235 | Nice | open | On a reload a snapshot deleted here but not saved comes back, and one of the same name is replaced by theirs, without a word (run) | `crates/amb-gui/src/session/` (`reload_sidecar`) | R54 |
+| Z1-234 | Nice | fixed a26bafca | A photo whose thumbnail panics is decoded again at each background pass (read) | `crates/amb-gui/src/background.rs:212` | R54 |
+| Z1-235 | Nice | fixed a26bafca | On a reload a snapshot deleted here but not saved comes back, and one of the same name is replaced by theirs, without a word (run) | `crates/amb-gui/src/session/` (`reload_sidecar`) | R54 |
 | Z1-236 | Must | in progress fix/f48 | `amb denoise a.NEF --out b.dng` writes over `b.xmp`, the edit of `b.NEF`; `--out a.dng` changes the raw's own; a merge named `RAW.dng` takes over `RAW.xmp` (run) | `crates/amb-ops/src/denoise.rs:66`, `output.rs:62` | R55 |
 | Z1-237 | Must | needs owner | A picture under the 512 megapixel cap can still use up the memory and end the program: about 46 bytes a pixel, so 23 GB at the cap; a 20,000 × 20,000 collage aborts with 8 GB (run) | `crates/amb-engine/src/lib.rs:15`, `crates/amb-export/src/collage.rs:191` | R55 |
 | Z1-238 | Should | in progress fix/f48 | `--dry-run` still writes: `render PHOTO --out-dir`, `keywords synonyms --set`, `place --names` (run) | `crates/amb-cli/src/export_batch.rs:26`, `keywords.rs:51`, `places.rs:22` | R55 |
@@ -636,7 +636,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-244 | Nice | in progress fix/f48 | `amb merge … --out made.jpg` writes a DNG under a JPEG's name (run) | `crates/amb-cli/src/library.rs:384` | R55 |
 | Z1-245 | Nice | open | Exports, collages and other batches in the editor stop at the start when the open photo's unsaved edits can't be saved; applying a style goes on (read, by the fixer of F46) | `crates/amb-gui/src/state.rs` (the save before a batch) | R52 |
 | Z1-246 | Nice | open | `amb lrcat import` writes sidecars without asking whether another Lightroom catalogue opened in place knows the photo (read, by the fixer of F46) | `crates/amb-library/src/lrcat/` | R52 |
-| Z1-247 | Nice | open | The menu's "Built-in interface" takes the photo's lock on the UI thread; the guard looks at commands only (read, by the fixer of F47) | `crates/amb-gui/src/main.rs` | R54 |
+| Z1-247 | Nice | fixed a26bafca | The menu's "Built-in interface" takes the photo's lock on the UI thread; the guard looks at commands only (read, by the fixer of F47) | `crates/amb-gui/src/main.rs` | R54 |
 
 ## Codestyle rules proposed
 

@@ -99,6 +99,32 @@ fn write_over(photo: &Path, on_disk: Option<&str>, info: &PhotoInfo) -> Result<P
     Ok(sidecar::read_info(&text))
 }
 
+/// `theirs` with what changed from `before` to `after`: a field that
+/// differs, and in a list (keywords) only what was added or removed. For a
+/// change made to a photo's info before the info it really has was known.
+pub fn change_onto(before: &PhotoInfo, after: &PhotoInfo, theirs: &PhotoInfo) -> PhotoInfo {
+    use serde_json::Value;
+    let fields = |info: &PhotoInfo| serde_json::to_value(info).unwrap_or_default();
+    let (before, after, mut out) = (fields(before), fields(after), fields(theirs));
+    for (name, new) in after.as_object().into_iter().flatten() {
+        let old = &before[name];
+        if new == old {
+            continue;
+        }
+        let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+        out[name] = if new.is_array() {
+            let (old, new) = (list(old), list(new));
+            let mut kept = list(&out[name]);
+            kept.retain(|k| !old.contains(k) || new.contains(k));
+            kept.extend(new.into_iter().filter(|k| !old.contains(k)));
+            kept.into()
+        } else {
+            new.clone()
+        };
+    }
+    serde_json::from_value(out).unwrap_or_else(|_| theirs.clone())
+}
+
 /// A change to many photos' rating, label and keywords. Fields left out
 /// stay as they are.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -321,6 +347,34 @@ mod tests {
             add_keywords: vec![keyword.into()],
             ..InfoChange::default()
         }
+    }
+
+    #[test]
+    fn a_change_goes_onto_info_it_was_not_made_from() {
+        let info = |rating, keywords: &[&str]| PhotoInfo {
+            rating,
+            keywords: keywords.iter().map(|k| k.to_string()).collect(),
+            ..PhotoInfo::default()
+        };
+        let theirs = PhotoInfo {
+            label: Some("Red".into()),
+            title: Some("Harbour".into()),
+            ..info(Some(4), &["sea", "old"])
+        };
+        let shown = info(None, &["old"]);
+        let change = |after| change_onto(&shown, &after, &theirs);
+        // A rating: only that. A keyword more, one less: only those.
+        let rated = change(info(Some(2), &["old"]));
+        assert_eq!(
+            rated,
+            PhotoInfo {
+                rating: Some(2),
+                ..theirs.clone()
+            }
+        );
+        let tagged = change(info(None, &["new"]));
+        assert_eq!(tagged.rating, Some(4));
+        assert_eq!(tagged.keywords, ["sea", "new"]);
     }
 
     #[test]

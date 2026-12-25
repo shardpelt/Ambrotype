@@ -5,41 +5,71 @@
 use super::*;
 
 impl Session {
+    /// The sidecar's text as every reader sees it now: the file's, or
+    /// Lightroom's of a catalogue opened in place when that is newer
+    /// ([`amb_presets::linked`]). An error when either can't be read and may
+    /// hold the photo's edit.
+    fn read_sidecar(&self) -> Result<Option<String>, String> {
+        amb_presets::linked::read(&self.sidecar).map_err(|e| {
+            amb_presets::linked::unknown(&e)
+                .unwrap_or_else(|| format!("{}: {e}", self.sidecar.display()))
+        })
+    }
+
     /// Write the develop settings to the photo's XMP sidecar (keeping the
     /// sidecar's other metadata, like Lightroom's "Save Metadata to File").
     pub fn save_sidecar(&mut self) -> Result<String, String> {
-        // The copy read at open is only for a first sidecar (the photo's own
-        // packet must reach it); once the file exists its rating and keywords
-        // are read from disk, so another writer's change isn't undone.
-        let base = if self.sidecar.exists() {
-            None
-        } else {
-            self.base_xmp.as_deref()
-        };
+        if self.edit_unknown {
+            self.untold = self.take_outside()?.or(self.untold);
+        }
+        // Its rating and keywords as they are now, so another writer's change
+        // isn't undone. The copy read at open is only for a first sidecar
+        // (the photo's own packet must reach it).
+        let now = self.read_sidecar()?;
         self.state
-            .save_merged(&self.sidecar, base)
+            .save_merged(&self.sidecar, now.as_deref().or(self.base_xmp.as_deref()))
             .map_err(|e| e.to_string())?;
-        self.base_xmp = std::fs::read_to_string(&self.sidecar).ok();
+        self.edit_unknown = false;
         self.saved = self.state.settings().clone();
         self.saved_snapshots = self.state.snapshots().to_vec();
+        self.base_xmp = self.read_sidecar()?;
         Ok(self.sidecar.display().to_string())
     }
 
     /// Read the sidecar again if something else changed it since we read or
-    /// wrote it (another app, or an AI agent over MCP): its develop settings
+    /// wrote it (another app, or an AI agent over MCP), or Lightroom changed
+    /// the photo in a catalogue opened in place: its develop settings
     /// become one undo step, its rating, keywords and snapshots are taken as
-    /// they are (so the next Save keeps their snapshots), plus ours not yet saved. `None` when the file is as we left it.
+    /// they are (so the next Save keeps their snapshots), plus ours not yet
+    /// saved. `None` when it is as we left it.
     pub fn reload_sidecar(&mut self) -> Result<Option<usize>, String> {
-        let Ok(text) = std::fs::read_to_string(&self.sidecar) else {
+        let untold = self.untold.take();
+        Ok(self.take_outside()?.or(untold))
+    }
+
+    /// [`reload_sidecar`](Self::reload_sidecar), without telling the page.
+    fn take_outside(&mut self) -> Result<Option<usize>, String> {
+        let Some(text) = self.read_sidecar()? else {
             return Ok(None);
         };
         if self.base_xmp.as_deref() == Some(text.as_str()) {
             return Ok(None);
         }
         let theirs = DevelopState::from_xmp_str(&text).map_err(|e| e.to_string())?;
-        let changes = self
-            .state
-            .adopt(theirs.settings().clone(), "Changed outside Ambrotype");
+        let mut settings = theirs.settings().clone();
+        if self.edit_unknown {
+            // Theirs was there all along: what was changed here stays.
+            let ours = self.state.settings();
+            for name in self.saved.keys().chain(ours.keys()) {
+                match ours.get(name) {
+                    v if v == self.saved.get(name) => {}
+                    Some(v) => drop(settings.insert(name.clone(), v.clone())),
+                    None => drop(settings.remove(name)),
+                }
+            }
+            self.edit_unknown = false;
+        }
+        let changes = self.state.adopt(settings, "Changed outside Ambrotype");
         // Ours made since the last save stay (still unsaved) unless theirs
         // has one of that name; the rest are theirs as they are.
         let mine: Vec<_> = self
@@ -55,7 +85,7 @@ impl Session {
             .adopt_snapshots([theirs.snapshots(), &mine].concat());
         self.info = amb_protocol::sidecar::read_info(&text);
         self.base_xmp = Some(text);
-        self.saved = self.state.settings().clone();
+        self.saved = theirs.settings().clone();
         // Turned by another writer (`amb tag --rotate`): shown turned too.
         self.follow_orientation();
         Ok(Some(changes.len()))
@@ -74,32 +104,38 @@ impl Session {
         info: &amb_protocol::sidecar::PhotoInfo,
     ) -> Result<amb_protocol::sidecar::PhotoInfo, String> {
         use amb_protocol::sidecar;
-        let read = |path: &Path| {
-            amb_presets::files::read_existing(path).map_err(|e| format!("{}: {e}", path.display()))
-        };
-        let mut on_disk = read(&self.sidecar)?;
+        let mut on_disk = self.read_sidecar()?;
+        let mut info = info.clone();
         // Another writer's develop change is adopted first, not written over
         // by this save of the rating.
-        if self.develop_changed_on_disk(on_disk.as_deref()) {
-            self.reload_sidecar()?;
-            on_disk = read(&self.sidecar)?;
+        if self.edit_unknown || self.develop_changed_on_disk(on_disk.as_deref()) {
+            let shown = self.edit_unknown.then(|| self.info.clone());
+            self.untold = self.take_outside()?.or(self.untold);
+            if let Some(shown) = shown {
+                // Lightroom's keywords weren't on the page either.
+                info = amb_library::info::change_onto(&shown, &info, &self.info);
+            }
+            on_disk = self.read_sidecar()?;
         }
-        // No sidecar yet: it starts from the edit the photo keeps inside its
-        // own file (a DNG from Lightroom), which it would hide otherwise.
-        let base = match on_disk.filter(|text| !text.trim().is_empty()) {
+        // No sidecar yet, and Lightroom doesn't know the photo: it starts
+        // from the edit the photo keeps inside its own file (a DNG from
+        // Lightroom), which it would hide otherwise.
+        let base = match on_disk {
             Some(text) => Some(text),
             None => amb_library::info::inside_to_keep(&self.path)?,
         };
-        let text = sidecar::with_info(base.as_deref(), info).map_err(|e| e.to_string())?;
+        let text = sidecar::with_info(base.as_deref(), &info).map_err(|e| e.to_string())?;
         sidecar::write_atomic(&self.sidecar, &text).map_err(|e| e.to_string())?;
+        self.edit_unknown = false;
         self.info = sidecar::read_info(&text);
         self.base_xmp = Some(text);
         self.follow_orientation();
         Ok(self.info.clone())
     }
 
-    /// Whether `disk` (the sidecar's text) holds develop settings or snapshots
-    /// other than those this session last read or wrote.
+    /// Whether `disk` (what [`read_sidecar`](Self::read_sidecar) gave) holds
+    /// develop settings or snapshots other than those this session last read
+    /// or wrote.
     fn develop_changed_on_disk(&self, disk: Option<&str>) -> bool {
         let Some(disk) = disk else {
             return false;
@@ -216,6 +252,45 @@ mod tests {
         }
     }
 
+    /// Lightroom's copy: `exposure`, four stars and the keyword "harbour",
+    /// changed there `secs` seconds from now.
+    fn lightroom(exposure: f64, secs: i64) -> Answer {
+        let settings = BTreeMap::from([("Exposure2012".to_string(), Value::Number(exposure))]);
+        let info = amb_protocol::sidecar::PhotoInfo {
+            rating: Some(4),
+            keywords: vec!["harbour".into()],
+            ..Default::default()
+        };
+        let xmp = amb_protocol::sidecar::merge_with_info("", &settings, Some(&info))
+            .map_err(|_| "xmp")?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap();
+        Ok(Some(Linked {
+            xmp,
+            modified: now.as_nanos() as i64 + secs * 1_000_000_000,
+        }))
+    }
+
+    /// Rate the photo as the page does: the info it shows, with the stars.
+    fn rate(s: &mut Session, stars: u8) -> Result<(), String> {
+        let info = amb_protocol::sidecar::PhotoInfo {
+            rating: Some(stars),
+            ..s.info.clone()
+        };
+        s.set_info(&info).map(|_| ())
+    }
+
+    /// What the photo has when it is opened again: exposure, rating, keywords.
+    fn again(known: &Known) -> (Option<f64>, Option<u8>, Vec<String>) {
+        let s = Session::open(&known.photo).unwrap();
+        (
+            value(&s, "Exposure2012"),
+            s.info.rating,
+            s.info.keywords.clone(),
+        )
+    }
+
     fn value(s: &Session, name: &str) -> Option<f64> {
         s.state.settings().get(name).and_then(Value::as_f64)
     }
@@ -234,6 +309,99 @@ mod tests {
         known.now(Ok(None));
         s.save_sidecar().unwrap();
         assert!(known.on_disk().unwrap().contains("Texture"));
+    }
+
+    /// Z1-212 (review 28).
+    #[test]
+    fn a_first_rating_keeps_lightrooms_edit() {
+        let known = Known::new("rate", lightroom(1.0, -100));
+        let mut s = Session::open(&known.photo).unwrap();
+        rate(&mut s, 5).unwrap();
+        assert!(known.on_disk().unwrap().contains("Exposure2012"));
+        assert_eq!(again(&known), (Some(1.0), Some(5), vec!["harbour".into()]));
+        assert!(!s.has_unsaved_edits());
+        // Ours is the newest now: nothing changed outside.
+        assert_eq!(s.reload_sidecar(), Ok(None));
+    }
+
+    #[test]
+    fn an_older_sidecar_does_not_come_back_over_lightrooms_edit() {
+        let known = Known::new("older", Ok(None));
+        let mut s = Session::open(&known.photo).unwrap();
+        s.execute(&[set("Exposure2012", -2.0)], None).unwrap();
+        s.save_sidecar().unwrap();
+        known.now(lightroom(1.0, 100));
+        let mut s = Session::open(&known.photo).unwrap();
+        assert_eq!(value(&s, "Exposure2012"), Some(1.0));
+        // Something touches the old sidecar.
+        assert_eq!(s.reload_sidecar(), Ok(None));
+        assert_eq!(value(&s, "Exposure2012"), Some(1.0));
+        rate(&mut s, 5).unwrap();
+        assert_eq!(value(&s, "Exposure2012"), Some(1.0));
+        let written = DevelopState::from_xmp_str(&known.on_disk().unwrap()).unwrap();
+        assert_eq!(
+            written.settings().get("Exposure2012"),
+            Some(&Value::Number(1.0))
+        );
+    }
+
+    #[test]
+    fn a_change_in_lightroom_meanwhile_is_taken_as_another_writers() {
+        let known = Known::new("meanwhile", lightroom(1.0, -100));
+        let mut s = Session::open(&known.photo).unwrap();
+        s.execute(&[set("Texture", 30.0)], None).unwrap();
+        s.save_sidecar().unwrap();
+        known.now(lightroom(0.5, 100));
+        assert_eq!(s.reload_sidecar(), Ok(Some(2)));
+        assert_eq!(value(&s, "Exposure2012"), Some(0.5));
+        s.execute(&[Command::Undo], None).unwrap();
+        assert_eq!(value(&s, "Texture"), Some(30.0));
+        // A rating takes it first, and the page is told at its next reload.
+        known.now(lightroom(0.25, 200));
+        rate(&mut s, 5).unwrap();
+        assert_eq!(value(&s, "Exposure2012"), Some(0.25));
+        known.now(Ok(None));
+        assert!(s.reload_sidecar().unwrap().is_some());
+        assert_eq!(s.reload_sidecar(), Ok(None));
+    }
+
+    #[test]
+    fn a_rating_waits_while_the_catalogue_is_away_and_then_keeps_its_edit() {
+        let known = Known::new("away-rate", away());
+        let mut s = Session::open(&known.photo).unwrap();
+        s.execute(&[set("Texture", 30.0)], None).unwrap();
+        assert_eq!(rate(&mut s, 5).unwrap_err(), "the catalogue is away");
+        assert_eq!((known.on_disk(), s.info.rating), (None, None));
+        // Its drive is back: the rating goes with Lightroom's edit and
+        // keyword, and what was typed is there, still unsaved.
+        known.now(lightroom(1.0, -100));
+        rate(&mut s, 5).unwrap();
+        assert_eq!(again(&known), (Some(1.0), Some(5), vec!["harbour".into()]));
+        assert_eq!(value(&s, "Texture"), Some(30.0));
+        assert_eq!(value(&s, "Exposure2012"), Some(1.0));
+        assert!(s.has_unsaved_edits());
+    }
+
+    #[test]
+    fn a_save_goes_on_top_of_an_edit_that_could_not_be_read_at_first() {
+        let known = Known::new("away-back", away());
+        let mut s = Session::open(&known.photo).unwrap();
+        s.execute(&[set("Texture", 30.0)], None).unwrap();
+        known.now(lightroom(1.0, -100));
+        s.save_sidecar().unwrap();
+        assert_eq!(value(&s, "Texture"), Some(30.0));
+        assert_eq!(again(&known), (Some(1.0), Some(4), vec!["harbour".into()]));
+        assert!(!s.has_unsaved_edits());
+        assert!(s.reload_sidecar().unwrap().is_some(), "the page is told");
+    }
+
+    #[test]
+    fn a_sidecar_that_turns_unreadable_is_an_error_for_a_reload() {
+        let known = Known::new("bad-bytes", Ok(None));
+        let mut s = Session::open(&known.photo).unwrap();
+        std::fs::write(&s.sidecar, [b'<', 0xff, 0xfe]).unwrap();
+        assert!(s.reload_sidecar().is_err());
+        assert!(rate(&mut s, 5).is_err());
     }
 
     #[test]

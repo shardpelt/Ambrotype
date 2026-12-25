@@ -71,6 +71,12 @@ pub struct Session {
     /// "unsaved edits").
     saved: BTreeMap<String, Value>,
     saved_snapshots: Vec<amb_protocol::Snapshot>,
+    /// Opened while a Lightroom catalogue that may have its edit couldn't be
+    /// read. Once it can, what was changed here goes on top of that edit.
+    edit_unknown: bool,
+    /// How many develop settings a save took from another writer, for the
+    /// next [`Session::reload_sidecar`] to tell the page.
+    untold: Option<usize>,
     /// Select Object: the object last selected, for its actions.
     pub selection: Option<amb_ops::object::Selection>,
 }
@@ -359,7 +365,7 @@ impl Session {
         let sidecar = sidecar_path(path);
         // Shown also while Lightroom's catalogue, which may have its edit,
         // can't be read; saving is an error then.
-        let (edit, _) = amb_ops::render::read_edit_to_show(path)?;
+        let (edit, edit_unknown) = amb_ops::render::read_edit_to_show(path)?;
         let amb_ops::render::Edit {
             state,
             xmp: base_xmp,
@@ -379,6 +385,8 @@ impl Session {
                 .map(amb_protocol::sidecar::read_info)
                 .unwrap_or_default(),
             sidecar,
+            edit_unknown,
+            untold: None,
             on_screen: false,
             proof: None,
             peek_negative: false,

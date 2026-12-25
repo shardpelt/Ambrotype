@@ -58,7 +58,7 @@ Faults in a library we use that we leave for its makers to fix. Check at each mo
 
 | Library | Waiting for | Since | Last checked | Reported to them |
 |---|---|---|---|---|
-| [rawler](https://github.com/dnglab/dnglab) (reads raws) | It reserves memory from a count written in the file, so a crafted raw of under 200 bytes closes Ambrotype (Z1-180; `formats/tiff/entry.rs`, `formats/bmff/`, `decoders/iiq.rs`). The same with a CR3 box of size zero, a CRW whose entries each name the whole file, and an MRW with a huge block length ([review 22](../audits/2026-12-23-review-22.md)). No photo is harmed | 2026-12-22 | 2026-12-23: 0.8.0 is the newest release and has it | No (a web search on 2026-12-23 found no report of it either) |
+| [rawler](https://github.com/dnglab/dnglab) (reads raws) | It reserves memory from a count written in the file, so a crafted raw of under 200 bytes closes Ambrotype (Z1-180; `formats/tiff/entry.rs`, `formats/bmff/`, `decoders/iiq.rs`). The same with a CR3 box of size zero, a CRW whose entries each name the whole file, and an MRW with a huge block length ([review 22](../audits/2026-12-23-review-22.md)), and a TIFF that names one sub-directory thousands of times (Z1-208). No photo is harmed | 2026-12-22 | 2026-12-23: 0.8.0 is the newest release and has it | No (a web search on 2026-12-23 found no report of it either) |
 
 **The check for Z1-180**, on Linux, after updating rawler in `Cargo.toml` and building `amb`. It makes a 90-byte file whose one TIFF entry claims 4 billion values:
 

@@ -74,12 +74,13 @@ async function loadInfo() {
 
 // Changes are written one after another, so a fast 3-then-4 ends as 4.
 function saveInfo(info) {
+  const was = infoState.info;
   infoState.info = info;
   renderInfo();
   const path = infoState.path;
   infoState.busy = infoState.busy.then(async () => {
     try {
-      const r = await invoke("set_photo_info", { info, path });
+      const r = await invoke("set_photo_info", { info, was, path });
       infoState.recent = r.recent;
       if (infoState.info === info) infoState.info = r.info;
     } catch (e) {

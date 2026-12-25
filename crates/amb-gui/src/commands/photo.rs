@@ -275,20 +275,22 @@ pub(crate) fn photo_info(state: tauri::State<'_, AppState>) -> Res<InfoState> {
 
 /// Set the open photo's rating and keywords; they're written to its sidecar
 /// at once. `path` is the photo the page's info is about (optional, as for
-/// `execute`).
+/// `execute`), and `was` the info it changed: only what differs is written.
 #[tauri::command(async)]
 pub(crate) fn set_photo_info(
     info: amb_protocol::sidecar::PhotoInfo,
+    was: Option<amb_protocol::sidecar::PhotoInfo>,
     path: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Res<InfoState> {
-    set_info_on(state.inner(), info, path.as_deref())
+    set_info_on(state.inner(), info, was, path.as_deref())
 }
 
 /// [`set_photo_info`] without Tauri, so a test can call it.
 fn set_info_on(
     state: &AppState,
     info: amb_protocol::sidecar::PhotoInfo,
+    was: Option<amb_protocol::sidecar::PhotoInfo>,
     path: Option<&str>,
 ) -> Res<InfoState> {
     let saved = {
@@ -297,6 +299,10 @@ fn set_info_on(
         if let Some(path) = path {
             s.ensure_open(path)?;
         }
+        let info = match was {
+            Some(was) => amb_library::info::change_onto(&was, &info, &s.info),
+            None => info,
+        };
         // Only Rotate and Flip turn a photo: a rating or keyword written
         // with the info the page had keeps the turn made since.
         let info = amb_protocol::sidecar::PhotoInfo {
@@ -506,7 +512,7 @@ mod tests {
             rating: Some(5),
             ..Default::default()
         };
-        assert!(set_info_on(&state, info.clone(), Some(&other)).is_err());
+        assert!(set_info_on(&state, info.clone(), None, Some(&other)).is_err());
         {
             let guard = state.session();
             let s = guard.as_ref().unwrap();
@@ -516,8 +522,36 @@ mod tests {
         // Named right, or not named (a custom interface), they apply.
         assert!(execute_on(&state, &edit, None, Some(&open), None).is_ok());
         assert!(execute_on(&state, &edit, None, None, None).is_ok());
-        let saved = set_info_on(&state, info, Some(&open)).ok().expect("saved");
+        let saved = set_info_on(&state, info, None, Some(&open))
+            .ok()
+            .expect("saved");
         assert_eq!(saved.info.rating, Some(5));
+    }
+
+    /// Two quick changes: the page made the second before it heard of the
+    /// keyword that came in with the first.
+    #[test]
+    fn a_second_quick_rating_keeps_what_came_in_with_the_first() {
+        use amb_protocol::sidecar::{self, PhotoInfo};
+        let (state, open) = with_photo("quick");
+        let stars = |n| PhotoInfo {
+            rating: Some(n),
+            ..Default::default()
+        };
+        let theirs = PhotoInfo {
+            keywords: vec!["theirs".into()],
+            ..Default::default()
+        };
+        let text = sidecar::with_info(None, &theirs).unwrap();
+        sidecar::write_atomic(&amb_engine::sidecar_path(Path::new(&open)), &text).unwrap();
+        for (was, n) in [(PhotoInfo::default(), 3), (stars(3), 4)] {
+            let saved = set_info_on(&state, stars(n), Some(was), Some(&open));
+            let info = saved.ok().expect("saved").info;
+            assert_eq!(
+                (info.rating, info.keywords),
+                (Some(n), theirs.keywords.clone())
+            );
+        }
     }
 
     #[test]

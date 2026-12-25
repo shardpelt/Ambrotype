@@ -18,10 +18,10 @@ impl Session {
 
     /// Write the develop settings to the photo's XMP sidecar (keeping the
     /// sidecar's other metadata, like Lightroom's "Save Metadata to File").
+    /// What another program wrote since we read it is taken first, with what
+    /// was changed here on top.
     pub fn save_sidecar(&mut self) -> Result<String, String> {
-        if self.edit_unknown {
-            self.untold = self.take_outside()?.or(self.untold);
-        }
+        self.untold = self.take_outside(true)?.or(self.untold);
         // Its rating and keywords as they are now, so another writer's change
         // isn't undone. The copy read at open is only for a first sidecar
         // (the photo's own packet must reach it).
@@ -40,15 +40,17 @@ impl Session {
     /// wrote it (another app, or an AI agent over MCP), or Lightroom changed
     /// the photo in a catalogue opened in place: its develop settings
     /// become one undo step, its rating, keywords and snapshots are taken as
-    /// they are (so the next Save keeps their snapshots), plus ours not yet
-    /// saved. `None` when it is as we left it.
+    /// they are (so the next Save keeps their snapshots). What was changed
+    /// here and not saved yet stays, but not a setting both changed. `None`
+    /// when it is as we left it.
     pub fn reload_sidecar(&mut self) -> Result<Option<usize>, String> {
         let untold = self.untold.take();
-        Ok(self.take_outside()?.or(untold))
+        Ok(self.take_outside(false)?.or(untold))
     }
 
     /// [`reload_sidecar`](Self::reload_sidecar), without telling the page.
-    fn take_outside(&mut self) -> Result<Option<usize>, String> {
+    /// `ours_win`: a setting both changed stays as it is here.
+    fn take_outside(&mut self, ours_win: bool) -> Result<Option<usize>, String> {
         let Some(text) = self.read_sidecar()? else {
             return Ok(None);
         };
@@ -57,18 +59,20 @@ impl Session {
         }
         let theirs = DevelopState::from_xmp_str(&text).map_err(|e| e.to_string())?;
         let mut settings = theirs.settings().clone();
-        if self.edit_unknown {
-            // Theirs was there all along: what was changed here stays.
-            let ours = self.state.settings();
-            for name in self.saved.keys().chain(ours.keys()) {
-                match ours.get(name) {
-                    v if v == self.saved.get(name) => {}
-                    Some(v) => drop(settings.insert(name.clone(), v.clone())),
-                    None => drop(settings.remove(name)),
-                }
+        // An edit that couldn't be read at open was there all along.
+        let ours_win = ours_win || self.edit_unknown;
+        let ours = self.state.settings();
+        for name in self.saved.keys().chain(ours.keys()) {
+            let (mine, before) = (ours.get(name), self.saved.get(name));
+            if mine == before || (!ours_win && theirs.settings().get(name) != before) {
+                continue;
             }
-            self.edit_unknown = false;
+            match mine {
+                Some(v) => drop(settings.insert(name.clone(), v.clone())),
+                None => drop(settings.remove(name)),
+            }
         }
+        self.edit_unknown = false;
         let changes = self.state.adopt(settings, "Changed outside Ambrotype");
         // Ours made since the last save stay (still unsaved) unless theirs
         // has one of that name; the rest are theirs as they are.
@@ -96,7 +100,8 @@ impl Session {
         self.state.settings() != &self.saved || self.state.snapshots() != self.saved_snapshots
     }
 
-    /// Set the rating and keywords and write them to the sidecar at once.
+    /// Set the rating and keywords and write them to the sidecar at once:
+    /// what `info` changes of [`Session::info`], on top of what is on disk.
     /// Only those change on disk: the develop settings in the file stay as
     /// they were (unsaved edits are saved with Save, as before).
     pub fn set_info(
@@ -106,15 +111,12 @@ impl Session {
         use amb_protocol::sidecar;
         let mut on_disk = self.read_sidecar()?;
         let mut info = info.clone();
-        // Another writer's develop change is adopted first, not written over
-        // by this save of the rating.
-        if self.edit_unknown || self.develop_changed_on_disk(on_disk.as_deref()) {
-            let shown = self.edit_unknown.then(|| self.info.clone());
-            self.untold = self.take_outside()?.or(self.untold);
-            if let Some(shown) = shown {
-                // Lightroom's keywords weren't on the page either.
-                info = amb_library::info::change_onto(&shown, &info, &self.info);
-            }
+        // Another writer's change is taken first, not written over by this
+        // one, which was made without knowing it.
+        if on_disk.is_some() && on_disk != self.base_xmp {
+            let shown = self.info.clone();
+            self.untold = self.take_outside(false)?.or(self.untold);
+            info = amb_library::info::change_onto(&shown, &info, &self.info);
             on_disk = self.read_sidecar()?;
         }
         // No sidecar yet, and Lightroom doesn't know the photo: it starts
@@ -131,23 +133,6 @@ impl Session {
         self.base_xmp = Some(text);
         self.follow_orientation();
         Ok(self.info.clone())
-    }
-
-    /// Whether `disk` (what [`read_sidecar`](Self::read_sidecar) gave) holds
-    /// develop settings or snapshots other than those this session last read
-    /// or wrote.
-    fn develop_changed_on_disk(&self, disk: Option<&str>) -> bool {
-        let Some(disk) = disk else {
-            return false;
-        };
-        if self.base_xmp.as_deref() == Some(disk) {
-            return false;
-        }
-        // No sidecar when we opened the photo: what we last saw is `saved`.
-        match DevelopState::from_xmp_str(disk) {
-            Ok(d) => d.settings() != &self.saved || d.snapshots() != self.saved_snapshots,
-            Err(_) => false,
-        }
     }
 
     /// The sidecar's turn (`info.orientation`), on what is shown and

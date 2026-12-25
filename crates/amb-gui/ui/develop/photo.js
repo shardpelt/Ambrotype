@@ -258,6 +258,8 @@ async function save() {
   try {
     const path = await invoke("save_sidecar");
     toast(t("Saved to {path}", { path }));
+    // The save may have taken what another program wrote meanwhile.
+    await sidecarChanged();
   } catch (e) {
     showError(e);
   }

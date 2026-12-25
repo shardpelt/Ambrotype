@@ -647,6 +647,67 @@ fn a_reload_of_only_their_snapshot_leaves_nothing_unsaved() {
     assert!(!s.has_unsaved_edits());
 }
 
+/// Z1-227 (review 29): Save wrote what it had in memory over their work.
+#[test]
+fn a_save_before_the_reload_keeps_what_another_writer_did() {
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    let contrast = Command::SetParam {
+        name: "Contrast2012".into(),
+        value: serde_json::json!(20.0),
+    };
+    other_writer(&path, &[snapshot_b(), exposure(0.7), contrast]);
+    s.execute(&[exposure(0.5)], None).unwrap();
+    s.save_sidecar().unwrap();
+    let again = Session::open(&path).unwrap();
+    assert_eq!(again.state.snapshots().len(), 1);
+    let has = |name: &str| again.state.settings().get(name).and_then(Value::as_f64);
+    assert_eq!(has("Contrast2012"), Some(20.0));
+    assert_eq!(has("Exposure2012"), Some(0.5), "both changed it: the save");
+    assert!(s.reload_sidecar().unwrap().is_some(), "the page is told");
+    assert!(!s.has_unsaved_edits());
+}
+
+/// Another program's rating or keyword is no reason to drop unsaved edits.
+#[test]
+fn a_reload_keeps_unsaved_edits_that_only_we_made() {
+    use amb_protocol::sidecar;
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    s.execute(&[exposure(0.5)], None).unwrap();
+    let info = sidecar::PhotoInfo {
+        keywords: vec!["theirs".into()],
+        ..Default::default()
+    };
+    sidecar::write_atomic(&s.sidecar, &sidecar::with_info(None, &info).unwrap()).unwrap();
+    assert_eq!(s.reload_sidecar(), Ok(Some(0)));
+    assert!(s.state.settings().contains_key("Exposure2012"));
+    assert!(s.has_unsaved_edits());
+}
+
+/// Z1-227 (review 29): rating the photo took their keyword off again.
+#[test]
+fn a_rating_keeps_a_keyword_another_writer_added() {
+    use amb_protocol::sidecar::{self, PhotoInfo};
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    s.execute(&[exposure(0.5)], None).unwrap();
+    let theirs = PhotoInfo {
+        keywords: vec!["theirs".into()],
+        ..Default::default()
+    };
+    let text = sidecar::with_info(None, &theirs).unwrap();
+    sidecar::write_atomic(&s.sidecar, &text).unwrap();
+    let rated = PhotoInfo {
+        rating: Some(4),
+        ..s.info.clone()
+    };
+    let now = s.set_info(&rated).unwrap();
+    assert_eq!((now.rating, &now.keywords), (Some(4), &theirs.keywords));
+    assert_eq!(Session::open(&path).unwrap().info, now);
+    assert!(s.state.settings().contains_key("Exposure2012"), "unsaved");
+}
+
 #[test]
 fn a_rating_save_adopts_a_develop_change_made_on_disk() {
     let path = synthetic("ramp");

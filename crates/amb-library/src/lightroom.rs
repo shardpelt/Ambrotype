@@ -630,6 +630,11 @@ mod tests {
         assert!(list.add(&catalog).is_err());
         assert!(list.remove(&catalog).is_err());
         assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
+        // Bytes that are no text fail the read itself, not the parse.
+        std::fs::write(&file, [0xff]).unwrap();
+        assert!(load(&file).is_err());
+        assert!(list.add(&catalog).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), [0xff]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

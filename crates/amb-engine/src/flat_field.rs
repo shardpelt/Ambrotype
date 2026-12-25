@@ -357,6 +357,11 @@ pub(crate) mod tests {
         let big = 1u64 << 32;
         let overflow = format!(r#"{{"version":1,"width":{big},"height":{big},"gains":[]}}"#);
         assert!(FlatField::parse(&overflow).is_err());
+        // A grid that matches its gains but is one row past the cap.
+        let rows = MAX_CELLS / 2 + 1;
+        let gains = vec!["[1,1,1]"; 2 * rows].join(",");
+        let huge = format!(r#"{{"version":1,"width":2,"height":{rows},"gains":[{gains}]}}"#);
+        assert!(FlatField::parse(&huge).unwrap_err().contains("too large"));
         let wild =
             r#"{"version":1,"width":2,"height":2,"gains":[[1e9,1,1],[1,1,1],[1,1,1],[1,1,1]]}"#;
         assert!(FlatField::parse(wild).unwrap_err().contains("gain"));

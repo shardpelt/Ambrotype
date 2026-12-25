@@ -465,6 +465,11 @@ mod tests {
         assert!(add(&dir, "Portfolio", &[PathBuf::from("/p/b.nef")]).is_err());
         assert!(!dir.join("portfolio-2.json").exists());
         assert_eq!(std::fs::read(&file).unwrap(), b"{ not json");
+        // Bytes that are no text fail the read itself, not the parse.
+        std::fs::write(&file, [0xff]).unwrap();
+        assert!(add(&dir, "Portfolio", &[PathBuf::from("/p/b.nef")]).is_err());
+        assert!(!dir.join("portfolio-2.json").exists());
+        assert_eq!(std::fs::read(&file).unwrap(), [0xff]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

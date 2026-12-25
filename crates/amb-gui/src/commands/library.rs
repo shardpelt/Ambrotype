@@ -251,14 +251,17 @@ pub(crate) fn change_one(
     path: &str,
     change: &library::InfoChange,
 ) -> Res<amb_protocol::sidecar::PhotoInfo> {
-    let mut guard = locked(slot);
-    match guard.as_mut().filter(|s| s.path == Path::new(path)) {
-        Some(s) => {
-            let new = change.apply(&change.base(s.info.clone(), Path::new(path))?);
+    let path = Path::new(path);
+    library::open_or_file(
+        slot,
+        path,
+        |s| {
+            let new = change.apply(&change.base(s.info.clone(), path)?);
             s.set_info(&new).map_err(Into::into)
-        }
-        None => library::change_info(Path::new(path), change).map_err(Into::into),
-    }
+        },
+        || library::change_info(path, change).map_err(Into::into),
+        |_| {},
+    )
 }
 
 /// Make a virtual copy of a photo with its edit as it is now (the open
@@ -299,21 +302,11 @@ pub(crate) fn delete_virtual_copy(path: String, state: tauri::State<'_, AppState
     library::delete_virtual_copy(&copy).map_err(Into::into)
 }
 
-/// Pick a folder (import source or destination).
-#[tauri::command]
-pub(crate) async fn pick_folder(app: tauri::AppHandle, title: String) -> Option<String> {
-    app.dialog()
-        .file()
-        .set_title(&title)
-        .blocking_pick_folder()
-        .and_then(|p| p.into_path().ok())
-        .map(|p| p.display().to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::error::CmdError;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     #[test]
     fn a_failing_photo_in_the_middle_does_not_hide_the_others() {
@@ -328,4 +321,57 @@ mod tests {
         assert_eq!(done, [("a".to_string(), 1), ("c".to_string(), 1)]);
         assert_eq!(errors, ["bad: read-only sidecar"]);
     }
+
+    /// A bulk change of other photos leaves the photo's lock to the others.
+    #[test]
+    fn a_bulk_change_does_not_hold_the_photos_lock() {
+        let dir = std::env::temp_dir().join(format!("amb-gui-bulk-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photos: Vec<String> = (0..200)
+            .map(|i| {
+                let p = dir.join(format!("{i}.dng"));
+                std::fs::write(&p, b"x").unwrap();
+                p.display().to_string()
+            })
+            .collect();
+        let slot = Mutex::new(None);
+        let change = library::InfoChange {
+            rating: Some(3),
+            ..Default::default()
+        };
+        let (started, done) = (AtomicBool::new(false), AtomicBool::new(false));
+        let got = std::thread::scope(|scope| {
+            let other = scope.spawn(|| {
+                let mut got = 0;
+                while !done.load(Ordering::SeqCst) {
+                    drop(locked(&slot));
+                    got += usize::from(started.load(Ordering::SeqCst));
+                }
+                got
+            });
+            for photo in &photos {
+                started.store(true, Ordering::SeqCst);
+                assert!(change_one(&slot, photo, &change).is_ok());
+            }
+            done.store(true, Ordering::SeqCst);
+            other.join().unwrap()
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Held for the whole of each write, it is free a few thousand times at most.
+        assert!(
+            got > 100 * photos.len(),
+            "the lock was free only {got} times"
+        );
+    }
+}
+
+/// Pick a folder (import source or destination).
+#[tauri::command]
+pub(crate) async fn pick_folder(app: tauri::AppHandle, title: String) -> Option<String> {
+    app.dialog()
+        .file()
+        .set_title(&title)
+        .blocking_pick_folder()
+        .and_then(|p| p.into_path().ok())
+        .map(|p| p.display().to_string())
 }

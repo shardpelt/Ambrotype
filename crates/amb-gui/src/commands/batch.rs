@@ -196,13 +196,18 @@ pub(crate) async fn negative_sync(
         };
         for (path, frame) in ok_paths.into_iter().zip(&plan) {
             let cmds = amb_ops::negative::commands(&frame.settings);
-            let mut guard = locked(&slot);
-            let result = match guard.as_mut().filter(|s| s.path == Path::new(path)) {
-                Some(s) => s
-                    .execute(&cmds, Some("sync negative roll"))
-                    .map(|_| out.state = Some(s.state_info())),
-                None => library::paste_to_file(Path::new(path), &cmds),
-            };
+            let mut now = None;
+            let result = library::open_or_file(
+                &slot,
+                Path::new(path),
+                |s| {
+                    s.execute(&cmds, Some("sync negative roll"))
+                        .map(|_| out.state = Some(s.state_info()))
+                },
+                || library::paste_to_file(Path::new(path), &cmds),
+                |s| now = Some(s.state_info()),
+            );
+            out.state = now.or(out.state.take());
             match result {
                 Ok(()) => out.changed.push(path.clone()),
                 Err(e) => out.errors.push(e),
@@ -256,13 +261,18 @@ pub(crate) async fn paste_settings(
             state: None,
         };
         for target in targets.iter().filter(|t| **t != source) {
-            let mut guard = locked(&slot);
-            let result = match guard.as_mut().filter(|s| s.path == Path::new(target)) {
-                Some(s) => s
-                    .execute_asking(&cmds, Some("paste settings"), true)
-                    .map(|_| out.state = Some(s.state_info())),
-                None => library::paste_to_file(Path::new(target), &cmds),
-            };
+            let mut now = None;
+            let result = library::open_or_file(
+                &slot,
+                Path::new(target),
+                |s| {
+                    s.execute_asking(&cmds, Some("paste settings"), true)
+                        .map(|_| out.state = Some(s.state_info()))
+                },
+                || library::paste_to_file(Path::new(target), &cmds),
+                |s| now = Some(s.state_info()),
+            );
+            out.state = now.or(out.state.take());
             match result {
                 Ok(()) => out.pasted += 1,
                 Err(e) => out.errors.push(e),

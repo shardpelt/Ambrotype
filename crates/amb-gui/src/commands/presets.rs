@@ -627,20 +627,18 @@ pub(crate) async fn apply_to_photos(
         };
         for path in &paths {
             // The lock is for the open photo only; other sidecars are written without it.
-            let open = {
-                let mut guard = locked(&slot);
-                guard
-                    .as_mut()
-                    .filter(|s| s.path == Path::new(path))
-                    .map(|s| {
-                        s.execute_asking(&commands, Some(&label), ai_ok.unwrap_or(false))
-                            .map(|_| out.state = Some(s.state_info()))
-                    })
-            };
-            let result = match open {
-                Some(r) => r,
-                None => library::paste_to_file(Path::new(path), &commands),
-            };
+            let mut now = None;
+            let result = library::open_or_file(
+                &slot,
+                Path::new(path),
+                |s| {
+                    s.execute_asking(&commands, Some(&label), ai_ok.unwrap_or(false))
+                        .map(|_| out.state = Some(s.state_info()))
+                },
+                || library::paste_to_file(Path::new(path), &commands),
+                |s| now = Some(s.state_info()),
+            );
+            out.state = now.or(out.state.take());
             match result {
                 Ok(()) => out.changed.push(path.clone()),
                 Err(e) => out.errors.push(format!("{path}: {e}")),

@@ -102,6 +102,8 @@ pub(crate) async fn open_photo(
             Some(prev) if prev.has_unsaved_edits() => Some(prev.save_sidecar()?),
             _ => None,
         };
+        // A bulk job may have written this sidecar since it was read above.
+        s.reload_sidecar()?;
         let opened = Opened {
             info: s.info(),
             state: s.state_info(),

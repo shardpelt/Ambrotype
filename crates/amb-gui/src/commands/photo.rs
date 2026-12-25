@@ -2,6 +2,7 @@
 //! Opening a photo and editing it: edits, info, the clipboard, lens database.
 
 use crate::*;
+use commands::library::remember_keywords;
 
 #[derive(Serialize)]
 pub(crate) struct Opened {
@@ -307,14 +308,7 @@ fn set_info_on(
         };
         s.set_info(&info)?
     };
-    state.change_prefs(|p| {
-        let recent = &mut p.recent_keywords;
-        for k in saved.keywords.iter().rev() {
-            recent.retain(|r| !r.eq_ignore_ascii_case(k));
-            recent.insert(0, k.clone());
-        }
-        recent.truncate(200);
-    })?;
+    remember_keywords(state, &saved.keywords);
     info_state(state)
 }
 
@@ -520,6 +514,24 @@ mod tests {
         assert!(execute_on(&state, &edit, None, None, None).is_ok());
         let saved = set_info_on(&state, info, Some(&open)).ok().expect("saved");
         assert_eq!(saved.info.rating, Some(5));
+    }
+
+    /// The rating is in the sidecar, so it isn't reported as failed because
+    /// the recent keywords can't go to the settings file.
+    #[test]
+    fn a_settings_file_that_cant_be_written_does_not_fail_a_rating() {
+        let (state, open) = with_photo("settings");
+        // Its folder is a file, so nothing can be written there.
+        let in_the_way = Path::new(&open).with_file_name("a.dng");
+        *locked(&state.config_path) = Some(in_the_way.join("settings.json"));
+        let info = amb_protocol::sidecar::PhotoInfo {
+            rating: Some(5),
+            keywords: vec!["sea".into()],
+            ..Default::default()
+        };
+        let saved = set_info_on(&state, info, Some(&open)).ok().expect("saved");
+        assert_eq!(saved.info.rating, Some(5));
+        assert_eq!(saved.recent, ["sea"]);
     }
 
     #[test]

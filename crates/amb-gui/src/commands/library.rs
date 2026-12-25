@@ -233,15 +233,27 @@ pub(crate) async fn library_set_info(
     })
     .await?;
     let updates = &done.updates;
-    state.change_prefs(|p| {
+    remember_keywords(&state, updates.iter().flat_map(|u| &u.info.keywords));
+    Ok(done)
+}
+
+/// Put keywords just written first among the recent ones. The photos have
+/// them by now, so a settings file that can't be written is only logged.
+pub(crate) fn remember_keywords<'a>(
+    state: &AppState,
+    keywords: impl IntoIterator<Item = &'a String, IntoIter: DoubleEndedIterator>,
+) {
+    let saved = state.change_prefs(|p| {
         let recent = &mut p.recent_keywords;
-        for k in updates.iter().flat_map(|u| u.info.keywords.iter()).rev() {
+        for k in keywords.into_iter().rev() {
             recent.retain(|r| !r.eq_ignore_ascii_case(k));
             recent.insert(0, k.clone());
         }
         recent.truncate(200);
-    })?;
-    Ok(done)
+    });
+    if let Err(e) = saved {
+        eprintln!("recent keywords: {}", e.text());
+    }
 }
 
 /// Change one photo's info: through its session when it is the open photo

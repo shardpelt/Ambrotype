@@ -285,16 +285,28 @@ pub(crate) fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile) {
     let Some(before) = before else {
         return;
     };
-    // What changed, pushed (amount past 1) and kept to its place.
-    let push = e.amount.max(1.0);
+    keep_to_place(out, &before, e.amount.max(1.0), |b| {
+        e.place.map_or(1.0, |p| {
+            let s = mat(&to_srgb, b).map(|v| crate::pipeline::srgb_encode(v.clamp(0.0, 1.0)));
+            p.weight(s)
+        })
+    });
+}
+
+/// What changed since `before`, pushed (amount past 1) and kept to its place:
+/// `weight` says how much of it a pixel gets, from its colour before. In
+/// parallel, as the weight costs an sRGB encode per channel.
+fn keep_to_place(
+    out: &mut Image,
+    before: &[f32],
+    push: f32,
+    weight: impl Fn(&[f32]) -> f32 + Sync,
+) {
     out.rgb
         .par_chunks_exact_mut(3)
         .zip(before.par_chunks_exact(3))
         .for_each(|(o, b)| {
-            let w = e.place.map_or(1.0, |p| {
-                let s = mat(&to_srgb, b).map(|v| crate::pipeline::srgb_encode(v.clamp(0.0, 1.0)));
-                p.weight(s)
-            });
+            let w = weight(b);
             for i in 0..3 {
                 o[i] = (b[i] + (o[i] - b[i]) * push * w).max(0.0);
             }
@@ -429,34 +441,28 @@ mod tests {
         eprintln!("plugin pixel effect 24MP: {:?}", t.elapsed());
     }
 
-    /// E5-8 (review 6): the loop that keeps a placed effect to its place
-    /// (an sRGB encode per channel and pixel) still runs on one thread, so
-    /// a placed effect costs over three times a plain one (debug build, 4
-    /// cores: 0.46 s plain, 1.52 s placed; 0.78 s with that loop parallel).
+    /// E5-8 (review 6): the loop that keeps a placed effect to its place ran
+    /// on one thread, so a placed effect cost over three times a plain one.
+    /// Not timed (a busy machine failed that): each thread waits in its first
+    /// pixel for the other, which never comes when one thread does it all.
     #[test]
-    fn a_placed_pixel_effect_costs_about_what_a_plain_one_does() {
-        let (w, h) = (4000, 3000);
-        let photo = Image::from_fn(w, h, |x, y| [(x ^ y) as f32 / 4000.0; 3]);
-        let time = |place: Option<Place>| {
-            let (mut e, _) = pixel_effect(0.8);
-            e.place = place;
-            let mut img = photo.clone();
-            let t = std::time::Instant::now();
-            apply(&mut img, &e, &Tile::whole(w, h));
-            t.elapsed().as_secs_f64()
-        };
-        // The best of three each, in turn: other tests run at the same time,
-        // and one slow moment of a small machine (CI's Mac) isn't the loop.
-        let (mut plain, mut placed) = (f64::MAX, f64::MAX);
-        for _ in 0..3 {
-            plain = plain.min(time(None));
-            placed = placed.min(time(Place::parse("shadows")));
-        }
-        eprintln!("plain {plain:.3} s, placed {placed:.3} s");
-        assert!(
-            placed < 2.5 * plain,
-            "plain {plain:.3} s, placed {placed:.3} s"
-        );
+    fn keeping_an_effect_to_its_place_uses_several_threads() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(2).build();
+        let mut img = Image::from_fn(64, 64, |x, _| [x as f32 / 64.0; 3]);
+        let before = img.rgb.clone();
+        let (seen, start) = (AtomicUsize::new(0), std::time::Instant::now());
+        pool.unwrap().install(|| {
+            keep_to_place(&mut img, &before, 1.0, |_| {
+                let thread = rayon::current_thread_index().unwrap();
+                seen.fetch_or(1 << thread, Ordering::SeqCst);
+                while seen.load(Ordering::SeqCst) != 0b11 && start.elapsed().as_secs() < 20 {
+                    std::thread::yield_now();
+                }
+                1.0
+            })
+        });
+        assert_eq!(seen.into_inner(), 0b11, "one thread did it all");
     }
 
     #[test]

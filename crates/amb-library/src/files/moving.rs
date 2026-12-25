@@ -393,7 +393,7 @@ fn move_link(
 
 /// The same path for every way to write a file's place: its folder resolved,
 /// its own name not followed.
-pub(super) fn place(path: &Path) -> PathBuf {
+pub(crate) fn place(path: &Path) -> PathBuf {
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let dir = path.parent().and_then(|d| d.canonicalize().ok());
     match (dir, path.file_name()) {

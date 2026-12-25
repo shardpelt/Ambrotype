@@ -117,12 +117,42 @@ pub struct Opened {
     /// the catalogue file's when it has none.
     #[serde(skip)]
     sidecars: HashMap<PathBuf, (crate::lrcat::Photo, i64)>,
+    /// For the sidecars whose folder the catalogue names through a link: the
+    /// path with that resolved ([`crate::files::place`]), to the path in
+    /// `sidecars`.
+    #[serde(skip)]
+    resolved: HashMap<PathBuf, PathBuf>,
     /// One read-only connection the texts are read through, so a sidecar
     /// read doesn't open the catalogue (about 70 times slower). It goes
     /// with this state: a reopen makes a new one, and it is replaced when
     /// the catalogue's files change.
     #[serde(skip)]
     db: Option<Arc<Db>>,
+}
+
+impl Opened {
+    /// The photo whose sidecar is at `place`, a path resolved by
+    /// [`crate::files::place`].
+    fn at_place(&self, place: &Path) -> Option<&(crate::lrcat::Photo, i64)> {
+        self.sidecars
+            .get(self.resolved.get(place).map_or(place, PathBuf::as_path))
+    }
+}
+
+/// The sidecars that have another path once their folder is resolved, by
+/// that path. Each folder is looked at once.
+fn resolve<'a>(sidecars: impl Iterator<Item = &'a PathBuf>) -> HashMap<PathBuf, PathBuf> {
+    let mut folders: HashMap<&Path, Option<PathBuf>> = HashMap::new();
+    sidecars
+        .filter_map(|sidecar| {
+            let (dir, name) = (sidecar.parent()?, sidecar.file_name()?);
+            let real = folders.entry(dir).or_insert_with(|| {
+                let real = crate::files::place(sidecar).parent()?.to_path_buf();
+                (real != dir).then_some(real)
+            });
+            Some((real.as_ref()?.join(name), sidecar.clone()))
+        })
+        .collect()
 }
 
 /// What the catalogue's files looked like: length and modified time of the
@@ -233,6 +263,7 @@ pub fn open(catalogue: &Path) -> Result<Opened, String> {
         smart_collections: plan.smart_collections,
         warnings: plan.warnings,
         modified,
+        resolved: resolve(sidecars.keys()),
         sidecars,
         db: Db::open(catalogue).map(Arc::new),
     })
@@ -399,25 +430,29 @@ impl Catalogues {
         opened
     }
 
-    /// What the catalogues know of the photo whose sidecar is `sidecar`.
+    /// What the catalogues know of the photo whose sidecar is `sidecar`,
+    /// however its path is written: as given, else with it resolved (a
+    /// relative path, a link to the folder).
     pub fn lookup(&self, sidecar: &Path) -> Option<amb_presets::linked::Linked> {
-        for (_, opened) in self.all() {
-            let Ok(o) = opened else { continue };
-            if let Some((photo, modified)) = o.sidecars.get(sidecar) {
-                let rows = match &o.db {
-                    Some(db) => db.rows(photo)?,
-                    None => {
-                        crate::lrcat::photo_rows(&crate::lrcat::open_db(&o.catalogue).ok()?, photo)
-                    }
-                };
-                let xmp = crate::lrcat::photo_text_of(photo, &rows).0;
-                return Some(amb_presets::linked::Linked {
-                    xmp,
-                    modified: *modified,
-                });
-            }
+        let opened: Vec<Arc<Opened>> = self.all().into_iter().filter_map(|(_, o)| o.ok()).collect();
+        if opened.is_empty() {
+            return None;
         }
-        None
+        let given = opened
+            .iter()
+            .find_map(|o| Some((o, o.sidecars.get(sidecar)?)));
+        let (o, (photo, modified)) = given.or_else(|| {
+            let place = crate::files::place(sidecar);
+            opened.iter().find_map(|o| Some((o, o.at_place(&place)?)))
+        })?;
+        let rows = match &o.db {
+            Some(db) => db.rows(photo)?,
+            None => crate::lrcat::photo_rows(&crate::lrcat::open_db(&o.catalogue).ok()?, photo),
+        };
+        Some(amb_presets::linked::Linked {
+            xmp: crate::lrcat::photo_text_of(photo, &rows).0,
+            modified: *modified,
+        })
     }
 
     /// Make these the catalogues every sidecar read asks
@@ -476,6 +511,34 @@ mod tests {
         }
         let each = t.elapsed() / 5000;
         eprintln!("lookup: {each:?} each");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `cargo test --release -p amb-library --lib -- --ignored --nocapture lookups_of_photos`
+    #[test]
+    #[ignore = "measures"]
+    fn lookups_of_photos_the_catalogue_doesnt_have() {
+        let dir = crate::lrcat::tests::temp("lookups-none");
+        let photo = dir.join("photos/2024/a.dng");
+        std::fs::write(&photo, b"x").unwrap();
+        let catalog = dir.join("Small.lrcat");
+        crate::lrcat::write_sample(&catalog, &[photo]).unwrap();
+        let folders: Vec<PathBuf> = (0..100)
+            .map(|i| dir.join(format!("library/2025/trip-{i}")))
+            .collect();
+        for f in &folders {
+            std::fs::create_dir_all(f).unwrap();
+        }
+        let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+        list.add(&catalog).unwrap();
+        let sidecars: Vec<PathBuf> = (0..100_000)
+            .map(|i| folders[i / 1000].join(format!("p{i}.xmp")))
+            .collect();
+        let t = Instant::now();
+        for s in &sidecars {
+            assert!(list.lookup(s).is_none());
+        }
+        eprintln!("100,000 lookups: {:?}", t.elapsed());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -612,6 +675,71 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A folder with one photo, `photos/2024/a.dng`, and its path resolved.
+    fn one_photo(name: &str) -> (PathBuf, PathBuf) {
+        let dir = crate::lrcat::full_path(&crate::lrcat::tests::temp(name)).unwrap();
+        let photo = dir.join("photos/2024/a.dng");
+        std::fs::write(&photo, b"x").unwrap();
+        (dir, photo)
+    }
+
+    #[test]
+    fn a_photo_is_found_by_a_relative_path() {
+        let (dir, photo) = one_photo("relative");
+        let catalog = dir.join("Rel.lrcat");
+        crate::lrcat::write_sample(&catalog, std::slice::from_ref(&photo)).unwrap();
+        let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+        list.add(&catalog).unwrap();
+        // From the folder the tests run in (not changed: other tests run too)
+        // up to the root. To another drive on Windows there is no such path.
+        let here = crate::lrcat::full_path(&std::env::current_dir().unwrap()).unwrap();
+        let up: PathBuf = here.ancestors().skip(1).map(|_| "..").collect();
+        let below: PathBuf = photo
+            .components()
+            .filter(|c| matches!(c, std::path::Component::Normal(_)))
+            .collect();
+        let relative = amb_engine::sidecar_path(&up.join(below));
+        if relative.parent().is_some_and(Path::is_dir) {
+            assert!(list.lookup(&relative).is_some(), "{}", relative.display());
+        }
+        assert!(list.lookup(&relative.with_file_name("b.xmp")).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_photo_is_found_through_a_link_to_its_folder() {
+        let (dir, photo) = one_photo("linked-folder");
+        let catalog = dir.join("Link.lrcat");
+        crate::lrcat::write_sample(&catalog, std::slice::from_ref(&photo)).unwrap();
+        let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+        list.add(&catalog).unwrap();
+        std::os::unix::fs::symlink(dir.join("photos"), dir.join("link")).unwrap();
+        assert!(list.lookup(&dir.join("link/2024/a.xmp")).is_some());
+        assert!(list.lookup(&dir.join("link/2024/b.xmp")).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_photo_is_found_when_the_catalogue_names_a_link() {
+        let (dir, photo) = one_photo("catalogue-link");
+        let catalog = dir.join("Named.lrcat");
+        crate::lrcat::write_sample(&catalog, std::slice::from_ref(&photo)).unwrap();
+        std::os::unix::fs::symlink(dir.join("photos"), dir.join("link")).unwrap();
+        // Lightroom was given the photos through the link.
+        let db = rusqlite::Connection::open(&catalog).unwrap();
+        let root = format!("{}/", dir.join("link/2024").display());
+        db.execute("UPDATE AgLibraryRootFolder SET absolutePath = ?1", [root])
+            .unwrap();
+        drop(db);
+        let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+        assert_eq!(list.add(&catalog).unwrap().photos, 1);
+        assert!(list.lookup(&dir.join("link/2024/a.xmp")).is_some());
+        assert!(list.lookup(&amb_engine::sidecar_path(&photo)).is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

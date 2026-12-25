@@ -143,10 +143,11 @@ impl Preset {
         let sidecar = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("xmp"));
-        // `and_then`, not `and`: the linked text reads the file with no cap,
-        // so only a sidecar the catalogue knows may take this way.
-        if let Some(text) = linked::get(path)
-            .filter(|_| sidecar)
+        // The linked text reads the file with no cap, so only a sidecar the
+        // catalogue knows may take this way.
+        if let Some(text) = sidecar
+            .then(|| linked::get(path))
+            .flatten()
             .and_then(|_| linked::text(path))
         {
             return Self::parse(&text);

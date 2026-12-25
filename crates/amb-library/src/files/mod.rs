@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 mod moving;
 pub use moving::apply;
 pub(crate) use moving::{
-    Stamps, changed_since, remove_original, rename_new, stamps, surely_not_done,
+    Stamps, changed_since, place, remove_original, rename_new, stamps, surely_not_done,
 };
 
 /// Most paths in one call to the system's trash helper (PowerShell, the

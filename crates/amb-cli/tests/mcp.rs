@@ -268,6 +268,29 @@ fn list_photos_ends_a_page_by_its_size_and_skips_none() {
 }
 
 #[test]
+fn list_photos_takes_digits_and_refuses_other_numbers() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-numbers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for i in 0..3 {
+        std::fs::write(dir.join(format!("p{i}.nef")), b"x").unwrap();
+    }
+    let mut s = Server::start();
+    let folder = dir.display().to_string();
+    let reply = s.tool("list_photos", json!({ "folder": folder, "offset": "2" }));
+    let page: Value = serde_json::from_str(&text(&reply)).unwrap();
+    assert_eq!(page["photos"].as_array().unwrap().len(), 1, "{page}");
+    for bad in [json!(-1), json!(1.5), json!("two"), json!(true)] {
+        let reply = s.tool("list_photos", json!({ "folder": folder, "offset": bad }));
+        assert!(text(&reply).contains("whole number"), "{bad}: {reply}");
+        let reply = s.tool("list_photos", json!({ "folder": folder, "limit": bad }));
+        assert!(text(&reply).contains("whole number"), "{bad}: {reply}");
+    }
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn ai_free_switched_on_after_the_server_started_is_seen() {
     let dir = std::env::temp_dir().join(format!("amb-mcp-aifree-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

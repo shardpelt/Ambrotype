@@ -8,17 +8,32 @@ use serde_json::{Value, json};
 
 /// Photos `list_photos` returns by default, and at most (a page, not the folder).
 const LIST_LIMIT_DEFAULT: usize = 200;
+pub(crate) const LIST_LIMIT_MAX: usize = 1000;
 /// A page ends early past this many characters of photos (a client takes
 /// about 25,000 tokens).
 const LIST_PAGE_CHARS: usize = 60_000;
-pub(crate) const LIST_LIMIT_MAX: usize = 1000;
+
+/// `args[key]` as a whole number of 0 or more; a text of digits counts.
+fn number(args: &Value, key: &str) -> Result<Option<usize>, String> {
+    let Some(v) = args.get(key).filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    v.as_u64()
+        .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+        // 200.0 is 200.
+        .or_else(|| {
+            let f = v.as_f64()?;
+            (f >= 0.0 && f.fract() == 0.0).then_some(f as u64)
+        })
+        .map(|n| Some(n as usize))
+        .ok_or_else(|| format!("{key}: {v} isn't a whole number of 0 or more"))
+}
 
 pub(crate) fn list_photos(dir: &Path, args: &Value) -> Result<Value, String> {
-    let number = |key: &str| args.get(key).and_then(Value::as_u64).map(|n| n as usize);
-    let limit = number("limit")
+    let limit = number(args, "limit")?
         .unwrap_or(LIST_LIMIT_DEFAULT)
         .clamp(1, LIST_LIMIT_MAX);
-    let offset = number("offset").unwrap_or(0);
+    let offset = number(args, "offset")?.unwrap_or(0);
     let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut files: Vec<PathBuf> = entries
         .flatten()

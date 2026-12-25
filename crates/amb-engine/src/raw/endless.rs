@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Three kinds of file rawler 0.8.0 reads for ever, refused before it gets
 //! them: a cut-off JPEG-like raw, a CRW that names its directories over and
-//! over, and a TIFF whose directories go round. Every rawler parser starts
+//! over, and a TIFF (or a CR3's inside) whose directories go round. Every rawler parser starts
 //! from [`source`]. Other crafted files still get through and can hang it or
 //! take all memory (Z1-180, docs/research/watchlist.md).
 
@@ -31,7 +31,7 @@ pub(super) fn source(path: &Path) -> Result<RawSource, Error> {
         "it ends before its picture does."
     } else if endless_ciff(src.buf()) {
         "its directories are named over and over."
-    } else if circular_tiff(src.buf()) {
+    } else if circular_tiff(src.buf()) || circular_cr3(src.buf()) {
         "its directories go round in a circle."
     } else {
         return Ok(src);
@@ -121,6 +121,30 @@ fn circular_tiff(bytes: &[u8]) -> bool {
         false
     });
     std::panic::catch_unwind(walk).unwrap_or(false)
+}
+
+/// The start of a CR3 that is looked through for its info boxes: they come
+/// before the pictures.
+const CR3_HEAD: usize = 1 << 20;
+
+/// Whether one of the TIFFs a CR3 keeps its info in (the boxes `CMT1` to
+/// `CMT4`) goes round. The boxes are found by name, not by walking them.
+fn circular_cr3(bytes: &[u8]) -> bool {
+    if bytes.get(4..8) != Some(b"ftyp") {
+        return false;
+    }
+    let head = &bytes[..bytes.len().min(CR3_HEAD)];
+    let named = |w: &[u8]| w.starts_with(b"CMT") && matches!(w[3], b'1'..=b'4');
+    let mut boxes = head.windows(4).enumerate().filter(|(_, w)| named(w));
+    boxes.any(|(at, _)| {
+        // The box's length, name included, is written before its name.
+        let start = at.saturating_sub(4);
+        let len = bytes[start..at]
+            .iter()
+            .fold(0, |n, &v| n << 8 | usize::from(v));
+        let end = (start + len).min(bytes.len());
+        bytes.get(at + 4..end).is_some_and(circular_tiff)
+    })
 }
 
 /// Whether rawler would read more CRW directories than any camera writes.

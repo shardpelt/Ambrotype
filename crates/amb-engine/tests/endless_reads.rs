@@ -117,3 +117,21 @@ fn a_tiff_whose_directories_go_round_is_refused() {
     ]);
     refused("big.dng", &big);
 }
+
+/// The same circle in one of the TIFFs a CR3 keeps its info in.
+#[test]
+fn a_cr3_whose_info_goes_round_is_refused() {
+    let boxed = |name: &[u8], body: &[u8]| {
+        let len = 8 + body.len() as u32;
+        [&len.to_be_bytes(), name, body].concat()
+    };
+    let circle = b"II*\0\x08\0\0\0\x01\0\x0f\x01\x02\0\x04\0\0\0ab\0\0\x08\0\0\0";
+    // Canon's own box, by its id.
+    let mut canon = 0x85c0_b687_820f_11e0_8111_f4ce_462b_6a48_u128
+        .to_be_bytes()
+        .to_vec();
+    canon.extend(boxed(b"CMT1", circle));
+    let mut file = boxed(b"ftyp", b"crx \0\0\0\x01crx isom");
+    file.extend(boxed(b"moov", &boxed(b"uuid", &canon)));
+    refused("round.cr3", &file);
+}

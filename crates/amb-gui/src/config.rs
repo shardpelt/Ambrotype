@@ -6,6 +6,43 @@ use crate::*;
 /// What the person is told when the settings file couldn't be read.
 pub(crate) const BAD_SETTINGS_NOTICE: &str = "Your settings file couldn't be read, so Ambrotype started with its default settings. The old file is kept as settings.json.bad.";
 
+/// Besides the first bad settings file, how many of the newest are kept.
+const NEWEST_BAD: usize = 3;
+
+/// Where a settings file that can't be read goes (`.bad`, then `.bad-2`, …),
+/// and the older copies to delete once it is there.
+fn bad_copy(path: &Path) -> (PathBuf, Vec<PathBuf>) {
+    let named = |end: String| {
+        let mut p = path.as_os_str().to_owned();
+        p.push(end);
+        PathBuf::from(p)
+    };
+    let first = named(".bad".into());
+    let prefix = format!(
+        "{}.bad-",
+        path.file_name().unwrap_or_default().to_string_lossy()
+    );
+    let mut numbers: Vec<u64> = path
+        .parent()
+        .and_then(|d| std::fs::read_dir(d).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.strip_prefix(&prefix)?.parse().ok())
+        .collect();
+    numbers.sort_unstable_by(|a, b| b.cmp(a));
+    if numbers.is_empty() && !first.exists() {
+        return (first, Vec::new());
+    }
+    let next = numbers.first().map_or(2, |n| n.saturating_add(1));
+    let older = numbers
+        .into_iter()
+        .skip(NEWEST_BAD - 1)
+        .map(|n| named(format!(".bad-{n}")))
+        .collect();
+    (named(format!(".bad-{next}")), older)
+}
+
 /// How many of the bad shortcuts the notice names.
 const NAMED_SHORTCUTS: usize = 10;
 
@@ -41,10 +78,16 @@ fn read_config_moving(
             (config, notice)
         }
         Err(_) => {
-            let mut bad = path.as_os_str().to_owned();
-            bad.push(".bad");
-            match rename(path, Path::new(&bad)) {
-                Ok(()) => (Config::default(), Some(BAD_SETTINGS_NOTICE.into())),
+            let (bad, older) = bad_copy(path);
+            match rename(path, &bad) {
+                Ok(()) => {
+                    for old in older {
+                        let _ = std::fs::remove_file(old);
+                    }
+                    let name = bad.file_name().unwrap_or_default().to_string_lossy();
+                    let notice = BAD_SETTINGS_NOTICE.replace("settings.json.bad", &name);
+                    (Config::default(), Some(notice))
+                }
                 Err(e) => (
                     Config {
                         keep_file: true,
@@ -233,6 +276,11 @@ pub(crate) struct MaskEffect {
 pub(crate) const BUILTIN_MASK_EFFECTS: &str = include_str!("../data/mask-effects.json");
 
 pub(crate) fn save_config(state: &AppState) -> Res<()> {
+    // One save at a time, so the file is written in the order of the changes:
+    // without it an older text could be written last. The one place two of
+    // the state's locks are held: this one is taken first, only here, so no
+    // holder of another can be waiting for it.
+    let _order = locked(&state.saving);
     let path = state
         .config_path
         .lock()
@@ -375,6 +423,48 @@ mod tests {
         let e = save_config(&state).expect_err("not saved");
         assert!(e.text().contains(&f.display().to_string()), "{}", e.text());
         assert_eq!(std::fs::read(&f).unwrap(), b"{cut");
+    }
+
+    #[test]
+    fn later_bad_files_keep_the_first_and_the_newest() {
+        let d = temp("bads");
+        let f = d.join("settings.json");
+        for i in 1..=6 {
+            std::fs::write(&f, format!("bad {i}")).unwrap();
+            let notice = read_config(&f).1.expect("a notice");
+            let name = if i == 1 {
+                "settings.json.bad.".into()
+            } else {
+                format!("settings.json.bad-{i}.")
+            };
+            assert!(notice.ends_with(&name), "{notice}");
+        }
+        let mut kept: Vec<String> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
+            .collect();
+        kept.sort();
+        assert_eq!(kept, ["bad 1", "bad 4", "bad 5", "bad 6"]);
+    }
+
+    /// Of two changes at once, the older text is never written last.
+    #[test]
+    fn two_changes_at_once_are_both_in_the_file() {
+        let d = temp("both");
+        let state = applied(&d, Config::default());
+        let add = |word: String| {
+            state
+                .change_prefs(|p| p.recent_keywords.push(word))
+                .unwrap_or_else(|e| panic!("{}", e.text()));
+        };
+        for round in 0..200 {
+            std::thread::scope(|s| {
+                s.spawn(|| add(format!("a{round}")));
+                s.spawn(|| add(format!("b{round}")));
+            });
+            let (back, _) = read_config(&d.join("settings.json"));
+            assert_eq!(back.recent_keywords.len(), 2 * (round + 1), "round {round}");
+        }
     }
 
     /// A preset folder on a drive that isn't plugged in stays in the settings.

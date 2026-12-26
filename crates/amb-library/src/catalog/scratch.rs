@@ -28,12 +28,15 @@ impl Catalog {
         let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("amb-catalog-dry-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let mut new = std::fs::DirBuilder::new();
-        // The catalogue says what photos a person has.
+        #[cfg(not(unix))]
+        let made = std::fs::create_dir(&dir);
+        // Its owner's only: the catalogue says what photos a person has.
         #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut new, 0o700);
-        new.create(&dir)
-            .map_err(|e| format!("{}: {e}", dir.display()))?;
+        let made = {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().mode(0o700).create(&dir)
+        };
+        made.map_err(|e| format!("{}: {e}", dir.display()))?;
         let copy = dir.join("catalog.sqlite");
         std::fs::copy(path, &copy).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut wal = path.as_os_str().to_owned();

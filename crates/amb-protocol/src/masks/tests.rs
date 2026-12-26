@@ -709,3 +709,22 @@ fn polygons_past_the_corner_budget_are_refused() {
     }
     refused(super::set(&mut s, 0, Some(0), &corners(4), &mut Vec::new()).unwrap_err());
 }
+
+#[test]
+fn set_param_refuses_the_old_mask_and_spot_lists() {
+    use crate::{Command, DevelopState};
+    let mut st = DevelopState::new();
+    let old = masks::LEGACY_TAGS.iter().map(|(tag, _)| *tag);
+    for name in old.chain([amb_presets::retouch::LEGACY_TAG]) {
+        let e = st
+            .execute(&Command::SetParam {
+                name: name.into(),
+                value: json!([]),
+            })
+            .unwrap_err();
+        assert!(e.to_string().contains("their own commands"), "{name}: {e}");
+        // A reset still works.
+        st.execute(&Command::ResetParam { name: name.into() })
+            .unwrap();
+    }
+}

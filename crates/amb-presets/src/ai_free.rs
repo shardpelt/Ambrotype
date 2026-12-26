@@ -148,11 +148,17 @@ pub fn ai_parts(settings: &BTreeMap<String, Value>) -> Vec<String> {
             add(format!("{name} (an AI setting)"));
         }
     }
-    let masks_on = settings
-        .get(masks::MASK_ENABLE_TAG)
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
-    if let (true, Some(Value::Seq(items))) = (masks_on, settings.get(masks::MASK_TAG)) {
+    // The current mask list and the older ones, each under its own switch.
+    let lists =
+        std::iter::once((masks::MASK_TAG, masks::MASK_ENABLE_TAG)).chain(masks::LEGACY_TAGS);
+    for (tag, enable) in lists {
+        let on = settings
+            .get(enable)
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
+        let (true, Some(Value::Seq(items))) = (on, settings.get(tag)) else {
+            continue;
+        };
         for item in items {
             let Value::Struct(c) = item else { continue };
             if flag(c, "CorrectionActive") == Some(false) {
@@ -229,6 +235,27 @@ mod tests {
         // A model that only looks still runs; one that changes pixels doesn't.
         assert!(check_use(Use::Looks).is_ok());
         assert!(check_use(Use::Changes).is_err());
+    }
+
+    #[test]
+    fn names_an_ai_mask_in_an_old_list_that_is_on() {
+        let text = |t: &str| Value::Text(t.into());
+        let strukt = |pairs: Vec<(&str, Value)>| {
+            Value::Struct(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+        };
+        let subject = strukt(vec![(
+            "CorrectionMasks",
+            Value::Seq(vec![strukt(vec![
+                ("What", text("Mask/Image")),
+                ("MaskSubType", text("1")),
+            ])]),
+        )]);
+        for (tag, enable) in masks::LEGACY_TAGS {
+            let mut s = BTreeMap::from([(tag.to_string(), Value::Seq(vec![subject.clone()]))]);
+            assert_eq!(left_out(&s).len(), 1, "{tag}");
+            s.insert(enable.into(), Value::Bool(false));
+            assert!(left_out(&s).is_empty(), "{enable} off");
+        }
     }
 
     #[test]

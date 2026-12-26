@@ -3,6 +3,9 @@
 
 use super::*;
 
+use amb_presets::masks::{LEGACY_TAGS, MASK_TAG};
+use amb_presets::retouch::{LEGACY_TAG, RETOUCH_TAG};
+
 impl DevelopState {
     pub(super) fn plan(
         &self,
@@ -14,10 +17,9 @@ impl DevelopState {
         match cmd {
             Command::SetParam { name, value } => {
                 // These lists skip the caps and ranges of their own commands.
-                if matches!(
-                    name.as_str(),
-                    "MaskGroupBasedCorrections" | "RetouchAreas" | "RedEyeInfo"
-                ) {
+                if [MASK_TAG, RETOUCH_TAG, LEGACY_TAG, "RedEyeInfo"].contains(&name.as_str())
+                    || LEGACY_TAGS.iter().any(|(tag, _)| tag == name)
+                {
                     return Err(Error::InvalidValue {
                         name: name.clone(),
                         reason: "Masks, spots and red eyes change through their own commands (add_mask, add_spot, add_red_eye, …)."

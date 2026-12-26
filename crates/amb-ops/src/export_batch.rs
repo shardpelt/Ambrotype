@@ -475,6 +475,14 @@ fn one(job: &Job, batch: &Batch, export: &ExportSettings, render: &Render) -> Ou
         return Outcome::Skipped;
     }
     let (out, over) = batch.place(job);
+    // Its own file under another name: its first one was someone else's.
+    let own = Job {
+        out: out.clone(),
+        ..job.clone()
+    };
+    if batch.skip_existing && over && up_to_date(&own) {
+        return Outcome::Skipped;
+    }
     let Some(dir) = out.parent() else {
         return Outcome::Failed("no folder to write in".into());
     };
@@ -837,9 +845,9 @@ mod tests {
         assert_eq!((first.done, first.skipped), (2, 0));
         assert_eq!(std::fs::read(out.join("b.jpg")).unwrap(), b"someone else's");
         assert!(out.join("b-2.jpg").is_file());
-        // Same settings again: a.jpg is skipped.
-        assert_eq!(run(&jobs, &options, &fake, &|_, _| {}, &stop).skipped, 1);
-        // Other settings: a.jpg is not skipped and the old file stays.
+        // Same settings again: both are skipped, b by its second name (Z1-240).
+        assert_eq!(run(&jobs, &options, &fake, &|_, _| {}, &stop).skipped, 2);
+        // Other settings: neither is skipped and the old files stay.
         options.export.quality = 40;
         let again = run(&jobs, &options, &fake, &|_, _| {}, &stop);
         assert_eq!((again.done, again.skipped), (2, 0));

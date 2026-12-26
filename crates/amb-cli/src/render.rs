@@ -139,7 +139,9 @@ pub(crate) fn render(
     for n in notes {
         println!("{n}");
     }
-    let export = export_settings(out, options)?;
+    let mut export = export_settings(out, options)?;
+    // As the editor's export does by default; `--metadata` says what of it goes in.
+    export.tags = amb_ops::render::photo_tags(input)?;
     let (developed, on) = match export.master {
         Some(_) => (
             amb_ops::render::developed(&img, &develop, &export),
@@ -221,7 +223,7 @@ pub(crate) fn render_quiet(
     refuse_own_files(input, out)?;
     let flags = ["--preset", "--amount", "--look", "--calibration"];
     if !flags.iter().any(|f| options.contains_key(f)) {
-        let o = amb_ops::render::PhotoOptions::default();
+        let o = amb_ops::render::PhotoOptions { include_tags: true };
         return amb_ops::render::photo(input, out, export, sources, &o).map(|_| ());
     }
     let source = amb_engine::source_path(input);
@@ -238,7 +240,9 @@ pub(crate) fn render_quiet(
         options,
     )?;
     let developed = amb_ops::render::developed(&img, &develop, export);
-    amb_export::export(&developed, &img.metadata, export, out)
+    let mut export = export.clone();
+    export.tags = amb_ops::render::photo_tags(input)?;
+    amb_export::export(&developed, &img.metadata, &export, out)
         .map(|_| ())
         .map_err(|e| format!("{}: {e}", out.display()))
 }
@@ -398,6 +402,8 @@ pub(crate) fn render_many(
     inputs: &[&str],
     dir: &Path,
     options: &BTreeMap<&str, &str>,
+    dry_run: bool,
+    json: bool,
 ) -> Result<(), String> {
     let ext = match options.get("--format") {
         Some(f) => amb_export::Format::from_name(f)
@@ -405,7 +411,9 @@ pub(crate) fn render_many(
             .extension(),
         None => "jpg",
     };
-    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    if !dry_run {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
     let template = options.get("--name").copied();
     if let Some(t) = template {
         amb_library::import::check_template(t)?;
@@ -413,6 +421,7 @@ pub(crate) fn render_many(
     let mut failed = Vec::new();
     let small = options.contains_key("--small-copy");
     let mut folder = amb_ops::OutFolder::open(dir, inputs.iter().map(Path::new));
+    let mut planned = Vec::new();
     for (i, input) in inputs.iter().enumerate() {
         let input = Path::new(input);
         let stem = match template {
@@ -428,6 +437,14 @@ pub(crate) fn render_many(
         // as a batch export's or a conversion's: neither takes this as done.
         let (amb_ops::Place::Write(out) | amb_ops::Place::Done(out)) =
             folder.place(input, &stem, ext, "render", true, small);
+        if dry_run {
+            planned.push(amb_ops::export_batch::Job {
+                source: input.to_path_buf(),
+                out,
+                folder: String::new(),
+            });
+            continue;
+        }
         print!("[{}/{}] ", i + 1, inputs.len());
         let result = render(
             input,
@@ -446,6 +463,10 @@ pub(crate) fn render_many(
                 failed.push(input.display().to_string());
             }
         }
+    }
+    if dry_run {
+        crate::export_batch::would_write(&planned, &[], json);
+        return Ok(());
     }
     if let Err(w) = folder.save() {
         println!("warning: {w}");

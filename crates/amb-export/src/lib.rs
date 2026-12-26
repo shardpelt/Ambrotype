@@ -621,6 +621,7 @@ fn export_bytes(
             if let Some((x, y, w, h)) = p.crop {
                 upright = geometry::cut(&upright, x, y, w, h);
             }
+            geometry::check_resize((upright.width, upright.height), p.photo)?;
             geometry::resize(&upright, p.photo.0, p.photo.1)
         }
         None => {
@@ -630,6 +631,7 @@ fn export_bytes(
             }
             let (ow, oh) = s.resize.target(upright.width, upright.height, s.enlarge);
             check_pixels(ow as u64, oh as u64)?;
+            geometry::check_resize((upright.width, upright.height), (ow, oh))?;
             geometry::resize(&upright, ow, oh)
         }
     };

@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 use crate::editor_control;
-use crate::mcp::LIST_LIMIT_MAX;
+use crate::mcp_list::LIST_LIMIT_MAX;
 
 pub(crate) fn tools() -> Value {
     let photo = json!({ "type": "string", "description": "Path of the photo (raw, JPEG, ...) or of a virtual copy's .xmp" });
@@ -102,7 +102,7 @@ pub(crate) fn tools() -> Value {
         },
         {
             "name": "list_photos",
-            "description": "A page of the photos in a folder (raws and rendered images; a raw's same-name JPEG is left out), in path order, with virtual copies, ratings, flags, labels, keywords and whether they are edited. Reply: total, offset, photos; ask again with offset for the next page.",
+            "description": "A page of the photos in a folder (raws and rendered images; a raw's same-name JPEG is left out), in path order, with virtual copies, ratings, flags, labels, keywords and whether they are edited. Reply: total, offset, photos, and next_offset when there are more: ask again with it as offset. A page of many keywords ends before the limit.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

@@ -239,6 +239,19 @@ pub fn tags(info: &amb_protocol::sidecar::PhotoInfo) -> amb_export::exif::Tags {
     }
 }
 
+/// The tags of the photo's exports, from the info its sidecar holds, or
+/// without one what the photo keeps inside its own file.
+pub fn photo_tags(photo: &Path) -> Result<amb_export::exif::Tags, String> {
+    let text = match read_sidecar(photo)? {
+        Some(text) => Some(text),
+        None => amb_library::edit::inside(photo).map_err(|e| e.to_string())?,
+    };
+    let info = text
+        .map(|t| amb_protocol::sidecar::read_info(&t))
+        .unwrap_or_default();
+    Ok(tags(&info))
+}
+
 /// Render `photo` (or a virtual copy) with its own edit into `out`.
 pub fn photo(
     photo: &Path,
@@ -253,10 +266,7 @@ pub fn photo(
     let edit = read_edit(photo)?;
     let mut export = export.clone();
     if o.include_tags {
-        let info = (edit.xmp.as_deref())
-            .map(amb_protocol::sidecar::read_info)
-            .unwrap_or_default();
-        export.tags = tags(&info);
+        export.tags = photo_tags(photo)?;
     }
     let develop = develop(&mut img, edit.state.settings(), sources);
     let developed = developed(&img, &develop, &export);
@@ -466,6 +476,19 @@ mod tests {
             .get("Exposure2012")
             .and_then(|v| v.as_f64());
         assert_eq!(exposure, Some(1.0));
+        // So must its exports have the credit it keeps there.
+        let info = amb_protocol::sidecar::PhotoInfo {
+            creator: Some("Ann Example".into()),
+            ..Default::default()
+        };
+        let xmp = amb_protocol::sidecar::with_info(Some(&xmp), &info).unwrap();
+        let opts = amb_testkit::dng::DngOptions {
+            xmp: Some(&xmp),
+            ..Default::default()
+        };
+        amb_testkit::dng::write(&raw, &img, &opts).unwrap();
+        let tags = photo_tags(&raw).unwrap();
+        assert_eq!(tags.creator.as_deref(), Some("Ann Example"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

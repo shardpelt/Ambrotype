@@ -155,7 +155,10 @@ pub(crate) async fn library_place_names(
         let progress = crate::progress::throttled(&app, "place-names-progress");
         let report = amb_library::places::add_names(
             &paths,
-            &amb_library::places::NamesOptions { replace },
+            &amb_library::places::NamesOptions {
+                replace,
+                dry_run: false,
+            },
             &progress,
         )?;
         let updates = paths

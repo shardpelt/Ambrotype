@@ -135,12 +135,8 @@ pub(crate) fn testimage(pattern: &str, out: &Path) -> Result<(), String> {
         exposure_time: amb_testkit::patterns::exposure_time(pattern),
         ..Default::default()
     };
-    if out.exists() {
-        return Err(format!(
-            "{} already exists; choose another name",
-            out.display()
-        ));
-    }
+    let out = &amb_ops::output::dng_name(out)?;
+    amb_ops::output::check_named_output(&[], out)?;
     amb_testkit::dng::write(out, &image, &opts).map_err(|e| format!("{}: {e}", out.display()))?;
     println!(
         "wrote {}x{} {pattern} target to {}",

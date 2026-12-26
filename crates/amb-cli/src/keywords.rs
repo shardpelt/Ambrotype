@@ -48,7 +48,7 @@ pub(crate) fn keywords(
             });
             run(options, edits, dry_run, json)
         }
-        ["synonyms", path] => synonyms(path, options.get("--set").copied(), json),
+        ["synonyms", path] => synonyms(path, options.get("--set").copied(), dry_run, json),
         _ => Err(USAGE.into()),
     }
 }
@@ -147,14 +147,32 @@ fn run(
     report_errors(&errors)
 }
 
-fn synonyms(path: &str, set: Option<&str>, json: bool) -> Result<(), String> {
-    if let Some(words) = set {
-        let words: Vec<String> = words.split(',').map(|w| w.trim().to_string()).collect();
-        kw::set_synonyms(path, &words)?;
-    }
-    let words = kw::load_synonyms().get(path);
+fn synonyms(path: &str, set: Option<&str>, dry_run: bool, json: bool) -> Result<(), String> {
+    let set = set.map(|w| {
+        w.split(',')
+            .map(|w| w.trim().to_string())
+            .collect::<Vec<_>>()
+    });
+    let words = match &set {
+        Some(words) if dry_run => {
+            let file = kw::Synonyms::editor_file().ok_or("no config folder to keep synonyms in")?;
+            let mut syn = kw::Synonyms::load(&file)?;
+            syn.set(path, words);
+            syn.get(path)
+        }
+        _ => {
+            if let Some(words) = &set {
+                kw::set_synonyms(path, words)?;
+            }
+            kw::load_synonyms().get(path)
+        }
+    };
+    let dry = dry_run && set.is_some();
     if json {
-        return print_json(&serde_json::json!({ "path": path, "synonyms": words }));
+        return print_json(&serde_json::json!({ "path": path, "synonyms": words, "dry_run": dry }));
+    }
+    if dry {
+        println!("Would set the synonyms of {path} to:");
     }
     println!("{}", words.join(", "));
     Ok(())

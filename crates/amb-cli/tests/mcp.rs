@@ -228,6 +228,69 @@ fn list_photos_returns_a_page_and_the_total() {
 }
 
 #[test]
+fn list_photos_ends_a_page_by_its_size_and_skips_none() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-long-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let words: String = (0..8)
+        .map(|i| format!("<rdf:li>Places|Europe|A rather long keyword number {i}</rdf:li>"))
+        .collect();
+    let sidecar = format!(
+        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\
+         <rdf:Description xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:subject><rdf:Bag>{words}</rdf:Bag></dc:subject>\
+         </rdf:Description></rdf:RDF></x:xmpmeta>"
+    );
+    for i in 0..400 {
+        std::fs::write(dir.join(format!("p{i:03}.nef")), b"x").unwrap();
+        std::fs::write(dir.join(format!("p{i:03}.xmp")), &sidecar).unwrap();
+    }
+    let mut s = Server::start();
+    let (mut offset, mut seen) = (0, Vec::new());
+    loop {
+        let args = json!({ "folder": dir.display().to_string(), "offset": offset });
+        let reply = text(&s.tool("list_photos", args));
+        assert!(reply.len() < 62_000, "{} characters", reply.len());
+        let page: Value = serde_json::from_str(&reply).unwrap();
+        for p in page["photos"].as_array().unwrap() {
+            assert_eq!(p["keywords"].as_array().unwrap().len(), 8);
+            seen.push(p["photo"].as_str().unwrap().to_string());
+        }
+        match page["next_offset"].as_u64() {
+            Some(n) => offset = n,
+            None => break,
+        }
+    }
+    assert_eq!(seen.len(), 400);
+    seen.dedup();
+    assert_eq!(seen.len(), 400);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn list_photos_takes_digits_and_refuses_other_numbers() {
+    let dir = std::env::temp_dir().join(format!("amb-mcp-numbers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for i in 0..3 {
+        std::fs::write(dir.join(format!("p{i}.nef")), b"x").unwrap();
+    }
+    let mut s = Server::start();
+    let folder = dir.display().to_string();
+    let reply = s.tool("list_photos", json!({ "folder": folder, "offset": "2" }));
+    let page: Value = serde_json::from_str(&text(&reply)).unwrap();
+    assert_eq!(page["photos"].as_array().unwrap().len(), 1, "{page}");
+    for bad in [json!(-1), json!(1.5), json!("two"), json!(true)] {
+        let reply = s.tool("list_photos", json!({ "folder": folder, "offset": bad }));
+        assert!(text(&reply).contains("whole number"), "{bad}: {reply}");
+        let reply = s.tool("list_photos", json!({ "folder": folder, "limit": bad }));
+        assert!(text(&reply).contains("whole number"), "{bad}: {reply}");
+    }
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn ai_free_switched_on_after_the_server_started_is_seen() {
     let dir = std::env::temp_dir().join(format!("amb-mcp-aifree-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

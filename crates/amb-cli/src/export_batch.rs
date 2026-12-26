@@ -23,7 +23,7 @@ pub(crate) fn render_dir(
     let batch = inputs.iter().any(|i| Path::new(i).is_dir())
         || BATCH_FLAGS.iter().any(|f| options.contains_key(f));
     if !batch {
-        return render_many(inputs, dir, options);
+        return render_many(inputs, dir, options, dry_run, json);
     }
     if options.contains_key("--name") {
         return Err("--name works on a list of photos, not on folders".into());
@@ -38,20 +38,7 @@ pub(crate) fn render_dir(
     let sources: Vec<PathBuf> = inputs.iter().map(PathBuf::from).collect();
     let (jobs, unread) = export_batch::plan_with_warnings(&sources, dir, &batch_options)?;
     if dry_run {
-        if json {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&jobs).unwrap_or_default()
-            );
-        } else {
-            for j in &jobs {
-                println!("{} -> {}", j.source.display(), j.out.display());
-            }
-            println!("{} photos would be written", jobs.len());
-            for w in &unread {
-                println!("warning: {w}");
-            }
-        }
+        would_write(&jobs, &unread, json);
         return Ok(());
     }
     if jobs.is_empty() {
@@ -82,6 +69,24 @@ pub(crate) fn render_dir(
     match report.failed.len() {
         0 => Ok(()),
         n => Err(format!("{n} failed")),
+    }
+}
+
+/// What `--dry-run` says: each photo and the file it would become.
+pub(crate) fn would_write(jobs: &[export_batch::Job], unread: &[String], json: bool) {
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&jobs).unwrap_or_default()
+        );
+        return;
+    }
+    for j in jobs {
+        println!("{} -> {}", j.source.display(), j.out.display());
+    }
+    println!("{} photos would be written", jobs.len());
+    for w in unread {
+        println!("warning: {w}");
     }
 }
 

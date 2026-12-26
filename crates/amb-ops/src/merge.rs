@@ -132,10 +132,7 @@ pub fn hdr(
     }
     let sources: Vec<&Path> = photos.iter().map(PathBuf::as_path).collect();
     let output = match output {
-        Some(p) => {
-            crate::output::check_named_output(&sources, p)?;
-            p.to_path_buf()
-        }
+        Some(p) => crate::output::named_dng(&sources, p)?,
         None => default_output(photos).ok_or("no name for the merged photo")?,
     };
     check_frames_fit(photos)?;
@@ -194,10 +191,7 @@ pub fn focus(
     }
     let sources: Vec<&Path> = photos.iter().map(PathBuf::as_path).collect();
     let output = match output {
-        Some(p) => {
-            crate::output::check_named_output(&sources, p)?;
-            p.to_path_buf()
-        }
+        Some(p) => crate::output::named_dng(&sources, p)?,
         None => focus_output(photos).ok_or("no name for the focus stack")?,
     };
     // By name, so the reference is the middle of the focus sweep.
@@ -286,10 +280,7 @@ pub fn pano(
     }
     let sources: Vec<&Path> = photos.iter().map(PathBuf::as_path).collect();
     let output = match output {
-        Some(p) => {
-            crate::output::check_named_output(&sources, p)?;
-            p.to_path_buf()
-        }
+        Some(p) => crate::output::named_dng(&sources, p)?,
         None => pano_output(photos).ok_or("no name for the panorama")?,
     };
     check_frames_fit(photos)?;

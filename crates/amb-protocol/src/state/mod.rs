@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use amb_presets::color_grading;
+use amb_presets::limits::MAX_VALUE_DEPTH;
 use amb_presets::looks;
 use amb_presets::registry::{Registry, TagInfo};
 use amb_presets::white_balance;
@@ -345,6 +346,7 @@ impl DevelopState {
                 let mut notes = Vec::new();
                 self.plan(cmd, &mut next, &mut clamped, &mut notes)?;
                 refuse_ai(&self.settings, &next)?;
+                refuse_deep(&self.settings, &next)?;
                 let diff = replace_settings(&mut self.settings, next);
                 let label = cmd.label();
                 if diff.is_empty() {
@@ -599,6 +601,27 @@ fn refuse_ai(
         amb_presets::ai_free::MESSAGE,
         added.join(", ")
     )))
+}
+
+/// A value nested past [`MAX_VALUE_DEPTH`] would make a sidecar we can't
+/// read again, so no command may put one in. One the edit already holds, no
+/// deeper than it was, stays editable.
+fn refuse_deep(
+    before: &BTreeMap<String, Value>,
+    after: &BTreeMap<String, Value>,
+) -> Result<(), Error> {
+    for (name, value) in after {
+        let depth = value.depth();
+        if depth > MAX_VALUE_DEPTH && depth > before.get(name).map_or(0, Value::depth) {
+            return Err(Error::InvalidValue {
+                name: name.clone(),
+                reason: format!(
+                    "lists and structures may be nested at most {MAX_VALUE_DEPTH} deep"
+                ),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn set_or_remove(map: &mut BTreeMap<String, Value>, name: &str, value: Option<Value>) {

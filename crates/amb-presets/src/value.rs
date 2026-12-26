@@ -27,6 +27,25 @@ pub enum Value {
 }
 
 impl Value {
+    /// Levels of list or structure: 0 for a scalar. Held against
+    /// [`MAX_VALUE_DEPTH`](crate::limits::MAX_VALUE_DEPTH); not recursive, so
+    /// safe on a crafted value.
+    pub fn depth(&self) -> usize {
+        let mut deepest = 0;
+        let mut open = vec![(self, 0)];
+        while let Some((value, above)) = open.pop() {
+            let depth = above + 1;
+            match value {
+                Value::Seq(items) => open.extend(items.iter().map(|v| (v, depth))),
+                Value::Struct(map) => open.extend(map.values().map(|v| (v, depth))),
+                Value::Alt(_) => {}
+                Value::Text(_) | Value::Number(_) | Value::Bool(_) => continue,
+            }
+            deepest = deepest.max(depth);
+        }
+        deepest
+    }
+
     /// Numeric interpretation. Accepts XMP text such as `"+0.35"`, `"-12"` or `"1"`.
     pub fn as_f64(&self) -> Option<f64> {
         match self {

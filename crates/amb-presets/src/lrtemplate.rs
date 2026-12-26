@@ -12,8 +12,10 @@ use std::collections::BTreeMap;
 use crate::Error;
 use crate::value::Value;
 
-/// Maximum table nesting accepted, to bound recursion on hostile input.
-const MAX_DEPTH: usize = 64;
+/// Maximum table nesting accepted: the file's own three tables (top, `value`,
+/// `settings`) around the deepest setting we keep. Deeper wouldn't read back
+/// from a sidecar.
+const MAX_DEPTH: usize = crate::limits::MAX_VALUE_DEPTH + 3;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
@@ -448,5 +450,12 @@ text]], [2] = 7, title = LOC("$$$/X=Hello"), 1e3 }"#;
         assert!(parse("s = { a = 1 ").is_err());
         let deep = format!("s = {}{}", "{".repeat(200), "}".repeat(200));
         assert!(parse(&deep).is_err());
+        // A setting as deep as we keep is read; one level more is not.
+        let setting = |levels: usize| {
+            let (open, close) = ("{".repeat(levels), "}".repeat(levels));
+            format!("s = {{ value = {{ settings = {{ X = {open}1{close} }} }} }}")
+        };
+        assert!(parse(&setting(crate::limits::MAX_VALUE_DEPTH)).is_ok());
+        assert!(parse(&setting(crate::limits::MAX_VALUE_DEPTH + 1)).is_err());
     }
 }

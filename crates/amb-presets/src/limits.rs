@@ -38,6 +38,11 @@ pub const MAX_POLYGON_POINTS: usize = 2_000;
 /// takes 39 s at 24 MP. People click tens of corners.
 pub const MAX_POLYGON_CORNERS: usize = 4_000;
 
+/// Most levels of list or structure in one setting. Real masks use about 7.
+/// Past some tens of levels the sidecar written couldn't be read again (the
+/// XMP reader stops at 64 nested elements).
+pub const MAX_VALUE_DEPTH: usize = 16;
+
 /// Most colour samples one colour-range mask may have. Every pixel is
 /// measured against every sample.
 pub const MAX_COLOR_SAMPLES: usize = 32;

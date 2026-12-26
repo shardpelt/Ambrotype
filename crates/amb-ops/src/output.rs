@@ -3,6 +3,8 @@
 //! never over a file that is already there by accident. Shared by merges,
 //! denoise and `amb render`.
 
+use std::collections::HashSet;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// The file at `p` as the disk sees it, even before it exists: its folder's
@@ -95,12 +97,49 @@ pub fn check_named_output(sources: &[&Path], out: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The names, without extension and in ASCII lower case, of the photos in
+/// `dir`. A DNG written under one of them would share that photo's sidecar
+/// (`b.dng` and `b.NEF` both have `b.xmp`) or hide it as a raw's JPEG twin.
+pub(crate) fn photo_stems(dir: &Path) -> std::io::Result<HashSet<OsString>> {
+    let dir = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
+    let entries = match std::fs::read_dir(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashSet::new()),
+        entries => entries?,
+    };
+    let mut stems = HashSet::new();
+    for entry in entries {
+        let path = entry?.path();
+        if amb_library::folder::is_photo(&path)
+            && let Some(stem) = path.file_stem()
+        {
+            stems.insert(stem.to_ascii_lowercase());
+        }
+    }
+    Ok(stems)
+}
+
 /// The file a named `out` of a merge or a denoise is written to: its own
-/// sources are refused first, then [`dng_name`] and [`check_named_output`].
+/// sources are refused first, then [`dng_name`], [`check_named_output`] and a
+/// photo of the same name beside it.
 pub(crate) fn named_dng(sources: &[&Path], out: &Path) -> Result<PathBuf, String> {
     refuse_own_files(sources, out)?;
     let out = dng_name(out)?;
     check_named_output(sources, &out)?;
+    let dir = out.parent().unwrap_or(Path::new("."));
+    let stems = photo_stems(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    if out
+        .file_stem()
+        .is_some_and(|s| stems.contains(&s.to_ascii_lowercase()))
+    {
+        return Err(format!(
+            "{} has the name of a photo beside it, and the two would share their edits; choose another name",
+            out.display()
+        ));
+    }
     Ok(out)
 }
 
@@ -145,5 +184,18 @@ mod tests {
         std::fs::write(&b, b"keep").unwrap();
         assert!(check_named_output(&[&a], &b).is_err());
         assert!(check_named_output(&[&a], &d.join("c.dng")).is_ok());
+    }
+
+    #[test]
+    fn a_dng_named_like_a_photo_beside_it_is_refused() {
+        let d = dir("namesake");
+        let a = d.join("a.NEF");
+        std::fs::write(d.join("B.NEF"), b"x").unwrap();
+        std::fs::write(d.join("c.txt"), b"x").unwrap();
+        let e = named_dng(&[&a], &d.join("b.dng")).unwrap_err();
+        assert!(e.contains("name of a photo"), "{e}");
+        assert!(named_dng(&[&a], &d.join("c.dng")).is_ok());
+        // A folder that can't be listed is an error, not an empty one.
+        assert!(photo_stems(&d.join("c.txt")).is_err());
     }
 }

@@ -13,12 +13,18 @@ use amb_presets::Value;
 pub(crate) fn default_output(photo: &Path) -> Option<PathBuf> {
     let dir = photo.parent().unwrap_or(Path::new("."));
     let stem = photo.file_stem()?.to_string_lossy();
+    let photos = crate::output::photo_stems(dir).ok()?;
     (1..)
         .map(|n| match n {
             1 => dir.join(format!("{stem}-Denoised.dng")),
             n => dir.join(format!("{stem}-Denoised-{n}.dng")),
         })
-        .find(|p| !p.exists() && !amb_engine::sidecar_path(p).exists())
+        .find(|p| {
+            !p.exists()
+                && !amb_engine::sidecar_path(p).exists()
+                && p.file_stem()
+                    .is_some_and(|s| !photos.contains(&s.to_ascii_lowercase()))
+        })
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -106,6 +112,24 @@ mod tests {
         }
         assert_eq!(std::fs::read(&photo).unwrap(), b"original");
         assert_eq!(std::fs::read(dir.join("existing.dng")).unwrap(), b"keep");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `b.dng` beside `b.NEF` would make a `b.xmp` that both read.
+    #[test]
+    fn a_photo_of_the_same_name_takes_the_name() {
+        let dir = std::env::temp_dir().join(format!("amb-denoise-twin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let photo = dir.join("a.NEF");
+        for name in ["a.NEF", "b.NEF", "a-Denoised.NEF"] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        let e = denoise(&photo, Some(&dir.join("B.dng")), 70.0, &|_, _| {}).unwrap_err();
+        assert!(e.contains("name of a photo"), "{e}");
+        assert_eq!(
+            default_output(&photo).unwrap(),
+            dir.join("a-Denoised-2.dng")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

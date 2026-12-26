@@ -100,6 +100,7 @@ fn output_named(photos: &[PathBuf], tag: &str) -> Option<PathBuf> {
     let first = photos.iter().min()?;
     let dir = first.parent().unwrap_or(Path::new("."));
     let stem = first.file_stem()?.to_string_lossy();
+    let photos = crate::output::photo_stems(dir).ok()?;
     (1..)
         .map(|n| {
             let suffix = if n == 1 {
@@ -109,7 +110,12 @@ fn output_named(photos: &[PathBuf], tag: &str) -> Option<PathBuf> {
             };
             dir.join(format!("{stem}{suffix}.dng"))
         })
-        .find(|p| !p.exists() && !amb_engine::sidecar_path(p).exists())
+        .find(|p| {
+            !p.exists()
+                && !amb_engine::sidecar_path(p).exists()
+                && p.file_stem()
+                    .is_some_and(|s| !photos.contains(&s.to_ascii_lowercase()))
+        })
 }
 
 /// Merge `photos` (raws of one scene at different exposures) into a DNG at
@@ -619,6 +625,16 @@ mod tests {
         }
         assert_eq!(std::fs::read(&a).unwrap(), b"original");
         assert_eq!(std::fs::read(&old).unwrap(), b"keep");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_default_name_skips_a_photos_name() {
+        let dir = std::env::temp_dir().join(format!("amb-merge-twin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a-HDR.NEF"), b"x").unwrap();
+        let photos = [dir.join("a.NEF"), dir.join("b.NEF")];
+        assert_eq!(default_output(&photos).unwrap(), dir.join("a-HDR-2.dng"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

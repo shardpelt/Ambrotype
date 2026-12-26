@@ -30,6 +30,10 @@
 
 use crate::geometry;
 use crate::{Error, MAX_PIXELS};
+
+/// Memory a collage takes per pixel at its peak, its export included
+/// (measured with `amb collage`, 2026-12-25).
+const BYTES_EACH: u64 = 46;
 use amb_engine::buffer::Image;
 use serde::{Deserialize, Serialize};
 
@@ -374,7 +378,9 @@ pub struct Canvas {
 impl Canvas {
     pub fn new(template: &Template) -> Result<Canvas, Error> {
         // Checked here, not only in `Template::validate`, before the buffer is made.
-        crate::check_pixels(template.width.into(), template.height.into())?;
+        let (w, h) = (template.width.into(), template.height.into());
+        crate::check_pixels(w, h)?;
+        crate::memory::check(w, h, BYTES_EACH)?;
         let bg = background(template);
         Ok(Canvas {
             image: Image::from_fn(template.width as usize, template.height as usize, |_, _| bg),

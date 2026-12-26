@@ -26,6 +26,7 @@ pub mod exif;
 pub mod fonts;
 pub mod geometry;
 pub mod master;
+mod memory;
 pub mod paper;
 pub mod pdf;
 mod small;
@@ -615,6 +616,7 @@ fn export_bytes(
         .map(|b| border::plan(b, s.resize, s.enlarge, upright.width, upright.height));
     if let Some(p) = &plan {
         check_pixels(p.canvas.0 as u64, p.canvas.1 as u64)?;
+        memory::check(p.canvas.0 as u64, p.canvas.1 as u64, s.format.bytes_each())?;
     }
     let mut out = match &plan {
         Some(p) => {
@@ -631,6 +633,7 @@ fn export_bytes(
             }
             let (ow, oh) = s.resize.target(upright.width, upright.height, s.enlarge);
             check_pixels(ow as u64, oh as u64)?;
+            memory::check(ow as u64, oh as u64, s.format.bytes_each())?;
             geometry::check_resize((upright.width, upright.height), (ow, oh))?;
             geometry::resize(&upright, ow, oh)
         }

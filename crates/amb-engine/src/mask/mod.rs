@@ -546,16 +546,10 @@ impl Masks {
                 }
                 let mut correction = read_correction(tag, c, &mut notes);
                 let area = correction.brush_area();
-                if painted + area > MAX_BRUSH_AREA {
-                    notes.push(format!(
-                        "{tag}: masks with more brush strokes than one edit may hold are left out"
-                    ));
-                    continue;
-                }
                 let new_corners = masks::polygon_corners(c);
-                if corners + new_corners > MAX_POLYGON_CORNERS {
+                if painted + area > MAX_BRUSH_AREA || corners + new_corners > MAX_POLYGON_CORNERS {
                     notes.push(format!(
-                        "{tag}: masks with more polygon corners than one edit may hold are left out"
+                        "{tag}: masks with more brush strokes or polygon corners than one edit may hold are left out"
                     ));
                     continue;
                 }

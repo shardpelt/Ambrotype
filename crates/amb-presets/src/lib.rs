@@ -157,7 +157,10 @@ impl Preset {
                 .iter()
                 .any(|x| e.eq_ignore_ascii_case(x))
         });
-        let cap = if text_preset {
+        // A `.xmp` may be a photo's own sidecar, with every brush stroke.
+        let cap = if sidecar {
+            limits::MAX_PACKET_BYTES
+        } else if text_preset {
             limits::MAX_PRESET_BYTES
         } else {
             limits::MAX_EMBEDDED_BYTES
@@ -308,10 +311,36 @@ mod tests {
     fn from_path_refuses_a_huge_or_non_file_preset() {
         let d = std::env::temp_dir().join(format!("amb-preset-big-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        let big = d.join("big.xmp");
-        std::fs::write(&big, vec![b' '; limits::MAX_PRESET_BYTES as usize + 1]).unwrap();
-        assert!(Preset::from_path(&big).is_err());
+        // Valid presets but for their size.
+        let xmp = r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="12"/></rdf:RDF>"#;
+        let lua = "s = { value = { settings = { Vibrance = 12 } } }";
+        for (name, text, cap) in [
+            ("big.xmp", xmp, limits::MAX_PACKET_BYTES),
+            ("big.lrtemplate", lua, limits::MAX_PRESET_BYTES),
+        ] {
+            let big = d.join(name);
+            let padding = " ".repeat(cap as usize);
+            std::fs::write(&big, format!("{text}{padding}")).unwrap();
+            let e = Preset::from_path(&big).unwrap_err().to_string();
+            assert!(e.contains("larger than"), "{name}: {e}");
+            let _ = std::fs::remove_file(&big);
+        }
         assert!(Preset::from_path(&d).is_err());
+    }
+
+    #[test]
+    fn a_sidecar_past_a_presets_size_is_read() {
+        let d = std::env::temp_dir().join(format!("amb-sidecar-big-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let path = d.join("photo.XMP");
+        let padding = " ".repeat(limits::MAX_PRESET_BYTES as usize);
+        let text = format!(
+            r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="12"/>{padding}</rdf:RDF>"#
+        );
+        std::fs::write(&path, text).unwrap();
+        let p = Preset::from_path(&path).unwrap();
+        assert_eq!(p.get("Vibrance").unwrap().as_f64(), Some(12.0));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// A named pipe as a preset (audit Z1-2): refused at once, never opened.

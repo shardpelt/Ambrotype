@@ -310,3 +310,16 @@ fn stats_and_collage_use_the_edit_a_dng_keeps_inside() {
             != std::fs::read(work.dir.join("edited.png")).unwrap()
     );
 }
+
+/// Brush strokes and snapshots can take a photo's own sidecar past the size
+/// of a preset.
+#[test]
+fn a_photo_with_a_big_sidecar_renders() {
+    let work = Work::new("big-sidecar");
+    let padding = " ".repeat(amb_presets::limits::MAX_PRESET_BYTES as usize);
+    let xmp = format!(
+        r#"<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"><rdf:Description crs:Vibrance="12"/>{padding}</rdf:RDF>"#
+    );
+    std::fs::write(work.dir.join("a.xmp"), xmp).unwrap();
+    work.amb(&["render", "a.dng", "a.jpg"]);
+}

@@ -53,7 +53,9 @@ pub const MAX_RED_EYES: usize = 500;
 /// bytes with six decimals (58 MB), 39 with ten (84 MB).
 pub const MAX_LUT_BYTES: u64 = 128 << 20;
 
-/// Largest preset or sidecar file read (they are short settings lists).
+/// Largest `.lrtemplate` read (a short settings list), and the size past which
+/// another file is searched in chunks for its packet. A `.xmp` may be a
+/// photo's own sidecar, so it gets [`MAX_PACKET_BYTES`].
 pub const MAX_PRESET_BYTES: u64 = 4 << 20;
 
 /// Largest file searched from end to end for an XMP packet (a DNG preset, or
@@ -61,7 +63,8 @@ pub const MAX_PRESET_BYTES: u64 = 4 << 20;
 /// bounds time, not memory: the largest TIFF there is (4 GB).
 pub const MAX_EMBEDDED_BYTES: u64 = 1 << 32;
 
-/// Largest XMP packet taken out of a photo. Far more than a preset's: it can
+/// Largest XMP packet taken out of a photo, and largest `.xmp` file read as a
+/// preset or sidecar. Far more than a preset's: it can
 /// be the photo's own edit, with every brush stroke, and one passed over
 /// would open as no edit at all.
 pub const MAX_PACKET_BYTES: u64 = 64 << 20;

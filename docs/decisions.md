@@ -16,6 +16,7 @@ Only the owner adds or changes a line here, in their own words where possible. A
 - 2026-10-16: **Third-party agent tools** (RepoMapper, a rust-analyzer LSP plugin) may be used in sessions but stay out of the repo. [design/agent-navigation.md](design/agent-navigation.md)
 - 2026-11-04: **Plugin kinds:** action, effect and task. [design/plugin-kinds.md](design/plugin-kinds.md)
 - **The Fuji preset group** keeps that name, so people find their recipes. [ai/film-recipes.md](ai/film-recipes.md)
+- 2026-12-26: **A picture too big for the memory is refused, not lowered for everyone:** the largest picture we make stays 512 megapixels, but making one first asks how much memory is free, and says so when it isn't enough. The owner took the suggested one of two ways (the other: a lower limit). `crates/amb-export/src/memory.rs`, audit Z1-237.
 
 ## Rejected (don't propose again)
 

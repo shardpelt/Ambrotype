@@ -2,6 +2,7 @@
 
 What landed, newest first. The newest 15 entries are in WHATS-NEXT.md's Recently done; they move here as newer ones arrive.
 
+- 2026-12-16: **Two red errors that weren't** (bugs): renaming, moving or trashing the open photo no longer shows "no photo open", and Ctrl+Z with nothing left to undo does nothing instead of showing an error. The UI tests now fail when the editor shows an error a step didn't expect, which is how both were found.
 - 2026-12-15: **Reset all, and History for an edit from before** (bug): a photo whose edit came from an older version or from Lightroom, with no History of ours, showed "Original" and "No edits yet" over its edit. History now starts at "Earlier edits", and **Reset all** (Edit menu, Ctrl+Shift+R; `amb do photo reset:all`) takes any edit back to the defaults in one step that Undo brings back.
 - 2026-12-13: **The parametric curve's splits as Lightroom's** (part of `fit-model-constants`): a preset that moves the splits under the tone curve now tones as in Lightroom (a quarter of the error it had), and `amb do` takes values with spaces in them, such as a flat-field profile's path on a Mac.
 - 2026-12-13: **Red eye and pet eye** (`red-eye`, done): Red eye (Shift+E) makes a flash's red pupils, or a pet's glowing eyes, dark: click each one, or drag over it. Pupil size and Darken as in Lightroom, and eyes fixed in Lightroom now show. `amb red-eye` does the same. No AI; the look is ours ([design/red-eye.md](design/red-eye.md)).

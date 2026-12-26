@@ -29,7 +29,7 @@ use std::sync::{Arc, Mutex};
 use amb_presets::Value;
 use amb_presets::limits::{
     MAX_BRUSH_AREA, MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_MASK_PARTS, MAX_MASK_PASSES,
-    MAX_POLYGON_POINTS,
+    MAX_POLYGON_CORNERS, MAX_POLYGON_POINTS,
 };
 use amb_presets::masks::{
     self, Combination, LEGACY_TAGS, MASK_ENABLE_TAG, MASK_TAG, MaskKind, Mode, flag, num,
@@ -518,6 +518,7 @@ impl Masks {
             .filter(|(tag, enable)| enabled(enable) && settings.contains_key(*tag));
         let mut passes = 0;
         let mut painted = 0.0;
+        let mut corners = 0;
         for (tag, _) in lists {
             let Some(Value::Seq(items)) = settings.get(tag) else {
                 continue;
@@ -551,8 +552,16 @@ impl Masks {
                     ));
                     continue;
                 }
+                let new_corners = masks::polygon_corners(c);
+                if corners + new_corners > MAX_POLYGON_CORNERS {
+                    notes.push(format!(
+                        "{tag}: masks with more polygon corners than one edit may hold are left out"
+                    ));
+                    continue;
+                }
                 passes += parts;
                 painted += area;
+                corners += new_corners;
                 correction.index = (tag == MASK_TAG).then_some(i);
                 out.corrections.push(correction);
             }

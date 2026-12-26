@@ -663,3 +663,49 @@ fn switching_a_mask_on_past_the_paint_budget_is_refused() {
     assert!(e.to_string().contains("as many strokes"), "{e}");
     assert_eq!(s, before);
 }
+
+#[test]
+fn polygons_past_the_corner_budget_are_refused() {
+    let corners = |n: usize| {
+        let points: Vec<[f64; 2]> = (0..n)
+            .map(|i| [(i % 2) as f64, i as f64 / n as f64])
+            .collect();
+        obj(json!({ "points": points }))
+    };
+    let full = corners(MAX_POLYGON_POINTS);
+    let mut s = BTreeMap::new();
+    for _ in 0..2 {
+        add(&mut s, "polygon", None, None, Some(&full), &mut Vec::new()).unwrap();
+    }
+    let refused = |e: Error| assert!(e.to_string().contains("corners together"), "{e}");
+    let three = corners(3);
+    refused(
+        add(
+            &mut s.clone(),
+            "polygon",
+            None,
+            None,
+            Some(&three),
+            &mut Vec::new(),
+        )
+        .unwrap_err(),
+    );
+    refused(duplicate(&mut s.clone(), 0).unwrap_err());
+    // Its own old corners are not counted twice.
+    super::set(&mut s, 0, Some(0), &full, &mut Vec::new()).unwrap();
+    // Switched off, a render leaves it out: there is room, until it is on again.
+    let (off, on) = (obj(json!({"active": false})), obj(json!({"active": true})));
+    super::set(&mut s, 0, None, &off, &mut Vec::new()).unwrap();
+    add(&mut s, "polygon", None, None, Some(&three), &mut Vec::new()).unwrap();
+    refused(super::set(&mut s.clone(), 0, None, &on, &mut Vec::new()).unwrap_err());
+    // A changed corner list that would pass the budget is refused too.
+    let mut s = BTreeMap::new();
+    for values in [
+        &three,
+        &full,
+        &corners(MAX_POLYGON_CORNERS - MAX_POLYGON_POINTS - 3),
+    ] {
+        add(&mut s, "polygon", None, None, Some(values), &mut Vec::new()).unwrap();
+    }
+    refused(super::set(&mut s, 0, Some(0), &corners(4), &mut Vec::new()).unwrap_err());
+}

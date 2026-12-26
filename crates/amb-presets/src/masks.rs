@@ -697,6 +697,35 @@ pub fn polygon_points(entry: &BTreeMap<String, Value>) -> Vec<(f64, f64)> {
     nums.chunks_exact(2).map(|p| (p[0], p[1])).collect()
 }
 
+/// The corners a render tests for a correction's polygons, each cut at
+/// [`MAX_POLYGON_POINTS`]; none for a mask or part that is off. Counted
+/// against [`MAX_POLYGON_CORNERS`].
+///
+/// [`MAX_POLYGON_POINTS`]: crate::limits::MAX_POLYGON_POINTS
+/// [`MAX_POLYGON_CORNERS`]: crate::limits::MAX_POLYGON_CORNERS
+pub fn polygon_corners(correction: &BTreeMap<String, Value>) -> usize {
+    if flag(correction, "CorrectionActive") == Some(false) {
+        return 0;
+    }
+    let components = components(correction);
+    parts(components)
+        .into_iter()
+        .take(crate::limits::MAX_MASK_PARTS)
+        .filter_map(|r| match components.get(r.start) {
+            Some(Value::Struct(e))
+                if flag(e, "MaskActive") != Some(false) && MaskKind::of(e) == MaskKind::Polygon =>
+            {
+                Some(
+                    polygon_points(e)
+                        .len()
+                        .min(crate::limits::MAX_POLYGON_POINTS),
+                )
+            }
+            _ => None,
+        })
+        .sum()
+}
+
 /// [`POLYGON_POINTS`]'s text for `points`.
 pub fn format_points(points: &[(f64, f64)]) -> String {
     points

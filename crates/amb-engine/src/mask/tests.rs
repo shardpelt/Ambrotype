@@ -1050,6 +1050,30 @@ fn empty_masks_24mp_timing() {
 }
 
 #[test]
+fn a_mask_past_the_corner_budget_is_left_out_whole() {
+    use amb_presets::limits::MAX_POLYGON_POINTS;
+    let poly = |corners: usize| {
+        correction(vec![st(&[
+            ("What", text("Mask/Polygon")),
+            ("MaskValue", text("1")),
+            ("amb:Points", text(&"0.1 0.1 ".repeat(corners))),
+        ])])
+    };
+    // Two polygons at a polygon's own cap fill the budget; a third is left
+    // out, and a mask without corners after it is not.
+    let full = poly(MAX_POLYGON_POINTS);
+    let (m, notes) = Masks::from_settings(&settings(vec![
+        full.clone(),
+        full.clone(),
+        poly(3),
+        correction(vec![linear("0.55", "0.45")]),
+    ]));
+    assert_eq!(m.corrections.len(), 3);
+    assert_eq!(m.corrections[2].index, Some(3));
+    assert!(notes.iter().any(|n| n.contains("corners")), "{notes:?}");
+}
+
+#[test]
 fn a_mask_past_the_brush_budget_is_left_out_whole() {
     let brush = |strokes: usize, dabs: usize| {
         let stroke = st(&[

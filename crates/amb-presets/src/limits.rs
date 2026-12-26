@@ -33,6 +33,11 @@ pub const MAX_BRUSH_AREA: f64 = 5_000.0;
 /// Most corners one polygon mask may have. Every pixel tests every edge.
 pub const MAX_POLYGON_POINTS: usize = 2_000;
 
+/// Most corners all the polygon masks of one edit may have together. The two
+/// caps above alone allow hours of drawing: one polygon of 2,000 corners
+/// takes 39 s at 24 MP. People click tens of corners.
+pub const MAX_POLYGON_CORNERS: usize = 4_000;
+
 /// Most colour samples one colour-range mask may have. Every pixel is
 /// measured against every sample.
 pub const MAX_COLOR_SAMPLES: usize = 32;

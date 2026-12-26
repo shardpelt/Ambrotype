@@ -42,7 +42,7 @@ pub const ADD_KINDS: &[&str] = &[
 
 pub(crate) use amb_presets::limits::{
     MAX_BRUSH_AREA, MAX_COLOR_SAMPLES, MAX_CORRECTIONS, MAX_DABS, MAX_MASK_PARTS, MAX_MASK_PASSES,
-    MAX_POLYGON_POINTS,
+    MAX_POLYGON_CORNERS, MAX_POLYGON_POINTS,
 };
 
 /// A new mask fits under [`MAX_CORRECTIONS`].
@@ -148,6 +148,30 @@ fn room_for_paint(used: f64, adding: f64) -> Result<(), Error> {
     Ok(())
 }
 
+/// What all the masks' polygons cost to draw, in corners.
+fn corners_all(list: &[Value]) -> usize {
+    list.iter()
+        .map(|v| match v {
+            Value::Struct(c) => masks::polygon_corners(c),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// The list's polygons, after a change that added corners, stay within
+/// [`MAX_POLYGON_CORNERS`]: past it a render leaves the mask out.
+fn room_for_corners(list: &[Value]) -> Result<(), Error> {
+    if corners_all(list) > MAX_POLYGON_CORNERS {
+        return Err(invalid(
+            "mask",
+            format!(
+                "this photo's polygon masks may have at most {MAX_POLYGON_CORNERS} corners together; use fewer corners, or remove a polygon"
+            ),
+        ));
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------- commands
 
 /// `add_mask`: a new mask (or, with `mask`, a new part of that mask).
@@ -208,6 +232,9 @@ pub fn add(
             list.push(Value::Struct(c));
         }
     }
+    if kind == "polygon" {
+        room_for_corners(&list)?;
+    }
     store(next, list);
     Ok(())
 }
@@ -228,6 +255,7 @@ pub fn set(
     let mut list = corrections(next);
     let c = correction_mut(&mut list, mask)?;
     let painted_before = painted(c);
+    let corners_before = masks::polygon_corners(c);
     match part {
         None => set_correction_values(c, mask, values, clamped)?,
         Some(p) => {
@@ -289,6 +317,9 @@ pub fn set(
     // Switched on again, its strokes count again.
     if painted(correction_mut(&mut list, mask)?) > painted_before {
         room_for_paint(painted_all(&list), 0.0)?;
+    }
+    if masks::polygon_corners(correction_mut(&mut list, mask)?) > corners_before {
+        room_for_corners(&list)?;
     }
     store(next, list);
     Ok(())
@@ -647,7 +678,11 @@ pub fn duplicate(next: &mut BTreeMap<String, Value>, mask: usize) -> Result<(), 
             e.insert("MaskSyncID".into(), Value::Text(id));
         }
     }
+    let copies_corners = masks::polygon_corners(&copy) > 0;
     list.insert(mask + 1, Value::Struct(copy));
+    if copies_corners {
+        room_for_corners(&list)?;
+    }
     store(next, list);
     Ok(())
 }

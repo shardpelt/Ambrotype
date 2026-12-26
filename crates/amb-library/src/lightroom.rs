@@ -414,10 +414,17 @@ impl Catalogues {
 
     /// Stop showing `catalogue`; its photos' sidecars stay as they are.
     pub fn remove(&self, catalogue: &Path) -> Result<(), String> {
-        // One that is away has no full path to look up.
+        // One that is away has no full path to look up, but its folder may.
         let full = crate::lrcat::full_path(catalogue)
-            .or_else(|_| std::path::absolute(catalogue))
-            .unwrap_or_else(|_| catalogue.to_path_buf());
+            .or_else(|_| {
+                let path = std::path::absolute(catalogue)?;
+                Ok(match (path.parent(), path.file_name()) {
+                    (Some(dir), Some(name)) => crate::lrcat::full_path(dir)
+                        .map_or_else(|_| path.clone(), |dir| dir.join(name)),
+                    _ => path,
+                })
+            })
+            .unwrap_or_else(|_: std::io::Error| catalogue.to_path_buf());
         let mut list = load(&self.file)?;
         list.retain(|c| c != catalogue && *c != full);
         save(&self.file, &list)?;
@@ -910,6 +917,22 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// On Windows a short name (`RUNNER~1`) in the folder's path did the same.
+    #[cfg(unix)]
+    #[test]
+    fn a_catalogue_that_is_away_is_closed_through_a_linked_folder() {
+        let (dir, photo) = one_photo("close-link");
+        let catalog = dir.join("Trip.lrcat");
+        crate::lrcat::write_sample(&catalog, std::slice::from_ref(&photo)).unwrap();
+        let list = Catalogues::new(dir.join("lightroom-catalogues.json"));
+        list.add(&catalog).unwrap();
+        std::fs::rename(&catalog, dir.join("unplugged")).unwrap();
+        std::os::unix::fs::symlink(&dir, dir.join("link")).unwrap();
+        list.remove(&dir.join("link/Trip.lrcat")).unwrap();
+        assert!(list.listed().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

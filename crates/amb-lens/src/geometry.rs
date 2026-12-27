@@ -18,6 +18,13 @@ use crate::model::{
 const MAX_OUTSIDE: f64 = 0.5;
 /// Points along each side of the grid that is checked against it.
 const OUTSIDE_GRID: usize = 17;
+/// lensfun's tolerance: a sensor whose crop factor is below this much of the
+/// calibration's is larger than the measured one.
+const SAME_SENSOR_CROP: f64 = 0.96;
+/// The darkest vignetting may leave a larger sensor, out to its corner, as a
+/// fraction of the centre: at most two stops of gain. Past the measured
+/// corner the numbers are nobody's. Ours.
+const MIN_OUTER_FALLOFF: f64 = 0.25;
 
 /// Diagonal of a 36 × 24 mm sensor.
 const FULL_FRAME_DIAGONAL_MM: f64 = 43.266_615_305_567_87;
@@ -213,7 +220,16 @@ impl Correction {
         if self.source == Source::Embedded {
             return Cow::Borrowed(self);
         }
-        let fits = Geometry::new(self, img).fits(img, amount);
+        // Vignetting measured on a smaller sensor than this photo's.
+        let larger = self.vignetting.is_some_and(|(_, f)| match f {
+            Frame::HuginShortSide { cal_crop, .. }
+            | Frame::HalfDiagonal { cal_crop }
+            | Frame::Acm { cal_crop, .. } => img
+                .crop_factor
+                .is_some_and(|c| c > 0.0 && c < SAME_SENSOR_CROP * cal_crop),
+            Frame::Dng { .. } => false,
+        });
+        let fits = Geometry::new(self, img).fits(img, amount, larger);
         let mut c = self.clone();
         let mut out = Vec::new();
         if !fits.distortion {
@@ -243,7 +259,7 @@ impl Geometry {
     /// Which parts are sane on the photo itself: along the lines from its
     /// centre to the corners and the middles of the sides, so that terms
     /// that aren't round (tangential) show too.
-    fn fits(&self, img: &ImageFrame, amount: f64) -> Fits {
+    fn fits(&self, img: &ImageFrame, amount: f64, larger_sensor: bool) -> Fits {
         let (w, h) = (
             img.width.max(1) as f64 - 1.0,
             img.height.max(1) as f64 - 1.0,
@@ -287,8 +303,12 @@ impl Geometry {
             let (x, y) = at(ray, i);
             let (nx, ny) = f.to_norm(x, y);
             let falloff = v.falloff(nx * nx + ny * ny);
-            let inner = 2 * i <= RADIUS_STEPS;
-            falloff <= MAX_FALLOFF && (!inner || falloff >= MIN_INNER_FALLOFF)
+            let floor = match 2 * i <= RADIUS_STEPS {
+                _ if larger_sensor => MIN_OUTER_FALLOFF,
+                true => MIN_INNER_FALLOFF,
+                false => f64::NEG_INFINITY,
+            };
+            falloff <= MAX_FALLOFF && falloff >= floor
         };
         let along = |ok: &dyn Fn((f64, f64), usize) -> bool| {
             rays.iter()
@@ -405,6 +425,37 @@ mod tests {
         // relative to the centre scale); the source stays within the frame.
         let (xc, yc) = g.distort(0.0, 0.0);
         assert!(xc > 0.0 && yc > 0.0, "({xc}, {yc})");
+    }
+
+    /// Z1-281: a full-frame photo's corner is past what was measured on an
+    /// APS-C body, where this sample turns it white. The numbers are lensfun's
+    /// (lensfun.github.io, data under CC BY-SA 3.0): Canon EF 75-300mm
+    /// F4-5.6 III at 300 mm, f/5.6, measured at crop factor 1.613.
+    #[test]
+    fn a_larger_sensor_drops_vignetting_that_blows_up_its_corners() {
+        let c = correction(
+            None,
+            Some((
+                Vignetting::Pa {
+                    k1: -0.5180,
+                    k2: 0.4017,
+                    k3: -0.1583,
+                },
+                Frame::HalfDiagonal { cal_crop: 1.613 },
+            )),
+        );
+        let on = |crop| {
+            let img = ImageFrame {
+                crop_factor: crop,
+                ..IMG
+            };
+            c.on_photo(&img, 1.0).into_owned()
+        };
+        let full = on(Some(1.0));
+        assert!(full.vignetting.is_none(), "{}", full.description);
+        assert!(full.description.contains("vignetting left out"));
+        assert!(on(Some(1.6)).vignetting.is_some());
+        assert!(on(None).vignetting.is_some());
     }
 
     #[test]

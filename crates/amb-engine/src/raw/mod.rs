@@ -940,7 +940,7 @@ mod tests {
     }
 
     /// The synthetic DNG with tags added, each a row of SHORTs.
-    fn tagged_dng(name: &str, tags: &[(u16, &[u16])]) -> std::path::PathBuf {
+    fn tagged_dng(name: &str, tags: Tags) -> std::path::PathBuf {
         let mut bytes = synthetic_dng();
         let count = usize::from(u16::from_le_bytes([bytes[8], bytes[9]]));
         let mut entries: Vec<[u8; 12]> = bytes[10..10 + 12 * count]
@@ -976,9 +976,12 @@ mod tests {
     const CROP_SIZE: u16 = 50720;
     const ACTIVE_AREA: u16 = 50829;
 
+    /// Tags to add: each a number and its SHORTs.
+    type Tags<'a> = &'a [(u16, &'a [u16])];
+
     #[test]
     fn a_linear_dng_with_nothing_to_show_is_refused() {
-        let cases: [(&str, &[(u16, &[u16])]); 3] = [
+        let cases: [(&str, Tags); 3] = [
             (
                 "no-crop.dng",
                 &[(CROP_ORIGIN, &[0, 0]), (CROP_SIZE, &[0, 0])],
@@ -1027,13 +1030,13 @@ mod tests {
     fn a_mosaics_crop_or_area_outside_the_picture_is_cut() {
         use rawler::imgop::{Dim2, Point, Rect, sensor::SensorType};
         // The synthetic DNG read as a 16 x 12 Bayer mosaic.
-        let tags: [(u16, &[u16]); 4] = [
+        let tags: Tags = &[
             (262, &[32803]),
             (277, &[1]),
             (33421, &[2, 2]),
             (33422, &[0, 1, 1, 2]),
         ];
-        let path = tagged_dng("mosaic.dng", &tags);
+        let path = tagged_dng("mosaic.dng", tags);
         let mut raw = rawler::decode(
             &endless::source(&path).unwrap(),
             &rawler::decoders::RawDecodeParams::default(),

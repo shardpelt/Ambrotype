@@ -5,6 +5,7 @@
 //! formats use unambiguous local names), `xmlns` declarations are dropped, and
 //! comments, the doctype and processing instructions are skipped.
 
+use amb_presets::limits::{MAX_PROFILE_ATTRIBUTES, MAX_PROFILE_ELEMENTS};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
@@ -31,10 +32,17 @@ impl Element {
         // Keep whitespace inside text; callers trim.
         reader.config_mut().trim_text(false);
         let mut stack: Vec<Element> = vec![Element::default()];
+        let mut elements = 0;
         loop {
             let event = reader
                 .read_event()
                 .map_err(|e| format!("at byte {}: {e}", reader.buffer_position()))?;
+            if matches!(event, Event::Start(_) | Event::Empty(_)) {
+                elements += 1;
+                if elements > MAX_PROFILE_ELEMENTS {
+                    return Err(format!("more than {MAX_PROFILE_ELEMENTS} elements"));
+                }
+            }
             match event {
                 Event::Start(e) => {
                     if stack.len() > MAX_XML_DEPTH {
@@ -116,7 +124,13 @@ fn start(e: &BytesStart) -> Result<Element, String> {
         name: String::from_utf8_lossy(e.local_name().as_ref()).into_owned(),
         ..Element::default()
     };
-    for attr in e.attributes() {
+    for (i, attr) in e.attributes().enumerate() {
+        if i == MAX_PROFILE_ATTRIBUTES {
+            return Err(format!(
+                "<{}> has more than {MAX_PROFILE_ATTRIBUTES} attributes",
+                el.name
+            ));
+        }
         let attr = attr.map_err(|err| err.to_string())?;
         let key = attr.key.as_ref();
         if key == b"xmlns" || key.starts_with(b"xmlns:") {
@@ -163,6 +177,25 @@ mod tests {
     fn rejects_broken_documents() {
         assert!(Element::parse("<a><b></a>").is_err());
         assert!(Element::parse("").is_err());
+    }
+
+    #[test]
+    fn a_file_or_an_element_past_its_cap_is_an_error() {
+        let doc = |n: usize| format!("<r>{}</r>", "<a/>".repeat(n - 1));
+        assert!(Element::parse(&doc(MAX_PROFILE_ELEMENTS)).is_ok());
+        let e = Element::parse(&doc(MAX_PROFILE_ELEMENTS + 1))
+            .map(|_| ())
+            .unwrap_err();
+        assert_eq!(e, "more than 200000 elements");
+        let doc = |n: usize| {
+            let attrs: String = (0..n).map(|i| format!(" a{i}='1'")).collect();
+            format!("<r{attrs}/>")
+        };
+        assert!(Element::parse(&doc(MAX_PROFILE_ATTRIBUTES)).is_ok());
+        let e = Element::parse(&doc(MAX_PROFILE_ATTRIBUTES + 1))
+            .map(|_| ())
+            .unwrap_err();
+        assert_eq!(e, "<r> has more than 256 attributes");
     }
 
     #[test]

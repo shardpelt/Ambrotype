@@ -178,7 +178,7 @@ fn header_size(path: &Path) -> Result<Option<Header>, Error> {
                 // rawler's DNG decoder ignores `dummy` and decodes every
                 // pixel, so the size comes from the raw IFD's tags.
                 let ifd = decoder.ifd(WellKnownIFD::Raw).ok()??;
-                if !jxl_parts_fit(&ifd, &src) {
+                if !parts_fit(&ifd, &src) {
                     return Some(Err(part_too_large()));
                 }
                 return ifd_header(&ifd, frame).map(Ok);
@@ -307,7 +307,7 @@ fn sound_directory(ifd: &IFD, src: &RawSource) -> bool {
         return false;
     };
     let frame = parts.iter().map(|p| largest_ljpeg(p)).max().unwrap_or(0);
-    jxl_parts_fit(ifd, src) && ifd_header(ifd, frame).is_none_or(|h| h.check().is_ok())
+    parts_fit(ifd, src) && ifd_header(ifd, frame).is_none_or(|h| h.check().is_ok())
 }
 
 /// The bytes of each strip or tile of a directory, as rawler picks them
@@ -325,18 +325,21 @@ fn parts_of<'a>(ifd: &IFD, src: &'a RawSource) -> Option<Vec<&'a [u8]>> {
     (total <= src.buf().len().saturating_mul(2)).then_some(parts)
 }
 
-/// Whether every JPEG XL strip or tile of the directory is, by its own header,
-/// no larger than the directory says one is.
-fn jxl_parts_fit(ifd: &IFD, src: &RawSource) -> bool {
-    /// DNG 1.7's Compression for JPEG XL.
+/// Whether every JPEG XL or lossy JPEG strip or tile of the directory is, by its
+/// own header, no larger than the directory says one is.
+fn parts_fit(ifd: &IFD, src: &RawSource) -> bool {
+    /// Compression values: DNG 1.7's JPEG XL, and JPEG (new-style, lossy).
     const JPEG_XL: usize = 52546;
+    const JPEG: [usize; 2] = [7, 34892];
     let tag = |t| ifd.get_entry(t)?.value.get_usize(0).ok()?;
-    if tag(TiffCommonTag::Compression) != Some(JPEG_XL) {
+    let compression = tag(TiffCommonTag::Compression);
+    let jxl = compression == Some(JPEG_XL);
+    if !jxl && !compression.is_some_and(|c| JPEG.contains(&c)) {
         return true;
     }
     let part = if ifd.has_entry(TiffCommonTag::StripOffsets) {
         let height = tag(TiffCommonTag::ImageLength);
-        let rows = tag(TiffCommonTag::RowsPerStrip);
+        let rows = tag(TiffCommonTag::RowsPerStrip).filter(|_| jxl);
         (
             tag(TiffCommonTag::ImageWidth),
             rows.map_or(height, |r| height.map(|h| h.min(r))),
@@ -350,10 +353,32 @@ fn jxl_parts_fit(ifd: &IFD, src: &RawSource) -> bool {
     let (Some(width), Some(height)) = part else {
         return true;
     };
+    let (width, height) = (width as u64, height as u64);
     parts_of(ifd, src).is_some_and(|parts| {
-        let fits = |p: &&[u8]| jxl_size::fits(p, width as u64, height as u64);
-        parts.iter().all(fits)
+        parts.iter().all(|p| {
+            if jxl {
+                jxl_size::fits(p, width, height)
+            } else {
+                jpeg_fits(p, width, height)
+            }
+        })
     })
+}
+
+/// Whether a baseline, extended or progressive JPEG is, by its own frame
+/// header, no larger than `width` × `height` padded up to whole blocks. The
+/// decoder rawler uses finds the frame, segment by segment, so a thumbnail
+/// inside one isn't taken for the picture. What it can't read (a lossless
+/// JPEG: see [`largest_ljpeg`]) it doesn't decode either.
+fn jpeg_fits(bytes: &[u8], width: u64, height: u64) -> bool {
+    /// The largest block (pixels) most JPEGs are coded in.
+    const BLOCK: u64 = 16;
+    let Ok(jpeg) = image::codecs::jpeg::JpegDecoder::new(std::io::Cursor::new(bytes)) else {
+        return true;
+    };
+    let (w, h) = image::ImageDecoder::dimensions(&jpeg);
+    let padded = |side: u64| side.div_ceil(BLOCK).saturating_mul(BLOCK);
+    u64::from(w) <= padded(width) && u64::from(h) <= padded(height)
 }
 
 /// An embedded preview turned as the raw says it was held, or as its
@@ -688,6 +713,79 @@ mod tests {
         let huge = picture(0, data.len(), (100_000, 100_000), false);
         let bytes = with_preview(huge, &data, Some((40, 40)));
         assert_eq!(preview_of("prev-fallback", &bytes), Some((40, 40)));
+    }
+
+    /// A real JPEG of `side`, its frame header then saying `claim`; `marker` is
+    /// the frame's kind (0xC0 to 0xC2).
+    fn lossy_jpeg(side: (u32, u32), claim: (u16, u16), marker: u8) -> Vec<u8> {
+        let mut jpeg = Vec::new();
+        image::RgbImage::from_pixel(side.0, side.1, image::Rgb([200, 40, 40]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpeg),
+                image::ImageFormat::Jpeg,
+            )
+            .expect("a JPEG is written to memory");
+        let at = jpeg
+            .windows(4)
+            .position(|w| w == [0xFF, 0xC0, 0, 17])
+            .expect("it has a baseline frame");
+        jpeg[at + 1] = marker;
+        jpeg[at + 5..at + 7].copy_from_slice(&claim.1.to_be_bytes());
+        jpeg[at + 7..at + 9].copy_from_slice(&claim.0.to_be_bytes());
+        jpeg
+    }
+
+    /// `jpeg` with `body` in a segment (a comment) before the others.
+    fn with_segment(jpeg: &[u8], body: &[u8]) -> Vec<u8> {
+        let length = (body.len() as u16 + 2).to_be_bytes();
+        [&jpeg[..2], &[0xFF, 0xFE], &length, body, &jpeg[2..]].concat()
+    }
+
+    /// The testkit DNG of 16 × 12 with its pixels as one lossy JPEG.
+    fn lossy_dng(jpeg: &[u8], tile: Option<(u32, u32)>) -> Vec<u8> {
+        let mut bytes = jxl_dng(jpeg, tile);
+        set(&mut bytes, COMPRESSION, 34892);
+        bytes
+    }
+
+    #[test]
+    fn a_lossy_jpeg_dng_opens_and_a_part_larger_than_said_is_refused() {
+        // A thumbnail inside a segment, larger than the picture: not its frame.
+        let thumb = lossy_jpeg((8, 8), (4000, 4000), 0xC0);
+        let small = lossy_jpeg((16, 12), (16, 12), 0xC0);
+        for (name, jpeg, tile) in [
+            ("lossy-strip", small.clone(), None),
+            ("lossy-tile", small.clone(), Some((16, 12))),
+            ("lossy-thumb", with_segment(&small, &thumb), Some((16, 12))),
+            // Padded to whole blocks, past the picture's 12 rows.
+            ("lossy-blocks", lossy_jpeg((16, 16), (16, 16), 0xC0), None),
+        ] {
+            let path = save(name, &lossy_dng(&jpeg, tile));
+            let img = crate::raw::load(&path);
+            std::fs::remove_file(path).expect("the test made this file");
+            let img = img.unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!((img.width, img.height), (16, 12), "{name}");
+        }
+        // 13,300 x 13,300 claimed: 530 MB for each tile decoded at once.
+        for marker in [0xC0, 0xC1, 0xC2] {
+            let large = lossy_jpeg((16, 12), (13_300, 13_300), marker);
+            for tile in [None, Some((16, 12))] {
+                let e = open_error("lossy-big", &lossy_dng(&large, tile));
+                assert!(e.contains("larger than the picture"), "{marker:x}: {e}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_lossy_preview_larger_than_said_is_not_decoded() {
+        let preview = |claim| {
+            let jpeg = lossy_jpeg((64, 48), claim, 0xC0);
+            let mut dir = picture(0, jpeg.len(), (64, 48), true);
+            dir[4] = field(COMPRESSION, 3, 34892);
+            preview_of("prev-lossy", &with_preview(dir, &jpeg, None))
+        };
+        assert_eq!(preview((64, 48)), Some((64, 48)));
+        assert_eq!(preview((13_300, 13_300)), None);
     }
 
     /// A 16 × 12 JPEG XL picture, 16-bit RGB, all 26214: written once with

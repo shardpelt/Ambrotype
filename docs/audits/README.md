@@ -152,7 +152,8 @@ The owner asked for the audit and its fixes to go on alone: "keep going, retry a
 | F35–F45 | **Done 2026-12-23; the last round of each waits for review** ("Now", item 1). F35, F38, F39, F41, F44: moving and importing photos never gives up the only good copy. F36: raws that claim an impossible size. F40, F43: raws read for ever, batches of brush strokes. F37, F42, F45: the MCP server's lanes, Convert and changed edits | A21-5, Z1-19, Z1-20, Z1-142, Z1-143, Z1-148, Z1-150 to Z1-157, Z1-172 to Z1-178, and the rows their reviews added (Z1-181 to Z1-200) |
 | [F50](2026-12-26-F50.md) | **Done 2026-12-27; waits for review 35.** Previews, JPEG XL parts, damaged tone curves and brush spots in the engine | Z1-255 to Z1-257, Z1-259 to Z1-262 |
 | [F51](2026-12-27-F51.md) | Being built (2026-12-27). Dialogs, the assistant and views that mix up two photos | Z1-263, Z1-268, Z1-269, Z1-271 to Z1-278 |
-| [F52](2026-12-27-F52.md) | **Done 2026-12-27; waits for review 36.** Plugin effects' memory and time, lens profiles that fold a photo | Z1-264 to Z1-267 |
+| [F52](2026-12-27-F52.md) | **Done 2026-12-27; [review 36](2026-12-27-review-36.md) passed Z1-265, Z1-266, E7-1 and B4; the rest goes on in F53.** Plugin effects' memory and time, lens profiles that fold a photo | Z1-264 to Z1-267 |
+| [F53](2026-12-27-F53.md) | Being built (2026-12-27). Failed effects said everywhere, vignetting on larger sensors, Tilt-shift's sums | Z1-279 to Z1-286 |
 
 F24 and F25 touch different crates and run side by side, each in its own worktree; then F27 and F28, F29 and F30, F31 and F32. F26 and F33 need a large-tier design first. A card that runs out of time leaves its rows `open` and says which in WHATS-NEXT.md.
 

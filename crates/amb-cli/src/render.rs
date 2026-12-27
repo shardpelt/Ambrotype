@@ -134,7 +134,7 @@ pub(crate) fn render(
     let own = edit_unless(preset.is_some(), input)?;
     let own_edit = own.is_some();
     let preset = preset.or(own.as_deref());
-    let (develop, not_rendered, notes) =
+    let (develop, mut not_rendered, notes) =
         develop_settings(&mut img, preset, amount, look, calibration, options)?;
     for n in notes {
         println!("{n}");
@@ -149,6 +149,7 @@ pub(crate) fn render(
         ),
         None => amb_gpu::full::render(amb_gpu::full::shared(), &img, &develop),
     };
+    not_rendered.extend(amb_engine::plugin_effects::failures(&develop.effects));
     let report = amb_export::export(&developed, &img.metadata, &export, out)
         .map_err(|e| format!("{}: {e}", out.display()))?;
     println!(
@@ -211,20 +212,21 @@ pub(crate) fn render(
 }
 
 /// One photo with its own edit (or `--preset`) into `out`, quietly, for the
-/// batch export (`export_batch.rs`). With its own edit it renders as the
-/// editor's batch export does ([`amb_ops::render::photo`]).
+/// batch export (`export_batch.rs`); returns what of the edit failed to
+/// render. With its own edit it renders as the editor's batch export does
+/// ([`amb_ops::render::photo`]).
 pub(crate) fn render_quiet(
     input: &Path,
     out: &Path,
     export: &amb_export::ExportSettings,
     options: &BTreeMap<&str, &str>,
     sources: &amb_ops::render::Sources,
-) -> Result<(), String> {
+) -> Result<Vec<String>, String> {
     refuse_own_files(input, out)?;
     let flags = ["--preset", "--amount", "--look", "--calibration"];
     if !flags.iter().any(|f| options.contains_key(f)) {
         let o = amb_ops::render::PhotoOptions { include_tags: true };
-        return amb_ops::render::photo(input, out, export, sources, &o).map(|_| ());
+        return amb_ops::render::photo(input, out, export, sources, &o).map(|r| r.not_rendered);
     }
     let source = amb_engine::source_path(input);
     let mut img =
@@ -243,8 +245,8 @@ pub(crate) fn render_quiet(
     let mut export = export.clone();
     export.tags = amb_ops::render::photo_tags(input)?;
     amb_export::export(&developed, &img.metadata, &export, out)
-        .map(|_| ())
-        .map_err(|e| format!("{}: {e}", out.display()))
+        .map_err(|e| format!("{}: {e}", out.display()))?;
+    Ok(amb_engine::plugin_effects::failures(&develop.effects))
 }
 
 /// The lens sources (`--lens-db`, `--lcp-dir`) when `lens`, and the camera

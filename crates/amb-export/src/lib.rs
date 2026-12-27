@@ -251,6 +251,9 @@ pub struct ExportReport {
     /// Things cut or left out so the file fits (keywords a JPEG can't hold,
     /// a caption cut in the EXIF): for the person, not errors.
     pub warnings: Vec<String>,
+    /// Parts of the edit that couldn't be rendered (an effect that failed),
+    /// so the file lacks them; set by who developed the photo.
+    pub not_rendered: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -693,6 +696,7 @@ fn export_bytes(
         quality,
         small: None,
         warnings,
+        not_rendered: Vec::new(),
     };
     Ok((bytes, report))
 }

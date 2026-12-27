@@ -16,6 +16,8 @@ pub(crate) struct PreviewMeta {
     /// The GPU's name, or why this preview was rendered on the CPU.
     pub(crate) gpu: Option<String>,
     pub(crate) cpu_reason: Option<String>,
+    /// The effects that failed, so the picture lacks them.
+    pub(crate) not_rendered: Vec<String>,
 }
 
 /// The mask the editor shows in red on the photo: its position, and whether
@@ -71,6 +73,7 @@ pub(crate) async fn preview(
             lens_profile: p.lens_profile,
             gpu: p.gpu.as_ref().and_then(|g| g.as_ref().ok().cloned()),
             cpu_reason: p.gpu.and_then(Result::err),
+            not_rendered: p.not_rendered,
         })?;
         let jpeg = p.jpeg?;
         let mut out = Vec::with_capacity(4 + meta.len() + jpeg.len());
@@ -91,6 +94,8 @@ pub(crate) struct RegionMeta {
     pub(crate) full_width: usize,
     pub(crate) full_height: usize,
     pub(crate) millis: u128,
+    /// As `PreviewMeta::not_rendered`.
+    pub(crate) not_rendered: Vec<String>,
 }
 
 /// A reduced 1:1 crop with uncommitted slider changes, for the 100% view
@@ -131,6 +136,7 @@ pub(crate) fn framed_region(r: &session::Region) -> Res<Response> {
         full_width: r.full_width,
         full_height: r.full_height,
         millis: r.millis,
+        not_rendered: r.not_rendered.clone(),
     })?;
     let jpeg = r.jpeg.as_ref().map_err(Clone::clone)?;
     let mut out = Vec::with_capacity(4 + meta.len() + jpeg.len());

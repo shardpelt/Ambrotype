@@ -87,6 +87,9 @@ pub struct Converted {
     /// Things worth knowing: with AI-free mode on, the AI parts of an edit
     /// that were left out of a file.
     pub warnings: Vec<String>,
+    /// Photos converted without a part of their edit that failed to render
+    /// (an effect plugin), with which and why.
+    pub not_rendered: Vec<String>,
 }
 
 /// Convert `photos` into `out_dir` with `look`, written with `export`
@@ -163,10 +166,10 @@ pub fn convert(
                             out.display()
                         )),
                         Ok(Place::Write(out)) => match crate::guard::run(|| job.one(photo, out)) {
-                            Ok((camera_jpeg, noted)) => {
+                            Ok((camera_jpeg, noted, lacks)) => {
                                 let mut folder = folder.lock().unwrap_or_else(|e| e.into_inner());
                                 folder.made_with(out, photo, &settings, small, Some(noted));
-                                Outcome::Written(out.clone(), camera_jpeg)
+                                Outcome::Written(out.clone(), camera_jpeg, lacks)
                             }
                             Err(e) => Outcome::Failed(format!("{}: {e}", photo.display())),
                         },
@@ -185,13 +188,16 @@ pub fn convert(
     {
         match result {
             Outcome::Skipped => done.skipped += 1,
-            Outcome::Written(out, camera_jpeg) => {
+            Outcome::Written(out, camera_jpeg, lacks) => {
                 // The camera's own JPEG is developed with no edit.
                 if !camera_jpeg {
                     let left = amb_engine::ai_free::left_out_of(photo);
                     if let Some(w) = crate::ai_label::left_out_warning(&left) {
                         done.warnings.push(format!("{}: {w}", photo.display()));
                     }
+                }
+                for l in lacks {
+                    done.not_rendered.push(format!("{}: {l}", photo.display()));
                 }
                 done.camera_jpegs += camera_jpeg as usize;
                 done.written.push(out);
@@ -229,8 +235,9 @@ fn edit_stamp(photo: &Path) -> Option<(i64, i64)> {
 #[derive(Clone)]
 enum Outcome {
     Skipped,
-    /// Written, and whether as the camera's own JPEG.
-    Written(PathBuf, bool),
+    /// Written, whether as the camera's own JPEG, and what of the edit
+    /// failed to render.
+    Written(PathBuf, bool, Vec<String>),
     Failed(String),
 }
 
@@ -274,8 +281,8 @@ impl Job<'_> {
     }
 
     /// Convert one photo to `out`: whether the camera's own JPEG was used,
-    /// and what to note of the photo's edit.
-    fn one(&self, photo: &Path, out: &Path) -> Result<(bool, Edit), String> {
+    /// what to note of the photo's edit, and what of it failed to render.
+    fn one(&self, photo: &Path, out: &Path) -> Result<(bool, Edit, Vec<String>), String> {
         let developed = |label, solve: &Solver| self.developed(photo, out, label, solve);
         // A photo the user edited already keeps that edit (Camera, Auto).
         // A sidecar that can't be read is this photo's error, not "no edit".
@@ -304,7 +311,7 @@ impl Job<'_> {
 
     /// The camera's look: its own JPEG when it keeps a big one (true), else
     /// the raw developed and matched to the small one (false).
-    fn camera(&self, photo: &Path, out: &Path) -> Result<(bool, Edit), String> {
+    fn camera(&self, photo: &Path, out: &Path) -> Result<(bool, Edit, Vec<String>), String> {
         // Stamped first: a save during the export is seen next time.
         let file = edit_stamp(photo);
         let source = amb_engine::source_path(photo);
@@ -342,7 +349,7 @@ impl Job<'_> {
                 hash: Some(hash(&Default::default())),
                 file,
             };
-            Ok((true, noted))
+            Ok((true, noted, Vec::new()))
         } else {
             let target: LookStats = look::reference_look(tmp)?;
             self.developed(photo, out, "Camera look", &|img, base, d| {
@@ -361,7 +368,7 @@ impl Job<'_> {
         out: &Path,
         label: &str,
         solve: &Solver,
-    ) -> Result<(bool, Edit), String> {
+    ) -> Result<(bool, Edit, Vec<String>), String> {
         let source = amb_engine::source_path(photo);
         let full =
             amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
@@ -398,7 +405,8 @@ impl Job<'_> {
         let (rendered, _) = amb_gpu::full::render(self.gpu, &full, &develop);
         amb_export::export(&rendered, &full.metadata, self.export, out)
             .map_err(|e| e.to_string())?;
-        Ok((false, noted))
+        let lacks = amb_engine::plugin_effects::failures(&develop.effects);
+        Ok((false, noted, lacks))
     }
 }
 
@@ -930,7 +938,7 @@ mod tests {
         };
         // As `convert` does it, with a save between the render and the note.
         let file = out.join("a.jpg");
-        let (_, noted) = job.one(&shots[0], &file).unwrap();
+        let (_, noted, _) = job.one(&shots[0], &file).unwrap();
         set_exposure(&shots[0], 1.5);
         let settings = fnv_hex(&format!("{export:?} {:?} true", Look::Auto));
         let mut folder = OutFolder::open(&out, [shots[0].as_path()]);

@@ -8764,6 +8764,11 @@
  "not in this layout": [
   "core/search.js"
  ],
+ "not rendered: {parts}": [
+  "dialogs/export.js",
+  "library/batch-export.js",
+  "library/library-actions.js"
+ ],
  "not the best": [
   "library/bursts.js"
  ],

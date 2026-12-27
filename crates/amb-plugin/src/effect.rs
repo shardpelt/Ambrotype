@@ -10,10 +10,10 @@
 //!   becomes a colour table the engine applies like a `.cube` LUT, so it
 //!   costs nothing per render.
 //! - A **pixel** effect gets the image, in strips of rows that overlap by
-//!   the manifest's `margin`, each in a fresh instance (so the memory cap
-//!   holds for any photo size).
+//!   the manifest's `margin`, each in a fresh instance (so the memory cap,
+//!   [`strip_memory`], holds for any photo size).
 
-use crate::{FUEL, Plugin, TOO_LONG, instantiate, pass, trap};
+use crate::{FUEL, MEMORY, Plugin, TOO_LONG, instantiate, pass, trap};
 use serde_json::{Map, Value};
 
 /// Points per side of a colour effect's table.
@@ -23,6 +23,12 @@ const FUEL_PER_POINT: u64 = 20_000;
 const FUEL_PER_PIXEL: u64 = 2_000;
 /// Floats per strip (16 MB, well under the memory cap).
 const STRIP_FLOATS: usize = 4 << 20;
+/// Bytes of a pixel (three `f32`).
+const PIXEL_BYTES: usize = 12;
+/// The most input one strip may be, its overlap counted.
+const MAX_STRIP_BYTES: usize = 64 << 20;
+/// The most memory a pixel effect's instance may use.
+const MAX_STRIP_MEMORY: usize = 256 << 20;
 
 /// Rows a strip keeps (without its overlap): what memory allows, but at
 /// least `4 × margin` so a big margin doesn't make one-row strips that
@@ -32,6 +38,35 @@ fn strip_rows(width: usize, margin: usize) -> usize {
         .saturating_sub(2 * margin)
         .max(4 * margin)
         .max(1)
+}
+
+/// The rows a strip of a photo keeps: [`strip_rows`], less where the strip
+/// with its overlap would pass [`MAX_STRIP_BYTES`]. `None` when that leaves
+/// fewer rows than the margin: the overlap may only triple a photo's work.
+fn kept_rows(width: usize, height: usize, margin: usize) -> Option<usize> {
+    let rows = strip_rows(width, margin);
+    let most = MAX_STRIP_BYTES / (width * PIXEL_BYTES);
+    if height <= most {
+        return Some(rows);
+    }
+    let rows = rows.min(most.saturating_sub(2 * margin));
+    (rows >= margin.max(1)).then_some(rows)
+}
+
+/// The pixels a plugin is handed for a photo in strips of `rows`, the
+/// overlap counted.
+fn handed(width: usize, height: usize, margin: usize, rows: usize) -> usize {
+    (0..height)
+        .step_by(rows)
+        .map(|y0| (y0 + rows + margin).min(height) - y0.saturating_sub(margin))
+        .sum::<usize>()
+        * width
+}
+
+/// The memory an instance may use for a strip of `bytes`: the module's own,
+/// and room for the strip and two more of its size to work in.
+fn strip_memory(bytes: usize) -> usize {
+    (MEMORY + 3 * bytes).min(MAX_STRIP_MEMORY)
 }
 
 /// Where the pixels sit in the whole photo.
@@ -86,7 +121,8 @@ impl Plugin {
                 c.copy_from_slice(&out);
             }
         } else {
-            call(self, &info, &mut data, FUEL + FUEL_PER_POINT * n as u64)?;
+            let fuel = FUEL + FUEL_PER_POINT * n as u64;
+            call(self, &info, &mut data, fuel, MEMORY)?;
         }
         Ok(data
             .chunks_exact(3)
@@ -114,7 +150,14 @@ impl Plugin {
         region: Region,
     ) -> Result<(), String> {
         // One budget for the whole job, spent down across its strips.
-        let budget = FUEL + FUEL_PER_PIXEL * (width * height) as u64;
+        let margin = self.manifest.margin as usize;
+        let pixels = match width * height {
+            0 => 0,
+            n if self.manifest.whole => n,
+            n => kept_rows(width, height, margin)
+                .map_or(n, |rows| handed(width, height, margin, rows)),
+        };
+        let budget = FUEL + FUEL_PER_PIXEL * pixels as u64;
         self.apply_pixels_with(params, seed, rgb, (width, height), region, budget)
     }
 
@@ -155,7 +198,7 @@ impl Plugin {
             info["height"] = height.into();
             info["full_width"] = region.full_width.into();
             info["full_height"] = region.full_height.into();
-            call(self, &info, rgb, budget)?;
+            call(self, &info, rgb, budget, MEMORY)?;
             for v in rgb.iter_mut() {
                 *v = if v.is_finite() {
                     v.clamp(0.0, 1.0)
@@ -165,13 +208,9 @@ impl Plugin {
             }
             return Ok(());
         }
-        let rows = strip_rows(width, margin);
-        // A strip with its overlap must fit the instance's memory: say so
-        // before the first strip, not as a memory fault in the plugin.
-        let strip_bytes = ((rows + 2 * margin).min(height) * width * 3 * 4) as u64;
-        if strip_bytes > crate::MEMORY as u64 {
-            return Err("This plugin's margin is too big for a photo this wide.".into());
-        }
+        // Said before the first strip, not as a memory fault in the plugin.
+        let rows = kept_rows(width, height, margin)
+            .ok_or("This plugin's margin is too big for a photo this wide.")?;
         let mut left = budget;
         let mut y0 = 0;
         while y0 < height {
@@ -186,7 +225,8 @@ impl Plugin {
             info["height"] = (b - a).into();
             info["full_width"] = region.full_width.into();
             info["full_height"] = region.full_height.into();
-            left -= call(self, &info, &mut strip, left)?;
+            let memory = strip_memory(strip.len() * size_of::<f32>());
+            left -= call(self, &info, &mut strip, left, memory)?;
             let keep = &strip[(y0 - a) * width * 3..(y1 - a) * width * 3];
             for (o, v) in rgb[y0 * width * 3..y1 * width * 3].iter_mut().zip(keep) {
                 *o = if v.is_finite() {
@@ -260,9 +300,15 @@ fn native_pixels(
     Ok(())
 }
 
-/// One call to `amb_effect` in a fresh instance with `fuel` to spend;
-/// returns the fuel it used.
-fn call(plugin: &Plugin, info: &Value, data: &mut [f32], fuel: u64) -> Result<u64, String> {
+/// One call to `amb_effect` in a fresh instance with `fuel` to spend and at
+/// most `memory` bytes; returns the fuel it used.
+fn call(
+    plugin: &Plugin,
+    info: &Value,
+    data: &mut [f32],
+    fuel: u64,
+    memory: usize,
+) -> Result<u64, String> {
     let name = &plugin.manifest.name;
     let fail = |e: String| {
         if e == TOO_LONG {
@@ -271,7 +317,7 @@ fn call(plugin: &Plugin, info: &Value, data: &mut [f32], fuel: u64) -> Result<u6
             format!("{name}: {e}")
         }
     };
-    let (mut store, instance) = instantiate(&plugin.wasm, fuel).map_err(fail)?;
+    let (mut store, instance) = instantiate(&plugin.wasm, fuel, memory).map_err(fail)?;
     let run = instance
         .get_typed_func::<(i32, i32, i32, i32), i64>(&store, "amb_effect")
         .map_err(|e| fail(format!("amb_effect: {e}")))?;
@@ -405,6 +451,29 @@ mod tests {
     }
 
     #[test]
+    fn a_strip_is_bounded_and_the_overlap_only_triples_the_work() {
+        // Short enough for one strip, whatever the margin.
+        assert!(kept_rows(9000, 600, 256).is_some());
+        for (w, m) in [
+            (4000, 0),
+            (6000, 96),
+            (12_000, 96),
+            (19_000, 96),
+            (7000, 256),
+        ] {
+            let h = 30_000;
+            let rows = kept_rows(w, h, m).unwrap_or_else(|| panic!("{w} px, margin {m}"));
+            let bytes = (rows + 2 * m) * w * PIXEL_BYTES;
+            assert!(bytes <= MAX_STRIP_BYTES, "{w} {m}: {bytes}");
+            assert!(strip_memory(bytes) <= MAX_STRIP_MEMORY);
+            assert!(handed(w, h, m, rows) <= 3 * w * h, "{w} {m}");
+        }
+        assert_eq!(kept_rows(20_000, 30_000, 96), None);
+        // Three strips of 4 rows with one of overlap: 5 + 6 + 3 rows.
+        assert_eq!(handed(2, 10, 1, 4), 28);
+    }
+
+    #[test]
     fn one_budget_covers_all_strips_of_a_job() {
         let region = Region {
             x: 0,
@@ -445,7 +514,14 @@ mod tests {
         assert_eq!(h.div_ceil(strip_rows(w, 0)), 3, "the photo needs 3 strips");
         let plugin = burner();
         // What one call costs.
-        let per = call(&plugin, &serde_json::json!({}), &mut [0.0; 24], crate::FUEL).unwrap();
+        let per = call(
+            &plugin,
+            &serde_json::json!({}),
+            &mut [0.0; 24],
+            FUEL,
+            MEMORY,
+        )
+        .unwrap();
         assert!(per > 0);
         let region = Region {
             x: 0,

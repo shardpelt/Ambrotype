@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use amb_engine::pipeline::{self, DevelopSettings};
+use amb_engine::plugin_effects::failures;
 use amb_engine::raw::{self, CameraImage};
 use amb_presets::Value;
 use amb_protocol::{Command, DevelopState, Outcome};
@@ -90,6 +91,8 @@ struct RegionCache {
     /// Which tiles hold rendered pixels (row-major).
     done: Vec<bool>,
     globals: pipeline::Globals,
+    /// The effects that failed in those tiles ([`Region::not_rendered`]).
+    not_rendered: Vec<String>,
 }
 
 /// Tile edge of the 100% view's cache, in pixels.
@@ -108,6 +111,8 @@ pub struct Region {
     pub full_width: usize,
     pub full_height: usize,
     pub millis: u128,
+    /// As [`Preview::not_rendered`].
+    pub not_rendered: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -252,6 +257,8 @@ pub struct Preview {
     pub lens_profile: Option<String>,
     /// The GPU it was developed on, or why not (`None`: no GPU).
     pub gpu: Option<Result<String, String>>,
+    /// The effects that failed, so the picture lacks them.
+    pub not_rendered: Vec<String>,
 }
 
 pub use amb_engine::raw::downscale;
@@ -607,8 +614,10 @@ impl Session {
         let current = self.state.settings().clone();
         let develop = self.develop(&current, lens);
         let developed = amb_ops::render::developed(&self.full, &develop, settings);
-        amb_export::export(&developed, &self.full.metadata, settings, out)
-            .map_err(|e| format!("{}: {e}", out.display()))
+        let mut report = amb_export::export(&developed, &self.full.metadata, settings, out)
+            .map_err(|e| format!("{}: {e}", out.display()))?;
+        report.not_rendered = failures(&develop.effects);
+        Ok(report)
     }
 }
 

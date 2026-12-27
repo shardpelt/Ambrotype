@@ -25,7 +25,7 @@ use crate::buffer::{Image, Tile};
 use crate::lut::CubeLut;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 /// One effect in the edit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -162,6 +162,9 @@ pub struct ActiveEffect {
     /// 0..2 (past 1, pushed further).
     pub amount: f32,
     pub place: Option<Place>,
+    /// Why it failed while a render ran it (the photo then lacks it): see
+    /// [`failures`]. Shared by the copies a render makes of its settings.
+    pub failed: Arc<OnceLock<String>>,
 }
 
 impl ActiveEffect {
@@ -228,16 +231,32 @@ pub fn active(text: &str) -> (Vec<ActiveEffect>, Vec<String>) {
                 what,
                 amount,
                 place,
+                failed: Default::default(),
             }),
-            Err(why) => notes.push(format!("amb:Effects {} ({why})", e.plugin)),
+            Err(why) => notes.push(note(&e.plugin, &why)),
         }
     }
     (out, notes)
 }
 
+/// What a render says of an effect it left out.
+fn note(plugin: &str, why: &str) -> String {
+    format!("amb:Effects {plugin} ({why})")
+}
+
+/// The effects of a render's settings that failed while it rendered, in the
+/// words [`active`] uses for one that can't be rendered at all.
+pub fn failures(effects: &[ActiveEffect]) -> Vec<String> {
+    effects
+        .iter()
+        .filter_map(|e| e.failed.get().map(|why| note(&e.plugin, why)))
+        .collect()
+}
+
 /// Apply one effect to display-linear ProPhoto: through sRGB-encoded values
 /// (colours outside sRGB are clipped for it, as for a LUT), mixed with the
-/// photo by its amount. A pixel effect that fails leaves the photo as it was.
+/// photo by its amount. A pixel effect that fails leaves the photo as it was,
+/// and says why in [`ActiveEffect::failed`].
 pub(crate) fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile) {
     let (to_srgb, to_pro) = crate::pipeline::srgb_matrices();
     let mat = |m: &[[f32; 3]; 3], c: &[f32]| {
@@ -265,7 +284,8 @@ pub(crate) fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile) {
                 .map(|v| crate::pipeline::srgb_encode(v.clamp(0.0, 1.0)))
                 .collect();
             if let Err(why) = run(&mut enc, out.width, out.height, *tile) {
-                eprintln!("effect {}: {why}", e.plugin);
+                // The first tile's reason stands for the render.
+                let _ = e.failed.set(why);
                 return;
             }
             let amount = e.amount.min(1.0);
@@ -366,6 +386,7 @@ mod tests {
             what: Resolved::Pixels(run.clone()),
             amount,
             place: None,
+            failed: Default::default(),
         };
         (e, run)
     }

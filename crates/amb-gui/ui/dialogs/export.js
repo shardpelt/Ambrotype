@@ -475,7 +475,11 @@ async function exportFlow(batch = null, master = "") {
       ? r.small ? t("Exported {size}, {mb} MB, quality {quality}, and a {smallMb} MB copy ({name})", v) : t("Exported {size}, {mb} MB, quality {quality}", v)
       : r.small ? t("Exported {size}, {mb} MB, and a {smallMb} MB copy ({name})", v) : t("Exported {size}, {mb} MB", v);
     // What AI-free mode left out of the file; the parts' names are shown as they are.
-    toast(r.left_out.length ? `${done}; ${t("left out for AI-free mode: {parts}", { parts: r.left_out.join(", ") })}` : done);
+    const lacks = [
+      r.left_out.length ? `; ${t("left out for AI-free mode: {parts}", { parts: r.left_out.join(", ") })}` : "",
+      r.not_rendered.length ? `; ${t("not rendered: {parts}", { parts: r.not_rendered.join(", ") })}` : "",
+    ];
+    toast(done + lacks.join(""), r.not_rendered.length > 0);
     status(t("Exported {path}", { path: r.path }));
     await afterExport([r.path], after);
   } catch (e) {

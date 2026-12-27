@@ -582,6 +582,50 @@ fn session_export_and_batch_render_agree() {
     let _ = std::fs::remove_file(&b);
 }
 
+/// Z1-264: the picture lacks an effect that failed, so the preview, the 100%
+/// view and the export say which and why.
+#[test]
+fn an_effect_that_fails_is_said() {
+    use amb_engine::plugin_effects::{Resolved, set_resolver};
+    set_resolver(Arc::new(|_| {
+        Ok(Resolved::Pixels(Arc::new(|_, _, _, _| {
+            Err("no luck".into())
+        })))
+    }));
+    let path = synthetic("edges");
+    let mut s = Session::open(&path).unwrap();
+    s.execute(
+        &[Command::SetParam {
+            name: "amb:Effects".into(),
+            value: serde_json::json!(r#"[{"plugin":"fails"}]"#),
+        }],
+        None,
+    )
+    .unwrap();
+    let lens = LensSources::default();
+    let said = ["amb:Effects fails (no luck)".to_string()];
+    let none = BTreeMap::new();
+    assert_eq!(
+        s.preview(400, &none, false, false, &lens).not_rendered,
+        said
+    );
+    // The tiles kept from the first render say it again.
+    for _ in 0..2 {
+        let r = s.region(0.5, 0.5, 64, 64, false, false, &lens);
+        assert_eq!(r.not_rendered, said);
+    }
+    let out = path.with_extension("fails.png");
+    let settings = amb_export::ExportSettings::new(amb_export::Format::Png);
+    assert_eq!(s.export(&out, &settings, &lens).unwrap().not_rendered, said);
+    // Before the edit there is no effect.
+    assert!(
+        s.preview(400, &none, true, false, &lens)
+            .not_rendered
+            .is_empty()
+    );
+    let _ = std::fs::remove_file(&out);
+}
+
 #[test]
 fn a_change_names_the_open_photo() {
     let open = Path::new("/photos/a.dng");

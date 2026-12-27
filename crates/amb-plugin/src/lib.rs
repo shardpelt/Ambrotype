@@ -36,7 +36,8 @@ use wasmi::{Caller, Config, Engine, Linker, Module, Store, StoreLimits, StoreLim
 
 /// Instructions a run may use (a second or two in the interpreter).
 pub const FUEL: u64 = 1_000_000_000;
-/// The most memory a plugin may use.
+/// The most memory a plugin may use (a pixel effect gets more for its strip:
+/// `effect::strip_memory`).
 pub const MEMORY: usize = 64 << 20;
 /// The most entries in a plugin's function table (a module may declare
 /// billions, and allocating them would abort the editor).
@@ -433,8 +434,13 @@ fn parse_commands(value: Option<&Value>) -> Result<Vec<Command>, String> {
         .collect()
 }
 
-/// A fresh instance of the module with `fuel` instructions to spend.
-fn instantiate(wasm: &[u8], fuel: u64) -> Result<(Store<HostState>, wasmi::Instance), String> {
+/// A fresh instance of the module with `fuel` instructions to spend and at
+/// most `memory` bytes.
+fn instantiate(
+    wasm: &[u8],
+    fuel: u64,
+    memory: usize,
+) -> Result<(Store<HostState>, wasmi::Instance), String> {
     let engine = engine();
     let module =
         Module::new(&engine, wasm).map_err(|e| format!("not a valid plugin module: {e}"))?;
@@ -442,7 +448,7 @@ fn instantiate(wasm: &[u8], fuel: u64) -> Result<(Store<HostState>, wasmi::Insta
         &engine,
         HostState {
             limits: StoreLimitsBuilder::new()
-                .memory_size(MEMORY)
+                .memory_size(memory)
                 .table_elements(MAX_TABLE_ELEMENTS)
                 .tables(1)
                 .memories(1)
@@ -502,7 +508,7 @@ fn pass(
 /// Instantiate the module, hand it `input`, and return its output, log and
 /// the instructions used.
 fn execute(wasm: &[u8], input: &[u8]) -> Result<(Vec<u8>, Vec<String>, u64), String> {
-    let (mut store, instance) = instantiate(wasm, FUEL)?;
+    let (mut store, instance) = instantiate(wasm, FUEL, MEMORY)?;
     let run = instance
         .get_typed_func::<(i32, i32), i64>(&store, "amb_run")
         .map_err(|e| format!("amb_run: {e}"))?;

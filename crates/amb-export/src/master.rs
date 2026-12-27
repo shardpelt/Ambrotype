@@ -189,6 +189,7 @@ pub(crate) fn export(
         quality: 100,
         small: None,
         warnings,
+        not_rendered: Vec::new(),
     })
 }
 

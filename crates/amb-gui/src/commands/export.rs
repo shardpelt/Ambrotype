@@ -133,6 +133,8 @@ pub(crate) struct Exported {
     /// The AI parts AI-free mode left out of the file; the UI words the
     /// sentence, so it is translated.
     pub(crate) left_out: Vec<String>,
+    /// The effects that failed, so the file lacks them.
+    pub(crate) not_rendered: Vec<String>,
 }
 
 /// "Share before/after…": a page with the photo before and after its edit
@@ -294,6 +296,7 @@ pub(crate) async fn export(
         let r = session.export(Path::new(&path), &s, lens)?;
         Ok(Exported {
             left_out: label.left_out,
+            not_rendered: r.not_rendered,
             path,
             width: r.width,
             height: r.height,

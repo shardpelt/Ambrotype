@@ -58,6 +58,15 @@ function historyChange(c) {
   return `${historyValue(c.name, c.before)} → ${historyValue(c.name, c.after)}`;
 }
 
+// What the picture lacks: the settings this version doesn't render, and the
+// effects that failed in the last preview (`failed`, from its facts).
+function notRenderedShow(failed = ui.preview.failed) {
+  ui.preview.failed = failed;
+  const nr = [...(ui.state?.not_rendered ?? []), ...failed];
+  $("status-right").textContent = nr.length ? t("Not rendered yet: {n} setting(s)", { n: nr.length }) : "";
+  $("status-right").title = nr.join(", ");
+}
+
 function syncControls() {
   for (const [name, c] of ui.controls) {
     if (name === ui.active) continue;
@@ -89,9 +98,7 @@ function syncControls() {
   renderHistory();
   if (ui.curve) for (const tag of AmbCurve.TAGS) ui.curve.set(tag, currentValue(tag));
   if (ui.wheels) ui.wheels.set(Object.fromEntries(AmbWheels.TAGS.map((t) => [t, currentValue(t)])));
-  const nr = ui.state?.not_rendered ?? [];
-  $("status-right").textContent = nr.length ? t("Not rendered yet: {n} setting(s)", { n: nr.length }) : "";
-  $("status-right").title = nr.join(", ");
+  notRenderedShow();
   syncMenu();
   glowUnused();
 }

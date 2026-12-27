@@ -336,16 +336,26 @@ fn placement(raw: &rawler::RawImage, width: usize, height: usize) -> dng_opcodes
 type Developed = (usize, usize, Vec<f32>);
 
 fn developed(intermediate: Intermediate) -> Result<Developed, Error> {
-    match intermediate {
-        Intermediate::ThreeColor(pixels) => Ok((pixels.dim().w, pixels.dim().h, pixels.flatten())),
+    let (width, height, rgb) = match intermediate {
+        Intermediate::ThreeColor(pixels) => (pixels.dim().w, pixels.dim().h, pixels.flatten()),
         Intermediate::Monochrome(pixels) => {
             let rgb = pixels.data.iter().flat_map(|v| [*v, *v, *v]).collect();
-            Ok((pixels.dim().w, pixels.dim().h, rgb))
+            (pixels.dim().w, pixels.dim().h, rgb)
         }
-        Intermediate::FourColor(_) => Err(Error::Unsupported(
-            "four-colour images are not supported yet".into(),
-        )),
+        Intermediate::FourColor(_) => {
+            return Err(Error::Unsupported(
+                "four-colour images are not supported yet".into(),
+            ));
+        }
+    };
+    // An empty crop or active area: nothing to render, and the pipeline
+    // panics on it.
+    if width == 0 || height == 0 {
+        return Err(Error::Decode(
+            "Couldn't read this raw file: the file looks damaged.".into(),
+        ));
     }
+    Ok((width, height, rgb))
 }
 
 /// A sensor's samples, its width and height, and its colour pattern.
@@ -908,6 +918,72 @@ mod tests {
             assert!(e.contains(says), "{name}: {e}");
         }
         let _ = std::fs::remove_dir_all(fine.parent().unwrap());
+    }
+
+    /// The synthetic DNG with tags added, each a row of SHORTs.
+    fn tagged_dng(name: &str, tags: &[(u16, &[u16])]) -> std::path::PathBuf {
+        let path = patched_dng(name, 274, 1);
+        let mut bytes = std::fs::read(&path).unwrap();
+        let count = usize::from(u16::from_le_bytes([bytes[8], bytes[9]]));
+        let mut entries: Vec<[u8; 12]> = bytes[10..10 + 12 * count]
+            .chunks_exact(12)
+            .map(|e| e.try_into().unwrap())
+            .collect();
+        for &(tag, values) in tags {
+            let mut data: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+            if data.len() > 4 {
+                let at = bytes.len() as u32;
+                bytes.append(&mut data);
+                data = at.to_le_bytes().to_vec();
+            }
+            data.resize(4, 0);
+            let mut e = [0; 12];
+            e[..2].copy_from_slice(&tag.to_le_bytes());
+            e[2..4].copy_from_slice(&3u16.to_le_bytes());
+            e[4..8].copy_from_slice(&(values.len() as u32).to_le_bytes());
+            e[8..].copy_from_slice(&data);
+            entries.push(e);
+        }
+        entries.sort_by_key(|e| u16::from_le_bytes([e[0], e[1]]));
+        let root = (bytes.len() as u32).to_le_bytes();
+        bytes.extend((entries.len() as u16).to_le_bytes());
+        bytes.extend(entries.concat());
+        bytes.extend([0; 4]);
+        bytes[4..8].copy_from_slice(&root);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    // DefaultCropOrigin, DefaultCropSize and ActiveArea.
+    const CROP_ORIGIN: u16 = 50719;
+    const CROP_SIZE: u16 = 50720;
+    const ACTIVE_AREA: u16 = 50829;
+
+    #[test]
+    fn a_linear_dng_with_nothing_to_show_is_refused() {
+        let cases: [(&str, &[(u16, &[u16])]); 3] = [
+            (
+                "no-crop.dng",
+                &[(CROP_ORIGIN, &[0, 0]), (CROP_SIZE, &[0, 0])],
+            ),
+            ("no-area.dng", &[(ACTIVE_AREA, &[10, 10, 10, 10])]),
+            ("half-area.dng", &[(ACTIVE_AREA, &[0, 0])]),
+        ];
+        for (name, tags) in cases {
+            let path = tagged_dng(name, tags);
+            let e = load(&path).err().expect(name).to_string();
+            assert!(e.contains("looks damaged"), "{name}: {e}");
+            std::fs::remove_file(path).unwrap();
+        }
+        // A real crop still opens, at its size.
+        let path = tagged_dng(
+            "cropped.dng",
+            &[(CROP_ORIGIN, &[2, 2]), (CROP_SIZE, &[8, 6])],
+        );
+        let img = load(&path).unwrap();
+        assert_eq!((img.width, img.height), (8, 6));
+        let path = patched_dng("no-rows.dng", 257, 0);
+        assert!(load(&path).is_err());
     }
 
     #[test]

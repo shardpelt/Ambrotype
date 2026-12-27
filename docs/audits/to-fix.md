@@ -80,7 +80,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S2-14 | Nice | fixed 693a7e5a | Encoding a preview drops the encoder's error and narrows the size to 16 bits | `crates/amb-gui/src/session/render.rs:533-541` | R3 |
 | S2-15 | Nice | open | The same upsert and remove code is written three times, and ids are reused | `crates/amb-gui/src/borders.rs:84-111` | R3 |
 | S2-16 | Nice | open | Near-copies in this slice | `commands/batch.rs:24-32` | R3 |
-| S3-1 | Must | reopened 1 (R58): Z1-263. History: fixed 4b04090 | The assistant can send your API key to any host | `crates/amb-gui/src/assistant.rs:61-66` | R4 |
+| S3-1 | Must | fixed 3cefde0 (round 2). History: reopened 1 (R58): Z1-263. History: fixed 4b04090 | The assistant can send your API key to any host | `crates/amb-gui/src/assistant.rs:61-66` | R4 |
 | S3-2 | Must | fixed ef3ebdc5 (round 2). History: reopened 1 (R54): three other ways to lose settings (Z1-231). History: fixed (F2) | One bad field in `settings.json`, or an unplugged drive, wipes the user's settings | `crates/amb-gui/src/config.rs:7-12` | R4 |
 | S3-3 | Must | fixed a6a7de3a (round 2): Quit in the menu is our own item, the window asks before it closes, and the system ending the app saves too. Run on Linux; macOS and Windows read only. History: reopened 1 (R54): Cmd+Q and a failed save, then Cancel, lost the edits. History: fixed (F2) | Quitting with a failed save loses the open photo's edits without a word | `crates/amb-gui/src/main.rs:245-250` | R4 |
 | S3-4 | Must | reviewed (2026-12-25-review-29.md, for the commands it names; others are Z1-229). History: fixed cb24df6 | Long commands hold the session lock; the window freezes | `crates/amb-gui/src/commands/presets.rs:608-614` | R4 |
@@ -332,7 +332,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | A22-13 | Nice | fixed 4ff85011 | A foreign attribute with an unknown entity makes every save of that sidecar fail | `sidecar/write.rs:377` | R18 |
 | A22-14 | Nice | open | The undo history stores the full local path of a preset in the sidecar | `command.rs` | R18 |
 | A22-15 | Nice | reviewed 05f689b3 (R42) | `write_atomic` drops the sidecar's permissions and replaces a symlinked sidecar | `crates/amb-presets/src/files.rs:28-38` | R18 |
-| U1-1 | Must | reopened 1 (R59): Z1-271, Z1-274. History: fixed f33ea32 | An edit made for photo A can land on photo B | `ui/core/app.js:162-187` | R19 |
+| U1-1 | Must | fixed ccbb954, 05d1b27 (round 2). History: reopened 1 (R59): Z1-271, Z1-274. History: fixed f33ea32 | An edit made for photo A can land on photo B | `ui/core/app.js:162-187` | R19 |
 | U1-2 | Must | fixed 882bbf8 | An agent can switch AI-free mode off | `ui/core/agent-control.js:250-253` | R19 |
 | U1-3 | Must | fixed 882bbf8 | CI stops at the first failing UI script, so 19 scripts never run | `.github/workflows/ci.yml:82-84` | R19 |
 | U1-4 | Should | fixed cedfb52 | Opening Settings again adds more "Save shortcuts" and "Load shortcuts" handlers | `ui/core/keys.js:563-564` | R19 |
@@ -352,7 +352,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U1-18 | Nice | open | `agent.running` stays above zero while a flow waits for its dialog | `ui/core/agent-control.js:287-294` | R19 |
 | U1-19 | Nice | open | Waits and checks that depend on a sleep | `tests/ui/smoke.js:12` | R19 |
 | U1-20 | Nice | open | Two small timing slips | `ui/core/app.js:217-233` | R19 |
-| U2-1 | Must | reopened 1 (R59): Z1-272. History: fixed f33ea32 | The assistant's "Undo" button can undo another photo's steps | `ui/dialogs/assistant.js:151-166` | R20 |
+| U2-1 | Must | fixed d484508 (round 2). History: reopened 1 (R59): Z1-272. History: fixed f33ea32 | The assistant's "Undo" button can undo another photo's steps | `ui/dialogs/assistant.js:151-166` | R20 |
 | U2-2 | Should | fixed f33ea32 | Edits and rating saves name no photo, and the saved info can be the previous photo's | `ui/develop/info.js:61-88` | R20 |
 | U2-3 | Should | fixed b2b461b | Cancelling Match look does not stop it; the late result paints a look that is not applied | `ui/develop/presets.js:371-408` | R20 |
 | U2-4 | Should | fixed f33ea32 | "Apply to all photos in the folder" can put one photo's state on another | `ui/develop/presets.js:56-69` | R20 |
@@ -371,9 +371,9 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U2-17 | Nice | open | The vectorscope, Frame and Border previews keep their own copies of Rust maths | `ui/dialogs/borders.js:101-140` | R20 |
 | U2-18 | Nice | open | AI-free: the badge's page-wide observer, and a UI that starts "off" when it cannot read the switch | `ui/dialogs/ai-free.js:132-133` | R20 |
 | U3-1 | Must | fixed 65905b8 | Escape counts as "OK" in any dialog that was confirmed once before | see the report | R21 |
-| U3-2 | Must | reopened 1 (R59): Z1-273. History: fixed 65905b8 | Enter in a field of "Guess places" writes the old guesses | see the report | R21 |
+| U3-2 | Must | fixed 3b72c79 (round 2). History: reopened 1 (R59): Z1-273. History: fixed 65905b8 | Enter in a field of "Guess places" writes the old guesses | see the report | R21 |
 | U3-3 | Must | reviewed 65905b8 (R40) | Import "Move" deletes the card's originals with no question, and starts selected from last time | see the report | R21 |
-| U3-4 | Must | reopened 1 (R59): Z1-275. History: fixed dbfe6b8 | The Map view dies on a big library | see the report | R21 |
+| U3-4 | Must | fixed ec1dfe9 (round 2). History: reopened 1 (R59): Z1-275. History: fixed dbfe6b8 | The Map view dies on a big library | see the report | R21 |
 | U3-5 | Should | fixed 60a89d1 | Removing an AI model asks nothing, and the delete guard cannot see it | see the report | R21 |
 | U3-6 | Should | fixed 60a89d1 | "Save" under an existing name replaces it without a word | see the report | R21 |
 | U3-7 | Should | fixed ef4d80d | A right-click on the Map moves the selected photos at once | see the report | R21 |
@@ -387,7 +387,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | U3-15 | Should | fixed 60a89d1 | Installing a model twice, and a failed start that never recovers | see the report | R21 |
 | U3-16 | Nice | fixed a97e78a2 | Copied command text can be wrong for a path with `$` in it | `dialogs/connect.js:22` | R21 |
 | U3-17 | Nice | open | The folder tree is rebuilt every 30 seconds for ever | `library/folders.js:26-27,268` | R21 |
-| U4-1 | Must | reopened 1 (R59): Z1-276. History: fixed 3a51e64 | In the viewer, a rating, reject or turn can land on a photo that is not the one on screen | `ui/library/slideshow.js:173-204` | R22 |
+| U4-1 | Must | fixed cd528cf (round 2). History: reopened 1 (R59): Z1-276. History: fixed 3a51e64 | In the viewer, a rating, reject or turn can land on a photo that is not the one on screen | `ui/library/slideshow.js:173-204` | R22 |
 | U4-2 | Must | fixed 9390616 | Rating, labelling or keywording a big selection freezes the editor (quadratic work) | `ui/core/core.js:145-148` | R22 |
 | U4-3 | Must | reviewed 6c197b1, 6c43cf21 (2026-12-21-review-12.md). History: fixed 6c197b1, 6c43cf21 (Ctrl+Alt+L, banned functions, and warnings on display, visibility, position: fixed, z-index); review 12 passed: a real Ctrl+Alt+L resets the look with `html` and every dialog hidden, escapes are refused, case, comments and `!important` still warn, and the test fails on the parent. Z1-108 (gaps in the warning) and Z1-109 (the Hub never shows it) are the rest | A theme's own CSS can make the editor unusable, and nothing brings it back | `crates/amb-gui/src/looks/check.rs:502-518` | R22 |
 | U4-4 | Should | fixed d5bb64c | Auto-advance: two quick rating keys both land on the first photo | `ui/library/library.js:340-383` | R22 |
@@ -652,22 +652,22 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-260 | Should | reviewed f9d6a69 (2026-12-27-review-35.md). History: fixed f9d6a69 | Each brush spot costs two whole pictures of memory and work: 1,000 at 24 MP take 67 s, round ones 3 s (run) | `crates/amb-engine/src/retouch/mod.rs:224` | R57 |
 | Z1-261 | Nice | reviewed f7e7a0d (2026-12-27-review-35.md). History: fixed f7e7a0d | Three fixes have no test that notices when they are gone: the sidecar's crop clamp, the refusal of a singular colour matrix, `clamp_rect` in use (run) | `crates/amb-engine/src/pipeline/tests.rs:1767` | R57 |
 | Z1-262 | Nice | reviewed bb8bb49 (2026-12-27-review-35.md). History: fixed bb8bb49 | Spots past the 1,000th are left out without a word (run) | `crates/amb-engine/src/retouch/mod.rs:90` | R57 |
-| Z1-263 | Must | open | An assistant key the keychain couldn't keep is sent to whatever address is set next (run) | `crates/amb-gui/src/commands/assistant.rs:43,78`, `crates/amb-gui/src/state.rs:29` | R58 |
+| Z1-263 | Must | fixed 3cefde0 | An assistant key the keychain couldn't keep is sent to whatever address is set next (run) | `crates/amb-gui/src/commands/assistant.rs:43,78`, `crates/amb-gui/src/state.rs:29` | R58 |
 | Z1-264 | Should | reopened 1 (R61): Z1-279. History: fixed f385078 | A plugin effect with a wide margin (96) fails on a photo 6,000 px wide; `amb render` writes the photo without it and exits 0 (run) | `crates/amb-plugin/src/effect.rs:30`, `crates/amb-engine/src/plugin_effects.rs` | R58 |
 | Z1-265 | Should | reviewed d23f48a (2026-12-27-review-36.md). History: fixed d23f48a | The plugin budget is per effect, so 64 endless effects take about 80 minutes at 24 MP; it takes a hostile plugin and a crafted edit (read, time worked out) | `crates/amb-plugin/src/effect.rs:117` | R58 |
 | Z1-266 | Should | reviewed ceb57ba (2026-12-27-review-36.md). History: fixed ceb57ba | Calibrations, samples and attributes inside one lens have no cap: a crafted 4.9 MB profile file takes 45 s to load (run) | `crates/amb-lens/src/lensfun.rs:595`, `crates/amb-lens/src/xml.rs` | R58 |
 | Z1-267 | Should | reopened 1 (R61): Z1-281. History: fixed e95228b | A lens profile can still fold or blow up the photo, also with real lensfun data: the Canon EF 35-105mm f/4.5-5.6 on full frame bends the corners (run) | `crates/amb-lens/src/model.rs:212`, `lensfun.rs` (`calibration_for`) | R58 |
-| Z1-268 | Nice | open | No test notices when the hub sync script's path check goes, or when `ai-free-toggle` leaves the agents' deny list (read) | `tools/sync-hub.py:27`, `crates/amb-gui/tests/ui/agent-control.js:66` | R58 |
-| Z1-269 | Nice | open | A redirect from the assistant's own address takes the `x-api-key` header to another host (run) | `crates/amb-gui/src/assistant.rs:172` | R58 |
+| Z1-268 | Nice | partly 4a83794 (the UI half); `sync-hub.py` is open | No test notices when the hub sync script's path check goes, or when `ai-free-toggle` leaves the agents' deny list (read) | `tools/sync-hub.py:27`, `crates/amb-gui/tests/ui/agent-control.js:66` | R58 |
+| Z1-269 | Nice | fixed 3cefde0 | A redirect from the assistant's own address takes the `x-api-key` header to another host (run) | `crates/amb-gui/src/assistant.rs:172` | R58 |
 | Z1-270 | Nice | open | A custom interface that adds a photo's first AI part gets only the text "ai-ask", and the guide doesn't name `aiOk` (run) | `docs/ai/custom-interface.md:55` | R58 |
-| Z1-271 | Must | open | "Place this spot in a zone" and the flat field's "Make from a shot" put photo A's edit on photo B when B is opened meanwhile (run; the second with its answer held back 2 s) | `crates/amb-gui/ui/develop/print-aids.js:169`, `flat-field.js:52` | R59 |
-| Z1-272 | Must | open | The assistant's Undo takes back photo B's own steps when B is opened during its last reply (run) | `crates/amb-gui/ui/dialogs/assistant.js:173` | R59 |
-| Z1-273 | Must | open | Enter in a number field cancels the dialog: Export, Convert, Contact sheet, Surprise me, Guess places (run). It came with U3-2's fix | `crates/amb-gui/ui/core/app.js:453` | R59 |
-| Z1-274 | Should | open | A rating pressed just after a photo switch is refused with an error and lost (run) | `crates/amb-gui/ui/develop/info.js:80` | R59 |
-| Z1-275 | Should | open | The Map's pin grouping spreads a list into a call and throws on Windows' engine, at 150,000 photos mostly in one town (run in Node) | `crates/amb-gui/ui/library/browse.js:400` | R59 |
-| Z1-276 | Should | open | While the next picture loads, the viewer's bar and panel name one photo and change another (run) | `crates/amb-gui/ui/library/slideshow.js:214,284` | R59 |
-| Z1-277 | Should | open | Paste onto 100,000 photos freezes the page 16 s when 3,000 thumbnails are kept (run, writes stubbed) | `crates/amb-gui/ui/library/library-grid.js:497` | R59 |
-| Z1-278 | Nice | open | The zone pop-up of photo A stays open on photo B (run) | `crates/amb-gui/ui/develop/print-aids.js:200` | R59 |
+| Z1-271 | Must | fixed ccbb954 | "Place this spot in a zone" and the flat field's "Make from a shot" put photo A's edit on photo B when B is opened meanwhile (run; the second with its answer held back 2 s) | `crates/amb-gui/ui/develop/print-aids.js:169`, `flat-field.js:52` | R59 |
+| Z1-272 | Must | fixed d484508 | The assistant's Undo takes back photo B's own steps when B is opened during its last reply (run) | `crates/amb-gui/ui/dialogs/assistant.js:173` | R59 |
+| Z1-273 | Must | fixed 3b72c79 | Enter in a number field cancels the dialog: Export, Convert, Contact sheet, Surprise me, Guess places (run). It came with U3-2's fix | `crates/amb-gui/ui/core/app.js:453` | R59 |
+| Z1-274 | Should | fixed 05d1b27 | A rating pressed just after a photo switch is refused with an error and lost (run) | `crates/amb-gui/ui/develop/info.js:80` | R59 |
+| Z1-275 | Should | fixed ec1dfe9, 77dd149 | The Map's pin grouping spreads a list into a call and throws on Windows' engine, at 150,000 photos mostly in one town (run in Node) | `crates/amb-gui/ui/library/browse.js:400` | R59 |
+| Z1-276 | Should | fixed cd528cf | While the next picture loads, the viewer's bar and panel name one photo and change another (run) | `crates/amb-gui/ui/library/slideshow.js:214,284` | R59 |
+| Z1-277 | Should | fixed 77dd149 | Paste onto 100,000 photos freezes the page 16 s when 3,000 thumbnails are kept (run, writes stubbed) | `crates/amb-gui/ui/library/library-grid.js:497` | R59 |
+| Z1-278 | Nice | fixed 4a83794 | The zone pop-up of photo A stays open on photo B (run) | `crates/amb-gui/ui/develop/print-aids.js:200` | R59 |
 | Z1-279 | Should | open | The collage, contact sheet, share page, print, compare page and edit replay write a photo without its failed effect and say nothing (run for four); the editor's collage passes on a list that is always empty | `crates/amb-gui/src/collages.rs:265`, `crates/amb-cli/src/collage.rs:79`, `crates/amb-ops/src/print.rs:180`, `crates/amb-cli/src/share.rs:35`, `crates/amb-library/src/contact.rs:18` | R61 |
 | Z1-280 | Nice | open | A monitor profile with a damaged tone curve is called "a kind of profile Ambrotype can't read yet" (read, by the builder of F50) | `crates/amb-gui/src/monitor.rs` | F50 |
 | Z1-281 | Should | open | A vignetting sample measured on a small sensor turns a full-frame photo's corners white: Canon EF 75-300mm III, gain 20 at the corner (run, real lensfun data) | `crates/amb-lens/src/geometry.rs:296` | R61 |
@@ -682,6 +682,11 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-290 | Should | open | A spot costs its whole box: two dabs in opposite corners take 4.2 s and 1.6 GB at 24 MP (run), and 1,000 such spots over an hour (worked out) | `crates/amb-engine/src/retouch/mod.rs:97`, `retouch/heal.rs:221` | R60 |
 | Z1-291 | Nice | open | No test notices when a brush spot is drawn in planes of the whole picture again (run) | `crates/amb-engine/src/retouch/tests.rs:438` | R60 |
 | Z1-292 | Nice | open | A focus stack with one photo of another size says "the photos differ in size", not which photo (read) | `crates/amb-engine/src/focus.rs:150` | R60 |
+| Z1-293 | Nice | open | The assistant, when another photo opens before its last look: the request ends in an error and nothing says that edits were made on the first photo; and a request sent in the instant of a switch can be about the new photo while the page shows the old one (read, by the builder of F51) | `crates/amb-gui/src/commands/assistant.rs`, `ui/dialogs/assistant.js` | F51 |
+| Z1-294 | Should | open | `runSelectedPlugin` and a task's `run_plugin` take the returned state without checking which photo is open, so the page can show photo A's settings on B (read, by the builder of F51) | `ui/dialogs/plugins.js`, `ui/develop/tasks.js` | F51 |
+| Z1-295 | Nice | open | When a bulk job edits the photo that was opened while it ran, that photo's panel stays as it was (read, by the builder of F51) | `ui/library/library-actions.js` | F51 |
+| Z1-296 | Nice | open | Removing the assistant's key when the keychain fails says it "couldn't keep the key" (read, by the builder of F51) | `crates/amb-gui/src/commands/assistant.rs` | F51 |
+| Z1-297 | Nice | open | Enter in the preset picker's search presses Cancel, on a tick box or slider of the camera simulation "Auto exposure", and in the features list's search it closes the list (run) | `crates/amb-gui/ui/index.html` | F51 |
 
 ## Codestyle rules proposed
 

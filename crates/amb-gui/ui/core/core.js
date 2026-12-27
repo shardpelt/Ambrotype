@@ -32,7 +32,7 @@ const ui = {
   split: false,
   hslTab: "Hue",
   // `uncropped`: the shown preview is the whole photo (what the crop tool draws on).
-  preview: { inFlight: false, dirty: false, draft: false, url: null, uncropped: false },
+  preview: { inFlight: false, dirty: false, draft: false, url: null, uncropped: false, failed: [] },
   presets: [],
   zoom: { on: false, cx: 0.5, cy: 0.5, meta: null, pan: null },
   picking: false,

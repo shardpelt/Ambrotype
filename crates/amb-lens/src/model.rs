@@ -134,18 +134,18 @@ const MAX_COEFFICIENT: f64 = 50.0;
 /// blown up tenfold or turned over at the centre. Ours.
 const MIN_CENTRE_SCALE: f64 = 0.1;
 /// Steps along the radius at which [`sane`] checks the map rises.
-const RADIUS_STEPS: usize = 64;
+pub(crate) const RADIUS_STEPS: usize = 64;
 /// The shape taken for a calibration that doesn't say its own: 3:2.
 pub(crate) const DEFAULT_ASPECT: f64 = 1.5;
 /// The furthest [`sane_tca`] lets red or blue sit from green, as a fraction of
 /// the radius. Real lenses stay under one percent. Ours.
-const MAX_TCA_SHIFT: f64 = 0.05;
+pub(crate) const MAX_TCA_SHIFT: f64 = 0.05;
 /// The darkest [`sane_vignetting`] accepts in the inner half of the frame, as
 /// a fraction of the centre. In lensfun's data no lens is below 0.47 there;
 /// further out some fall below 0, a fisheye's past its picture. Ours.
-const MIN_INNER_FALLOFF: f64 = 0.1;
+pub(crate) const MIN_INNER_FALLOFF: f64 = 0.1;
 /// The brightest it accepts anywhere: in lensfun's data 2.3 at most. Ours.
-const MAX_FALLOFF: f64 = 4.0;
+pub(crate) const MAX_FALLOFF: f64 = 4.0;
 
 /// The radius of the frame's furthest corner in the units of `f`, for a
 /// calibration picture `aspect` (long / short side) wide; `None` when the
@@ -207,7 +207,8 @@ pub(crate) fn sane_vignetting(v: &Vignetting, f: &Frame, aspect: f64) -> bool {
 /// Whether a distortion sample can be used: its focal lengths and
 /// coefficients are plausible, the centre isn't flipped, and the radius map
 /// rises all the way to the frame's corner (no blank, mirrored or folded
-/// picture). Both profile readers drop a sample that fails. `aspect` is the
+/// picture). Both profile readers drop a sample that fails; what the samples
+/// make of a photo is checked again there ([`Correction::on_photo`]). `aspect` is the
 /// calibration picture's, for a frame that doesn't say it.
 pub(crate) fn sane(d: &Distortion, f: &Frame, aspect: f64) -> bool {
     let Some(corner) = corner_radius(f, aspect) else {

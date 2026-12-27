@@ -582,3 +582,38 @@ fn a_whole_photo_effect_too_big_for_the_sandbox_says_so() {
         "{e}"
     );
 }
+
+/// Z1-264: with a wide margin the strip of a big photo filled the sandbox's
+/// memory, and the photo was exported without the effect.
+#[test]
+fn a_wide_margin_works_on_wide_photos_in_the_sandbox() {
+    use crate::effect::Region;
+    let native = crate::builtin("tilt-shift").unwrap();
+    assert!(native.manifest.margin >= 96);
+    let mut other = native.clone();
+    other.manifest.id = "my-tilt-shift".into();
+    assert!(crate::native::of(&other).is_none());
+    // Wide enough for the photos below, tall enough for a full strip.
+    for (w, h) in [(6000, 600), (9500, 600)] {
+        let rgb: Vec<f32> = (0..w * h * 3)
+            .map(|i| ((i * 7919) % 101) as f32 / 100.0)
+            .collect();
+        let region = Region {
+            x: 0,
+            y: 0,
+            full_width: w,
+            full_height: h,
+        };
+        let (mut a, mut b) = (rgb.clone(), rgb);
+        native
+            .apply_pixels(&Map::new(), 7, &mut a, w, h, region)
+            .unwrap();
+        other
+            .apply_pixels(&Map::new(), 7, &mut b, w, h, region)
+            .unwrap_or_else(|e| panic!("{w} px wide: {e}"));
+        let most = (a.iter().zip(&b))
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0, f32::max);
+        assert!(most < 1e-4, "{w} px wide: {most}");
+    }
+}

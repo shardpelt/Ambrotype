@@ -6,7 +6,7 @@
 //! fuzzy like lensfun's own, calibration sets are chosen by crop factor, and
 //! the models are interpolated to the shot (see [`LensfunDb::correction`]).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::interp::{self, DEFAULT_DISTANCE_M, VigPoint};
@@ -60,6 +60,15 @@ impl Lens {
 
     pub fn model(&self) -> &str {
         self.models.first().map_or("", String::as_str)
+    }
+
+    /// Its mounts, calibrations and all their samples together.
+    fn entries(&self) -> usize {
+        let samples = |c: &Calibration| c.distortion.len() + c.tca.len() + c.vignetting.len();
+        self.mounts.len()
+            + (self.calibrations.iter())
+                .map(|c| 1 + samples(c))
+                .sum::<usize>()
     }
 
     /// The calibration to use for an image of this crop factor: like lensfun,
@@ -171,7 +180,13 @@ impl LensfunDb {
                 message: format!("more than {MAX_PROFILE_ENTRIES} entries"),
             });
         }
+        // Sorted once each at the end, not after every calibration.
+        let mut grown = BTreeSet::new();
         for el in &root.children {
+            // Before its names are compared: past the cap it alone is left out.
+            if entries(el) > MAX_PROFILE_ENTRIES {
+                continue;
+            }
             match el.name.as_str() {
                 "mount" => self.add_mount(el),
                 "camera" => {
@@ -181,11 +196,17 @@ impl LensfunDb {
                 }
                 "lens" => {
                     if let Some(lens) = parse_lens(el, path) {
-                        self.add_lens(lens);
+                        grown.extend(self.add_lens(lens));
                     }
                 }
                 _ => {}
             }
+        }
+        for i in grown {
+            self.lenses[i]
+                .calibrations
+                .iter_mut()
+                .for_each(sort_calibration);
         }
         Ok(())
     }
@@ -246,14 +267,20 @@ impl LensfunDb {
         }
     }
 
-    fn add_lens(&mut self, lens: Lens) {
+    /// Add a lens, or what it has to the one of its name, its samples not
+    /// sorted; returns where it is. `None`: with it that lens would have more
+    /// than [`MAX_PROFILE_ENTRIES`], so it is left out.
+    fn add_lens(&mut self, lens: Lens) -> Option<usize> {
         let key = (lens.maker().to_lowercase(), lens.model().to_lowercase());
         let Some(&i) = self.lens_index.get(&key) else {
             self.lens_index.insert(key, self.lenses.len());
             self.lenses.push(lens);
-            return;
+            return Some(self.lenses.len() - 1);
         };
         let existing = &mut self.lenses[i];
+        if existing.entries() + lens.entries() > MAX_PROFILE_ENTRIES {
+            return None;
+        }
         for m in lens.mounts {
             if !existing.mounts.contains(&m) {
                 existing.mounts.push(m);
@@ -262,6 +289,7 @@ impl LensfunDb {
         for c in lens.calibrations {
             push_calibration(&mut existing.calibrations, c);
         }
+        Some(i)
     }
 
     /// Camera by EXIF make and model, case-insensitive, matching any name
@@ -542,6 +570,12 @@ fn parse_camera(el: &Element) -> Option<Camera> {
     })
 }
 
+/// The elements of a camera or lens and those a level below: a lens's
+/// calibrations and all their samples together.
+fn entries(el: &Element) -> usize {
+    (el.children.iter()).map(|c| 1 + c.children.len()).sum()
+}
+
 fn parse_lens(el: &Element, path: &Path) -> Option<Lens> {
     let makers = texts(el, "maker");
     let models = texts(el, "model");
@@ -591,7 +625,8 @@ fn parse_lens(el: &Element, path: &Path) -> Option<Lens> {
     })
 }
 
-/// Add a calibration, merging it into an existing one for the same sensor.
+/// Add a calibration, merging it into an existing one for the same sensor;
+/// its samples are sorted when the file is read ([`LensfunDb::load_str`]).
 fn push_calibration(list: &mut Vec<Calibration>, c: Calibration) {
     let same = list.iter_mut().find(|e| {
         (e.crop_factor - c.crop_factor).abs() < 1e-3
@@ -603,7 +638,6 @@ fn push_calibration(list: &mut Vec<Calibration>, c: Calibration) {
             e.distortion.extend(c.distortion);
             e.tca.extend(c.tca);
             e.vignetting.extend(c.vignetting);
-            sort_calibration(e);
         }
         None => list.push(c),
     }
@@ -711,7 +745,6 @@ fn parse_calibration(
     };
     c.vignetting
         .retain(|v| sane_vignetting(&v.model, &corners, aspect_ratio));
-    sort_calibration(&mut c);
     c
 }
 
@@ -725,6 +758,67 @@ mod tests {
         assert_eq!(aspect_ratio("1.5"), Some(1.5));
         assert_eq!(aspect_ratio("2:3"), Some(1.5));
         assert_eq!(aspect_ratio("x"), None);
+    }
+
+    /// Z1-266: one lens with more samples than any has is left out, spread
+    /// over calibrations or `<lens>` blocks as they may be; the rest loads.
+    #[test]
+    fn a_lens_with_too_many_samples_is_left_out_alone() {
+        let lens = |model: &str, cals: &str| {
+            format!("<lens><maker>M</maker><model>{model}</model>{cals}</lens>")
+        };
+        let cal = |n: usize| {
+            let sample = r#"<distortion model="poly3" focal="50" k1="0.01"/>"#;
+            format!("<calibration>{}</calibration>", sample.repeat(n))
+        };
+        let load = |lenses: String| {
+            let mut db = LensfunDb::default();
+            let xml = format!(
+                "<lensdatabase>{lenses}{}</lensdatabase>",
+                lens("B", &cal(1))
+            );
+            db.load_str(&xml, Path::new("x.xml")).unwrap();
+            let models: Vec<String> = db.lenses.iter().map(|l| l.model().into()).collect();
+            let samples = db.lenses[0].calibrations[0].distortion.len();
+            (models, samples)
+        };
+        assert_eq!(
+            load(lens("A", &cal(1).repeat(100))),
+            (vec!["A".into(), "B".into()], 100)
+        );
+        // 101 calibrations of 100 samples, and 20,000 of none.
+        assert_eq!(
+            load(lens("A", &cal(100).repeat(101))),
+            (vec!["B".into()], 1)
+        );
+        assert_eq!(
+            load(lens("A", &cal(0).repeat(20_000))),
+            (vec!["B".into()], 1)
+        );
+        // Block by block: what comes past the cap is left out.
+        let (models, samples) = load(lens("A", &cal(1000)).repeat(12));
+        assert_eq!((models.len(), samples), (2, 9000));
+    }
+
+    /// Samples in any order, over several calibrations and blocks of one
+    /// sensor, end up in order.
+    #[test]
+    fn samples_are_sorted_when_the_file_is_read() {
+        let cal = |f: u32| {
+            format!(r#"<calibration><tca model="linear" focal="{f}" kr="1.0001"/></calibration>"#)
+        };
+        let lens = |cals: String| format!("<lens><maker>M</maker><model>A</model>{cals}</lens>");
+        let xml = format!(
+            "<lensdatabase>{}{}</lensdatabase>",
+            lens(cal(70) + &cal(24)),
+            lens(cal(50) + &cal(18))
+        );
+        let mut db = LensfunDb::default();
+        db.load_str(&xml, Path::new("x.xml")).unwrap();
+        let focals: Vec<f64> = (db.lenses[0].calibrations[0].tca.iter())
+            .map(|t| t.0)
+            .collect();
+        assert_eq!(focals, [18.0, 24.0, 50.0, 70.0]);
     }
 
     #[test]

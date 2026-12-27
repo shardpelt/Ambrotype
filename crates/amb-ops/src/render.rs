@@ -270,8 +270,10 @@ pub fn photo(
     }
     let develop = develop(&mut img, edit.state.settings(), sources);
     let developed = developed(&img, &develop, &export);
-    amb_export::export(&developed, &img.metadata, &export, out)
-        .map_err(|e| format!("{}: {e}", out.display()))
+    let mut report = amb_export::export(&developed, &img.metadata, &export, out)
+        .map_err(|e| format!("{}: {e}", out.display()))?;
+    report.not_rendered = amb_engine::plugin_effects::failures(&develop.effects);
+    Ok(report)
 }
 
 #[cfg(test)]

@@ -127,6 +127,7 @@ function batchDone(r) {
   $("batch-summary").replaceChildren(
     el("p", {}, t("{parts}, in {seconds} s.", { parts: parts.join(", "), seconds: Math.round(r.seconds) })),
     ...r.failed.slice(0, 50).map(([path, why]) => el("p", { class: "fail" }, `${fileName(path)}: ${why}`)),
+    ...r.not_rendered.slice(0, 50).map((n) => el("p", { class: "fail" }, t("not rendered: {parts}", { parts: n }))),
     r.failed.length > 50 ? el("p", { class: "hint" }, t("…and {n} more", { n: r.failed.length - 50 })) : null,
   );
   batchShow("done");

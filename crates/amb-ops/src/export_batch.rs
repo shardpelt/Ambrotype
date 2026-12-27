@@ -92,10 +92,15 @@ pub struct Report {
     /// Things worth knowing that did not stop a photo: with AI-free mode
     /// on, the AI parts of an edit that were left out of the file.
     pub warnings: Vec<String>,
+    /// Photos exported without a part of their edit that failed to render
+    /// (an effect plugin), with which and why.
+    pub not_rendered: Vec<String>,
 }
 
-/// Renders one photo with its own edit into a file, with these settings.
-pub type Render<'a> = dyn Fn(&Path, &Path, &ExportSettings) -> Result<(), String> + Sync + 'a;
+/// Renders one photo with its own edit into a file, with these settings;
+/// returns the parts of the edit that failed to render.
+pub type Render<'a> =
+    dyn Fn(&Path, &Path, &ExportSettings) -> Result<Vec<String>, String> + Sync + 'a;
 
 /// What would be written, for `sources` (photos and folders) into `out_dir`.
 /// Names that two photos would share (`a/x.nef` and `a/x.dng`, or any two
@@ -325,10 +330,14 @@ pub fn run(
                         let mut r = report.lock().unwrap_or_else(|e| e.into_inner());
                         match result {
                             Outcome::Skipped => r.skipped += 1,
-                            Outcome::Written(bytes_in, bytes_out) => {
+                            Outcome::Written(bytes_in, bytes_out, lacks) => {
                                 let left = amb_engine::ai_free::left_out_of(&job.source);
                                 if let Some(w) = crate::ai_label::left_out_warning(&left) {
                                     r.warnings.push(format!("{}: {w}", job.source.display()));
+                                }
+                                for l in lacks {
+                                    r.not_rendered
+                                        .push(format!("{}: {l}", job.source.display()));
                                 }
                                 r.done += 1;
                                 r.bytes_in += bytes_in;
@@ -346,6 +355,7 @@ pub fn run(
     // In the photos' order, whichever finished first.
     report.failed.sort_by(|a, b| a.0.cmp(&b.0));
     report.warnings.sort();
+    report.not_rendered.sort();
     report.warnings.extend(batch.save());
     report.stopped = finished.load(Ordering::Relaxed) < jobs.len();
     report.seconds = start.elapsed().as_secs_f64();
@@ -354,8 +364,8 @@ pub fn run(
 
 enum Outcome {
     Skipped,
-    /// Bytes read and bytes written.
-    Written(u64, u64),
+    /// Bytes read, bytes written, and what of the edit failed to render.
+    Written(u64, u64, Vec<String>),
     Failed(String),
 }
 
@@ -490,20 +500,25 @@ fn one(job: &Job, batch: &Batch, export: &ExportSettings, render: &Render) -> Ou
         return Outcome::Failed(format!("{}: {e}", dir.display()));
     }
     let partial = partial_path(&out);
-    let written = render(&job.source, &partial, export).and_then(|()| {
+    let written = render(&job.source, &partial, export).and_then(|lacks| {
         if !over && out.exists() {
             return Err(format!(
                 "not exported: {} appeared during the run and was kept; run it again",
                 out.display()
             ));
         }
-        std::fs::rename(&partial, &out).map_err(|e| format!("{}: {e}", out.display()))
+        std::fs::rename(&partial, &out).map_err(|e| format!("{}: {e}", out.display()))?;
+        Ok(lacks)
     });
     match written {
-        Ok(()) => {
+        Ok(lacks) => {
             batch.record(&out, &job.source);
             let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
-            Outcome::Written(size(&amb_engine::source_path(&job.source)), size(&out))
+            Outcome::Written(
+                size(&amb_engine::source_path(&job.source)),
+                size(&out),
+                lacks,
+            )
         }
         Err(e) => {
             let _ = std::fs::remove_file(&partial);
@@ -715,11 +730,12 @@ mod tests {
     }
 
     /// Writes a file of `n` bytes; fails for a photo called "bad".
-    fn fake(source: &Path, out: &Path, _: &ExportSettings) -> Result<(), String> {
+    fn fake(source: &Path, out: &Path, _: &ExportSettings) -> Result<Vec<String>, String> {
         if source.file_stem().is_some_and(|s| s == "bad") {
             return Err("cannot read it".into());
         }
-        std::fs::write(out, b"small").map_err(|e| e.to_string())
+        std::fs::write(out, b"small").map_err(|e| e.to_string())?;
+        Ok(Vec::new())
     }
 
     #[test]

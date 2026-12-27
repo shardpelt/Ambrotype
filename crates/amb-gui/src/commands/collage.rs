@@ -233,6 +233,7 @@ pub(crate) async fn export_collage(
             quality: r.quality,
             small: r.small.map(|c| (c.path.display().to_string(), c.bytes)),
             left_out: Vec::new(),
+            not_rendered: r.not_rendered,
         })
     })
     .await?

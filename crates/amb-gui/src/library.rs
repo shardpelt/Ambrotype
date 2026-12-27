@@ -351,6 +351,8 @@ pub fn open_or_file<T, E: From<String>>(
 pub struct ExportedMany {
     pub written: Vec<String>,
     pub errors: Vec<String>,
+    /// Photos exported without an effect that failed, with which and why.
+    pub not_rendered: Vec<String>,
 }
 
 /// Export each photo with its own edit, rating, label and keywords into
@@ -396,7 +398,12 @@ pub fn export_many(
         let o = amb_ops::render::PhotoOptions { include_tags };
         let result = amb_ops::render::photo(p, &dest, settings, lens, &o);
         match result {
-            Ok(_) => out.written.push(dest.display().to_string()),
+            Ok(r) => {
+                out.written.push(dest.display().to_string());
+                for l in r.not_rendered {
+                    out.not_rendered.push(format!("{name}: {l}"));
+                }
+            }
             Err(e) => out.errors.push(format!("{name}: {e}")),
         }
     }

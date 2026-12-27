@@ -36,7 +36,8 @@ use wasmi::{Caller, Config, Engine, Linker, Module, Store, StoreLimits, StoreLim
 
 /// Instructions a run may use (a second or two in the interpreter).
 pub const FUEL: u64 = 1_000_000_000;
-/// The most memory a plugin may use.
+/// The most memory a plugin may use (a pixel effect gets more for its strip:
+/// `effect::strip_memory`).
 pub const MEMORY: usize = 64 << 20;
 /// The most entries in a plugin's function table (a module may declare
 /// billions, and allocating them would abort the editor).
@@ -433,8 +434,15 @@ fn parse_commands(value: Option<&Value>) -> Result<Vec<Command>, String> {
         .collect()
 }
 
-/// A fresh instance of the module with `fuel` instructions to spend.
-fn instantiate(wasm: &[u8], fuel: u64) -> Result<(Store<HostState>, wasmi::Instance), String> {
+/// A fresh instance of the module with `fuel` instructions to spend and at
+/// most `memory` bytes.
+/// Start the module with `fuel` to spend, of which it leaves what starting
+/// didn't take.
+fn instantiate(
+    wasm: &[u8],
+    fuel: &mut u64,
+    memory: usize,
+) -> Result<(Store<HostState>, wasmi::Instance), String> {
     let engine = engine();
     let module =
         Module::new(&engine, wasm).map_err(|e| format!("not a valid plugin module: {e}"))?;
@@ -442,7 +450,7 @@ fn instantiate(wasm: &[u8], fuel: u64) -> Result<(Store<HostState>, wasmi::Insta
         &engine,
         HostState {
             limits: StoreLimitsBuilder::new()
-                .memory_size(MEMORY)
+                .memory_size(memory)
                 .table_elements(MAX_TABLE_ELEMENTS)
                 .tables(1)
                 .memories(1)
@@ -452,7 +460,7 @@ fn instantiate(wasm: &[u8], fuel: u64) -> Result<(Store<HostState>, wasmi::Insta
         },
     );
     store.limiter(|s| &mut s.limits);
-    store.set_fuel(fuel).map_err(|e| e.to_string())?;
+    store.set_fuel(*fuel).map_err(|e| e.to_string())?;
     let mut linker = Linker::new(&engine);
     linker
         .func_wrap(
@@ -472,9 +480,9 @@ fn instantiate(wasm: &[u8], fuel: u64) -> Result<(Store<HostState>, wasmi::Insta
             },
         )
         .map_err(|e| e.to_string())?;
-    let instance = linker
-        .instantiate_and_start(&mut store, &module)
-        .map_err(|e| format!("couldn't start: {e}"))?;
+    let started = linker.instantiate_and_start(&mut store, &module);
+    *fuel = store.get_fuel().unwrap_or(0);
+    let instance = started.map_err(|e| format!("couldn't start: {e}"))?;
     Ok((store, instance))
 }
 
@@ -502,7 +510,7 @@ fn pass(
 /// Instantiate the module, hand it `input`, and return its output, log and
 /// the instructions used.
 fn execute(wasm: &[u8], input: &[u8]) -> Result<(Vec<u8>, Vec<String>, u64), String> {
-    let (mut store, instance) = instantiate(wasm, FUEL)?;
+    let (mut store, instance) = instantiate(wasm, &mut { FUEL }, MEMORY)?;
     let run = instance
         .get_typed_func::<(i32, i32), i64>(&store, "amb_run")
         .map_err(|e| format!("amb_run: {e}"))?;

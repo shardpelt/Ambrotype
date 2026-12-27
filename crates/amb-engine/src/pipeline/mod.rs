@@ -310,7 +310,7 @@ pub(crate) fn solve_upright(img: &CameraImage, s: &DevelopSettings) -> DevelopSe
     let t = &mut s.transform;
     if t.needs_upright() {
         let cal = &s.calibration;
-        let lens = s.lens.for_image(&img.shot);
+        let lens = s.lens.for_image(img);
         t.upright = upright::analyse(img, &lens, &cal.lens, t.upright_mode, &cal.upright);
         if t.upright.is_none() {
             // Too few lines: leave the photo uncorrected, without searching
@@ -714,9 +714,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     if let Some(l) = &s.lut {
         apply_lut(&mut out, l);
     }
-    for e in &s.effects {
-        crate::plugin_effects::apply(&mut out, e, &tile);
-    }
+    crate::plugin_effects::apply_all(&mut out, &s.effects, &tile);
     stages.mark("grading+curves");
 
     // 6. Detail: noise reduction, then sharpening.

@@ -1765,7 +1765,11 @@ fn rendered_from(pairs: &[(&str, &str)]) -> ProPhotoImage {
 
 #[test]
 fn a_crop_from_a_sidecar_stays_inside_the_photo() {
-    let out = rendered_from(&[("CropRight", "1e6"), ("CropLeft", "-5")]);
+    let out = rendered_from(&[
+        ("HasCrop", "True"),
+        ("CropRight", "1e6"),
+        ("CropLeft", "-5"),
+    ]);
     assert!(
         out.width <= 64 && out.height <= 48,
         "{}x{}",

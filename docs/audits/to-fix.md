@@ -688,6 +688,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-296 | Nice | open | Removing the assistant's key when the keychain fails says it "couldn't keep the key" (read, by the builder of F51) | `crates/amb-gui/src/commands/assistant.rs` | F51 |
 | Z1-297 | Nice | open | Enter in the preset picker's search presses Cancel, on a tick box or slider of the camera simulation "Auto exposure", and in the features list's search it closes the list (run) | `crates/amb-gui/ui/index.html` | F51 |
 | Z1-298 | Should | open | Heal rounds its running sums (`f32`): on a painted spot at 24 MP the picture differs from one worked out with exact sums by up to 8 % in a channel, usually about 1 % (run, by the builder of F54); same class as Z1-282 | `crates/amb-engine/src/filters.rs` (`box_blur`), `retouch/heal.rs` | F54 |
+| Z1-299 | Should | fixed 69d08b7 | A user's pixel effect on a photo of more than one strip reads the rows above each strip after they already have the effect: up to 0.012 off below a strip's border for Tilt-shift at 1000 x 3000 (run); the built-in effects run natively and are right | `crates/amb-plugin/src/effect.rs` (`apply_pixels_with`) | F53 |
 
 ## Codestyle rules proposed
 

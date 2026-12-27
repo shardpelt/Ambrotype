@@ -7,7 +7,7 @@
 // commas.
 "use strict";
 
-const infoState = { info: { rating: null, keywords: [], label: null, flag: null }, recent: [], busy: Promise.resolve(), path: null };
+const infoState = { info: { rating: null, keywords: [], label: null, flag: null }, recent: [], busy: Promise.resolve(), path: null, writes: {} };
 
 const FLAG_DONE = { pick: tKey("Flagged as a pick"), reject: tKey("Flagged as rejected"), "": tKey("Flag removed") };
 
@@ -91,28 +91,49 @@ function saveInfo(info) {
   return infoState.busy;
 }
 
+// A rating, label or flag is one field of the photo open now, sent as the
+// filmstrip sends it: it needs no old info, so a key pressed before the new
+// photo's info is here still lands (Z1-274). `value` null clears.
+function setOpenInfo(field, value) {
+  const path = ui.info.path;
+  const mine = (infoState.writes[field] ?? 0) + 1;
+  infoState.writes[field] = mine;
+  const show = () => {
+    if (infoState.path !== path || infoState.writes[field] !== mine) return;
+    infoState.info = { ...infoState.info, [field]: value };
+    renderInfo();
+  };
+  show();
+  photoChanged(path, { [field]: value });
+  const failed = (e) => toast(t("Couldn't save the rating and keywords: {why}", { why: e }), true);
+  setInfo([path], { [field]: value ?? (field === "rating" ? 0 : "") }).then(show, failed);
+}
+
+// The open photo's value of `field`: the panel's once it shows this photo,
+// else the filmstrip's copy.
+function openInfo(field) {
+  return (infoState.path === ui.info.path ? infoState.info : stripPhoto(ui.info.path))?.[field] ?? null;
+}
+
 function setRating(n) {
   if (!ui.info) return;
   const rating = n >= 1 && n <= 5 ? n : null;
-  saveInfo({ ...infoState.info, rating });
-  photoChanged(ui.info.path, { rating });
+  setOpenInfo("rating", rating);
   status(rating ? t("Rated {stars}", { stars: "★".repeat(rating) }) : t("Rating cleared"));
 }
 
 // The same label again removes it.
 function setLabel(label) {
   if (!ui.info) return;
-  const next = infoState.info.label === label ? null : label;
-  saveInfo({ ...infoState.info, label: next });
-  photoChanged(ui.info.path, { label: next });
+  const next = openInfo("label") === label ? null : label;
+  setOpenInfo("label", next);
   status(next ? t("{colour} label", { colour: t(next) }) : t("Label removed"));
 }
 
 // "pick", "reject", or "" for none.
 function setFlag(flag) {
   if (!ui.info) return;
-  saveInfo({ ...infoState.info, flag: flag || null });
-  photoChanged(ui.info.path, { flag: flag || null });
+  setOpenInfo("flag", flag || null);
   status(t(FLAG_DONE[flag]));
 }
 
@@ -135,7 +156,7 @@ function wireInfo() {
   for (const b of document.querySelectorAll("#rating button[data-stars], #strip-rating button[data-stars]")) {
     const n = Number(b.dataset.stars);
     // Clicking the current rating again clears it, like Lightroom.
-    b.addEventListener("click", () => setRating((infoState.info.rating ?? 0) === n ? 0 : n));
+    b.addEventListener("click", () => setRating(ui.info && openInfo("rating") === n ? 0 : n));
   }
   $("rating-clear").addEventListener("click", () => setRating(0));
   for (const l of LABELS) {

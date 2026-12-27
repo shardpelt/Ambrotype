@@ -207,12 +207,16 @@ async function showSlide(i, first = false) {
   if (slides.settings.viewer && n > 2) slideImage(slides.list[(slides.at + n - 1) % n]).catch(() => {});
 }
 
+// The photo the bar and the panel are about: the picture on screen, which is
+// what their buttons change (Z1-276). Before the first one, the one coming.
+const slidesOnScreen = () => slides.shown ?? slides.list[slides.at];
+
 // The bar's text: where in the list, the name, and (viewing) the rating
 // and flag.
 function showWhere() {
   const n = slides.list.length;
-  const p = slides.list[slides.at];
-  const parts = [`${slides.at + 1} / ${n}`, p.name ?? fileName(p.path)];
+  const p = slidesOnScreen();
+  const parts = [`${slides.list.indexOf(p) + 1} / ${n}`, p.name ?? fileName(p.path)];
   if (slides.settings.viewer) {
     if (p.rating) parts.push("★".repeat(p.rating));
     if (p.label) parts.push(t(p.label));
@@ -281,7 +285,7 @@ function toggleViewerInfo(on) {
 async function renderViewerInfo() {
   const panel = slides.el?.querySelector(".ss-info");
   if (!panel || panel.hidden) return;
-  const p = slides.list[slides.at];
+  const p = slidesOnScreen();
   const seq = (slides.infoSeq = (slides.infoSeq ?? 0) + 1);
   let d = p;
   try {

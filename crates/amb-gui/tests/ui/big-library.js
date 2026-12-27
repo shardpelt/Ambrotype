@@ -164,3 +164,24 @@ await t.step("the filmstrip frees the pictures of the cells its window lets go",
     renderStrip();
   }
 });
+
+await t.step("a pin of many photos is merged without spreading them into one call", async () => {
+  // The Linux web view takes 500,000 values, so look for the spread itself.
+  const many = Array.from({ length: 200000 }, (_, i) => ({ path: `/m/${i}`, name: `${i}`, gps: "52.0,5.0" }));
+  const real = Array.prototype.push;
+  let widest = 0;
+  Array.prototype.push = function (...items) { widest = Math.max(widest, items.length); return real.apply(this, items); };
+  const was = [lib.shown, lib.photos];
+  const before = [...document.querySelectorAll(".map-pin")].length;
+  try {
+    await toggleLibrary(true);
+    lib.shown = many.concat([{ path: "/n", name: "n", gps: "52.0001,5.0001" }]);
+    setLibraryView("map");
+    await t.until("the pin", () => document.querySelector(".map-pin")?.textContent === "200001", 60000);
+  } finally {
+    Array.prototype.push = real;
+    [lib.shown, lib.photos] = was;
+    setLibraryView("grid");
+  }
+  t.expect(widest < 1000, `${widest} values in one push`);
+});

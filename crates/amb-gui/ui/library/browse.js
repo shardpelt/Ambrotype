@@ -397,7 +397,7 @@ function drawMap() {
     }
     near.x += g.x;
     near.y += g.y;
-    near.photos.push(...g.photos);
+    for (const p of g.photos) near.photos.push(p); // a spread of 150k throws
   }
   const pins = mapBox.querySelector(".map-pins");
   pins.replaceChildren(...merged.map((g) => {

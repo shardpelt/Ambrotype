@@ -181,6 +181,9 @@ const RETURN_VALUE_LIMIT: usize = 0;
 const LINE_ERROR_LIMIT: usize = 0;
 // Comparisons and toasts that still spell out `String(e)`; an error line takes the error itself.
 const STRING_ERROR_LIMIT: usize = 7;
+/// A list spread into a call's arguments: Windows' engine throws past about
+/// 125,000, so no list that grows with the library. These are all small.
+const SPREAD_ARGS_LIMIT: usize = 16;
 
 #[test]
 fn old_idioms_may_only_fall() {
@@ -259,6 +262,15 @@ fn old_idioms_may_only_fall() {
             count("String(e)", "core/core.js") + count("String(err)", "core/core.js"),
             STRING_ERROR_LIMIT,
             "`lineError` or `showError`, which take the error itself",
+        ),
+        (
+            "a list spread into push, Math.max, Math.min or String.fromCharCode",
+            count(".push(...", "")
+                + count("Math.max(...", "")
+                + count("Math.min(...", "")
+                + count("String.fromCharCode(...", ""),
+            SPREAD_ARGS_LIMIT,
+            "a loop",
         ),
     ];
     let mut problems = Vec::new();

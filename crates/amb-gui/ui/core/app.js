@@ -446,12 +446,18 @@ async function init() {
   $("btn-match").addEventListener("click", () => matchFlow().catch(showError));
   $("btn-assistant").addEventListener("click", () => assistantFlow().catch(showError));
   $("btn-surprise").addEventListener("click", () => surpriseFlow().catch(showError));
-  // Enter in a dialog's text box means its main button, not the first one (Cancel).
+  // Enter in a dialog's field means its main button. Left to the page it presses
+  // the first one (Cancel). A number typed but not left says so first; a form with
+  // data-enter="change" does only that there.
   for (const form of document.querySelectorAll('dialog form[method="dialog"]')) {
     form.addEventListener("keydown", (e) => {
       const ok = form.querySelector("button.primary");
-      if (e.key !== "Enter" || !ok || e.target.tagName !== "INPUT" || ["checkbox", "radio", "number"].includes(e.target.type)) return;
+      if (e.key !== "Enter" || !ok || e.target.tagName !== "INPUT" || ["button", "submit", "reset", "file", "color"].includes(e.target.type)) return;
       e.preventDefault();
+      if (e.target.type === "number") {
+        e.target.dispatchEvent(new Event("change", { bubbles: true }));
+        if (form.dataset.enter === "change") return;
+      }
       ok.click();
     });
   }

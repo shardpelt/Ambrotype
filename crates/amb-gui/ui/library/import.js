@@ -228,6 +228,9 @@ async function importStart() {
   const f = importForm();
   const dlg = $("import-dialog");
   const source = f.source.value;
+  // Read now: a new plan (a number typed, then Enter) empties the list while we wait,
+  // and no list means every photo.
+  const only = importPicked();
   if (f.mode.value === "move" && !await askYes(t("Delete the {photos} from the card after copying?", { photos: plural(importTicked(), "photo") }))) return;
   const off = await tauri.event.listen("import-progress", (e) => {
     const p = e.payload;
@@ -239,7 +242,7 @@ async function importStart() {
   let again = "";
   let againBad = false; // an error, not a note
   try {
-    const r = await invoke("import_run", { source, dest: f.dest.value, options: { ...importOptions(), only: importPicked() } });
+    const r = await invoke("import_run", { source, dest: f.dest.value, options: { ...importOptions(), only } });
     imp.result = imp.result ? { ...r, folders: [...new Set([...imp.result.folders, ...r.folders])], kept: [...imp.result.kept, ...r.kept] } : r;
     const done = r.skipped
       ? t("Imported {photos}, skipped {skipped} already there", { photos: plural(r.imported, "photo"), skipped: r.skipped })

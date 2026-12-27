@@ -394,3 +394,80 @@ fn brushed_spots_past_the_paint_budget_are_left_out() {
     assert_eq!(s.spots.len(), 1);
     assert!(notes.iter().any(|n| n.contains("left out")), "{notes:?}");
 }
+
+/// A brush stroke of `n` dabs from one point to another (fractions).
+fn stroke(from: (f64, f64), to: (f64, f64), radius: f64, erase: bool) -> brush::Stroke {
+    let n = 12;
+    let dabs = (0..n)
+        .map(|i| {
+            let t = i as f64 / (n - 1) as f64;
+            brush::Dab {
+                x: from.0 + (to.0 - from.0) * t,
+                y: from.1 + (to.1 - from.1) * t,
+                radius,
+                deposit: 0.8,
+                half_m: 1.0,
+                n: 3.0,
+            }
+        })
+        .collect();
+    brush::Stroke {
+        dabs,
+        erase,
+        auto: false,
+    }
+}
+
+fn brushed(strokes: Vec<brush::Stroke>) -> Spot {
+    Spot {
+        kind: SpotKind::Heal,
+        shape: SpotShape::Brush(strokes),
+        source: None,
+        feather: 0.5,
+        opacity: 0.7,
+    }
+}
+
+#[test]
+fn a_brush_spot_drawn_in_its_box_matches_the_whole_picture() {
+    let (w, h) = (300, 200);
+    let frame = Frame::new((w, h), None);
+    let cases = [
+        ("inside", vec![stroke((0.3, 0.4), (0.5, 0.6), 0.03, false)]),
+        (
+            "over the edge",
+            vec![stroke((0.9, -0.05), (1.1, 0.2), 0.05, false)],
+        ),
+        (
+            "erased",
+            vec![
+                stroke((0.2, 0.5), (0.8, 0.5), 0.05, false),
+                stroke((0.5, 0.3), (0.5, 0.7), 0.02, true),
+            ],
+        ),
+    ];
+    for (name, strokes) in cases {
+        let px = frame.width * frame.scale();
+        let centre = |u: f64, v: f64| {
+            let (fx, fy) = frame.pixel(u, v);
+            frame.target(fx, fy)
+        };
+        let whole = brush::draw(w, h, &strokes, centre, px);
+        let covered: Vec<usize> = (0..w * h).filter(|&k| whole[k] > 0.0).collect();
+        let x0 = covered.iter().map(|k| k % w).min().expect(name);
+        let x1 = covered.iter().map(|k| k % w).max().expect(name) + 1;
+        let y0 = covered[0] / w;
+        let y1 = covered[covered.len() - 1] / w + 1;
+        let p = place(&brushed(strokes), &frame, w, h).expect(name);
+        assert_eq!((p.x0, p.y0, p.w, p.h), (x0, y0, x1 - x0, y1 - y0), "{name}");
+        for j in 0..p.h {
+            for i in 0..p.w {
+                let want = whole[(y0 + j) * w + x0 + i] * 0.7;
+                let got = p.alpha[j * p.w + i];
+                assert!((got - want).abs() < 1e-6, "{name} {i},{j}: {got} {want}");
+            }
+        }
+    }
+    let outside = brushed(vec![stroke((1.5, 0.5), (1.8, 0.5), 0.05, false)]);
+    assert!(place(&outside, &frame, w, h).is_none());
+}

@@ -26,7 +26,7 @@ pub(crate) struct AppState {
     /// Watches the open photo's sidecar for changes made outside the editor.
     pub(crate) sidecar_watch: Mutex<Option<notify::RecommendedWatcher>>,
     /// The assistant's key for this run, when the keychain can't keep it.
-    pub(crate) assistant_key: Mutex<Option<String>>,
+    pub(crate) assistant_key: Mutex<assistant::HeldKey>,
     /// The menu bar's items by action id, to grey them out and tick them.
     /// The agent control port (agent_control.rs), off unless the setting is on.
     pub(crate) agent: crate::agent_control::AgentControl,

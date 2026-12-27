@@ -15,7 +15,7 @@ pub(crate) async fn assistant_settings(
     state: tauri::State<'_, AppState>,
 ) -> Res<AssistantSettings> {
     let provider = state.prefs(|p| p.assistant.clone())?;
-    let session_key = locked(&state.assistant_key).is_some();
+    let session_key = locked(&state.assistant_key).get(&provider).is_some();
     let p = provider.clone();
     let saved =
         tauri::async_runtime::spawn_blocking(move || assistant::load_key(&p).is_some()).await?;
@@ -43,11 +43,11 @@ pub(crate) async fn assistant_save(
     let mut session_key = locked(&state.assistant_key);
     match stored {
         Ok(()) => {
-            *session_key = None;
+            session_key.clear();
             Ok(None)
         }
         Err(e) => {
-            *session_key = (!key.is_empty()).then_some(key);
+            session_key.set(&provider, &key);
             Ok(Some(format!(
                 "The keychain couldn't keep the key ({e}); it is used until Ambrotype closes."
             )))
@@ -77,7 +77,7 @@ pub(crate) async fn assistant_ask(
     state: tauri::State<'_, AppState>,
 ) -> Res<AssistantAnswer> {
     let provider = state.prefs(|p| p.assistant.clone())?;
-    let session_key = locked(&state.assistant_key).clone();
+    let session_key = locked(&state.assistant_key).get(&provider);
     let slot = state.session.clone();
     let lens = state.lens.clone();
     let log = assistant_log_path(&state);

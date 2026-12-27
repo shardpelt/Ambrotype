@@ -100,6 +100,28 @@ impl Provider {
     }
 }
 
+/// A key held for this run only (the keychain couldn't keep it), with the
+/// keychain name it is for: like a saved one, it goes to its own address only.
+#[derive(Default)]
+pub struct HeldKey(Option<(String, String)>);
+
+impl HeldKey {
+    /// Hold `key` for `provider`; "" holds none.
+    pub fn set(&mut self, provider: &Provider, key: &str) {
+        self.0 = (!key.is_empty()).then(|| (provider.key_name(), key.to_string()));
+    }
+
+    pub fn clear(&mut self) {
+        self.0 = None;
+    }
+
+    /// The held key, when it was held for this provider's address.
+    pub fn get(&self, provider: &Provider) -> Option<String> {
+        let (name, key) = self.0.as_ref()?;
+        (*name == provider.key_name()).then(|| key.clone())
+    }
+}
+
 /// A message of the conversation, as the model sees it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Message {
@@ -171,6 +193,8 @@ pub fn call(
     let url = provider.endpoint();
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(180))
+        // A redirect would take the key to an address it wasn't saved for.
+        .redirects(0)
         // A proxy can't reach a model on this computer.
         .try_proxy_from_env(!provider.is_local())
         .build();
@@ -201,6 +225,12 @@ pub fn call(
         }
     };
     let text = match req.send_string(&body.to_string()) {
+        Ok(r) if (300..400).contains(&r.status()) => {
+            return Err(format!(
+                "{url}: the server answered with a redirect ({}); put the address it moved to in the settings",
+                r.status()
+            ));
+        }
         Ok(r) => r.into_string().map_err(|e| format!("{url}: {e}"))?,
         Err(ureq::Error::Status(code, r)) => {
             let body = r.into_string().unwrap_or_default();
@@ -585,6 +615,59 @@ mod tests {
                 .check_address()
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_held_key_goes_only_to_its_own_address() {
+        let first = at(Kind::OpenAi, "https://first.example/v1");
+        let mut held = HeldKey::default();
+        held.set(&first, "KEY");
+        assert_eq!(held.get(&first).as_deref(), Some("KEY"));
+        assert_eq!(
+            held.get(&at(Kind::OpenAi, "https://second.example/v1")),
+            None
+        );
+        assert_eq!(
+            held.get(&at(Kind::Anthropic, "https://first.example/v1")),
+            None
+        );
+        held.set(&first, "");
+        assert_eq!(held.get(&first), None);
+    }
+
+    /// Answer one request on this computer with `reply`; the request comes back.
+    fn serve(reply: String) -> (String, std::sync::mpsc::Receiver<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut c, _) = listener.accept().unwrap();
+            let mut got = [0; 4096];
+            let n = c.read(&mut got).unwrap();
+            let _ = tx.send(String::from_utf8_lossy(&got[..n]).into_owned());
+            let _ = c.write_all(reply.as_bytes());
+        });
+        (base, rx)
+    }
+
+    #[test]
+    fn a_redirect_is_refused_and_takes_no_key_along() {
+        let body = r#"{"content":[{"text":"hi"}]}"#;
+        let (other, asked) = serve(format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        ));
+        for code in ["302 Found", "307 Temporary Redirect"] {
+            let (base, _) = serve(format!(
+                "HTTP/1.1 {code}\r\nLocation: {other}/x\r\nContent-Length: 0\r\n\r\n"
+            ));
+            let mut provider = at(Kind::Anthropic, &base);
+            provider.model = "m".into();
+            let err = call(&provider, Some("SECRET"), "", &[]).unwrap_err();
+            assert!(err.contains("redirect") && !err.contains("SECRET"), "{err}");
+        }
+        assert!(asked.try_recv().is_err(), "the other address was asked");
     }
 
     #[test]

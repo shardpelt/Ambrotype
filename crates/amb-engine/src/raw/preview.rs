@@ -303,26 +303,26 @@ fn sound_preview(decoder: &dyn Decoder, src: &RawSource, thumbnail: bool) -> boo
 }
 
 fn sound_directory(ifd: &IFD, src: &RawSource) -> bool {
-    let parts = parts_of(ifd, src);
-    // Parts that add up to far more than the file repeat each other: not
-    // worth scanning, or decoding.
-    let total: usize = parts.iter().map(|p| p.len()).sum();
-    if total > src.buf().len().saturating_mul(2) {
+    let Some(parts) = parts_of(ifd, src) else {
         return false;
-    }
+    };
     let frame = parts.iter().map(|p| largest_ljpeg(p)).max().unwrap_or(0);
     jxl_parts_fit(ifd, src) && ifd_header(ifd, frame).is_none_or(|h| h.check().is_ok())
 }
 
 /// The bytes of each strip or tile of a directory, as rawler picks them
-/// (none when the list is damaged: rawler fails on it too).
-fn parts_of<'a>(ifd: &IFD, src: &'a RawSource) -> Vec<&'a [u8]> {
-    if ifd.has_entry(TiffCommonTag::StripOffsets) {
+/// (none when the list is damaged: rawler fails on it too). `None` for parts
+/// that add up to far more than the file: they repeat each other, and are not
+/// worth scanning, or decoding.
+fn parts_of<'a>(ifd: &IFD, src: &'a RawSource) -> Option<Vec<&'a [u8]>> {
+    let parts = if ifd.has_entry(TiffCommonTag::StripOffsets) {
         ifd.strip_data(src).map(|(strips, _)| strips)
     } else {
         ifd.tile_data(src)
     }
-    .unwrap_or_default()
+    .unwrap_or_default();
+    let total: usize = parts.iter().map(|p| p.len()).sum();
+    (total <= src.buf().len().saturating_mul(2)).then_some(parts)
 }
 
 /// Whether every JPEG XL strip or tile of the directory is, by its own header,
@@ -350,10 +350,10 @@ fn jxl_parts_fit(ifd: &IFD, src: &RawSource) -> bool {
     let (Some(width), Some(height)) = part else {
         return true;
     };
-    parts_of(ifd, src)
-        .iter()
-        .filter_map(|p| jxl_size::size(p))
-        .all(|(w, h)| w <= width as u64 && h <= height as u64)
+    parts_of(ifd, src).is_some_and(|parts| {
+        let fits = |p: &&[u8]| jxl_size::fits(p, width as u64, height as u64);
+        parts.iter().all(fits)
+    })
 }
 
 /// An embedded preview turned as the raw says it was held, or as its
@@ -378,6 +378,7 @@ fn upright(path: &Path, small: image::RgbImage) -> image::RgbImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::raw::jxl_size::tests::boxed;
     use amb_testkit::dng::{DngOptions, LinearImage, encode};
 
     // TIFF tags the tests rewrite.
@@ -738,6 +739,17 @@ mod tests {
         let large = crate::raw::jxl_size::tests::header(&large);
         for (name, tile) in [("jxl-big-strip", None), ("jxl-big-tile", Some((16, 12)))] {
             let e = open_error(name, &jxl_dng(&large, tile));
+            assert!(e.contains("larger than the picture"), "{name}: {e}");
+        }
+        // The same behind 70 empty boxes, and a container with no size to read.
+        let start = [
+            b"\x00\x00\x00\x0cJXL \x0d\x0a\x87\x0a",
+            &boxed(b"free", b"").repeat(70)[..],
+        ]
+        .concat();
+        let behind = [&start[..], &boxed(b"jxlc", &large)].concat();
+        for (name, jxl) in [("jxl-boxes", behind), ("jxl-no-size", start)] {
+            let e = open_error(name, &jxl_dng(&jxl, Some((16, 12))));
             assert!(e.contains("larger than the picture"), "{name}: {e}");
         }
     }

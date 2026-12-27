@@ -347,6 +347,7 @@ const spotBusyNote = () => status(t("Busy: wait for the last spot"));
 async function addSpotAt(pt) {
   if (sp.busy) return spotBusyNote();
   sp.busy = true;
+  const path = ui.info.path; // the donor is found on this photo
   try {
     const radius = sp.size / 100;
     const kind = spotNewKind();
@@ -356,7 +357,7 @@ async function addSpotAt(pt) {
     await run([{
       cmd: "add_spot", at: pt, radius, kind, source, source_auto: true,
       feather: sp.feather, opacity: sp.opacity,
-    }]);
+    }], null, { path });
     if (spotList().length > before) sp.selected = spotList()[spotList().length - 1].index;
     renderSpotPanel();
   } catch (e) {
@@ -372,6 +373,7 @@ async function addBrushedSpot(points) {
   if (points.length < 2) return;
   if (sp.busy) return spotBusyNote();
   sp.busy = true;
+  const path = ui.info.path; // the donor is found on this photo
   try {
     const radius = sp.size / 100;
     const kind = spotNewKind();
@@ -383,7 +385,7 @@ async function addBrushedSpot(points) {
     await run([{
       cmd: "add_spot", at: centre, radius, kind, source, source_auto: true,
       feather: sp.feather, opacity: sp.opacity, points,
-    }]);
+    }], null, { path });
     if (spotList().length > before) sp.selected = spotList()[spotList().length - 1].index;
     renderSpotPanel();
   } catch (e) {

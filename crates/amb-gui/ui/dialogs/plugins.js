@@ -245,6 +245,7 @@ async function runPluginBatch(p) {
     if (q.done < q.total) $("plugin-result").textContent = t("Running on {n} of {total}: {name}", { n: q.done + 1, total: q.total, name: q.name });
   });
   try {
+    const at = ui.info?.path;
     const r = await aiAsking((aiOk) => invoke("run_plugin_many", { id: p.id, params: paramValues(p), paths, aiOk }));
     if (!r) {
       $("plugin-result").textContent = "";
@@ -254,7 +255,7 @@ async function runPluginBatch(p) {
       photoChanged(path, { edited: true });
       refreshThumb(path);
     }
-    if (r.state) {
+    if (r.state && ui.info?.path === at) {
       setState(r.state);
       requestPreview(false);
     }

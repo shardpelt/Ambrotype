@@ -108,6 +108,7 @@ async function stylesApplyMany() {
   stylesRender();
   line.textContent = t("Styling {photos}…", { photos: plural(photos.length, "photo") });
   const ok = await withBusy($("styles-apply-many"), line, async () => {
+    const at = ui.info?.path;
     const r = await aiAsking((aiOk) => invoke("styles_apply_batch", { name: styles.chosen, photos, amount: stylesAmount(), aiOk }));
     if (!r) {
       line.textContent = "";
@@ -117,7 +118,7 @@ async function stylesApplyMany() {
       photoChanged(path, { edited: true });
       refreshThumb(path);
     }
-    if (r.state) {
+    if (r.state && ui.info?.path === at) {
       setState(r.state);
       requestPreview(false);
     }

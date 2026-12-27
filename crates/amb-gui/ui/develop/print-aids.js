@@ -59,6 +59,7 @@ async function aidsOpen(kind) {
     return toast(t("The step wedge works on a converted negative: switch on Film Negative first."), true);
   }
   aids.kind = kind;
+  aids.path = ui.info.path; // whose prints these are
   const seq = ++aids.seq;
   $("aids-title").textContent = aidsName(kind);
   $("aids-hint").textContent = kind === "wedge"
@@ -114,7 +115,7 @@ async function aidsApply(cell) {
   $("aids-dialog").close();
   const commands = Object.entries(cell.changes).map(([name, value]) => ({ cmd: "set_param", name, value }));
   if (!commands.length) return;
-  await run(commands, `${aidsName(aids.kind)} ${t(cell.label)}`);
+  await run(commands, `${aidsName(aids.kind)} ${t(cell.label)}`, { path: aids.path });
 }
 
 // ---------------------------------------------------------------- place a spot in a zone
@@ -154,6 +155,7 @@ function aidsZonePop(e, at) {
 // Ask for the exposure that puts the spot in the zone, then set it: one undo step.
 async function aidsPlace(at, zone) {
   if (!ui.info) return;
+  const path = ui.info.path; // the spot is on this photo
   status(t("Placing the spot…"), true);
   $("busy").hidden = false;
   let placed;
@@ -166,7 +168,7 @@ async function aidsPlace(at, zone) {
   const name = DARKROOM_ZONES[zone];
   const commands = Object.entries(placed.changes).map(([setting, value]) => ({ cmd: "set_param", name: setting, value }));
   if (!commands.length) return toast(t("The spot is in zone {zone} already.", { zone: DARKROOM_ZONES[Math.round(placed.zone_before)] ?? name }));
-  await run(commands, t("Place in zone {zone}", { zone: name }));
+  if (!(await run(commands, t("Place in zone {zone}", { zone: name }), { path }))) return;
   if (!placed.reached) toast(t("The exposure stops at the end of its range, short of zone {zone}.", { zone: name }), true);
 }
 

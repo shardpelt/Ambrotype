@@ -42,6 +42,7 @@ async function flatCommit(value) {
 // Pick a shot of the bare light, make a profile named after its file, and put it on the photo.
 async function flatMakeFlow() {
   if (!ui.info) return;
+  const path = ui.info.path; // the profile goes on this photo
   try {
     const shot = await invoke("pick_flat_shot");
     if (!shot) return;
@@ -49,7 +50,7 @@ async function flatMakeFlow() {
     const made = await invoke("make_flat_field", { shot, name: fileName(shot).replace(/\.[^.]*$/, "") });
     await flatRefresh();
     status(t("Flat-field profile “{name}” made.", { name: made.name }));
-    run([{ cmd: "set_param", name: "amb:FlatField", value: made.path }]);
+    run([{ cmd: "set_param", name: "amb:FlatField", value: made.path }], null, { path });
   } catch (e) {
     status("");
     showError(e);

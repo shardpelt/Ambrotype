@@ -25,6 +25,7 @@ function pickLabel(name) {
 
 async function pickOpen() {
   if (!ui.info) return toast(t("Open a photo first."), true);
+  pick.path = ui.info.path; // whose prints these are
   try {
     pick.rounds = await invoke("darkroom_pick_rounds");
   } catch (e) {
@@ -88,7 +89,7 @@ async function pickDone() {
   const commands = Object.entries(pick.moved).map(([name, value]) => ({ cmd: "set_param", name, value }));
   pick.moved = {};
   $("better-dialog").close();
-  if (commands.length) await run(commands, t("Pick Better"));
+  if (commands.length) await run(commands, t("Pick Better"), { path: pick.path });
 }
 
 function wirePickBetter() {

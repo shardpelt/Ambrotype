@@ -123,12 +123,14 @@ function renderSnapshots() {
       name,
       act("↻", t("Update with the current settings"), () => run([{ cmd: "save_snapshot", name: s.name }])),
       act("✎", t("Rename"), async () => {
+        const path = ui.info?.path; // whose snapshot
         const to = await askName(t("Rename snapshot"), "", s.name);
-        if (to && to !== s.name) run([{ cmd: "rename_snapshot", name: s.name, to }]);
+        if (to && to !== s.name) run([{ cmd: "rename_snapshot", name: s.name, to }], null, { path });
       }),
       act("×", t("Delete"), async () => {
+        const path = ui.info?.path; // whose snapshot
         if (await askYes(t("Delete the snapshot “{name}”? The photo's edit stays as it is.", { name: s.name }))) {
-          run([{ cmd: "delete_snapshot", name: s.name }]);
+          run([{ cmd: "delete_snapshot", name: s.name }], null, { path });
         }
       }),
     );
@@ -138,6 +140,7 @@ function renderSnapshots() {
 
 async function addSnapshot() {
   if (!ui.state) return;
+  const path = ui.info.path; // the photo the snapshot is of
   const d = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -145,7 +148,7 @@ async function addSnapshot() {
   if (!name) return;
   const taken = (ui.state.snapshots ?? []).some((s) => s.name === name);
   if (taken && !await askYes(t("Replace the snapshot “{name}” with the edit as it is now?", { name }))) return;
-  run([{ cmd: "save_snapshot", name }]);
+  run([{ cmd: "save_snapshot", name }], null, { path });
 }
 
 // The History panel: Original, the steps done, then the steps undone (greyed)

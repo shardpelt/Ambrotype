@@ -199,12 +199,13 @@ async function syncNegativeRoll() {
   status(t("Analysing {n} negatives…", { n: paths.length }));
   $("busy").hidden = false;
   try {
+    const at = ui.info?.path;
     const r = await invoke("negative_sync", { paths, options });
     for (const path of r.changed) {
       photoChanged(path, { edited: true });
       refreshThumb(path);
     }
-    if (r.state) {
+    if (r.state && ui.info?.path === at) {
       setState(r.state);
       requestPreview(false);
     }
@@ -358,13 +359,14 @@ async function presetsOnPhotos(paths) {
   $("busy").hidden = false;
   try {
     const commands = await presetCommands(chosen.path, { amount: Number(amount.value) });
+    const at = ui.info?.path;
     const r = await aiAsking((aiOk) => invoke("apply_to_photos", { paths, label: `preset ${chosen.name}`, commands, aiOk }));
     if (!r) return;
     for (const path of r.changed) {
       photoChanged(path, { edited: true });
       refreshThumb(path);
     }
-    if (r.state) {
+    if (r.state && ui.info?.path === at) {
       setState(r.state);
       requestPreview(false);
     }
@@ -399,6 +401,7 @@ async function libraryPasteSettings() {
   if (!groups.length) return;
   status(t("Pasting settings onto {n} photos…", { n: targets.length }));
   try {
+    const at = ui.info?.path;
     const r = await aiAsking((aiOk) => invoke("paste_settings", { source: lib.copied, targets, groups, aiOk }));
     if (!r) return;
     // A failed photo's error starts with its path: it did not change.
@@ -406,7 +409,7 @@ async function libraryPasteSettings() {
       photoChanged(path, { edited: true });
       refreshThumb(path);
     }
-    if (r.state) {
+    if (r.state && ui.info?.path === at) {
       setState(r.state);
       requestPreview(false);
     }

@@ -81,6 +81,7 @@ function presetGroupRow(g, checked) {
 // preset settings: …"); the other groups stay as they are.
 async function applyPresetPartly(p) {
   if (!ui.info) return;
+  const path = ui.info.path;
   if (!ui.pasteGroups) ui.pasteGroups = await invoke("paste_groups");
   const dlg = $("paste-dialog");
   dlg.querySelector("h2").textContent = t("Apply “{name}”", { name: p.name });
@@ -95,7 +96,7 @@ async function applyPresetPartly(p) {
   const groups = [...list.querySelectorAll("input:checked")].map((b) => b.value);
   ui.presetGroups = new Set(groups);
   if (!groups.length) return;
-  run([{ cmd: "apply_preset", path: p.path, amount: Number($("preset-amount").value), include_groups: groups }], `Preset (part): ${p.name}`);
+  run([{ cmd: "apply_preset", path: p.path, amount: Number($("preset-amount").value), include_groups: groups }], `Preset (part): ${p.name}`, { path });
 }
 
 // Hovering a preset shows the photo with it, as Lightroom's Navigator does;

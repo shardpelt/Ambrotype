@@ -282,14 +282,15 @@ async function commitLut(value) {
     await invoke("open_luts_folder").catch(showError);
     return;
   }
+  const path = ui.info?.path; // the photo the choice was made on
   if (value === LUT_PICK) {
-    const path = await invoke("pick_lut");
+    const file = await invoke("pick_lut");
     syncControls();
-    if (!path) return;
-    value = path;
+    if (!file) return;
+    value = file;
   }
-  if (!value) return run([{ cmd: "reset_param", name: "amb:LUT" }]);
-  run([{ cmd: "set_param", name: "amb:LUT", value }]);
+  if (!value) return run([{ cmd: "reset_param", name: "amb:LUT" }], null, { path });
+  run([{ cmd: "set_param", name: "amb:LUT", value }], null, { path });
 }
 
 function fillProfileOptions(select, current) {

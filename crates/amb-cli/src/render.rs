@@ -354,7 +354,7 @@ pub(crate) fn develop_from(
     amb_ops::render::resolve(img, &mut develop, &sources);
     if wants_lens {
         let lens = img.shot.lens_model.as_deref().unwrap_or("unknown lens");
-        match &develop.lens.profile {
+        match &develop.lens.for_image(img).profile {
             Some(c) => notes.push(format!("lens profile: {}", c.description)),
             None if develop.lens.profile_enable => notes.push(format!(
                 "lens profile: none found for {lens} ({}); profile corrections skipped",

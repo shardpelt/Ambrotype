@@ -310,7 +310,7 @@ pub(crate) fn solve_upright(img: &CameraImage, s: &DevelopSettings) -> DevelopSe
     let t = &mut s.transform;
     if t.needs_upright() {
         let cal = &s.calibration;
-        let lens = s.lens.for_image(&img.shot);
+        let lens = s.lens.for_image(img);
         t.upright = upright::analyse(img, &lens, &cal.lens, t.upright_mode, &cal.upright);
         if t.upright.is_none() {
             // Too few lines: leave the photo uncorrected, without searching

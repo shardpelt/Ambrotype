@@ -46,6 +46,10 @@ These raws carry the distortion their camera removes in its JPEGs, and Lightroom
 
 A correction that names its zoom (`Correction::zoom`) gets it, unless filling the frame needs more.
 
+## A profile that doesn't fit the photo
+
+Both readers drop a sample that blanks, mirrors or folds its own picture (`amb_lens::model::sane` and its two siblings). The photo may need more: a lens measured on a small sensor is read past what was measured on a large one, and what two samples make between them neither has. So `LensCorrections::for_image` checks the finished correction on the photo's own frame (`Correction::on_photo`): distortion, colour fringe and vignetting each. Distortion has to move outward from the centre to the corners and the middles of the sides, and may read no further outside the photo than half its long side, at the profile amount when that is above 100. A part that fails is left out, and the profile's name says "this profile doesn't fit this camera's sensor". What a photo carries itself isn't judged. On lensfun's whole database (0.3.4), at crop 1, 1.5 and 2, nothing is left out on a sensor no larger than the measured one.
+
 ## Getting the lensfun database
 
 `amb lens fetch` and the editor's Lens Corrections → **Lens database…** download lensfun's database from its own update server (`https://lensfun.github.io/db/`, `version_2.tar.bz2`, about 0.5 MB), as `lensfun-update-data` does, into `~/.local/share/lensfun/updates/version_2` with its `timestamp.txt`. That folder is searched by default (after `AMB_LENSFUN_DB`), and lensfun and darktable read it too. The editor loads it at once, and offers the download once when it opens a photo and finds no lens profiles at all. `--from FILE` installs a copy downloaded by hand. The data is CC BY-SA 3.0; we don't change it (`amb_library::lensdb`).

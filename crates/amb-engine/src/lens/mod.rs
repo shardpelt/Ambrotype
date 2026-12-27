@@ -32,6 +32,7 @@ use crate::color::OkLab;
 use crate::crop::CropGeometry;
 use crate::filters::transpose;
 use crate::math::smoothstep_f64 as smoothstep;
+use crate::raw::CameraImage;
 use crate::transform::Homography;
 
 /// Strength and shape constants, fitted later against Lightroom sweeps.
@@ -188,15 +189,31 @@ impl LensCorrections {
             .or_else(|| self.profile.as_ref().filter(|_| self.profile_enable))
     }
 
-    /// These settings for a photo: with the corrections it carries itself.
-    pub fn for_image(&self, shot: &amb_lens::ShotInfo) -> Cow<'_, LensCorrections> {
-        if shot.embedded.is_none() || self.embedded == shot.embedded {
-            return Cow::Borrowed(self);
+    /// These settings for a photo: with the corrections it carries itself, or
+    /// without the parts of a profile that don't fit it
+    /// ([`Correction::on_photo`]).
+    pub fn for_image(&self, img: &CameraImage) -> Cow<'_, LensCorrections> {
+        let own = &img.shot.embedded;
+        if own.is_some() && self.embedded != *own {
+            return Cow::Owned(LensCorrections {
+                embedded: own.clone(),
+                ..self.clone()
+            });
         }
-        Cow::Owned(LensCorrections {
-            embedded: shot.embedded.clone(),
-            ..self.clone()
-        })
+        let frame = ImageFrame {
+            width: img.width,
+            height: img.height,
+            crop_factor: img.shot.crop_factor,
+        };
+        // Judged as profiled, and as pushed where the amount is above 100.
+        let amount = (self.distortion_scale / 100.0).max(1.0);
+        match self.active_profile().map(|p| p.on_photo(&frame, amount)) {
+            Some(Cow::Owned(p)) => Cow::Owned(LensCorrections {
+                profile: Some(p),
+                ..self.clone()
+            }),
+            _ => Cow::Borrowed(self),
+        }
     }
 
     /// Whether anything happens before the colour matrix.

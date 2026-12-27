@@ -48,13 +48,11 @@ fn a_dng_correction_applies_without_profile_corrections() {
             },
         )),
     };
-    let shot = amb_lens::ShotInfo {
-        embedded: Some(c),
-        ..Default::default()
-    };
+    let mut img = photo(w, h, 1.0);
+    img.shot.embedded = Some(c);
     let off = LensCorrections::default();
     assert!(!off.needs_camera_pass());
-    let lc = off.for_image(&shot);
+    let lc = off.for_image(&img);
     assert!(lc.needs_camera_pass());
     let out = apply_camera(&rgb, w, h, None, &lc, &DEFAULT_STRENGTHS);
     let at = |x: usize, y: usize| out.rgb[(y * w + x) * 3];
@@ -68,6 +66,53 @@ fn lens(profile: Correction) -> LensCorrections {
         profile: Some(profile),
         ..Default::default()
     }
+}
+
+/// A grey photo from a camera with this crop factor.
+fn photo(w: usize, h: usize, crop: f64) -> CameraImage {
+    let mut img = crate::pipeline::tests::camera(w, h, |_, _| [0.25; 3]);
+    img.shot.crop_factor = Some(crop);
+    img
+}
+
+/// Z1-267: a profile measured on a small sensor whose map folds past it. A
+/// photo from that sensor keeps it; a full-frame one loses the distortion,
+/// keeps the rest, and its name says so. At a higher amount the map used is
+/// the one that is checked.
+#[test]
+fn a_profile_that_does_not_fit_the_sensor_is_left_out() {
+    let barrel = Distortion::PtLens {
+        a: -0.03,
+        b: 0.08,
+        c: -0.06,
+    };
+    let frame = Frame::HuginShortSide {
+        cal_crop: 1.6,
+        cal_aspect: 1.5,
+    };
+    let light = Vignetting::Pa {
+        k1: -0.1,
+        k2: 0.0,
+        k3: 0.0,
+    };
+    let half = Frame::HalfDiagonal { cal_crop: 1.6 };
+    let mut lc = lens(correction(Some((barrel, frame)), None, Some((light, half))));
+    let has = |lc: &LensCorrections, crop: f64| {
+        let lc = lc.for_image(&photo(300, 200, crop)).into_owned();
+        let p = lc.profile.unwrap();
+        let said = p
+            .description
+            .ends_with("; distortion left out: this profile doesn't fit this camera's sensor");
+        assert!(p.vignetting.is_some());
+        assert_ne!(p.distortion.is_some(), said, "{}", p.description);
+        !said
+    };
+    assert!(has(&lc, 1.6));
+    assert!(!has(&lc, 1.0));
+    lc.distortion_scale = 200.0;
+    assert!(has(&lc, 1.6));
+    lc.distortion_scale = 2000.0;
+    assert!(!has(&lc, 1.6));
 }
 
 #[test]

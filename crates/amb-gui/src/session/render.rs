@@ -653,7 +653,7 @@ impl RenderJob {
         let src = &*src;
         let overlay = develop.masks.overlay_alpha.clone();
         let lens_profile =
-            (develop.lens.for_image(&src.shot).active_profile()).map(|c| c.description.clone());
+            (develop.lens.for_image(src).active_profile()).map(|c| c.description.clone());
         // On the GPU when there is one and the edit allows it.
         let plan = gpu.map(|g| (g, amb_engine::plan::plan(src, &develop)));
         let (developed, gpu) = match plan {

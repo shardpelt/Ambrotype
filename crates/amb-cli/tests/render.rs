@@ -471,7 +471,14 @@ fn a_replay_says_an_effect_that_failed() {
     let edit = r#"[{"cmd":"set_param","name":"Exposure2012","value":0.5}]"#;
     std::fs::write(work.dir.join("edit.json"), edit).unwrap();
     work.amb(&["edit", "photos/lacks.xmp", "--commands", "edit.json"]);
-    let args = ["replay", "photos/lacks.dng", "--out", "r.mp4", "--long-edge", "240"];
+    let args = [
+        "replay",
+        "photos/lacks.dng",
+        "--out",
+        "r.mp4",
+        "--long-edge",
+        "240",
+    ];
     let out = work.amb(&args);
     assert!(out.contains(&format!("not rendered: {LACKS}")), "{out}");
     let json = work.amb(&[&args[..], &["--json"]].concat());

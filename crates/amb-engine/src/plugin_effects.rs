@@ -260,7 +260,10 @@ pub fn failures(effects: &[ActiveEffect]) -> Vec<String> {
 /// [`failures`] with the photo's file name in front, for the report of a way
 /// out over photos.
 pub fn failures_of(photo: &std::path::Path, effects: &[ActiveEffect]) -> Vec<String> {
-    let name = photo.file_name().unwrap_or(photo.as_os_str()).to_string_lossy();
+    let name = photo
+        .file_name()
+        .unwrap_or(photo.as_os_str())
+        .to_string_lossy();
     failures(effects)
         .into_iter()
         .map(|why| format!("{name}: {why}"))

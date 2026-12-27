@@ -4,6 +4,15 @@
 use super::{Placed, sample};
 use crate::buffer::{Image, luminance_weights};
 use crate::filters::box_blur;
+use rayon::prelude::*;
+
+/// Side of the tiles (pixels) a thinly painted spot is healed in, how often a
+/// tile is halved before the fill goes on over the whole box, and what a tile
+/// reads around itself: the band's margin (40) and smoothing (12), the last
+/// smoothing (12) and what the halvings reach. All multiples of 2^`HALVINGS`.
+const TILE: usize = 256;
+const HALVINGS: usize = 3;
+const AROUND: usize = 80;
 
 /// The donor offset (output pixels) whose surroundings best match the
 /// spot's, for the spot's own shape (a round spot or a brushed stroke).
@@ -175,110 +184,270 @@ pub(super) fn search_offset(
     best.0
 }
 
+/// A pixel to write: where, and its value.
+type Write = (usize, usize, [f32; 3]);
+
 pub(super) fn heal_one(img: &mut Image, p: &Placed, offset: (f64, f64), clone: bool) {
     // Whole pixels: a fractional offset would blur the donor's texture.
     let offset = (offset.0.round(), offset.1.round());
     // Read everything from `img` as it was, then write the spot's box: the
     // results are held back (a box of pixels), so the photo isn't copied.
     let snapshot: &Image = img;
-    let field = if clone {
-        None
+    let edge = Edge::of(snapshot, p, offset);
+    let whole = (0, 0, edge.w, edge.h);
+    let writes: Vec<Write> = if clone {
+        edge.blend(whole, None)
+    } else if let Some(tiles) = edge.tiles() {
+        edge.heal_tiles(&tiles)
     } else {
-        Some(correction(snapshot, p, offset))
+        let known = edge.known(whole);
+        let field = [0, 1, 2].map(|c| {
+            let band = edge.band(whole, &known, c);
+            edge.soften(whole, &known, push_pull(&band, &known.at, edge.w, edge.h))
+        });
+        edge.blend(whole, Some((whole, &field)))
     };
-    let mut writes: Vec<(usize, usize, [f32; 3])> = Vec::new();
-    for j in 0..p.h {
-        for i in 0..p.w {
-            let a = p.alpha[j * p.w + i];
-            if a <= 0.0 {
-                continue;
-            }
-            let (x, y) = ((p.x0 + i) as f64, (p.y0 + j) as f64);
-            let mut d = sample(snapshot, x + offset.0, y + offset.1);
-            if let Some((f, fw, (fx0, fy0))) = &field {
-                let k = (p.y0 + j - fy0) * fw + (p.x0 + i - fx0);
-                for c in 0..3 {
-                    d[c] *= f[c][k].clamp(-6.0, 6.0).exp();
-                }
-            }
-            let t = snapshot.get(p.x0 + i, p.y0 + j);
-            let out = [0, 1, 2].map(|c| t[c] + (d[c] - t[c]) * a);
-            writes.push((p.x0 + i, p.y0 + j, out));
-        }
-    }
     for (x, y, v) in writes {
         img.set(x, y, v);
     }
+}
+
+/// Part of an [`Edge`]'s box: x, y, width and height.
+type Window = (usize, usize, usize, usize);
+
+/// Where the correction is measured in a window (1, else 0), and how much of
+/// that is near each pixel.
+struct Known {
+    at: Vec<f32>,
+    near: Vec<f32>,
 }
 
 /// The heal's correction, log(target) − log(donor) per channel, over the
 /// spot's box and a margin: measured in a band just outside the spot,
 /// smoothed there, and carried smoothly across the inside (a membrane, by
 /// push-pull interpolation). Brightness, colour and curved shading carry
-/// over from the edge all round; the donor's texture stays. Returns the
-/// three planes, their width and their origin.
-#[allow(clippy::type_complexity)]
-fn correction(
-    snapshot: &Image,
-    p: &Placed,
+/// over from the edge all round; the donor's texture stays.
+struct Edge<'a> {
+    snapshot: &'a Image,
+    p: &'a Placed,
     offset: (f64, f64),
-) -> ([Vec<f32>; 3], usize, (usize, usize)) {
-    let margin = (p.radius * 0.35).clamp(3.0, 40.0) as usize;
-    let (ex0, ey0) = (p.x0.saturating_sub(margin), p.y0.saturating_sub(margin));
-    let ex1 = (p.x0 + p.w + margin).min(snapshot.width);
-    let ey1 = (p.y0 + p.h + margin).min(snapshot.height);
-    let (ew, eh) = (ex1 - ex0, ey1 - ey0);
-    let mut inside = vec![0.0f32; ew * eh];
-    for j in 0..p.h {
-        for i in 0..p.w {
-            if p.alpha[j * p.w + i] > 0.01 {
-                inside[(p.y0 - ey0 + j) * ew + (p.x0 - ex0 + i)] = 1.0;
-            }
+    margin: usize,
+    smooth: usize,
+    /// The box with its margin, in the picture.
+    x0: usize,
+    y0: usize,
+    w: usize,
+    h: usize,
+}
+
+impl Edge<'_> {
+    fn of<'a>(snapshot: &'a Image, p: &'a Placed, offset: (f64, f64)) -> Edge<'a> {
+        let margin = (p.radius * 0.35).clamp(3.0, 40.0) as usize;
+        let (x0, y0) = (p.x0.saturating_sub(margin), p.y0.saturating_sub(margin));
+        Edge {
+            snapshot,
+            p,
+            offset,
+            margin,
+            smooth: (p.radius * 0.15).clamp(1.0, 12.0) as usize,
+            x0,
+            y0,
+            w: (p.x0 + p.w + margin).min(snapshot.width) - x0,
+            h: (p.y0 + p.h + margin).min(snapshot.height) - y0,
         }
     }
-    let near = box_blur(&inside, ew, eh, margin);
-    // Known values: the band outside the spot.
-    let known: Vec<f32> = (0..ew * eh)
-        .map(|k| f32::from(inside[k] == 0.0 && near[k] > 0.0))
-        .collect();
-    let smooth = (p.radius * 0.15).clamp(1.0, 12.0) as usize;
-    let weight = box_blur(&known, ew, eh, smooth);
-    let planes = [0, 1, 2].map(|c| {
-        let mut v = vec![0.0f32; ew * eh];
-        for j in 0..eh {
-            for i in 0..ew {
-                let k = j * ew + i;
-                if known[k] > 0.0 {
-                    let (x, y) = ((ex0 + i) as f64, (ey0 + j) as f64);
-                    let t = snapshot.get(ex0 + i, ey0 + j)[c];
-                    let d = sample(snapshot, x + offset.0, y + offset.1)[c];
-                    v[k] = t.max(1e-5).ln() - d.max(1e-5).ln();
-                }
-            }
+
+    /// The spot's alpha at (x, y) of the box, 0 in its margin.
+    fn alpha(&self, x: usize, y: usize) -> f32 {
+        let (i, j) = (x + self.x0, y + self.y0);
+        if i < self.p.x0 || j < self.p.y0 {
+            return 0.0;
         }
-        // Smooth along the band so the texture of either side doesn't print
-        // into the correction.
-        let sum = box_blur(&v, ew, eh, smooth);
-        let band: Vec<f32> = (0..ew * eh)
+        let (i, j) = (i - self.p.x0, j - self.p.y0);
+        if i < self.p.w && j < self.p.h {
+            self.p.alpha[j * self.p.w + i]
+        } else {
+            0.0
+        }
+    }
+
+    /// The band outside the spot.
+    fn known(&self, (x0, y0, w, h): Window) -> Known {
+        let inside: Vec<f32> = (0..w * h)
+            .map(|k| f32::from(self.alpha(x0 + k % w, y0 + k / w) > 0.01))
+            .collect();
+        let near = box_blur(&inside, w, h, self.margin);
+        let at: Vec<f32> = (0..w * h)
+            .map(|k| f32::from(inside[k] == 0.0 && near[k] > 0.0))
+            .collect();
+        let near = box_blur(&at, w, h, self.smooth);
+        Known { at, near }
+    }
+
+    /// The correction measured in the band, for channel `c`, smoothed along
+    /// it so the texture of either side doesn't print into the correction.
+    fn band(&self, (x0, y0, w, h): Window, known: &Known, c: usize) -> Vec<f32> {
+        let mut v = vec![0.0f32; w * h];
+        for (k, v) in v.iter_mut().enumerate().filter(|(k, _)| known.at[*k] > 0.0) {
+            let (x, y) = (self.x0 + x0 + k % w, self.y0 + y0 + k / w);
+            let t = self.snapshot.get(x, y)[c];
+            let (dx, dy) = (x as f64 + self.offset.0, y as f64 + self.offset.1);
+            let d = sample(self.snapshot, dx, dy)[c];
+            *v = t.max(1e-5).ln() - d.max(1e-5).ln();
+        }
+        let sum = box_blur(&v, w, h, self.smooth);
+        (0..w * h)
             .map(|k| {
-                if known[k] > 0.0 && weight[k] > 0.0 {
-                    sum[k] / weight[k]
+                if known.at[k] > 0.0 && known.near[k] > 0.0 {
+                    sum[k] / known.near[k]
                 } else {
                     0.0
                 }
             })
-            .collect();
-        let mut filled = push_pull(&band, &known, ew, eh);
-        // A last smoothing inside only, so coarse levels leave no steps.
-        let soft = box_blur(&filled, ew, eh, smooth.max(2));
-        for k in 0..ew * eh {
-            if known[k] == 0.0 {
-                filled[k] = soft[k];
+            .collect()
+    }
+
+    /// A last smoothing inside only, so coarse levels leave no steps.
+    fn soften(&self, (_, _, w, h): Window, known: &Known, mut filled: Vec<f32>) -> Vec<f32> {
+        let soft = box_blur(&filled, w, h, self.smooth.max(2));
+        for (k, v) in filled.iter_mut().enumerate() {
+            if known.at[k] == 0.0 {
+                *v = soft[k];
             }
         }
         filled
-    });
-    (planes, ew, (ex0, ey0))
+    }
+
+    /// The spot's pixels in a window, blended in. `field` is the correction
+    /// in a window that holds this one; a clone has none.
+    fn blend(&self, (x0, y0, w, h): Window, field: Option<(Window, &[Vec<f32>; 3])>) -> Vec<Write> {
+        let mut writes = Vec::new();
+        for y in y0..y0 + h {
+            for x in x0..x0 + w {
+                let a = self.alpha(x, y);
+                if a <= 0.0 {
+                    continue;
+                }
+                let (px, py) = (self.x0 + x, self.y0 + y);
+                let (dx, dy) = (px as f64 + self.offset.0, py as f64 + self.offset.1);
+                let mut d = sample(self.snapshot, dx, dy);
+                if let Some(((fx, fy, fw, _), f)) = field {
+                    let k = (y - fy) * fw + (x - fx);
+                    for c in 0..3 {
+                        d[c] *= f[c][k].clamp(-6.0, 6.0).exp();
+                    }
+                }
+                let t = self.snapshot.get(px, py);
+                writes.push((px, py, [0, 1, 2].map(|c| t[c] + (d[c] - t[c]) * a)));
+            }
+        }
+        writes
+    }
+
+    /// The tiles whose pixels are within the margin of a painted one, for a
+    /// spot that fills so little of its box (a wire from corner to corner)
+    /// that they are less work than the box.
+    fn tiles(&self) -> Option<Vec<Window>> {
+        let side = TILE + 2 * AROUND;
+        if side * side >= self.w * self.h {
+            return None;
+        }
+        let across = self.w.div_ceil(TILE);
+        let mut near = vec![false; across * self.h.div_ceil(TILE)];
+        let p = self.p;
+        for (k, _) in p.alpha.iter().enumerate().filter(|(_, a)| **a > 0.0) {
+            let (x, y) = (p.x0 - self.x0 + k % p.w, p.y0 - self.y0 + k / p.w);
+            for y in [
+                y.saturating_sub(self.margin),
+                (y + self.margin).min(self.h - 1),
+            ] {
+                for x in [
+                    x.saturating_sub(self.margin),
+                    (x + self.margin).min(self.w - 1),
+                ] {
+                    near[y / TILE * across + x / TILE] = true;
+                }
+            }
+        }
+        let tiles: Vec<Window> = (0..near.len())
+            .filter(|&k| near[k])
+            .map(|k| {
+                let (x, y) = (k % across * TILE, k / across * TILE);
+                (x, y, TILE.min(self.w - x), TILE.min(self.h - y))
+            })
+            .collect();
+        (tiles.len() * side * side < self.w * self.h).then_some(tiles)
+    }
+
+    /// The heal of [`heal_one`], in tiles. Each measures its band and halves
+    /// it `HALVINGS` times; the fill goes on from there over the whole box,
+    /// small by then, and comes back up in each tile.
+    fn heal_tiles(&self, tiles: &[Window]) -> Vec<Write> {
+        let scale = 1 << HALVINGS;
+        let (cw, ch) = (self.w.div_ceil(scale), self.h.div_ceil(scale));
+        // What a tile reads: its pixels and some around them.
+        let around = |&(x, y, w, h): &Window| {
+            let (x0, y0) = (x.saturating_sub(AROUND), y.saturating_sub(AROUND));
+            let (x1, y1) = (x + w + AROUND, y + h + AROUND);
+            (x0, y0, x1.min(self.w) - x0, y1.min(self.h) - y0)
+        };
+        type Part = (Window, Known, [Vec<f32>; 3]);
+        let parts: Vec<Part> = tiles
+            .par_iter()
+            .map(|tile| {
+                let window = around(tile);
+                let known = self.known(window);
+                let bands = [0, 1, 2].map(|c| self.band(window, &known, c));
+                (window, known, bands)
+            })
+            .collect();
+        let coarse = [0, 1, 2].map(|c| {
+            let (mut values, mut weight) = (vec![0.0f32; cw * ch], vec![0.0f32; cw * ch]);
+            let halved: Vec<_> = parts
+                .par_iter()
+                .map(|((_, _, w, h), known, bands)| {
+                    let (mut v, mut k) = (bands[c].clone(), known.at.clone());
+                    let (mut w, mut h) = (*w, *h);
+                    for _ in 0..HALVINGS {
+                        (v, k) = pull(&v, &k, w, h);
+                        (w, h) = (w.div_ceil(2), h.div_ceil(2));
+                    }
+                    (v, k, w)
+                })
+                .collect();
+            for ((tile, part), (v, k, vw)) in tiles.iter().zip(&parts).zip(&halved) {
+                let (x0, y0) = (part.0.0 / scale, part.0.1 / scale);
+                let (left, top) = (tile.0 / scale, tile.1 / scale);
+                for y in top..top + tile.3.div_ceil(scale) {
+                    for x in left..left + tile.2.div_ceil(scale) {
+                        let from = (y - y0) * vw + x - x0;
+                        values[y * cw + x] = v[from];
+                        weight[y * cw + x] = k[from];
+                    }
+                }
+            }
+            push_pull(&values, &weight, cw, ch)
+        });
+        tiles
+            .par_iter()
+            .zip(&parts)
+            .flat_map_iter(|(&tile, (window, known, bands))| {
+                let (x0, y0, w, h) = *window;
+                let field = [0, 1, 2].map(|c| {
+                    let up = |cells: usize, rows: usize| -> Vec<f32> {
+                        let row = |y: usize| {
+                            let from = (y0 / scale + y) * cw + x0 / scale;
+                            &coarse[c][from..from + cells]
+                        };
+                        (0..rows).flat_map(row).copied().collect()
+                    };
+                    let filled = push_down(&bands[c], &known.at, (w, h), HALVINGS, &up);
+                    self.soften(*window, known, filled)
+                });
+                self.blend(tile, Some((*window, &field)))
+            })
+            .collect()
+    }
 }
 
 /// Fill the unknown (`weight` 0) values of a plane smoothly from the known
@@ -288,6 +457,39 @@ fn push_pull(values: &[f32], weight: &[f32], w: usize, h: usize) -> Vec<f32> {
     if w <= 1 && h <= 1 || weight.iter().all(|&k| k >= 1.0) {
         return values.to_vec();
     }
+    let (cv, cwgt) = pull(values, weight, w, h);
+    if cwgt.iter().all(|&k| k == 0.0) {
+        return values.to_vec();
+    }
+    let coarse = push_pull(&cv, &cwgt, w.div_ceil(2), h.div_ceil(2));
+    push(values, weight, w, h, &coarse)
+}
+
+/// [`push_pull`] of one tile: `levels` down, the filled level there from `top`
+/// (given its width and height), and up again.
+fn push_down(
+    values: &[f32],
+    weight: &[f32],
+    (w, h): (usize, usize),
+    levels: usize,
+    top: &dyn Fn(usize, usize) -> Vec<f32>,
+) -> Vec<f32> {
+    if levels == 0 {
+        return top(w, h);
+    }
+    let (cv, cwgt) = pull(values, weight, w, h);
+    let half = (w.div_ceil(2), h.div_ceil(2));
+    push(
+        values,
+        weight,
+        w,
+        h,
+        &push_down(&cv, &cwgt, half, levels - 1, top),
+    )
+}
+
+/// The next coarser level: the mean of what is known, and how much is.
+fn pull(values: &[f32], weight: &[f32], w: usize, h: usize) -> (Vec<f32>, Vec<f32>) {
     let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
     let mut cv = vec![0.0f32; cw * ch];
     let mut cwgt = vec![0.0f32; cw * ch];
@@ -304,11 +506,12 @@ fn push_pull(values: &[f32], weight: &[f32], w: usize, h: usize) -> Vec<f32> {
         }
         cwgt[k] = cwgt[k].min(1.0);
     }
-    if cwgt.iter().all(|&k| k == 0.0) {
-        return values.to_vec();
-    }
-    let coarse = push_pull(&cv, &cwgt, cw, ch);
-    // Bilinear up from the coarse level, for the parts this level lacks.
+    (cv, cwgt)
+}
+
+/// A level's gaps filled from the coarser one, bilinear.
+fn push(values: &[f32], weight: &[f32], w: usize, h: usize, coarse: &[f32]) -> Vec<f32> {
+    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
     let up = |x: f32, y: f32| {
         let x = (x / 2.0 - 0.25).clamp(0.0, (cw - 1) as f32);
         let y = (y / 2.0 - 0.25).clamp(0.0, (ch - 1) as f32);

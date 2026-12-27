@@ -134,24 +134,34 @@ impl Spots {
                 opacity: num(a, "Opacity").unwrap_or(1.0).clamp(0.0, 1.0),
             });
         }
-        if let Some(Value::Seq(items)) = settings.get(LEGACY_TAG) {
-            for s in items
+        let legacy: Vec<_> = match settings.get(LEGACY_TAG) {
+            Some(Value::Seq(items)) => items
                 .iter()
                 .filter_map(Value::as_str)
                 .filter_map(retouch::parse_legacy)
-                .take(MAX_SPOTS.saturating_sub(out.spots.len()))
-            {
-                out.spots.push(Spot {
-                    kind: s.kind,
-                    shape: SpotShape::Ellipse {
-                        centre: s.centre,
-                        size: (s.radius, s.radius),
-                    },
-                    source: s.source,
-                    feather: DEFAULT_FEATHER,
-                    opacity: 1.0,
-                });
-            }
+                .collect(),
+            _ => Vec::new(),
+        };
+        let listed = retouch::areas(settings).len() + legacy.len();
+        if listed > MAX_SPOTS {
+            notes.push(format!(
+                "{RETOUCH_TAG} ({listed} spots; only the first {MAX_SPOTS} are kept)"
+            ));
+        }
+        for s in legacy
+            .into_iter()
+            .take(MAX_SPOTS.saturating_sub(out.spots.len()))
+        {
+            out.spots.push(Spot {
+                kind: s.kind,
+                shape: SpotShape::Ellipse {
+                    centre: s.centre,
+                    size: (s.radius, s.radius),
+                },
+                source: s.source,
+                feather: DEFAULT_FEATHER,
+                opacity: 1.0,
+            });
         }
         if synthesised > 0 {
             notes.push(format!(

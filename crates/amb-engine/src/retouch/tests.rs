@@ -317,8 +317,14 @@ fn a_sidecar_with_thousands_of_spots_keeps_the_cap() {
             )
         })
         .collect();
-    let (spots, _) = Spots::from_settings(&settings(areas));
+    let (spots, notes) = Spots::from_settings(&settings(areas));
     assert_eq!(spots.spots.len(), MAX_SPOTS);
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("5000 spots; only the first 1000 are kept")),
+        "{notes:?}"
+    );
 }
 
 #[test]

@@ -172,7 +172,7 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | S7-16 | Nice | fixed c8938ed1 | The preset report calls a mask "AI" because of a name the user typed | `crates/amb-presets/src/report.rs:73-90` | R8 |
 | S7-17 | Nice | open | Select Object loads one decoder for each number of points and keeps them all | `crates/amb-ai/src/objects.rs:110-117` | R8 |
 | S8-1 | Must | reviewed (2026-12-26-review-33.md). History: fixed 47ff818 | The hub sync script can write outside its folder | `tools/sync-hub.py:45` | R9 |
-| S8-2 | Must | reopened 1 (R58): Z1-264, Z1-265. History: fixed 93fd9bc | An effect plugin can run for hours: the "one billion instructions" limit is per call, and an export makes thousands of calls | `crates/amb-plugin/src/effect.rs:142-168` | R9 |
+| S8-2 | Must | fixed f385078, d23f48a (round 2). History: reopened 1 (R58): Z1-264, Z1-265. History: fixed 93fd9bc | An effect plugin can run for hours: the "one billion instructions" limit is per call, and an export makes thousands of calls | `crates/amb-plugin/src/effect.rs:142-168` | R9 |
 | S8-3 | Should | fixed d39607f | Fuji recipe "DR200 (ISO 400+)" becomes DR400 | `crates/amb-plugin/src/fuji.rs:320-323` | R9 |
 | S8-4 | Should | fixed d39607f | "Monochrome Color: WC +2 & MG -1" is read as Color Chrome | `crates/amb-plugin/src/fuji.rs:349` | R9 |
 | S8-5 | Should | fixed 7bea092 | A folder can make the editor run built-in native code with its own manifest | `crates/amb-plugin/src/native.rs:16-24` | R9 |
@@ -272,8 +272,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | E6-15 | Nice | open | Dust bench appends forever and checks nothing | `crates/amb-engine/tests/dust_bench.rs:148-166` | R15 |
 | E6-16 | Nice | fixed 0037315e | The GPU doc says OpenGL works, the code does not ask for it | `crates/amb-gpu/src/device.rs:30-33` | R15 |
 | E7-1 | Must | fixed (F13b) | A deeply nested profile file kills the program | `crates/amb-lens/src/xml.rs:116-173` | R16 |
-| E7-2 | Must | reopened 1 (R58): Z1-266. History: fixed (F13b) | Profile files have no size or count limit | `crates/amb-lens/src/lcp.rs:141` | R16 |
-| E7-3 | Must | reopened 1 (R58): Z1-267. History: fixed 7bd99df, 57129db | A profile can hold numbers that blank, mirror or fold the photo, and nothing checks them | `crates/amb-lens/src/lcp.rs:105-129` | R16 |
+| E7-2 | Must | fixed ceb57ba (round 2). History: reopened 1 (R58): Z1-266. History: fixed (F13b) | Profile files have no size or count limit | `crates/amb-lens/src/lcp.rs:141` | R16 |
+| E7-3 | Must | fixed e95228b (round 2). History: reopened 1 (R58): Z1-267. History: fixed 7bd99df, 57129db | A profile can hold numbers that blank, mirror or fold the photo, and nothing checks them | `crates/amb-lens/src/lcp.rs:105-129` | R16 |
 | E7-4 | Should | fixed db2f327 | A different generation of a lens gets the old one's profile | `crates/amb-lens/src/names.rs:552-575` | R16 |
 | E7-5 | Should | reviewed 403d3d2 (2026-12-18-review-6.md) | Every photo can re-read the whole Adobe profile folder | `crates/amb-lens/src/lcp.rs:641-650` | R16 |
 | E7-6 | Should | open: needs the camera body's full sensor size in pixels, which neither the raw metadata nor lensfun gives | The crop factor is the camera's, not the picture's | `crates/amb-lens/src/lensfun.rs:299-303` | R16 |
@@ -653,10 +653,10 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-261 | Nice | fixed f7e7a0d | Three fixes have no test that notices when they are gone: the sidecar's crop clamp, the refusal of a singular colour matrix, `clamp_rect` in use (run) | `crates/amb-engine/src/pipeline/tests.rs:1767` | R57 |
 | Z1-262 | Nice | fixed bb8bb49 | Spots past the 1,000th are left out without a word (run) | `crates/amb-engine/src/retouch/mod.rs:90` | R57 |
 | Z1-263 | Must | open | An assistant key the keychain couldn't keep is sent to whatever address is set next (run) | `crates/amb-gui/src/commands/assistant.rs:43,78`, `crates/amb-gui/src/state.rs:29` | R58 |
-| Z1-264 | Should | open | A plugin effect with a wide margin (96) fails on a photo 6,000 px wide; `amb render` writes the photo without it and exits 0 (run) | `crates/amb-plugin/src/effect.rs:30`, `crates/amb-engine/src/plugin_effects.rs` | R58 |
-| Z1-265 | Should | open | The plugin budget is per effect, so 64 endless effects take about 80 minutes at 24 MP; it takes a hostile plugin and a crafted edit (read, time worked out) | `crates/amb-plugin/src/effect.rs:117` | R58 |
-| Z1-266 | Should | open | Calibrations, samples and attributes inside one lens have no cap: a crafted 4.9 MB profile file takes 45 s to load (run) | `crates/amb-lens/src/lensfun.rs:595`, `crates/amb-lens/src/xml.rs` | R58 |
-| Z1-267 | Should | open | A lens profile can still fold or blow up the photo, also with real lensfun data: the Canon EF 35-105mm f/4.5-5.6 on full frame bends the corners (run) | `crates/amb-lens/src/model.rs:212`, `lensfun.rs` (`calibration_for`) | R58 |
+| Z1-264 | Should | fixed f385078 | A plugin effect with a wide margin (96) fails on a photo 6,000 px wide; `amb render` writes the photo without it and exits 0 (run) | `crates/amb-plugin/src/effect.rs:30`, `crates/amb-engine/src/plugin_effects.rs` | R58 |
+| Z1-265 | Should | fixed d23f48a | The plugin budget is per effect, so 64 endless effects take about 80 minutes at 24 MP; it takes a hostile plugin and a crafted edit (read, time worked out) | `crates/amb-plugin/src/effect.rs:117` | R58 |
+| Z1-266 | Should | fixed ceb57ba | Calibrations, samples and attributes inside one lens have no cap: a crafted 4.9 MB profile file takes 45 s to load (run) | `crates/amb-lens/src/lensfun.rs:595`, `crates/amb-lens/src/xml.rs` | R58 |
+| Z1-267 | Should | fixed e95228b | A lens profile can still fold or blow up the photo, also with real lensfun data: the Canon EF 35-105mm f/4.5-5.6 on full frame bends the corners (run) | `crates/amb-lens/src/model.rs:212`, `lensfun.rs` (`calibration_for`) | R58 |
 | Z1-268 | Nice | open | No test notices when the hub sync script's path check goes, or when `ai-free-toggle` leaves the agents' deny list (read) | `tools/sync-hub.py:27`, `crates/amb-gui/tests/ui/agent-control.js:66` | R58 |
 | Z1-269 | Nice | open | A redirect from the assistant's own address takes the `x-api-key` header to another host (run) | `crates/amb-gui/src/assistant.rs:172` | R58 |
 | Z1-270 | Nice | open | A custom interface that adds a photo's first AI part gets only the text "ai-ask", and the guide doesn't name `aiOk` (run) | `docs/ai/custom-interface.md:55` | R58 |
@@ -668,6 +668,8 @@ Report key: **R1** = [2026-11-30-library-protocol-gui.md](2026-11-30-library-pro
 | Z1-276 | Should | open | While the next picture loads, the viewer's bar and panel name one photo and change another (run) | `crates/amb-gui/ui/library/slideshow.js:214,284` | R59 |
 | Z1-277 | Should | open | Paste onto 100,000 photos freezes the page 16 s when 3,000 thumbnails are kept (run, writes stubbed) | `crates/amb-gui/ui/library/library-grid.js:497` | R59 |
 | Z1-278 | Nice | open | The zone pop-up of photo A stays open on photo B (run) | `crates/amb-gui/ui/develop/print-aids.js:200` | R59 |
+| Z1-279 | Nice | open | An effect that fails is not said by printing, the compare page or edit replay, and nothing shows `ExportReport.warnings` (read, by the builder of F52) | `crates/amb-export/src/lib.rs`, `crates/amb-ops/src/render.rs` | F52 |
+| Z1-280 | Nice | open | A monitor profile with a damaged tone curve is called "a kind of profile Ambrotype can't read yet" (read, by the builder of F50) | `crates/amb-gui/src/monitor.rs` | F50 |
 
 ## Codestyle rules proposed
 

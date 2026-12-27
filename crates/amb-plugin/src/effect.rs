@@ -256,11 +256,15 @@ impl Plugin {
         let rows = kept_rows(width, height, margin)
             .ok_or("This plugin's margin is too big for a photo this wide.")?;
         let mut y0 = 0;
+        // The rows above the strip as they were: `rgb` has the effect there.
+        let mut above: Vec<f32> = Vec::new();
         while y0 < height {
             let y1 = (y0 + rows).min(height);
             // The strip with its overlap above and below.
             let (a, b) = (y0.saturating_sub(margin), (y1 + margin).min(height));
-            let mut strip = rgb[a * width * 3..b * width * 3].to_vec();
+            let mut strip = [&above[..], &rgb[y0 * width * 3..b * width * 3]].concat();
+            above =
+                strip[(y1.saturating_sub(margin) - a) * width * 3..(y1 - a) * width * 3].to_vec();
             let mut info = base.clone();
             info["x"] = region.x.into();
             info["y"] = (region.y + a).into();

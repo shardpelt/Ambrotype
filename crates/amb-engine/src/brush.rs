@@ -139,6 +139,42 @@ pub fn stroke(entry: &BTreeMap<String, Value>, density: f64, erase: bool) -> Str
     Stroke { dabs, erase, auto }
 }
 
+/// A rectangle of output pixels: x0, y0, x1, y1.
+type PixelBox = (usize, usize, usize, usize);
+
+/// The pixels of a `w × h` output that a dab of radius `r` at `(cx, cy)` reaches.
+fn dab_box((cx, cy): (f64, f64), r: f64, w: usize, h: usize) -> Option<PixelBox> {
+    let x0 = (cx - r).floor().max(0.0) as usize;
+    let y0 = (cy - r).floor().max(0.0) as usize;
+    let x1 = ((cx + r).ceil() + 1.0).clamp(0.0, w as f64) as usize;
+    let y1 = ((cy + r).ceil() + 1.0).clamp(0.0, h as f64) as usize;
+    (x0 < x1 && y0 < y1).then_some((x0, y0, x1, y1))
+}
+
+fn union(a: Option<PixelBox>, b: PixelBox) -> PixelBox {
+    a.map_or(b, |a| {
+        (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3))
+    })
+}
+
+/// The box that holds everything `strokes` can touch, so that a small spot is
+/// drawn in small planes. Arguments as for [`stamp`].
+pub fn bounds(
+    w: usize,
+    h: usize,
+    strokes: &[Stroke],
+    centre: impl Fn(f64, f64) -> (f64, f64),
+    px_per_width: f64,
+) -> Option<PixelBox> {
+    strokes.iter().flat_map(|s| &s.dabs).fold(None, |all, d| {
+        let r = d.radius * px_per_width;
+        match (r > 0.0).then(|| dab_box(centre(d.x, d.y), r, w, h)) {
+            Some(Some(b)) => Some(union(all, b)),
+            _ => all,
+        }
+    })
+}
+
 /// Stamp `dabs` into `remain` (the product Π (1 − a·k), starting at 1) for an
 /// output of `w × h` pixels. `centre` maps a dab's image fractions to output
 /// pixel coordinates; `px_per_width` is output pixels per frame width.
@@ -161,17 +197,10 @@ pub fn stamp(
             continue;
         }
         let (cx, cy) = centre(d.x, d.y);
-        let x0 = (cx - r).floor().max(0.0) as usize;
-        let y0 = (cy - r).floor().max(0.0) as usize;
-        let x1 = ((cx + r).ceil() + 1.0).clamp(0.0, w as f64) as usize;
-        let y1 = ((cy + r).ceil() + 1.0).clamp(0.0, h as f64) as usize;
-        if x0 >= x1 || y0 >= y1 {
+        let Some((x0, y0, x1, y1)) = dab_box((cx, cy), r, w, h) else {
             continue;
-        }
-        bounds = Some(match bounds {
-            Some((a, b, c, e)) => (a.min(x0), b.min(y0), c.max(x1), e.max(y1)),
-            None => (x0, y0, x1, y1),
-        });
+        };
+        bounds = Some(union(bounds, (x0, y0, x1, y1)));
         let inv_r2 = (1.0 / (r * r)) as f32;
         // The colour under the dab's centre (the nearest pixel when the
         // centre is off this buffer).

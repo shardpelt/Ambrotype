@@ -6,7 +6,18 @@
 //! with crop factor c has a diagonal of 43.27 mm / c. When the camera's crop
 //! factor is unknown we assume the profile's calibration sensor.
 
-use crate::model::{Correction, Distortion, Frame, Tca, Vignetting};
+use std::borrow::Cow;
+
+use crate::model::{
+    Correction, Distortion, Frame, MAX_FALLOFF, MAX_TCA_SHIFT, MIN_INNER_FALLOFF, RADIUS_STEPS,
+    Source, Tca, Vignetting,
+};
+
+/// How far outside the photo a correction may read, as a fraction of its long
+/// side: past it the map runs away rather than corrects. Ours.
+const MAX_OUTSIDE: f64 = 0.5;
+/// Points along each side of the grid that is checked against it.
+const OUTSIDE_GRID: usize = 17;
 
 /// Diagonal of a 36 × 24 mm sensor.
 const FULL_FRAME_DIAGONAL_MM: f64 = 43.266_615_305_567_87;
@@ -177,6 +188,118 @@ impl Geometry {
                 1.0 / v.falloff(nx * nx + ny * ny).max(0.05)
             }
             None => 1.0,
+        }
+    }
+}
+
+/// Which parts of a correction can be used on one photo; a part it doesn't
+/// have can.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Fits {
+    distortion: bool,
+    tca: bool,
+    vignetting: bool,
+}
+
+impl Correction {
+    /// This correction for the photo `img`, without the parts that would
+    /// fold, blow up or blank it; the description then says so. Its samples
+    /// were each checked on the profile's own picture, but a photo from a
+    /// larger sensor reaches past that, and what two samples make between
+    /// them neither has. `amount` is how much of the distortion is applied
+    /// (1: as profiled). What a photo carries itself was made for it, so that
+    /// is not judged.
+    pub fn on_photo(&self, img: &ImageFrame, amount: f64) -> Cow<'_, Correction> {
+        if self.source == Source::Embedded {
+            return Cow::Borrowed(self);
+        }
+        let fits = Geometry::new(self, img).fits(img, amount);
+        let mut c = self.clone();
+        let mut out = Vec::new();
+        if !fits.distortion {
+            c.distortion = None;
+            out.push("distortion");
+        }
+        if !fits.tca {
+            c.tca = None;
+            out.push("colour fringe");
+        }
+        if !fits.vignetting {
+            c.vignetting = None;
+            out.push("vignetting");
+        }
+        if out.is_empty() {
+            return Cow::Borrowed(self);
+        }
+        c.description += &format!(
+            "; {} left out: this profile doesn't fit this camera's sensor",
+            out.join(" and ")
+        );
+        Cow::Owned(c)
+    }
+}
+
+impl Geometry {
+    /// Which parts are sane on the photo itself: along the lines from its
+    /// centre to the corners and the middles of the sides, so that terms
+    /// that aren't round (tangential) show too.
+    fn fits(&self, img: &ImageFrame, amount: f64) -> Fits {
+        let (w, h) = (
+            img.width.max(1) as f64 - 1.0,
+            img.height.max(1) as f64 - 1.0,
+        );
+        let (cx, cy) = (w / 2.0, h / 2.0);
+        let rays: Vec<(f64, f64)> = (0..9)
+            .map(|i| (f64::from(i % 3 - 1) * cx, f64::from(i / 3 - 1) * cy))
+            .filter(|r| *r != (0.0, 0.0))
+            .collect();
+        // Point `i` of a ray, in pixels.
+        let at = |ray: (f64, f64), i: usize| {
+            let t = i as f64 / RADIUS_STEPS as f64;
+            (cx + ray.0 * t, cy + ray.1 * t)
+        };
+        let source = |x: f64, y: f64| {
+            let (sx, sy) = self.distort(x, y);
+            (x + amount * (sx - x), y + amount * (sy - y))
+        };
+        // Always further out along the ray: no fold and no mirror.
+        let rises = |ray: (f64, f64)| {
+            let out = |i| {
+                let (x, y) = at(ray, i);
+                let (sx, sy) = source(x, y);
+                sx * ray.0 + sy * ray.1
+            };
+            (1..=RADIUS_STEPS).all(|i| out(i) > out(i - 1))
+        };
+        let margin = MAX_OUTSIDE * w.max(h);
+        let near = |i: usize| {
+            let step = |n: usize, side: f64| side * n as f64 / (OUTSIDE_GRID - 1) as f64;
+            let (x, y) = source(step(i % OUTSIDE_GRID, w), step(i / OUTSIDE_GRID, h));
+            (-margin..=w + margin).contains(&x) && (-margin..=h + margin).contains(&y)
+        };
+        let tca_near = |(_, f): &(Tca, PixelFrame), (x, y): (f64, f64)| {
+            let r = (x - f.cx).hypot(y - f.cy);
+            self.tca(x, y)
+                .iter()
+                .all(|c| (c.0 - x).hypot(c.1 - y) <= MAX_TCA_SHIFT * r + 1e-6)
+        };
+        let falloff_ok = |(v, f): &(Vignetting, PixelFrame), ray, i| {
+            let (x, y) = at(ray, i);
+            let (nx, ny) = f.to_norm(x, y);
+            let falloff = v.falloff(nx * nx + ny * ny);
+            let inner = 2 * i <= RADIUS_STEPS;
+            falloff <= MAX_FALLOFF && (!inner || falloff >= MIN_INNER_FALLOFF)
+        };
+        let along = |ok: &dyn Fn((f64, f64), usize) -> bool| {
+            rays.iter()
+                .all(|&ray| (1..=RADIUS_STEPS).all(|i| ok(ray, i)))
+        };
+        Fits {
+            distortion: self.distortion.is_none()
+                || (rays.iter().all(|&r| rises(r)) && (0..OUTSIDE_GRID * OUTSIDE_GRID).all(near)),
+            tca: (self.tca.as_ref()).is_none_or(|t| along(&|ray, i| tca_near(t, at(ray, i)))),
+            vignetting: (self.vignetting.as_ref())
+                .is_none_or(|v| along(&|ray, i| falloff_ok(v, ray, i))),
         }
     }
 }

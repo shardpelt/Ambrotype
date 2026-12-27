@@ -32,7 +32,7 @@ fn parsed(f: impl FnOnce() -> Option<Sizes>) -> Sizes {
         .unwrap_or_default()
 }
 
-fn tiff_reader(bytes: &[u8]) -> Option<GenericTiffReader> {
+pub(super) fn tiff_reader(bytes: &[u8]) -> Option<GenericTiffReader> {
     GenericTiffReader::new_with_buffer(bytes, 0, 0, Some(MAX_IFDS)).ok()
 }
 

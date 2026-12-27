@@ -254,7 +254,7 @@ pub(crate) fn camera_stage(img: &CameraImage, s: &DevelopSettings, pass: &Pass) 
 
 fn camera_stage_on(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> CameraStage {
     let cal = &s.calibration;
-    let lens = s.lens.for_image(&img.shot);
+    let lens = s.lens.for_image(img);
     let crop = s.crop.rendered(img.width, img.height);
     let mut transform = s.transform;
     if transform.needs_upright() {

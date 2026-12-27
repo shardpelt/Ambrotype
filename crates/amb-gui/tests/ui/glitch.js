@@ -28,3 +28,12 @@ await t.step("Glitch, a task plugin: its tools put effects on and take them off"
   while (ui.state.can_undo) await run([{ cmd: "undo" }]);
   await switchTask("develop");
 });
+
+await t.step("an effect that failed in the preview is said where unrendered settings are (Z1-264)", async () => {
+  const why = "amb:Effects mine (no luck)";
+  notRenderedShow([why]);
+  t.expect($("status-right").textContent !== "" && $("status-right").title.includes(why), `said: ${$("status-right").title}`);
+  // The next preview, without it, takes it away.
+  requestPreview(false);
+  await t.until("nothing left out", () => !$("status-right").title.includes(why));
+});

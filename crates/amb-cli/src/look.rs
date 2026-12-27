@@ -14,7 +14,7 @@ pub(crate) fn stats(
     let img = raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let mut img = raw::downscale(&img, 768);
     let edit = edit_or_preset(options, input)?;
-    let (develop, not_rendered, _) = develop_settings(
+    let (develop, mut not_rendered, _) = develop_settings(
         &mut img,
         edit.as_deref(),
         options.get("--amount").copied(),
@@ -23,6 +23,7 @@ pub(crate) fn stats(
         options,
     )?;
     let stats = amb_engine::stats::measure(&amb_engine::pipeline::render(&img, &develop));
+    not_rendered.extend(amb_engine::plugin_effects::failures(&develop.effects));
     if json {
         let mut v = serde_json::to_value(&stats).map_err(|e| e.to_string())?;
         v["not_rendered"] = serde_json::json!(not_rendered);

@@ -134,24 +134,34 @@ impl Spots {
                 opacity: num(a, "Opacity").unwrap_or(1.0).clamp(0.0, 1.0),
             });
         }
-        if let Some(Value::Seq(items)) = settings.get(LEGACY_TAG) {
-            for s in items
+        let legacy: Vec<_> = match settings.get(LEGACY_TAG) {
+            Some(Value::Seq(items)) => items
                 .iter()
                 .filter_map(Value::as_str)
                 .filter_map(retouch::parse_legacy)
-                .take(MAX_SPOTS.saturating_sub(out.spots.len()))
-            {
-                out.spots.push(Spot {
-                    kind: s.kind,
-                    shape: SpotShape::Ellipse {
-                        centre: s.centre,
-                        size: (s.radius, s.radius),
-                    },
-                    source: s.source,
-                    feather: DEFAULT_FEATHER,
-                    opacity: 1.0,
-                });
-            }
+                .collect(),
+            _ => Vec::new(),
+        };
+        let listed = retouch::areas(settings).len() + legacy.len();
+        if listed > MAX_SPOTS {
+            notes.push(format!(
+                "{RETOUCH_TAG} ({listed} spots; only the first {MAX_SPOTS} are kept)"
+            ));
+        }
+        for s in legacy
+            .into_iter()
+            .take(MAX_SPOTS.saturating_sub(out.spots.len()))
+        {
+            out.spots.push(Spot {
+                kind: s.kind,
+                shape: SpotShape::Ellipse {
+                    centre: s.centre,
+                    size: (s.radius, s.radius),
+                },
+                source: s.source,
+                feather: DEFAULT_FEATHER,
+                opacity: 1.0,
+            });
         }
         if synthesised > 0 {
             notes.push(format!(
@@ -221,11 +231,18 @@ pub(super) fn place(spot: &Spot, frame: &Frame, w: usize, h: usize) -> Option<Pl
                 let (fx, fy) = frame.pixel(u, v);
                 frame.target(fx, fy)
             };
-            let cover = brush::draw(w, h, strokes, centre, px_per_width);
+            // Planes of the dabs' box only: a spot is small, the picture not.
+            let (left, top, right, bottom) = brush::bounds(w, h, strokes, centre, px_per_width)?;
+            let pw = right - left;
+            let shifted = |u: f64, v: f64| {
+                let (x, y) = centre(u, v);
+                (x - left as f64, y - top as f64)
+            };
+            let cover = brush::draw(pw, bottom - top, strokes, shifted, px_per_width);
             let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
             for (k, &a) in cover.iter().enumerate() {
                 if a > 0.0 {
-                    let (x, y) = (k % w, k / w);
+                    let (x, y) = (left + k % pw, top + k / pw);
                     x0 = x0.min(x);
                     y0 = y0.min(y);
                     x1 = x1.max(x + 1);
@@ -238,7 +255,7 @@ pub(super) fn place(spot: &Spot, frame: &Frame, w: usize, h: usize) -> Option<Pl
             let (bw, bh) = (x1 - x0, y1 - y0);
             let mut alpha = vec![0.0f32; bw * bh];
             for j in 0..bh {
-                let src = (y0 + j) * w + x0;
+                let src = (y0 + j - top) * pw + x0 - left;
                 for i in 0..bw {
                     alpha[j * bw + i] = cover[src + i] * spot.opacity as f32;
                 }

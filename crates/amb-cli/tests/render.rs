@@ -323,3 +323,53 @@ fn a_photo_with_a_big_sidecar_renders() {
     std::fs::write(work.dir.join("a.xmp"), xmp).unwrap();
     work.amb(&["render", "a.dng", "a.jpg"]);
 }
+
+/// Z1-264: an effect that fails is left out of the file, so every export
+/// says so; before, only stderr had it. A kaleidoscope under another id runs
+/// in the sandbox, which can't hold a photo of 4.4 MP.
+#[test]
+fn an_effect_that_fails_is_said_by_every_export() {
+    let work = Work::new("failed-effect");
+    let (json, _, wasm) = (amb_plugin::BUILTIN.iter())
+        .find(|b| b.1 == "kaleidoscope")
+        .unwrap();
+    // Where `Work::amb` keeps the settings: macOS has them under HOME.
+    let settings = if cfg!(target_os = "macos") {
+        work.dir.clone()
+    } else {
+        work.dir.join("config")
+    };
+    let plugin = launch::editor_dir(&settings).join("plugins/mine");
+    std::fs::create_dir_all(&plugin).unwrap();
+    let json = json.replace("\"id\": \"kaleidoscope\"", "\"id\": \"mine\"");
+    std::fs::write(plugin.join("plugin.json"), json).unwrap();
+    std::fs::write(plugin.join("plugin.wasm"), wasm).unwrap();
+    let effects = amb_presets::Value::Text(r#"[{"plugin":"mine"}]"#.into());
+    let settings = std::collections::BTreeMap::from([("amb:Effects".to_string(), effects)]);
+    let xmp = amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag);
+    let opts = amb_testkit::dng::DngOptions {
+        xmp: Some(&xmp),
+        ..Default::default()
+    };
+    let img = amb_testkit::dng::LinearImage::new(2300, 1900);
+    let photos = work.dir.join("photos");
+    std::fs::create_dir_all(&photos).unwrap();
+    amb_testkit::dng::write(&photos.join("big.dng"), &img, &opts).unwrap();
+    let said = |out: &str| {
+        assert!(
+            out.contains("amb:Effects mine (") && out.contains("needs the whole photo"),
+            "{out}"
+        );
+    };
+    let one = work.amb(&["render", "photos/big.dng", "big.jpg"]);
+    said(one.split_once("not rendered yet (1): ").expect(&one).1);
+    let json =
+        |args: &[&str]| -> serde_json::Value { serde_json::from_str(&work.amb(args)).unwrap() };
+    for args in [
+        ["render", "photos", "--out-dir", "out", "--json"],
+        ["convert", "photos/big.dng", "--to", "converted", "--json"],
+    ] {
+        said(json(&args)["not_rendered"][0].as_str().unwrap_or("nothing"));
+    }
+    said(&work.amb(&["render", "photos", "--out-dir", "out2"]));
+}

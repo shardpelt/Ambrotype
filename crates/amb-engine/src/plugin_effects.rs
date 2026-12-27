@@ -25,7 +25,7 @@ use crate::buffer::{Image, Tile};
 use crate::lut::CubeLut;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 /// One effect in the edit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -121,8 +121,12 @@ pub fn parse(text: &str) -> Result<Vec<EffectEntry>, String> {
 }
 
 /// Runs a pixel effect on interleaved sRGB-encoded RGB (0–1) of the given
-/// size, at its place in the photo.
-pub type PixelFn = dyn Fn(&mut [f32], usize, usize, Tile) -> Result<(), String> + Send + Sync;
+/// size, at its place in the photo. The last argument is what the effects of
+/// this render have spent so far (instructions, or whatever the app counts);
+/// the function adds what it spent, also when it fails. The app stops effects
+/// by it, as a long list of slow ones would hold a render for minutes.
+pub type PixelFn =
+    dyn Fn(&mut [f32], usize, usize, Tile, &mut u64) -> Result<(), String> + Send + Sync;
 
 /// What an effect is, ready to render.
 #[derive(Clone)]
@@ -162,6 +166,9 @@ pub struct ActiveEffect {
     /// 0..2 (past 1, pushed further).
     pub amount: f32,
     pub place: Option<Place>,
+    /// Why it failed while a render ran it (the photo then lacks it): see
+    /// [`failures`]. Shared by the copies a render makes of its settings.
+    pub failed: Arc<OnceLock<String>>,
 }
 
 impl ActiveEffect {
@@ -228,17 +235,42 @@ pub fn active(text: &str) -> (Vec<ActiveEffect>, Vec<String>) {
                 what,
                 amount,
                 place,
+                failed: Default::default(),
             }),
-            Err(why) => notes.push(format!("amb:Effects {} ({why})", e.plugin)),
+            Err(why) => notes.push(note(&e.plugin, &why)),
         }
     }
     (out, notes)
 }
 
+/// What a render says of an effect it left out.
+fn note(plugin: &str, why: &str) -> String {
+    format!("amb:Effects {plugin} ({why})")
+}
+
+/// The effects of a render's settings that failed while it rendered, in the
+/// words [`active`] uses for one that can't be rendered at all.
+pub fn failures(effects: &[ActiveEffect]) -> Vec<String> {
+    effects
+        .iter()
+        .filter_map(|e| e.failed.get().map(|why| note(&e.plugin, why)))
+        .collect()
+}
+
+/// Apply the effects of one render, or of one tile of it, in order. They share
+/// one allowance ([`PixelFn`]).
+pub(crate) fn apply_all(out: &mut Image, effects: &[ActiveEffect], tile: &Tile) {
+    let mut spent = 0;
+    for e in effects {
+        apply(out, e, tile, &mut spent);
+    }
+}
+
 /// Apply one effect to display-linear ProPhoto: through sRGB-encoded values
 /// (colours outside sRGB are clipped for it, as for a LUT), mixed with the
-/// photo by its amount. A pixel effect that fails leaves the photo as it was.
-pub(crate) fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile) {
+/// photo by its amount. A pixel effect that fails leaves the photo as it was,
+/// and says why in [`ActiveEffect::failed`].
+fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile, spent: &mut u64) {
     let (to_srgb, to_pro) = crate::pipeline::srgb_matrices();
     let mat = |m: &[[f32; 3]; 3], c: &[f32]| {
         [0, 1, 2].map(|i| m[i][0] * c[0] + m[i][1] * c[1] + m[i][2] * c[2])
@@ -264,8 +296,9 @@ pub(crate) fn apply(out: &mut Image, e: &ActiveEffect, tile: &Tile) {
                 .par_iter()
                 .map(|v| crate::pipeline::srgb_encode(v.clamp(0.0, 1.0)))
                 .collect();
-            if let Err(why) = run(&mut enc, out.width, out.height, *tile) {
-                eprintln!("effect {}: {why}", e.plugin);
+            if let Err(why) = run(&mut enc, out.width, out.height, *tile, spent) {
+                // The first tile's reason stands for the render.
+                let _ = e.failed.set(why);
                 return;
             }
             let amount = e.amount.min(1.0);
@@ -338,6 +371,7 @@ mod tests {
             out.width,
             out.height,
             Tile::whole(out.width, out.height),
+            &mut 0,
         )
         .unwrap();
         for ((o, lin), new) in out
@@ -357,7 +391,7 @@ mod tests {
     }
 
     fn pixel_effect(amount: f32) -> (ActiveEffect, Arc<PixelFn>) {
-        let run: Arc<PixelFn> = Arc::new(|px, _, _, _| {
+        let run: Arc<PixelFn> = Arc::new(|px, _, _, _, _| {
             px.iter_mut().for_each(|v| *v = *v * 0.7 + 0.2);
             Ok(())
         });
@@ -366,6 +400,7 @@ mod tests {
             what: Resolved::Pixels(run.clone()),
             amount,
             place: None,
+            failed: Default::default(),
         };
         (e, run)
     }
@@ -383,7 +418,7 @@ mod tests {
         for amount in [0.35f32, 1.0] {
             let (e, run) = pixel_effect(amount);
             let (mut a, mut b) = (photo.clone(), photo.clone());
-            apply(&mut a, &e, &Tile::whole(w, h));
+            apply(&mut a, &e, &Tile::whole(w, h), &mut 0);
             serial_apply(&mut b, &*run, amount);
             assert_eq!(a.rgb, b.rgb, "amount {amount}");
             assert_ne!(a.rgb, photo.rgb);
@@ -407,7 +442,7 @@ mod tests {
             let (mut e, run) = pixel_effect(amount);
             e.place = Place::parse(place);
             let mut a = photo.clone();
-            apply(&mut a, &e, &Tile::whole(w, h));
+            apply(&mut a, &e, &Tile::whole(w, h), &mut 0);
             // Reference: the plain mix, then the serial keep-to-place loop.
             let mut b = photo.clone();
             serial_apply(&mut b, &*run, amount.min(1.0));
@@ -437,7 +472,7 @@ mod tests {
         let mut img = Image::from_fn(w, h, |x, y| [(x ^ y) as f32 / 6000.0; 3]);
         let (e, _) = pixel_effect(0.8);
         let t = std::time::Instant::now();
-        apply(&mut img, &e, &Tile::whole(w, h));
+        apply(&mut img, &e, &Tile::whole(w, h), &mut 0);
         eprintln!("plugin pixel effect 24MP: {:?}", t.elapsed());
     }
 
@@ -463,6 +498,30 @@ mod tests {
             })
         });
         assert_eq!(seen.into_inner(), 0b11, "one thread did it all");
+    }
+
+    /// Z1-265: what an effect spends counts for the ones after it in the
+    /// render, also when it fails, and a new render starts at nothing.
+    #[test]
+    fn the_effects_of_a_render_share_what_they_spend() {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let effect = |fails: bool| {
+            let seen = seen.clone();
+            let run: Arc<PixelFn> = Arc::new(move |_, _, _, _, spent| {
+                seen.lock().unwrap().push(*spent);
+                *spent += 10;
+                if fails { Err("no".into()) } else { Ok(()) }
+            });
+            let (mut e, _) = pixel_effect(1.0);
+            e.what = Resolved::Pixels(run);
+            e
+        };
+        let effects = [effect(false), effect(true), effect(false)];
+        let mut img = Image::from_fn(4, 4, |_, _| [0.5; 3]);
+        for _ in 0..2 {
+            apply_all(&mut img, &effects, &Tile::whole(4, 4));
+        }
+        assert_eq!(*seen.lock().unwrap(), [0, 10, 20, 0, 10, 20]);
     }
 
     #[test]

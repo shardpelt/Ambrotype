@@ -315,7 +315,8 @@ async function convertRawsFlow() {
     if (r.left_out) parts.push(t("{n} left out (not the best of their burst)", { n: r.left_out }));
     if (r.errors.length) parts.push(t("{n} failed: {error}", { n: r.errors.length, error: r.errors[0] }));
     if (r.warnings.length) parts.push(t("{n} had AI parts left out (AI-free mode)", { n: r.warnings.length }));
-    toast(parts.join("; "), r.errors.length > 0);
+    if (r.not_rendered.length) parts.push(t("not rendered: {parts}", { parts: r.not_rendered.join(", ") }));
+    toast(parts.join("; "), r.errors.length + r.not_rendered.length > 0);
   } catch (e) {
     showError(e);
   } finally {
@@ -436,7 +437,8 @@ function libraryExport() {
         if (!r) return;
         if (r.written.length) store.setText("amb.exportDir", dirOf(r.written[0]));
         const exported = t("Exported {photos}", { photos: plural(r.written.length, "photo") });
-        toast(r.errors.length ? t("{text}; {n} failed: {error}", { text: exported, n: r.errors.length, error: r.errors[0] }) : exported, r.errors.length > 0);
+        const lacks = r.not_rendered.length ? `; ${t("not rendered: {parts}", { parts: r.not_rendered.join(", ") })}` : "";
+        toast((r.errors.length ? t("{text}; {n} failed: {error}", { text: exported, n: r.errors.length, error: r.errors[0] }) : exported) + lacks, r.errors.length + r.not_rendered.length > 0);
         if (r.written.length) status(t("Exported {n} photos to {dir}", { n: r.written.length, dir: dirOf(r.written[0]) }));
         await afterExport(r.written, after);
       } finally {

@@ -107,6 +107,7 @@ async function renderLoop() {
       }
       if ((ui.split || sbs.layout) && !draft) await renderBefore(previewSize(false));
       scopeShow(meta);
+      notRenderedShow(meta.not_rendered);
       darkroomRefresh(draft);
       ui.curve?.setHistogram(meta.histogram);
       const made = meta.gpu ? t("{w}×{h} preview in {ms} ms on the GPU", { w: meta.width, h: meta.height, ms: meta.millis }) : t("{w}×{h} preview in {ms} ms", { w: meta.width, h: meta.height, ms: meta.millis });
@@ -196,6 +197,7 @@ async function renderRegion() {
     return;
   }
   ui.zoom.meta = meta;
+  notRenderedShow(meta.not_rendered);
   ui.zoom.full = { path: ui.info.path, w: meta.full_width, h: meta.full_height };
   $("preview").style.visibility = "";
   // Now the real full size is known (a crop changes it): if that moves the
@@ -222,6 +224,7 @@ async function renderRegionDraft() {
   }));
   if (!ui.zoom.on) return;
   ui.zoom.meta = meta;
+  notRenderedShow(meta.not_rendered);
   showJpeg(jpeg);
   placeRegion();
   status(t("{zoom} draft in {ms} ms (full detail when the slider is released)", { zoom: zoomLabel(), ms: meta.millis }), true);

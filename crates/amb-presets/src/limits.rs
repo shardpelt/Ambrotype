@@ -84,8 +84,18 @@ pub const MAX_PACKET_BYTES: u64 = 64 << 20;
 pub const MAX_PROFILE_BYTES: u64 = 32 << 20;
 
 /// Most entries (lenses, cameras, calibrations) one lens profile file may
-/// hold. The whole lensfun database is a few thousand.
+/// hold, and most samples all the calibrations of one lens may have together.
+/// The whole lensfun database is a few thousand; its largest lens has 472
+/// samples.
 pub const MAX_PROFILE_ENTRIES: usize = 10_000;
+
+/// Most elements a lens profile file may hold. The largest file of lensfun's
+/// database (0.3.4) has 7,252, and an `.lcp` some twelve an entry.
+pub const MAX_PROFILE_ELEMENTS: usize = 200_000;
+
+/// Most attributes one element of a lens profile file may have. Lensfun's
+/// have 8 at most. The XML reader compares each with every one before it.
+pub const MAX_PROFILE_ATTRIBUTES: usize = 256;
 
 /// Longest text one setting may hold (a title, caption or name), in bytes.
 /// Lightroom's own fields stay far below; a megabyte string in every

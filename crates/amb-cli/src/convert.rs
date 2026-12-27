@@ -99,6 +99,9 @@ pub(crate) fn convert(
     if let Some(Ok(gpu)) = amb_gpu::full::last() {
         out += &format!("\ndeveloped on the GPU ({gpu})");
     }
+    for n in &done.not_rendered {
+        out += &format!("\nnot rendered: {n}");
+    }
     for w in &done.warnings {
         out += &format!("\nwarning: {w}");
     }

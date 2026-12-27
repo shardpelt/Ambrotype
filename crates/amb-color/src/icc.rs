@@ -176,7 +176,22 @@ pub fn description(b: &[u8]) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+/// Where a curve is tried before it is used.
+const CURVE_PROBES: u32 = 16;
+
+/// A tag's tone curve, `None` when it is damaged: a value that is not a
+/// number, or white no brighter than black, would turn the photo black or
+/// white.
 fn parse_curve(t: &[u8]) -> Option<Curve> {
+    let curve = read_curve(t)?;
+    let probes: Vec<f64> = (0..=CURVE_PROBES)
+        .map(|i| curve.to_linear(f64::from(i) / f64::from(CURVE_PROBES)))
+        .collect();
+    let rises = probes.iter().all(|v| v.is_finite()) && probes.last() > probes.first();
+    rises.then_some(curve)
+}
+
+fn read_curve(t: &[u8]) -> Option<Curve> {
     match t.get(0..4)? {
         b"curv" => {
             let n = u32_at(t, 8)? as usize;
@@ -266,6 +281,63 @@ mod tests {
         let offset = u32_at(&p, at + 4).unwrap() as usize;
         p[offset + 8..offset + 20].fill(0);
         assert_eq!(parse(&p), None);
+    }
+
+    /// The sRGB profile with its red curve tag replaced by `tag`.
+    fn with_red_curve(tag: &[u8]) -> Vec<u8> {
+        let mut p = OutputSpace::Srgb.icc_profile();
+        let at = (0..u32_at(&p, 128).unwrap() as usize)
+            .map(|i| 132 + i * 12)
+            .find(|&at| &p[at..at + 4] == b"rTRC")
+            .unwrap();
+        let offset = (p.len() as u32).to_be_bytes();
+        p[at + 4..at + 8].copy_from_slice(&offset);
+        p[at + 8..at + 12].copy_from_slice(&(tag.len() as u32).to_be_bytes());
+        p.extend_from_slice(tag);
+        p
+    }
+
+    fn curv(points: &[u16]) -> Vec<u8> {
+        let mut t = b"curv\0\0\0\0".to_vec();
+        t.extend((points.len() as u32).to_be_bytes());
+        t.extend(points.iter().flat_map(|v| v.to_be_bytes()));
+        t
+    }
+
+    fn para(kind: u16, params: &[f64]) -> Vec<u8> {
+        let mut t = b"para\0\0\0\0".to_vec();
+        t.extend(kind.to_be_bytes());
+        t.extend([0, 0]);
+        for p in params {
+            t.extend(((p * 65536.0) as i32).to_be_bytes());
+        }
+        t
+    }
+
+    #[test]
+    fn rejects_a_profile_with_a_damaged_curve() {
+        for (name, tag) in [
+            ("gamma 0", curv(&[0])),
+            ("gamma -2", para(0, &[-2.0])),
+            ("a = 0 and b = 0", para(1, &[2.4, 0.0, 0.0])),
+            ("a flat table", curv(&[30_000; 8])),
+            ("a falling table", curv(&[65_535, 0])),
+        ] {
+            assert_eq!(parse(&with_red_curve(&tag)), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn keeps_a_profile_with_a_sound_curve() {
+        let srgb = para(3, &[2.4, 1.0 / 1.055, 0.055 / 1.055, 1.0 / 12.92, 0.04045]);
+        for (name, tag) in [
+            ("sRGB para", srgb),
+            ("linear", curv(&[])),
+            ("gamma 2.2", curv(&[563])),
+            ("a table", curv(&[0, 10_000, 65_535])),
+        ] {
+            assert!(parse(&with_red_curve(&tag)).is_some(), "{name}");
+        }
     }
 
     #[test]

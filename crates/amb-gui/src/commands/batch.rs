@@ -746,7 +746,7 @@ pub(crate) async fn batch_export(
             include_tags: options.export.include_tags,
         };
         let render = |photo: &Path, out: &Path, settings: &amb_export::ExportSettings| {
-            amb_ops::render::photo(photo, out, settings, lens, &o).map(|_| ())
+            amb_ops::render::photo(photo, out, settings, lens, &o).map(|r| r.not_rendered)
         };
         let progress = crate::progress::throttled(&app, "batch-export-progress");
         let mut report = amb_ops::export_batch::run(&jobs, &batch, &render, &progress, &BATCH_STOP);

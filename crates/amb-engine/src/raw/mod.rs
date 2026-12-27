@@ -17,6 +17,7 @@ use crate::{Error, camera_colour, dng_opcodes};
 mod claimed;
 mod embedded;
 mod endless;
+mod jxl_size;
 mod metadata;
 mod panasonic;
 mod preview;
@@ -336,16 +337,26 @@ fn placement(raw: &rawler::RawImage, width: usize, height: usize) -> dng_opcodes
 type Developed = (usize, usize, Vec<f32>);
 
 fn developed(intermediate: Intermediate) -> Result<Developed, Error> {
-    match intermediate {
-        Intermediate::ThreeColor(pixels) => Ok((pixels.dim().w, pixels.dim().h, pixels.flatten())),
+    let (width, height, rgb) = match intermediate {
+        Intermediate::ThreeColor(pixels) => (pixels.dim().w, pixels.dim().h, pixels.flatten()),
         Intermediate::Monochrome(pixels) => {
             let rgb = pixels.data.iter().flat_map(|v| [*v, *v, *v]).collect();
-            Ok((pixels.dim().w, pixels.dim().h, rgb))
+            (pixels.dim().w, pixels.dim().h, rgb)
         }
-        Intermediate::FourColor(_) => Err(Error::Unsupported(
-            "four-colour images are not supported yet".into(),
-        )),
+        Intermediate::FourColor(_) => {
+            return Err(Error::Unsupported(
+                "four-colour images are not supported yet".into(),
+            ));
+        }
+    };
+    // An empty crop or active area: nothing to render, and the pipeline
+    // panics on it.
+    if width == 0 || height == 0 {
+        return Err(Error::Decode(
+            "Couldn't read this raw file: the file looks damaged.".into(),
+        ));
     }
+    Ok((width, height, rgb))
 }
 
 /// A sensor's samples, its width and height, and its colour pattern.
@@ -867,24 +878,42 @@ mod tests {
         assert!(check_levels(&WhiteLevel::new(vec![4095, 50, 4095, 4095]), &black).is_err());
     }
 
-    /// A small synthetic DNG with one inline IFD value changed, written to disk.
-    fn patched_dng(name: &str, tag: u16, value: u32) -> std::path::PathBuf {
+    /// The small synthetic DNG's bytes.
+    fn synthetic_dng() -> Vec<u8> {
         use amb_testkit::dng::{LinearImage, encode};
         let mut img = LinearImage::new(16, 12);
         img.data.fill(0.4);
-        let mut bytes = encode(&img, &Default::default());
-        let count = usize::from(u16::from_le_bytes([bytes[8], bytes[9]]));
-        let at = (0..count)
-            .map(|i| 10 + i * 12)
-            .find(|&p| u16::from_le_bytes([bytes[p], bytes[p + 1]]) == tag)
-            .expect("the tag is in the synthetic DNG");
+        encode(&img, &Default::default())
+    }
+
+    /// A file of its own for one test (`a_crafted…` removes its folder).
+    fn temp_dng(name: &str, bytes: &[u8]) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("amb-raw-{}-{name}", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    /// The synthetic DNG with one inline IFD value changed, written to disk.
+    fn patched_dng(name: &str, tag: u16, value: u32) -> std::path::PathBuf {
+        let mut bytes = synthetic_dng();
+        let at = entry_value(&bytes, tag);
         // Inline value, little-endian: a SHORT reads the first two bytes.
-        bytes[at + 8..at + 12].copy_from_slice(&value.to_le_bytes());
+        bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
         let dir = std::env::temp_dir().join(format!("amb-raw-crafted-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         std::fs::write(&path, bytes).unwrap();
         path
+    }
+
+    /// Where `tag`'s value is in its entry.
+    fn entry_value(bytes: &[u8], tag: u16) -> usize {
+        let count = usize::from(u16::from_le_bytes([bytes[8], bytes[9]]));
+        (0..count)
+            .map(|i| 10 + i * 12)
+            .find(|&p| u16::from_le_bytes([bytes[p], bytes[p + 1]]) == tag)
+            .expect("the tag is in the synthetic DNG")
+            + 8
     }
 
     #[test]
@@ -908,6 +937,132 @@ mod tests {
             assert!(e.contains(says), "{name}: {e}");
         }
         let _ = std::fs::remove_dir_all(fine.parent().unwrap());
+    }
+
+    /// The synthetic DNG with tags added, each a row of SHORTs.
+    fn tagged_dng(name: &str, tags: Tags) -> std::path::PathBuf {
+        let mut bytes = synthetic_dng();
+        let count = usize::from(u16::from_le_bytes([bytes[8], bytes[9]]));
+        let mut entries: Vec<[u8; 12]> = bytes[10..10 + 12 * count]
+            .chunks_exact(12)
+            .map(|e| e.try_into().unwrap())
+            .collect();
+        for &(tag, values) in tags {
+            let mut data: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+            if data.len() > 4 {
+                let at = bytes.len() as u32;
+                bytes.append(&mut data);
+                data = at.to_le_bytes().to_vec();
+            }
+            data.resize(4, 0);
+            let mut e = [0; 12];
+            e[..2].copy_from_slice(&tag.to_le_bytes());
+            e[2..4].copy_from_slice(&3u16.to_le_bytes());
+            e[4..8].copy_from_slice(&(values.len() as u32).to_le_bytes());
+            e[8..].copy_from_slice(&data);
+            entries.push(e);
+        }
+        entries.sort_by_key(|e| u16::from_le_bytes([e[0], e[1]]));
+        let root = (bytes.len() as u32).to_le_bytes();
+        bytes.extend((entries.len() as u16).to_le_bytes());
+        bytes.extend(entries.concat());
+        bytes.extend([0; 4]);
+        bytes[4..8].copy_from_slice(&root);
+        temp_dng(name, &bytes)
+    }
+
+    // DefaultCropOrigin, DefaultCropSize and ActiveArea.
+    const CROP_ORIGIN: u16 = 50719;
+    const CROP_SIZE: u16 = 50720;
+    const ACTIVE_AREA: u16 = 50829;
+
+    /// Tags to add: each a number and its SHORTs.
+    type Tags<'a> = &'a [(u16, &'a [u16])];
+
+    #[test]
+    fn a_linear_dng_with_nothing_to_show_is_refused() {
+        let cases: [(&str, Tags); 3] = [
+            (
+                "no-crop.dng",
+                &[(CROP_ORIGIN, &[0, 0]), (CROP_SIZE, &[0, 0])],
+            ),
+            ("no-area.dng", &[(ACTIVE_AREA, &[10, 10, 10, 10])]),
+            ("half-area.dng", &[(ACTIVE_AREA, &[0, 0])]),
+        ];
+        for (name, tags) in cases {
+            let path = tagged_dng(name, tags);
+            let e = load(&path).err().expect(name).to_string();
+            assert!(e.contains("looks damaged"), "{name}: {e}");
+            std::fs::remove_file(path).unwrap();
+        }
+        // A real crop still opens, at its size.
+        let path = tagged_dng(
+            "cropped.dng",
+            &[(CROP_ORIGIN, &[2, 2]), (CROP_SIZE, &[8, 6])],
+        );
+        let img = load(&path).unwrap();
+        assert_eq!((img.width, img.height), (8, 6));
+        // No rows: ImageLength (inline) zeroed.
+        let mut bytes = synthetic_dng();
+        let at = entry_value(&bytes, 257);
+        bytes[at..at + 4].fill(0);
+        let path = temp_dng("no-rows.dng", &bytes);
+        assert!(load(&path).is_err());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_dng_with_a_singular_colour_matrix_is_refused() {
+        // Every numerator of ColorMatrix1 zero.
+        let mut bytes = synthetic_dng();
+        let at = entry_value(&bytes, 50721);
+        let data = u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+        for number in bytes[data..data + 9 * 8].chunks_exact_mut(8) {
+            number[..4].fill(0);
+        }
+        let path = temp_dng("flat-matrix.dng", &bytes);
+        let e = load(&path).err().expect("refused").to_string();
+        assert!(e.contains("colour profile is damaged"), "{e}");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_mosaics_crop_or_area_outside_the_picture_is_cut() {
+        use rawler::imgop::{Dim2, Point, Rect, sensor::SensorType};
+        // The synthetic DNG read as a 16 x 12 Bayer mosaic.
+        let tags: Tags = &[
+            (262, &[32803]),
+            (277, &[1]),
+            (33421, &[2, 2]),
+            (33422, &[0, 1, 1, 2]),
+        ];
+        let path = tagged_dng("mosaic.dng", tags);
+        let mut raw = rawler::decode(
+            &endless::source(&path).unwrap(),
+            &rawler::decoders::RawDecodeParams::default(),
+        )
+        .unwrap();
+        std::fs::remove_file(path).unwrap();
+        let size = |raw: &rawler::RawImage| {
+            let (_, w, h, _) = mosaic(raw, SensorType::Bayer).unwrap().expect("Bayer");
+            (w, h)
+        };
+        assert_eq!(size(&raw), (16, 12));
+        // An area past the right and bottom edges, then one wholly outside.
+        raw.active_area = Some(Rect::new(Point::new(4, 2), Dim2::new(100, 100)));
+        assert_eq!(size(&raw), (12, 10));
+        raw.active_area = Some(Rect::new(Point::new(100, 100), Dim2::new(8, 8)));
+        assert_eq!(size(&raw), (16, 12));
+        raw.active_area = None;
+        for (crop, want) in [((10, 0, 100, 100), (6, 12)), ((100, 100, 8, 8), (16, 12))] {
+            raw.crop_area = Some(Rect::new(
+                Point::new(crop.0, crop.1),
+                Dim2::new(crop.2, crop.3),
+            ));
+            let (w, h, rgb) = crop_default(&raw, 16, 12, vec![0.5; 16 * 12 * 3]);
+            assert_eq!((w, h), want, "{crop:?}");
+            assert_eq!(rgb.len(), w * h * 3);
+        }
     }
 
     #[test]

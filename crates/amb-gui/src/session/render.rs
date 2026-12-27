@@ -253,6 +253,7 @@ impl Session {
                 srgb: vec![0; uw * uh * 3],
                 done: vec![false; tiles],
                 globals,
+                not_rendered: Vec::new(),
             });
             if before {
                 self.region_before = fresh;
@@ -305,6 +306,11 @@ impl Session {
                 height: ay.abs_diff(by) + 1,
             };
             let part = pipeline::render_region(&self.full, &develop, stored, &cache.globals);
+            for f in failures(&develop.effects) {
+                if !cache.not_rendered.contains(&f) {
+                    cache.not_rendered.push(f);
+                }
+            }
             let upright = amb_export::geometry::orient(&part, orientation);
             let (mut srgb, gamut) = display(proof, &upright);
             if let Some(out) = &gamut {
@@ -338,6 +344,7 @@ impl Session {
             full_width: uw,
             full_height: uh,
             millis: start.elapsed().as_millis(),
+            not_rendered: cache.not_rendered.clone(),
         }
     }
 
@@ -429,6 +436,7 @@ impl Session {
             full_width: uw,
             full_height: uh,
             millis: start.elapsed().as_millis(),
+            not_rendered: failures(&develop.effects),
         }
     }
 
@@ -645,7 +653,7 @@ impl RenderJob {
         let src = &*src;
         let overlay = develop.masks.overlay_alpha.clone();
         let lens_profile =
-            (develop.lens.for_image(&src.shot).active_profile()).map(|c| c.description.clone());
+            (develop.lens.for_image(src).active_profile()).map(|c| c.description.clone());
         // On the GPU when there is one and the edit allows it.
         let plan = gpu.map(|g| (g, amb_engine::plan::plan(src, &develop)));
         let (developed, gpu) = match plan {
@@ -678,6 +686,7 @@ impl RenderJob {
             millis: start.elapsed().as_millis(),
             lens_profile,
             gpu,
+            not_rendered: failures(&develop.effects),
         }
     }
 }

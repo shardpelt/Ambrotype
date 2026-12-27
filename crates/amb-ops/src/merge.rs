@@ -350,6 +350,12 @@ fn correct_lens(frame: &mut CameraImage, lenses: Lenses) -> Option<String> {
         filename: None,
     };
     let profile = amb_lens::resolve(&frame.shot, &hint, lenses.lcp, lenses.db)?;
+    let size = amb_lens::ImageFrame {
+        width: frame.width,
+        height: frame.height,
+        crop_factor: frame.shot.crop_factor,
+    };
+    let profile = profile.on_photo(&size, 1.0).into_owned();
     let name = profile.description.clone();
     let lc = LensCorrections {
         profile_enable: true,

@@ -492,11 +492,12 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
         steps.push(Step::Lut(Box::new(LutPlan::new(l))));
     }
     // Effect plugins, with the engine's own code (and the plugin's).
-    for e in &s.effects {
-        let e = e.clone();
+    // One step, as they share an allowance.
+    if !s.effects.is_empty() {
+        let effects = s.effects.clone();
         steps.push(Step::Cpu {
-            name: "effect",
-            run: Box::new(move |img| crate::plugin_effects::apply(img, &e, &tile)),
+            name: "effects",
+            run: Box::new(move |img| crate::plugin_effects::apply_all(img, &effects, &tile)),
         });
     }
     // 6. Detail: noise reduction, then sharpening.

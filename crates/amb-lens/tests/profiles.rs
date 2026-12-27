@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use amb_lens::lcp::{LcpFile, apex_to_f_number};
 use amb_lens::{
-    Distortion, Frame, LcpLibrary, LensfunDb, ProfileHint, ShotInfo, Source, Tca, Vignetting,
-    resolve,
+    Correction, Distortion, Frame, ImageFrame, LcpLibrary, LensfunDb, ProfileHint, ShotInfo,
+    Source, Tca, Vignetting, resolve,
 };
 
 const ZOOMAR_LCP: &str = "ACME FF-1 (Acme Zoomar 24-70mm f2.8 Pro A) - RAW.lcp";
@@ -812,4 +812,153 @@ fn a_profile_added_while_running_is_found_after_a_miss() {
     amb_testkit::set_folder_time(&dir, later).unwrap();
     assert!(lib.find(&zoomar("FF-1", 35.0)).is_some());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Z1-267: numbers copied from lensfun's database, `slr-canon.xml` (CC BY-SA
+/// 3.0, <https://lensfun.github.io>). The lens was measured on a small sensor
+/// only; on full frame its map folds back in the corner at 68 mm and runs far
+/// out of the photo at 105 mm.
+#[test]
+fn a_lens_measured_on_a_small_sensor_is_checked_on_a_large_one() {
+    let xml = r#"<lensdatabase version="2"><lens>
+        <maker>Canon</maker><model>Canon EF 35-105mm f/4.5-5.6</model>
+        <mount>Canon EF</mount><cropfactor>1.611</cropfactor>
+        <calibration>
+        <distortion model="ptlens" focal="35" a="-0.00202" b="0.00115" c="-0.00877"/>
+        <distortion model="ptlens" focal="48" a="0.00206" b="-0.00395" c="0.00411"/>
+        <distortion model="ptlens" focal="68" a="-0.02787" b="0.07826" c="-0.05368"/>
+        <distortion model="ptlens" focal="105" a="0.03329" b="-0.012513" c="0.16021"/>
+        </calibration></lens></lensdatabase>"#;
+    let mut db = LensfunDb::default();
+    db.load_str(xml, Path::new("slr-canon.xml")).unwrap();
+    let kept = |crop: f64, focal: f64| {
+        let mut s = shot("X", None, Some("Canon EF 35-105mm f/4.5-5.6"), Some(focal));
+        s.crop_factor = Some(crop);
+        let c = resolve(&s, &ProfileHint::default(), None, Some(&db)).unwrap();
+        assert!(c.distortion.is_some());
+        fits(&c, crop)
+    };
+    for focal in [35.0, 48.0, 68.0, 105.0] {
+        assert!(
+            kept(1.611, focal),
+            "{focal} mm on the sensor it was measured on"
+        );
+    }
+    assert!(kept(1.0, 35.0) && kept(1.0, 48.0));
+    assert!(!kept(1.0, 68.0), "folds");
+    assert!(!kept(1.0, 105.0), "runs out of the photo");
+}
+
+/// Whether the distortion of `c` is kept on a photo from a sensor of `crop`;
+/// the description says so when it isn't.
+fn fits(c: &Correction, crop: f64) -> bool {
+    let photo = ImageFrame {
+        width: 6000,
+        height: 4000,
+        crop_factor: Some(crop),
+    };
+    let on = c.on_photo(&photo, 1.0);
+    let said = on.description.contains("; distortion ")
+        && (on.description).ends_with("left out: this profile doesn't fit this camera's sensor");
+    assert_eq!(on.distortion.is_none(), said, "{}", on.description);
+    on.distortion.is_some()
+}
+
+/// Z1-267: crafted profiles whose samples pass one by one.
+#[test]
+fn a_correction_is_checked_on_the_photo_itself() {
+    let text = std::fs::read_to_string(fixtures().join("lcp").join(ZOOMAR_LCP)).unwrap();
+    let load = |text: &str, focal: f64| {
+        let f = LcpFile::parse_str(text, "x.lcp").unwrap();
+        f.correction(&zoomar("FF-1", focal)).unwrap()
+    };
+    let good = load(&text, 24.0);
+    assert!(good.distortion.is_some() && fits(&good, 1.0));
+
+    // A sensor a hundredth of the size.
+    let tiny = text.replace("SensorFormatFactor>1<", "SensorFormatFactor>100<");
+    assert_ne!(tiny, text);
+    let c = load(&tiny, 24.0);
+    assert!(c.distortion.is_some() && !fits(&c, 1.0));
+
+    // Tangential terms do nothing along x, where a sample is checked.
+    let shear = text.replace(
+        "<stCamera:TangentialDistortParam1>0.001<",
+        "<stCamera:TangentialDistortParam1>10<",
+    );
+    assert_ne!(shear, text);
+    let c = load(&shear, 24.0);
+    assert!(c.distortion.is_some() && !fits(&c, 1.0));
+
+    // Fine at 10 and 20 mm, folded in between, where one's strong term meets
+    // the other's short focal length.
+    let entry = |focal: u32, f: f64, k: f64| {
+        format!(
+            r#"<rdf:li rdf:parseType="Resource">
+            <stCamera:Model>ACME FF-1</stCamera:Model>
+            <stCamera:Lens>Zoomar 24-70mm F2.8 Pro | A</stCamera:Lens>
+            <stCamera:SensorFormatFactor>1</stCamera:SensorFormatFactor>
+            <stCamera:ImageWidth>6000</stCamera:ImageWidth>
+            <stCamera:ImageLength>4000</stCamera:ImageLength>
+            <stCamera:FocalLength>{focal}</stCamera:FocalLength>
+            <stCamera:PerspectiveModel rdf:parseType="Resource">
+            <stCamera:FocalLengthX>{f}</stCamera:FocalLengthX>
+            <stCamera:RadialDistortParam1>{k}</stCamera:RadialDistortParam1>
+            </stCamera:PerspectiveModel></rdf:li>"#
+        )
+    };
+    let (start, rest) = text.split_once("<rdf:li ").unwrap();
+    let end = &rest[rest.rfind("</rdf:li>").unwrap() + "</rdf:li>".len()..];
+    let two = format!(
+        "{start}{}{}{end}",
+        entry(10, 0.3, -0.01),
+        entry(20, 1.2, -1.2)
+    );
+    assert!(fits(&load(&two, 10.0), 1.0) && fits(&load(&two, 20.0), 1.0));
+    let c = load(&two, 14.0);
+    assert!(c.distortion.is_some() && !fits(&c, 1.0));
+}
+
+/// Z1-267: a fringe or vignetting part is dropped on its own, and what the
+/// photo carries itself stays.
+#[test]
+fn only_the_part_that_does_not_fit_is_left_out() {
+    let db = db();
+    let s = shot(
+        "Acme FF-1",
+        None,
+        Some("Zoomar 24-70mm f/2.8 Pro"),
+        Some(24.0),
+    );
+    let mut c = resolve(&s, &ProfileHint::default(), None, Some(&db)).unwrap();
+    c.tca = Some((
+        Tca::Linear { kr: 1.5, kb: 1.0 },
+        Frame::HuginShortSide {
+            cal_crop: 1.0,
+            cal_aspect: 1.5,
+        },
+    ));
+    c.vignetting = Some((
+        Vignetting::Pa {
+            k1: 9.0,
+            k2: 0.0,
+            k3: 0.0,
+        },
+        Frame::HalfDiagonal { cal_crop: 1.0 },
+    ));
+    let photo = ImageFrame {
+        width: 6000,
+        height: 4000,
+        crop_factor: Some(1.0),
+    };
+    let on = c.on_photo(&photo, 1.0);
+    assert!(on.distortion.is_some() && on.tca.is_none() && on.vignetting.is_none());
+    assert!(
+        on.description
+            .contains("; colour fringe and vignetting left out: "),
+        "{}",
+        on.description
+    );
+    c.source = Source::Embedded;
+    assert_eq!(*c.on_photo(&photo, 1.0), c);
 }

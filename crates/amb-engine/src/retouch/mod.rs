@@ -69,8 +69,35 @@ pub struct Spots {
     pub spots: Vec<Spot>,
 }
 
+/// Most of the photo the boxes around one edit's spots may cover together, in
+/// whole photos. A spot costs its box, however little of it is painted: about
+/// 4 s for a whole photo of 24 MP on 4 cores, so this is about 80 s.
+const MAX_SPOT_BOXES: f64 = 20.0;
+
 /// Feather Lightroom uses when an area doesn't state one.
 pub(super) const DEFAULT_FEATHER: f64 = 0.5;
+
+/// The box around a spot, cut to the photo, as a share of the photo. A radius
+/// counts the same both ways, as in `masks::stroke_area`: the photo's shape
+/// isn't known yet.
+fn box_share(shape: &SpotShape) -> f64 {
+    let around = |x: f64, y: f64, r: f64| [x - r, y - r, x + r, y + r];
+    let [x0, y0, x1, y1] = match shape {
+        SpotShape::Ellipse { centre, size } => around(centre.0, centre.1, size.0.max(size.1)),
+        SpotShape::Brush(strokes) => strokes
+            .iter()
+            .flat_map(|s| &s.dabs)
+            .map(|d| around(d.x, d.y, d.radius))
+            .reduce(|a, b| {
+                let lo = |i: usize| a[i].min(b[i]);
+                let hi = |i: usize| a[i].max(b[i]);
+                [lo(0), lo(1), hi(2), hi(3)]
+            })
+            .unwrap_or_default(),
+    };
+    let side = |lo: f64, hi: f64| (hi.min(1.0) - lo.max(0.0)).max(0.0);
+    side(x0, x1) * side(y0, y1)
+}
 
 impl Spots {
     /// Read `RetouchAreas` and the older `RetouchInfo`. Notes name what is
@@ -87,6 +114,22 @@ impl Spots {
         }
         let mut synthesised = 0;
         let mut painted = 0.0;
+        let mut boxes = 0.0;
+        // Counts a spot's box; false, with a note, when it is one too many.
+        let mut fits = |shape: &SpotShape, notes: &mut Vec<String>| {
+            let share = box_share(shape);
+            if boxes + share > MAX_SPOT_BOXES {
+                let note = format!(
+                    "{RETOUCH_TAG}: spots covering more of the photo than one edit may hold are left out"
+                );
+                if !notes.contains(&note) {
+                    notes.push(note);
+                }
+                return false;
+            }
+            boxes += share;
+            true
+        };
         for item in retouch::areas(settings).iter().take(MAX_SPOTS) {
             let Value::Struct(a) = item else { continue };
             let Some(kind) = SpotKind::of(a) else {
@@ -119,6 +162,9 @@ impl Spots {
                     SpotShape::Brush(strokes)
                 }
             };
+            if !fits(&shape, &mut notes) {
+                continue;
+            }
             if kind.synthesised() {
                 synthesised += 1;
             }
@@ -152,12 +198,16 @@ impl Spots {
             .into_iter()
             .take(MAX_SPOTS.saturating_sub(out.spots.len()))
         {
+            let shape = SpotShape::Ellipse {
+                centre: s.centre,
+                size: (s.radius, s.radius),
+            };
+            if !fits(&shape, &mut notes) {
+                continue;
+            }
             out.spots.push(Spot {
                 kind: s.kind,
-                shape: SpotShape::Ellipse {
-                    centre: s.centre,
-                    size: (s.radius, s.radius),
-                },
+                shape,
                 source: s.source,
                 feather: DEFAULT_FEATHER,
                 opacity: 1.0,

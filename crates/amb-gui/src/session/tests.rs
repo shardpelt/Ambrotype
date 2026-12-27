@@ -588,7 +588,7 @@ fn session_export_and_batch_render_agree() {
 fn an_effect_that_fails_is_said() {
     use amb_engine::plugin_effects::{Resolved, set_resolver};
     set_resolver(Arc::new(|_| {
-        Ok(Resolved::Pixels(Arc::new(|_, _, _, _| {
+        Ok(Resolved::Pixels(Arc::new(|_, _, _, _, _| {
             Err("no luck".into())
         })))
     }));

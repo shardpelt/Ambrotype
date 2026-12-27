@@ -714,9 +714,7 @@ fn develop(img: &CameraImage, s: &DevelopSettings, pass: Pass) -> (Image, Global
     if let Some(l) = &s.lut {
         apply_lut(&mut out, l);
     }
-    for e in &s.effects {
-        crate::plugin_effects::apply(&mut out, e, &tile);
-    }
+    crate::plugin_effects::apply_all(&mut out, &s.effects, &tile);
     stages.mark("grading+curves");
 
     // 6. Detail: noise reduction, then sharpening.

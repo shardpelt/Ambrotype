@@ -13,14 +13,19 @@
 //!   the manifest's `margin`, each in a fresh instance (so the memory cap,
 //!   [`strip_memory`], holds for any photo size).
 
-use crate::{FUEL, MEMORY, Plugin, TOO_LONG, instantiate, pass, trap};
+use crate::{FUEL, HostState, MEMORY, Plugin, TOO_LONG, instantiate, pass, trap};
 use serde_json::{Map, Value};
+use wasmi::Store;
 
 /// Points per side of a colour effect's table.
 pub const GRID: usize = 33;
 /// Instructions per colour of the table, and per pixel.
 const FUEL_PER_POINT: u64 = 20_000;
 const FUEL_PER_PIXEL: u64 = 2_000;
+/// What the pixel effects of one render may spend together, in budgets of one.
+const RENDER_BUDGETS: u64 = 4;
+/// Why an effect after that failed.
+const USED_UP: &str = "the photo's other effects used up the time there is for effects";
 /// Floats per strip (16 MB, well under the memory cap).
 const STRIP_FLOATS: usize = 4 << 20;
 /// Bytes of a pixel (three `f32`).
@@ -67,6 +72,24 @@ fn handed(width: usize, height: usize, margin: usize, rows: usize) -> usize {
 /// and room for the strip and two more of its size to work in.
 fn strip_memory(bytes: usize) -> usize {
     (MEMORY + 3 * bytes).min(MAX_STRIP_MEMORY)
+}
+
+/// Run one effect with the `budget` it has for itself, or with what the ones
+/// before it, that `spent` so much, left of the render's allowance. `run` takes
+/// from what it is given; that is added to `spent`, failed or not.
+fn within_allowance(
+    budget: u64,
+    spent: &mut u64,
+    run: impl FnOnce(&mut u64) -> Result<(), String>,
+) -> Result<(), String> {
+    let mine = budget.min((RENDER_BUDGETS * budget).saturating_sub(*spent));
+    if mine == 0 {
+        return Err(USED_UP.into());
+    }
+    let mut left = mine;
+    let done = run(&mut left);
+    *spent += mine - left;
+    done
 }
 
 /// Where the pixels sit in the whole photo.
@@ -121,8 +144,8 @@ impl Plugin {
                 c.copy_from_slice(&out);
             }
         } else {
-            let fuel = FUEL + FUEL_PER_POINT * n as u64;
-            call(self, &info, &mut data, fuel, MEMORY)?;
+            let mut fuel = FUEL + FUEL_PER_POINT * n as u64;
+            call(self, &info, &mut data, &mut fuel, MEMORY)?;
         }
         Ok(data
             .chunks_exact(3)
@@ -149,6 +172,20 @@ impl Plugin {
         height: usize,
         region: Region,
     ) -> Result<(), String> {
+        self.apply_pixels_after(params, seed, rgb, (width, height), region, &mut 0)
+    }
+
+    /// `apply_pixels` in a render whose effects have `spent` so many
+    /// instructions already; adds its own. A native effect spends none.
+    fn apply_pixels_after(
+        &self,
+        params: &Map<String, Value>,
+        seed: u64,
+        rgb: &mut [f32],
+        (width, height): (usize, usize),
+        region: Region,
+        spent: &mut u64,
+    ) -> Result<(), String> {
         // One budget for the whole job, spent down across its strips.
         let margin = self.manifest.margin as usize;
         let pixels = match width * height {
@@ -157,11 +194,18 @@ impl Plugin {
             n => kept_rows(width, height, margin)
                 .map_or(n, |rows| handed(width, height, margin, rows)),
         };
-        let budget = FUEL + FUEL_PER_PIXEL * pixels as u64;
-        self.apply_pixels_with(params, seed, rgb, (width, height), region, budget)
+        let mut budget = FUEL + FUEL_PER_PIXEL * pixels as u64;
+        let mut run = |left: &mut u64| {
+            self.apply_pixels_with(params, seed, rgb, (width, height), region, left)
+        };
+        if crate::native::of(self).is_some() {
+            return run(&mut budget);
+        }
+        within_allowance(budget, spent, run)
     }
 
-    /// `apply_pixels` with the job's fuel given (a test passes a small one).
+    /// `apply_pixels` with the job's fuel given, taken from as it runs (a test
+    /// passes a small one).
     fn apply_pixels_with(
         &self,
         params: &Map<String, Value>,
@@ -169,7 +213,7 @@ impl Plugin {
         rgb: &mut [f32],
         (width, height): (usize, usize),
         region: Region,
-        budget: u64,
+        left: &mut u64,
     ) -> Result<(), String> {
         if self.manifest.effect != "pixels" {
             return Err(format!("{} isn't a pixel effect", self.manifest.name));
@@ -198,7 +242,7 @@ impl Plugin {
             info["height"] = height.into();
             info["full_width"] = region.full_width.into();
             info["full_height"] = region.full_height.into();
-            call(self, &info, rgb, budget, MEMORY)?;
+            call(self, &info, rgb, left, MEMORY)?;
             for v in rgb.iter_mut() {
                 *v = if v.is_finite() {
                     v.clamp(0.0, 1.0)
@@ -211,7 +255,6 @@ impl Plugin {
         // Said before the first strip, not as a memory fault in the plugin.
         let rows = kept_rows(width, height, margin)
             .ok_or("This plugin's margin is too big for a photo this wide.")?;
-        let mut left = budget;
         let mut y0 = 0;
         while y0 < height {
             let y1 = (y0 + rows).min(height);
@@ -226,7 +269,7 @@ impl Plugin {
             info["full_width"] = region.full_width.into();
             info["full_height"] = region.full_height.into();
             let memory = strip_memory(strip.len() * size_of::<f32>());
-            left -= call(self, &info, &mut strip, left, memory)?;
+            call(self, &info, &mut strip, left, memory)?;
             let keep = &strip[(y0 - a) * width * 3..(y1 - a) * width * 3];
             for (o, v) in rgb[y0 * width * 3..y1 * width * 3].iter_mut().zip(keep) {
                 *o = if v.is_finite() {
@@ -300,39 +343,50 @@ fn native_pixels(
     Ok(())
 }
 
-/// One call to `amb_effect` in a fresh instance with `fuel` to spend and at
-/// most `memory` bytes; returns the fuel it used.
+/// One call to `amb_effect` in a fresh instance with the fuel that is `left`
+/// and at most `memory` bytes; takes what it used, also when it fails.
 fn call(
     plugin: &Plugin,
     info: &Value,
     data: &mut [f32],
-    fuel: u64,
+    left: &mut u64,
     memory: usize,
-) -> Result<u64, String> {
+) -> Result<(), String> {
     let name = &plugin.manifest.name;
-    let fail = |e: String| {
+    let (mut store, instance) =
+        instantiate(&plugin.wasm, left, memory).map_err(|e| format!("{name}: {e}"))?;
+    let done = call_in(&mut store, &instance, info, data);
+    *left = store.get_fuel().unwrap_or(0);
+    done.map_err(|e| {
         if e == TOO_LONG {
+            // The few instructions a stopped run leaves are no use to another.
+            *left = 0;
             format!("The plugin {name} took too long and was stopped.")
         } else {
             format!("{name}: {e}")
         }
-    };
-    let (mut store, instance) = instantiate(&plugin.wasm, fuel, memory).map_err(fail)?;
+    })
+}
+
+/// The call itself: the pixels in, `amb_effect`, and the pixels back.
+fn call_in(
+    store: &mut Store<HostState>,
+    instance: &wasmi::Instance,
+    info: &Value,
+    data: &mut [f32],
+) -> Result<(), String> {
     let run = instance
-        .get_typed_func::<(i32, i32, i32, i32), i64>(&store, "amb_effect")
-        .map_err(|e| fail(format!("amb_effect: {e}")))?;
+        .get_typed_func::<(i32, i32, i32, i32), i64>(&*store, "amb_effect")
+        .map_err(|e| format!("amb_effect: {e}"))?;
     let info_bytes = serde_json::to_vec(info).map_err(|e| e.to_string())?;
-    let info_ptr = pass(&mut store, &instance, &info_bytes).map_err(fail)?;
+    let info_ptr = pass(store, instance, &info_bytes)?;
     let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
-    let px = pass(&mut store, &instance, &bytes).map_err(fail)?;
-    let n = i32::try_from(data.len()).map_err(|_| fail("too many pixels".into()))?;
+    let px = pass(store, instance, &bytes)?;
+    let n = i32::try_from(data.len()).map_err(|_| "too many pixels")?;
     let packed = run
-        .call(&mut store, (info_ptr, info_bytes.len() as i32, px, n))
-        .map_err(|e| fail(trap(&e)))? as u64;
-    let used = fuel.saturating_sub(store.get_fuel().unwrap_or(0));
-    let memory = instance
-        .get_memory(&store, "memory")
-        .ok_or_else(|| fail("no memory".into()))?;
+        .call(&mut *store, (info_ptr, info_bytes.len() as i32, px, n))
+        .map_err(|e| trap(&e))? as u64;
+    let memory = instance.get_memory(&store, "memory").ok_or("no memory")?;
     if packed != 0 {
         let (p, len) = (
             (packed >> 32) as usize,
@@ -341,17 +395,17 @@ fn call(
         let mut msg = vec![0u8; len];
         memory
             .read(&store, p, &mut msg)
-            .map_err(|e| fail(e.to_string()))?;
-        return Err(fail(String::from_utf8_lossy(&msg).into_owned()));
+            .map_err(|e| e.to_string())?;
+        return Err(String::from_utf8_lossy(&msg).into_owned());
     }
     let mut out = vec![0u8; bytes.len()];
     memory
         .read(&store, px as u32 as usize, &mut out)
-        .map_err(|e| fail(format!("couldn't read its pixels: {e}")))?;
+        .map_err(|e| format!("couldn't read its pixels: {e}"))?;
     for (v, b) in data.iter_mut().zip(out.chunks_exact(4)) {
         *v = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
     }
-    Ok(used)
+    Ok(())
 }
 
 /// The engine's resolver for effect plugins: finds each effect with `find`
@@ -406,15 +460,16 @@ pub fn resolver(
         plugin.manifest.resolve_params(&e.params)?;
         let (params, seed) = (e.params.clone(), e.seed);
         let whole = plugin.manifest.whole;
-        let run: Arc<amb_engine::plugin_effects::PixelFn> = Arc::new(move |rgb, w, h, tile| {
-            let region = Region {
-                x: tile.x,
-                y: tile.y,
-                full_width: tile.full_width,
-                full_height: tile.full_height,
-            };
-            plugin.apply_pixels(&params, seed, rgb, w, h, region)
-        });
+        let run: Arc<amb_engine::plugin_effects::PixelFn> =
+            Arc::new(move |rgb, w, h, tile, spent| {
+                let region = Region {
+                    x: tile.x,
+                    y: tile.y,
+                    full_width: tile.full_width,
+                    full_height: tile.full_height,
+                };
+                plugin.apply_pixels_after(&params, seed, rgb, (w, h), region, spent)
+            });
         Ok(if whole {
             Resolved::Whole(run)
         } else {
@@ -483,9 +538,57 @@ mod tests {
         };
         let mut rgb = vec![0.5; 8 * 8 * 3];
         let err = endless()
-            .apply_pixels_with(&Map::new(), 1, &mut rgb, (8, 8), region, 50_000)
+            .apply_pixels_with(&Map::new(), 1, &mut rgb, (8, 8), region, &mut 50_000)
             .unwrap_err();
         assert_eq!(err, "The plugin Endless took too long and was stopped.");
+    }
+
+    /// Z1-265: a render's pixel effects together get four budgets of one, so
+    /// a list of endless ones stops after the fourth.
+    #[test]
+    fn endless_effects_stop_after_four_budgets() {
+        let region = Region {
+            x: 0,
+            y: 0,
+            full_width: 8,
+            full_height: 8,
+        };
+        let plugin = endless();
+        let mut spent = 0;
+        let mut run = || {
+            let mut rgb = vec![0.5; 8 * 8 * 3];
+            within_allowance(50_000, &mut spent, |left| {
+                plugin.apply_pixels_with(&Map::new(), 1, &mut rgb, (8, 8), region, left)
+            })
+            .unwrap_err()
+        };
+        for _ in 0..RENDER_BUDGETS {
+            assert_eq!(run(), "The plugin Endless took too long and was stopped.");
+        }
+        assert_eq!((run(), run()), (USED_UP.into(), USED_UP.into()));
+        assert_eq!(spent, 200_000);
+    }
+
+    /// The engine's function for an effect counts what the plugin spent, and
+    /// says so when the effects before it left nothing; a native one is free.
+    #[test]
+    fn the_resolver_counts_what_an_effect_spends() {
+        use amb_engine::buffer::Tile;
+        use amb_engine::plugin_effects::{EffectEntry, Resolved};
+        let run = |plugin: Plugin, spent: &mut u64| {
+            let entry = r#"{"plugin":"x"}"#;
+            let entry: EffectEntry = serde_json::from_str(entry).unwrap();
+            match resolver(move |_| Ok(plugin.clone()))(&entry).unwrap() {
+                Resolved::Pixels(f) => f(&mut [0.5; 192], 8, 8, Tile::whole(8, 8), spent),
+                _ => panic!("a pixel effect"),
+            }
+        };
+        let mut spent = 0;
+        run(burner(), &mut spent).unwrap();
+        assert!(spent > 100_000, "{spent}");
+        let mut spent = u64::MAX;
+        assert_eq!(run(burner(), &mut spent).unwrap_err(), USED_UP);
+        run(crate::builtin("tilt-shift").unwrap(), &mut spent).unwrap();
     }
 
     /// A pixel effect that spends a fixed amount of fuel per call, then
@@ -514,14 +617,16 @@ mod tests {
         assert_eq!(h.div_ceil(strip_rows(w, 0)), 3, "the photo needs 3 strips");
         let plugin = burner();
         // What one call costs.
-        let per = call(
+        let mut left = FUEL;
+        call(
             &plugin,
             &serde_json::json!({}),
             &mut [0.0; 24],
-            FUEL,
+            &mut left,
             MEMORY,
         )
         .unwrap();
+        let per = FUEL - left;
         assert!(per > 0);
         let region = Region {
             x: 0,
@@ -529,9 +634,9 @@ mod tests {
             full_width: w,
             full_height: h,
         };
-        let run = |budget| {
+        let run = |mut budget| {
             let mut rgb = vec![0.5; w * h * 3];
-            plugin.apply_pixels_with(&Map::new(), 1, &mut rgb, (w, h), region, budget)
+            plugin.apply_pixels_with(&Map::new(), 1, &mut rgb, (w, h), region, &mut budget)
         };
         // Each strip fits on its own; all three do not.
         assert_eq!(

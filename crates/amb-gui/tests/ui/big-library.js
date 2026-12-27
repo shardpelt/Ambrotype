@@ -167,21 +167,54 @@ await t.step("the filmstrip frees the pictures of the cells its window lets go",
 
 await t.step("a pin of many photos is merged without spreading them into one call", async () => {
   // The Linux web view takes 500,000 values, so look for the spread itself.
-  const many = Array.from({ length: 200000 }, (_, i) => ({ path: `/m/${i}`, name: `${i}`, gps: "52.0,5.0" }));
   const real = Array.prototype.push;
   let widest = 0;
-  Array.prototype.push = function (...items) { widest = Math.max(widest, items.length); return real.apply(this, items); };
-  const was = [lib.shown, lib.photos];
-  const before = [...document.querySelectorAll(".map-pin")].length;
+  const was = [lib.shown, { ...browse.map }];
   try {
     await toggleLibrary(true);
-    lib.shown = many.concat([{ path: "/n", name: "n", gps: "52.0001,5.0001" }]);
     setLibraryView("map");
-    await t.until("the pin", () => document.querySelector(".map-pin")?.textContent === "200001", 60000);
+    const map = await t.until("the map", () => document.querySelector("#library-view .map"));
+    // Two places 2 px apart on either side of a pin cell's edge (44 px): two
+    // groups, merged into one. The second is the big one.
+    const z = 10, deg = 360 / (256 * 2 ** z);
+    const [x, y] = project(52, 5, z);
+    Object.assign(browse.map, { z, fitted: true, x: x - 43 + map.clientWidth / 2, y: y - 100 + map.clientHeight / 2 });
+    lib.shown = [{ path: "/n", name: "n", gps: [52, 5] }]
+      .concat(Array.from({ length: 200000 }, (_, i) => ({ path: `/m/${i}`, name: `${i}`, gps: [52, 5 + 2 * deg] })));
+    Array.prototype.push = function (...items) { widest = Math.max(widest, items.length); return real.apply(this, items); };
+    drawMap();
+    const pins = [...document.querySelectorAll(".map-pin")].map((p) => p.textContent || "1").join();
+    t.expect(pins === "200001", `pins: ${pins}`);
   } finally {
     Array.prototype.push = real;
-    [lib.shown, lib.photos] = was;
+    [lib.shown] = was;
+    Object.assign(browse.map, was[1]);
     setLibraryView("grid");
   }
   t.expect(widest < 1000, `${widest} values in one push`);
+});
+
+await t.step("a change to 100,000 photos walks the kept thumbnails once", async () => {
+  const paths = Array.from({ length: 100000 }, (_, i) => `/m/${i}.dng`);
+  const wasUrls = lib.urls;
+  lib.urls = new Map(Array.from({ length: 3000 }, (_, i) => [`/kept/${i}.dng|256|true`, "data:,"]));
+  lib.urls.set("/m/7.dng|256|true", "data:,");
+  lib.urls.set("/m/7.dng|256|false", "data:,");
+  const core = tauri.core;
+  const stylesReal = window.stylesSelection;
+  window.stylesSelection = () => paths;
+  tauri.core = { ...core, invoke: (c, args) => (c === "styles_apply_batch" ? Promise.resolve({ changed: paths, errors: [], state: null }) : core.invoke(c, args)) };
+  try {
+    const start = performance.now();
+    await stylesApplyMany();
+    const took = Math.round(performance.now() - start);
+    console.log(`100,000 changed, 3,000 kept: ${took} ms`);
+    invoke("ui_test_log", { line: `100,000 changed, 3,000 kept: ${took} ms` });
+    t.expect(!lib.urls.has("/m/7.dng|256|true") && lib.urls.has("/m/7.dng|256|false") && lib.urls.size === 3001, "only the edited render of a changed photo is let go");
+    t.expect(took < 6000, `${took} ms`);
+  } finally {
+    tauri.core = core;
+    window.stylesSelection = stylesReal;
+    lib.urls = wasUrls;
+  }
 });

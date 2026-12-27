@@ -114,10 +114,8 @@ async function stylesApplyMany() {
       line.textContent = "";
       return;
     }
-    for (const path of r.changed) {
-      photoChanged(path, { edited: true });
-      refreshThumb(path);
-    }
+    for (const path of r.changed) photoChanged(path, { edited: true });
+    refreshThumbs(r.changed);
     if (r.state && ui.info?.path === at) {
       setState(r.state);
       requestPreview(false);

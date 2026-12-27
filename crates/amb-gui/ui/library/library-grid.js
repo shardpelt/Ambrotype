@@ -507,12 +507,21 @@ function turnedThumb(path) {
   if (lib.cells.has(path)) lib.queue.front([path]);
 }
 
-// A photo's edit changed: show the new render when it comes.
-function refreshThumb(path) {
-  forgetThumbs(path, (key) => key.endsWith("|true"));
-  lib.waiting.push(path);
+// Edits changed: show the new renders when they come. One walk over the kept
+// thumbnails for the whole set: a bulk change names 100,000 photos (Z1-277).
+function refreshThumbs(paths) {
+  const set = new Set(paths);
+  for (const [key, url] of lib.urls) {
+    // A key is `path|edge|edited`; a path may hold a "|" itself.
+    if (!key.endsWith("|true") || !set.has(key.slice(0, key.lastIndexOf("|", key.length - 6)))) continue;
+    URL.revokeObjectURL(url);
+    lib.urls.delete(key);
+  }
+  for (const path of set) lib.waiting.push(path);
   if (lib.queue.idle()) libDrainEdited();
 }
+
+const refreshThumb = (path) => refreshThumbs([path]);
 
 // A photo changed elsewhere (core.js `photoChanged`): its library copy, cell
 // and cull tile. Wired at startup, before any folder is read.

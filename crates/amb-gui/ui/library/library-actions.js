@@ -201,10 +201,8 @@ async function syncNegativeRoll() {
   try {
     const at = ui.info?.path;
     const r = await invoke("negative_sync", { paths, options });
-    for (const path of r.changed) {
-      photoChanged(path, { edited: true });
-      refreshThumb(path);
-    }
+    for (const path of r.changed) photoChanged(path, { edited: true });
+    refreshThumbs(r.changed);
     if (r.state && ui.info?.path === at) {
       setState(r.state);
       requestPreview(false);
@@ -310,7 +308,7 @@ async function convertRawsFlow() {
   try {
     const r = await invoke("convert_raws", { paths, options });
     if (!r) return;
-    for (const path of paths) refreshThumb(path);
+    refreshThumbs(paths);
     const parts = [t("{jpegs} written", { jpegs: plural(r.written.length, "JPEG") })];
     if (r.camera_jpegs) parts.push(r.camera_jpegs === 1 ? t("{n} as the camera saved it", { n: r.camera_jpegs }) : t("{n} as the camera saved them", { n: r.camera_jpegs }));
     if (r.skipped) parts.push(t("{n} already there", { n: r.skipped }));
@@ -362,10 +360,8 @@ async function presetsOnPhotos(paths) {
     const at = ui.info?.path;
     const r = await aiAsking((aiOk) => invoke("apply_to_photos", { paths, label: `preset ${chosen.name}`, commands, aiOk }));
     if (!r) return;
-    for (const path of r.changed) {
-      photoChanged(path, { edited: true });
-      refreshThumb(path);
-    }
+    for (const path of r.changed) photoChanged(path, { edited: true });
+    refreshThumbs(r.changed);
     if (r.state && ui.info?.path === at) {
       setState(r.state);
       requestPreview(false);
@@ -405,10 +401,9 @@ async function libraryPasteSettings() {
     const r = await aiAsking((aiOk) => invoke("paste_settings", { source: lib.copied, targets, groups, aiOk }));
     if (!r) return;
     // A failed photo's error starts with its path: it did not change.
-    for (const path of targets.filter((p) => !r.errors.some((e) => e.startsWith(`${p}:`)))) {
-      photoChanged(path, { edited: true });
-      refreshThumb(path);
-    }
+    const done = targets.filter((p) => !r.errors.some((e) => e.startsWith(`${p}:`)));
+    for (const path of done) photoChanged(path, { edited: true });
+    refreshThumbs(done);
     if (r.state && ui.info?.path === at) {
       setState(r.state);
       requestPreview(false);

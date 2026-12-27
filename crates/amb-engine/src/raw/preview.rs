@@ -2,6 +2,7 @@
 //! The previews cameras embed in raw files, and the raw's size.
 
 use super::claimed::oversized;
+use super::jxl_size;
 use super::metadata::read_metadata;
 use crate::Error;
 use crate::decode::guarded;
@@ -177,6 +178,9 @@ fn header_size(path: &Path) -> Result<Option<Header>, Error> {
                 // rawler's DNG decoder ignores `dummy` and decodes every
                 // pixel, so the size comes from the raw IFD's tags.
                 let ifd = decoder.ifd(WellKnownIFD::Raw).ok()??;
+                if !jxl_parts_fit(&ifd, &src) {
+                    return Some(Err(part_too_large()));
+                }
                 return ifd_header(&ifd, frame).map(Ok);
             }
             // `dummy` still reserves room for the size the file claims.
@@ -299,20 +303,57 @@ fn sound_preview(decoder: &dyn Decoder, src: &RawSource, thumbnail: bool) -> boo
 }
 
 fn sound_directory(ifd: &IFD, src: &RawSource) -> bool {
-    let parts = if ifd.has_entry(TiffCommonTag::StripOffsets) {
-        ifd.strip_data(src).map(|(strips, _)| strips)
-    } else {
-        ifd.tile_data(src)
-    };
+    let parts = parts_of(ifd, src);
     // Parts that add up to far more than the file repeat each other: not
     // worth scanning, or decoding.
-    let parts = parts.unwrap_or_default();
     let total: usize = parts.iter().map(|p| p.len()).sum();
     if total > src.buf().len().saturating_mul(2) {
         return false;
     }
     let frame = parts.iter().map(|p| largest_ljpeg(p)).max().unwrap_or(0);
-    ifd_header(ifd, frame).is_none_or(|h| h.check().is_ok())
+    jxl_parts_fit(ifd, src) && ifd_header(ifd, frame).is_none_or(|h| h.check().is_ok())
+}
+
+/// The bytes of each strip or tile of a directory, as rawler picks them
+/// (none when the list is damaged: rawler fails on it too).
+fn parts_of<'a>(ifd: &IFD, src: &'a RawSource) -> Vec<&'a [u8]> {
+    if ifd.has_entry(TiffCommonTag::StripOffsets) {
+        ifd.strip_data(src).map(|(strips, _)| strips)
+    } else {
+        ifd.tile_data(src)
+    }
+    .unwrap_or_default()
+}
+
+/// Whether every JPEG XL strip or tile of the directory is, by its own header,
+/// no larger than the directory says one is.
+fn jxl_parts_fit(ifd: &IFD, src: &RawSource) -> bool {
+    /// DNG 1.7's Compression for JPEG XL.
+    const JPEG_XL: usize = 52546;
+    let tag = |t| ifd.get_entry(t)?.value.get_usize(0).ok()?;
+    if tag(TiffCommonTag::Compression) != Some(JPEG_XL) {
+        return true;
+    }
+    let part = if ifd.has_entry(TiffCommonTag::StripOffsets) {
+        let height = tag(TiffCommonTag::ImageLength);
+        let rows = tag(TiffCommonTag::RowsPerStrip);
+        (
+            tag(TiffCommonTag::ImageWidth),
+            rows.map_or(height, |r| height.map(|h| h.min(r))),
+        )
+    } else {
+        (
+            tag(TiffCommonTag::TileWidth),
+            tag(TiffCommonTag::TileLength),
+        )
+    };
+    let (Some(width), Some(height)) = part else {
+        return true;
+    };
+    parts_of(ifd, src)
+        .iter()
+        .filter_map(|p| jxl_size::size(p))
+        .all(|(w, h)| w <= width as u64 && h <= height as u64)
 }
 
 /// An embedded preview turned as the raw says it was held, or as its
@@ -646,5 +687,58 @@ mod tests {
         let huge = picture(0, data.len(), (100_000, 100_000), false);
         let bytes = with_preview(huge, &data, Some((40, 40)));
         assert_eq!(preview_of("prev-fallback", &bytes), Some((40, 40)));
+    }
+
+    /// A 16 × 12 JPEG XL picture, 16-bit RGB, all 26214: written once with
+    /// zune-jpegxl (the exporter's encoder).
+    const JXL_16X12: &[u8] = &[
+        255, 10, 88, 0, 30, 224, 7, 18, 8, 2, 1, 0, 216, 2, 75, 24, 155, 156, 113, 132, 3, 56, 128,
+        3, 56, 32, 74, 192, 57, 5, 1, 0, 32, 68, 128, 8, 16, 1, 34, 64, 132, 255, 255, 63, 248,
+        255, 255, 162, 62, 198, 24, 115, 174, 181, 247, 222, 231, 156, 115, 14, 1, 69, 68, 68, 68,
+        68, 100, 102, 102, 222, 247, 126, 85, 85, 85, 21, 252, 255, 255, 193, 255, 255, 23, 245,
+        49, 198, 152, 115, 173, 189, 247, 62, 231, 156, 115, 8, 40, 34, 34, 34, 34, 34, 51, 51,
+        243, 190, 247, 171, 170, 170, 170, 224, 255, 255, 15, 254, 255, 191, 168, 143, 49, 198,
+        156, 107, 237, 189, 247, 57, 231, 156, 67, 64, 17, 17, 17, 17, 17, 153, 153, 153, 247, 189,
+        95, 85, 85, 85, 5, 255, 255, 127, 240, 255, 255, 69, 125, 140, 49, 230, 92, 107, 239, 189,
+        207, 57, 231, 28, 2, 138, 136, 136, 136, 136, 200, 204, 204, 188, 239, 253, 170, 170, 170,
+        170, 3, 240, 205, 204, 4, 0, 248, 7, 140, 127, 224, 248, 7, 14,
+    ];
+
+    /// The testkit DNG of 16 × 12 with its pixels stored as `jxl`.
+    fn jxl_dng(jxl: &[u8], tile: Option<(u32, u32)>) -> Vec<u8> {
+        let mut bytes = encode(&LinearImage::new(16, 12), &DngOptions::default());
+        set(&mut bytes, COMPRESSION, 52546);
+        let at = bytes.len() as u32;
+        bytes.extend_from_slice(jxl);
+        set(&mut bytes, STRIP_OFFSETS, at);
+        set(&mut bytes, STRIP_BYTE_COUNTS, jxl.len() as u32);
+        if let Some((width, length)) = tile {
+            retag(&mut bytes, STRIP_OFFSETS, TILE_OFFSETS);
+            retag(&mut bytes, STRIP_BYTE_COUNTS, TILE_BYTE_COUNTS);
+            set(&mut bytes, ROWS_PER_STRIP, width);
+            retag(&mut bytes, ROWS_PER_STRIP, TILE_WIDTH);
+            set(&mut bytes, PLANAR_CONFIGURATION, length);
+            retag(&mut bytes, PLANAR_CONFIGURATION, TILE_LENGTH);
+        }
+        bytes
+    }
+
+    #[test]
+    fn a_jpeg_xl_dng_opens_and_a_part_larger_than_said_is_refused() {
+        for (name, tile) in [("jxl-strip", None), ("jxl-tile", Some((16, 12)))] {
+            let path = save(name, &jxl_dng(JXL_16X12, tile));
+            let img = crate::raw::load(&path);
+            std::fs::remove_file(path).expect("the test made this file");
+            let img = img.expect("a sound JPEG XL DNG opens");
+            assert_eq!((img.width, img.height), (16, 12), "{name}");
+            assert!(img.rgb.iter().all(|v| *v > 0.1), "{name}");
+        }
+        // A tile that says 16000 x 16000 in its own header: 1.5 GB each.
+        let large = [(0, 1), (1, 2), (7999, 13), (0, 3), (1, 2), (7999, 13)];
+        let large = crate::raw::jxl_size::tests::header(&large);
+        for (name, tile) in [("jxl-big-strip", None), ("jxl-big-tile", Some((16, 12)))] {
+            let e = open_error(name, &jxl_dng(&large, tile));
+            assert!(e.contains("larger than the picture"), "{name}: {e}");
+        }
     }
 }

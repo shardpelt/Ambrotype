@@ -17,6 +17,7 @@ use crate::{Error, camera_colour, dng_opcodes};
 mod claimed;
 mod embedded;
 mod endless;
+mod jxl_size;
 mod metadata;
 mod panasonic;
 mod preview;

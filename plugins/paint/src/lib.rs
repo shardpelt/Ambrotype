@@ -15,49 +15,41 @@ fn luma(c: [f32; 3]) -> f32 {
     0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 }
 
-/// Integral images of the red, green, blue and brightness planes (f32)
-/// and of brightness squared (f64, where the variance needs precision):
-/// each sums the rows above y and the columns left of x. Kept small, as a
-/// plugin has 64 MB.
+/// Integral images of the red, green, blue and brightness planes and of
+/// brightness squared: each sums the rows above y and the columns left of x.
+/// `f64`: in `f32` the sums of a big photo lose the small differences the
+/// patches are made of (a flat grey came out up to 0.6 off).
 struct Sums {
     w: usize,
-    planes: [Vec<f32>; 4],
-    squares: Vec<f64>,
+    planes: [Vec<f64>; 5],
 }
 
 impl Sums {
     fn new(px: &Pixels) -> Sums {
         let (w, h) = (px.width, px.height);
         let n = (w + 1) * (h + 1);
-        let mut planes: [Vec<f32>; 4] = std::array::from_fn(|_| vec![0.0; n]);
-        let mut squares = vec![0.0f64; n];
+        let mut planes: [Vec<f64>; 5] = std::array::from_fn(|_| vec![0.0; n]);
         for y in 0..h {
-            let mut row = [0.0f32; 4];
-            let mut row_sq = 0.0f64;
+            let mut row = [0.0f64; 5];
             for x in 0..w {
                 let c = px.get(x, y);
-                let l = luma(c);
-                for (k, v) in [c[0], c[1], c[2], l].into_iter().enumerate() {
+                let l = f64::from(luma(c));
+                let v = [c[0].into(), c[1].into(), c[2].into(), l, l * l];
+                for (k, v) in v.into_iter().enumerate() {
                     row[k] += v;
                     planes[k][(y + 1) * (w + 1) + x + 1] = planes[k][y * (w + 1) + x + 1] + row[k];
                 }
-                row_sq += f64::from(l) * f64::from(l);
-                squares[(y + 1) * (w + 1) + x + 1] = squares[y * (w + 1) + x + 1] + row_sq;
             }
         }
-        Sums { w, planes, squares }
+        Sums { w, planes }
     }
 
     /// Sum of plane `k` (4: brightness squared) over columns x0..x1 and
     /// rows y0..y1.
     fn sum(&self, k: usize, x0: usize, y0: usize, x1: usize, y1: usize) -> f64 {
         let i = |x: usize, y: usize| y * (self.w + 1) + x;
-        if k == 4 {
-            let s = &self.squares;
-            return s[i(x1, y1)] - s[i(x0, y1)] - s[i(x1, y0)] + s[i(x0, y0)];
-        }
         let s = &self.planes[k];
-        f64::from(s[i(x1, y1)] - s[i(x0, y1)] - s[i(x1, y0)] + s[i(x0, y0)])
+        s[i(x1, y1)] - s[i(x0, y1)] - s[i(x1, y0)] + s[i(x0, y0)]
     }
 }
 
@@ -214,6 +206,26 @@ amb_plugin_sdk::export_effect!(pixels: paint);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Z1-282: with `f32` sums a flat grey came out up to 0.6 off.
+    #[test]
+    fn a_big_flat_grey_stays_flat() {
+        let (w, h) = (6000, 4000);
+        let mut data = vec![0.9f32; w * h * 3];
+        let params = serde_json::json!({ "style": "Oil", "brush": 35, "strength": 100 });
+        let e = Effect::for_test(params, w as u32, h as u32);
+        paint(
+            &e,
+            &mut Pixels {
+                data: &mut data,
+                width: w,
+                height: h,
+            },
+        )
+        .unwrap();
+        let off = data.iter().map(|v| (v - 0.9).abs()).fold(0.0, f32::max);
+        assert!(off < 1e-3, "{off}");
+    }
 
     fn run(params: serde_json::Value, data: &mut [f32], w: usize, h: usize) {
         let e = Effect::for_test(params, w as u32, h as u32);

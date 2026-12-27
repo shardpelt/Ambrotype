@@ -6,22 +6,30 @@
 /// What a JPEG XL container starts with.
 const CONTAINER: &[u8] = b"\x00\x00\x00\x0cJXL \x0d\x0a\x87\x0a";
 
+/// What a JPEG XL codestream starts with.
+const CODESTREAM: &[u8] = &[0xFF, 0x0A];
+
 /// Enough of the codestream for the longest SizeHeader (and its signature).
 const HEADER_BYTES: usize = 16;
 
-/// How many boxes of a container are looked through for the codestream.
-const MAX_BOXES: usize = 64;
+/// Whether `bytes` is, by its own header, no larger than `width` × `height`. A
+/// JPEG XL part whose size can't be read isn't: the decoder might find one.
+/// What is no JPEG XL at all is left to the decoder, which refuses it.
+pub(super) fn fits(bytes: &[u8], width: u64, height: u64) -> bool {
+    let jxl = bytes.starts_with(CONTAINER) || bytes.starts_with(CODESTREAM);
+    !jxl || size(bytes).is_some_and(|(w, h)| w <= width && h <= height)
+}
 
 /// Width and height of `bytes`, a bare codestream or a container. `None` when
-/// there is no header to read: the decoder says what is wrong with it.
-pub(super) fn size(bytes: &[u8]) -> Option<(u64, u64)> {
+/// there is no header to read.
+fn size(bytes: &[u8]) -> Option<(u64, u64)> {
     let stream = if bytes.starts_with(CONTAINER) {
         codestream(&bytes[CONTAINER.len()..])
     } else {
         bytes[..bytes.len().min(HEADER_BYTES)].to_vec()
     };
     let mut bits = Bits {
-        bytes: stream.strip_prefix(&[0xFF, 0x0A])?,
+        bytes: stream.strip_prefix(CODESTREAM)?,
         at: 0,
     };
     let div8 = bits.take(1)? == 1;
@@ -48,13 +56,11 @@ pub(super) fn size(bytes: &[u8]) -> Option<(u64, u64)> {
 }
 
 /// The start of the codestream in a container's boxes: one `jxlc` box, or
-/// `jxlp` boxes (each after a 4-byte number) in order.
+/// `jxlp` boxes (each after a 4-byte number) in order. Each step moves on by a
+/// box, at least its header, so the search ends with the part.
 fn codestream(mut boxes: &[u8]) -> Vec<u8> {
     let mut stream = Vec::new();
-    for _ in 0..MAX_BOXES {
-        let (Some(size), Some(kind)) = (boxes.first_chunk::<4>(), boxes.get(4..8)) else {
-            break;
-        };
+    while let (Some(size), Some(kind)) = (boxes.first_chunk::<4>(), boxes.get(4..8)) {
         // 1: the size follows in 8 bytes. 0: to the end of the file.
         let (header, size) = match u32::from_be_bytes(*size) {
             0 => (8, boxes.len() as u64),
@@ -66,6 +72,7 @@ fn codestream(mut boxes: &[u8]) -> Vec<u8> {
         };
         let end = usize::try_from(size).map_or(boxes.len(), |s| s.min(boxes.len()));
         let Some(body) = boxes.get(header..end) else {
+            // Smaller than its own header.
             break;
         };
         let part = match kind {
@@ -120,7 +127,7 @@ pub(super) mod tests {
         out
     }
 
-    fn boxed(kind: &[u8], body: &[u8]) -> Vec<u8> {
+    pub(in super::super) fn boxed(kind: &[u8], body: &[u8]) -> Vec<u8> {
         let size = (body.len() as u32 + 8).to_be_bytes();
         [&size[..], kind, body].concat()
     }
@@ -158,6 +165,25 @@ pub(super) mod tests {
         ]
         .concat();
         assert_eq!(size(&split), Some((256, 256)));
+    }
+
+    #[test]
+    fn a_part_whose_size_cant_be_read_does_not_fit() {
+        let stream = header(&[(1, 1), (31, 5), (1, 3)]);
+        let empty = boxed(b"free", b"").repeat(70);
+        // However many boxes come first, the size is found.
+        let whole = [CONTAINER, &empty, &boxed(b"jxlc", &stream)].concat();
+        assert_eq!(size(&whole), Some((256, 256)));
+        assert!(fits(&whole, 256, 256));
+        assert!(!fits(&whole, 256, 255) && !fits(&whole, 255, 256));
+        // A container without a codestream, one behind a box smaller than its
+        // header, and a codestream cut short.
+        let short = [CONTAINER, &[0, 0, 0, 7], b"free", &boxed(b"jxlc", &stream)].concat();
+        for bytes in [&[CONTAINER, &empty].concat()[..], &short, b"\xff\x0a"] {
+            assert!(!fits(bytes, 1 << 40, 1 << 40), "{bytes:?}");
+        }
+        // No JPEG XL: the decoder's to refuse.
+        assert!(fits(b"\xff\xd8\xff", 1, 1) && fits(b"", 1, 1));
     }
 
     #[test]

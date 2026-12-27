@@ -401,6 +401,51 @@ fn brushed_spots_past_the_paint_budget_are_left_out() {
     assert!(notes.iter().any(|n| n.contains("left out")), "{notes:?}");
 }
 
+#[test]
+fn spots_past_twenty_photos_of_boxes_are_left_out() {
+    // Two small dabs in opposite corners: a box as large as the photo.
+    let wire = || {
+        let mut a = area("heal", 0.5, 0.5, 0.1, Some((0.2, 0.2)));
+        let stroke: BTreeMap<String, Value> = [
+            ("What".to_string(), text("Mask/Paint")),
+            ("Radius".to_string(), text("0.01")),
+            (
+                "Dabs".to_string(),
+                Value::Seq(vec![text("d 0 0"), text("d 1 1")]),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        if let Value::Struct(m) = &mut a {
+            m.insert("Masks".into(), Value::Seq(vec![Value::Struct(stroke)]));
+        }
+        a
+    };
+    // A round spot far larger than the photo counts as the photo, once.
+    let round = || area("clone", 0.5, 0.5, 9.0, Some((0.6, 0.5)));
+    let small = || area("heal", 0.5, 0.5, 0.01, Some((0.6, 0.5)));
+    let mut areas = vec![small()];
+    for _ in 0..15 {
+        areas.extend([wire(), round()]);
+    }
+    areas.push(small());
+    let mut s = settings(areas);
+    s.insert(
+        LEGACY_TAG.to_string(),
+        Value::Seq(vec![text(
+            "centerX = 0.3, centerY = 0.5, radius = 2, sourceState = sourceSetExplicitly, sourceX = 0.4, sourceY = 0.5, spotType = heal",
+        )]),
+    );
+    let (spots, notes) = Spots::from_settings(&s);
+    // 19 whole photos beside the first small spot, and the last small one.
+    assert_eq!(spots.spots.len(), 21);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].contains("left out"), "{notes:?}");
+    // Twenty fit.
+    let (spots, notes) = Spots::from_settings(&settings((0..20).map(|_| wire()).collect()));
+    assert_eq!((spots.spots.len(), notes.len()), (20, 0), "{notes:?}");
+}
+
 /// A brush stroke of `n` dabs from one point to another (fractions).
 fn stroke(from: (f64, f64), to: (f64, f64), radius: f64, erase: bool) -> brush::Stroke {
     let n = 12;

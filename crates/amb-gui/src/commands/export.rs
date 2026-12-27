@@ -137,6 +137,13 @@ pub(crate) struct Exported {
     pub(crate) not_rendered: Vec<String>,
 }
 
+/// A file written, and the effects that failed, so it lacks them.
+#[derive(Serialize)]
+pub(crate) struct Saved {
+    pub(crate) path: String,
+    pub(crate) not_rendered: Vec<String>,
+}
+
 /// "Share before/after…": a page with the photo before and after its edit
 /// and a bar to drag (`Session::compare_page`), saved where the user picks;
 /// `None` when they cancel.
@@ -145,7 +152,7 @@ pub(crate) async fn share_compare(
     app: tauri::AppHandle,
     dir: Option<String>,
     state: tauri::State<'_, AppState>,
-) -> Res<Option<String>> {
+) -> Res<Option<Saved>> {
     let stem = {
         let guard = state.session();
         let s = guard.as_ref().ok_or("open a photo first")?;
@@ -180,8 +187,11 @@ pub(crate) async fn share_compare(
         let mut guard = locked(&slot);
         let s = guard.as_mut().ok_or("no photo open")?;
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        s.compare_page(&out, 2048, lens)?;
-        Ok(Some(out.display().to_string()))
+        let not_rendered = s.compare_page(&out, 2048, lens)?;
+        Ok(Some(Saved {
+            path: out.display().to_string(),
+            not_rendered,
+        }))
     })
     .await?
 }
@@ -558,11 +568,11 @@ pub(crate) fn after_export(
 pub(crate) async fn edit_in(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
-) -> Res<String> {
+) -> Res<Saved> {
     let settings = state.prefs(|p| p.edit_in.clone())?;
     let slot = state.session.clone();
     let lens = state.lens.clone();
-    let path = tauri::async_runtime::spawn_blocking(move || -> Res<PathBuf> {
+    let (path, not_rendered) = tauri::async_runtime::spawn_blocking(move || -> Res<_> {
         use amb_export::{BitDepth, ExportSettings, Format, MetadataPolicy};
         let mut s = ExportSettings::new(Format::Tiff);
         s.bit_depth = BitDepth::from_bits(settings.bits);
@@ -575,21 +585,24 @@ pub(crate) async fn edit_in(
         s.tags = amb_ops::render::tags(i);
         let out = session::edit_copy_path(&session.path);
         let lens = lens.get().unwrap_or_else(|| empty_lens());
-        session.export(&out, &s, lens)?;
+        let not_rendered = session.export(&out, &s, lens)?.not_rendered;
         if settings.stack {
             // The original's info is the session's: a new stack is saved through it.
             if let Some(info) = amb_library::info::stack_with(&session.info, &out)? {
                 session.set_info(&info)?;
             }
         }
-        Ok(out)
+        Ok((out, not_rendered))
     })
     .await??;
     let with = state.prefs(|p| p.edit_in.app.clone()).ok().flatten();
     app.opener()
         .open_path(path.display().to_string(), with)
         .map_err(|e| format!("wrote {}, but couldn't open it: {e}", path.display()))?;
-    Ok(path.display().to_string())
+    Ok(Saved {
+        path: path.display().to_string(),
+        not_rendered,
+    })
 }
 
 #[cfg(test)]

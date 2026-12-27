@@ -12,15 +12,22 @@ use rayon::prelude::*;
 /// A photo developed small with its own edit (crop included; no lens or
 /// camera profiles, which a contact sheet doesn't need), upright.
 pub fn small(photo: &Path, long_edge: usize) -> Result<amb_engine::buffer::Image, String> {
+    Ok(small_said(photo, long_edge)?.0)
+}
+
+/// [`small`], and the effects that failed, so the picture lacks them.
+fn small_said(
+    photo: &Path,
+    long_edge: usize,
+) -> Result<(amb_engine::buffer::Image, Vec<String>), String> {
     let source = amb_engine::source_path(photo);
     let img = amb_engine::raw::load(&source).map_err(|e| format!("{}: {e}", source.display()))?;
     let img = amb_engine::raw::downscale(&img, long_edge);
     let develop = amb_engine::matching::develop_plain(&crate::look::photo_settings(photo)?);
     let developed = amb_engine::pipeline::render(&img, &develop);
-    Ok(amb_export::geometry::orient(
-        &developed,
-        img.metadata.orientation,
-    ))
+    let lacks = amb_engine::plugin_effects::failures_of(photo, &develop.effects);
+    let upright = amb_export::geometry::orient(&developed, img.metadata.orientation);
+    Ok((upright, lacks))
 }
 
 /// A preview of `photo` about `edge` pixels on its long side, upright, in
@@ -34,14 +41,15 @@ pub fn preview(photo: &Path, edge: u32) -> Option<image::RgbImage> {
     {
         return Some(img);
     }
-    developed_rgb(photo, edge as usize).ok()
+    developed_rgb(photo, edge as usize).ok().map(|d| d.0)
 }
 
 /// `photo` developed with its edit about `edge` pixels on its long side
-/// ([`small`]), upright, as 8-bit sRGB.
-pub fn developed_rgb(photo: &Path, edge: usize) -> Result<image::RgbImage, String> {
-    srgb8(&small(photo, edge)?)
-        .ok_or_else(|| format!("{}: could not be developed", photo.display()))
+/// ([`small`]), upright, as 8-bit sRGB, and the effects that failed.
+pub fn developed_rgb(photo: &Path, edge: usize) -> Result<(image::RgbImage, Vec<String>), String> {
+    let (img, lacks) = small_said(photo, edge)?;
+    let rgb = srgb8(&img).ok_or_else(|| format!("{}: could not be developed", photo.display()))?;
+    Ok((rgb, lacks))
 }
 
 /// A working-space image as 8-bit sRGB.
@@ -62,6 +70,8 @@ pub struct Written {
     pub pages: Vec<PathBuf>,
     /// Photos that could not be developed: their frame is left empty.
     pub failed: Vec<(PathBuf, String)>,
+    /// A line per photo and effect that failed, so the sheet lacks it.
+    pub not_rendered: Vec<String>,
 }
 
 fn is_pdf(out: &Path) -> bool {
@@ -106,7 +116,10 @@ pub fn write(
     let mut written = Written::default();
     let mut pdf_pages = Vec::new();
     for (p, chunk) in photos.chunks(per).enumerate() {
-        let developed: Vec<_> = chunk.par_iter().map(|path| small(path, edge)).collect();
+        let developed: Vec<_> = chunk
+            .par_iter()
+            .map(|path| small_said(path, edge))
+            .collect();
         let mut page = sheet.page(p + 1, pages, chunk.len());
         for (i, (path, img)) in chunk.iter().zip(developed).enumerate() {
             let label = path
@@ -114,7 +127,10 @@ pub fn write(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             match img {
-                Ok(img) => page.place(i, &img, &label, p * per + i + 1),
+                Ok((img, lacks)) => {
+                    page.place(i, &img, &label, p * per + i + 1);
+                    written.not_rendered.extend(lacks);
+                }
                 Err(e) => written.failed.push((path.clone(), e)),
             }
         }

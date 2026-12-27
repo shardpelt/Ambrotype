@@ -85,10 +85,11 @@ async function exportCollage() {
   try {
     const cells = tpl.cells.map((_, i) => ({ path: collage.cells[i]?.path ?? null, placement: collage.cells[i]?.placement ?? defaultPlacement() }));
     const r = await invoke("export_collage", { template: tpl, cells, path, options });
-    toast(t("Exported the collage, {w}×{h}, {mb} MB", { w: r.width, h: r.height, mb: (r.bytes / 1e6).toFixed(1) }));
     status(t("Exported {path}", { path: r.path }));
     // The collage file next to the image, to reopen and edit it later.
     if ($("col-with-project").checked) await saveProject(false, path.replace(/\.[^.\\/]+$/, "") + ".ambcollage");
+    // After the save, whose message would cover what the collage lacks.
+    toast(t("Exported the collage, {w}×{h}, {mb} MB", { w: r.width, h: r.height, mb: (r.bytes / 1e6).toFixed(1) }) + notRendered(r.not_rendered), r.not_rendered.length > 0);
   } catch (e) {
     showError(e);
   } finally {
@@ -148,7 +149,7 @@ async function exportPages(photos) {
     // The pages' folder: next time's start.
     if (written?.length) store.setText("amb.exportDir", dirOf(written[0]));
     if (written) {
-      toast(t("Wrote {n} pages", { n: written.length }));
+      toast(t("Wrote {n} pages", { n: written.length }) + notRendered(batch.not_rendered), batch.not_rendered.length > 0);
       status(t("Wrote {n} collage pages to {dir}", { n: written.length, dir: dirOf(written[0] ?? "") }));
     }
   } catch (e) {

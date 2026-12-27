@@ -9,7 +9,8 @@
 //! camera profiles) from a copy of the raw at about the video's size, on the
 //! GPU when there is one.
 
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use amb_engine::buffer::Image;
@@ -63,6 +64,8 @@ pub struct Replay {
     pub width: usize,
     pub height: usize,
     pub bytes: u64,
+    /// A line per effect that failed, so the frames lack it.
+    pub not_rendered: Vec<String>,
 }
 
 /// Seconds the photo shows as it was, and as it ends.
@@ -196,9 +199,12 @@ pub fn replay(
         amb_engine::raw::downscale(&full, (o.long_edge.max(64) as f64 * crop.max(1.0)) as usize);
     drop(full);
     let orientation = img.metadata.orientation;
+    let not_rendered = RefCell::new(BTreeSet::new());
     let develop = |s: &BTreeMap<String, Value>| -> Image {
         let d = matching::develop_plain(s);
         let (out, _) = amb_gpu::full::render(gpu, &img, &d);
+        let lacks = amb_engine::plugin_effects::failures_of(photo, &d.effects);
+        not_rendered.borrow_mut().extend(lacks);
         amb_export::geometry::orient(&out, orientation)
     };
     // The video's size: the result's shape, `long_edge` on its long side,
@@ -257,6 +263,7 @@ pub fn replay(
         width: w,
         height: h,
         bytes,
+        not_rendered: not_rendered.take().into_iter().collect(),
     })
 }
 

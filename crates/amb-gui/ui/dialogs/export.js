@@ -49,10 +49,10 @@ async function shareCompareFlow() {
   status(t("Making the before/after page…"));
   $("busy").hidden = false;
   try {
-    const path = await invoke("share_compare", { dir: lastExportDir() });
-    if (path) {
-      rememberExportDir(path);
-      toast(t("Saved the before/after page: {path}", { path }));
+    const r = await invoke("share_compare", { dir: lastExportDir() });
+    if (r) {
+      rememberExportDir(r.path);
+      toast(t("Saved the before/after page: {path}", { path: r.path }) + notRendered(r.not_rendered), r.not_rendered.length > 0);
     }
   } catch (e) {
     showError(e);
@@ -77,7 +77,7 @@ async function replayFlow() {
     const r = await invoke("export_replay", { dir: lastExportDir() });
     if (r) {
       rememberExportDir(r.path);
-      toast(t("Saved the Edit Replay ({steps} steps, {seconds} s): {path}", { steps: r.steps, seconds: r.seconds.toFixed(1), path: r.path }));
+      toast(t("Saved the Edit Replay ({steps} steps, {seconds} s): {path}", { steps: r.steps, seconds: r.seconds.toFixed(1), path: r.path }) + notRendered(r.not_rendered), r.not_rendered.length > 0);
     }
   } catch (e) {
     showError(e);
@@ -371,9 +371,9 @@ async function editInFlow() {
   $("busy").hidden = false;
   status(t("Writing the TIFF for the other app…"));
   try {
-    const path = await invoke("edit_in");
-    status(t("Opened {name} in the other app", { name: fileName(path) }));
-    toast(t("Wrote {name} next to the photo and opened it. Save it there; it shows in the folder.", { name: fileName(path) }));
+    const r = await invoke("edit_in");
+    status(t("Opened {name} in the other app", { name: fileName(r.path) }));
+    toast(t("Wrote {name} next to the photo and opened it. Save it there; it shows in the folder.", { name: fileName(r.path) }) + notRendered(r.not_rendered), r.not_rendered.length > 0);
   } catch (e) {
     showError(e);
   } finally {

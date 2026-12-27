@@ -30,9 +30,12 @@ pub(crate) fn share(
     settings.resize = amb_export::Resize::LongEdge(long_edge);
     settings.metadata = amb_export::MetadataPolicy::None;
     let mut jpegs = Vec::new();
+    let mut not_rendered = std::collections::BTreeSet::new();
     for (name, s) in [("before", &before), ("after", &after)] {
         let (develop, _, _) = develop_from(&mut img, s, None, None, options)?;
         let developed = amb_engine::pipeline::render(&img, &develop);
+        let lacks = amb_engine::plugin_effects::failures_of(photo, &develop.effects);
+        not_rendered.extend(lacks);
         let file = tmp.join(format!("{name}.jpg"));
         let report = amb_export::export(&developed, &img.metadata, &settings, &file)
             .map_err(|e| e.to_string())?;
@@ -48,8 +51,9 @@ pub(crate) fn share(
     amb_presets::files::write_atomic(out, html.as_bytes())
         .map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(format!(
-        "wrote {} ({w}x{h}, {:.1} MB)",
+        "wrote {} ({w}x{h}, {:.1} MB){}",
         out.display(),
-        html.len() as f64 / 1e6
+        html.len() as f64 / 1e6,
+        crate::render::lacking(&Vec::from_iter(not_rendered))
     ))
 }

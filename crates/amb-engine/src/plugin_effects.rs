@@ -257,6 +257,16 @@ pub fn failures(effects: &[ActiveEffect]) -> Vec<String> {
         .collect()
 }
 
+/// [`failures`] with the photo's file name in front, for the report of a way
+/// out over photos.
+pub fn failures_of(photo: &std::path::Path, effects: &[ActiveEffect]) -> Vec<String> {
+    let name = photo.file_name().unwrap_or(photo.as_os_str()).to_string_lossy();
+    failures(effects)
+        .into_iter()
+        .map(|why| format!("{name}: {why}"))
+        .collect()
+}
+
 /// Apply the effects of one render, or of one tile of it, in order. They share
 /// one allowance ([`PixelFn`]).
 pub(crate) fn apply_all(out: &mut Image, effects: &[ActiveEffect], tile: &Tile) {

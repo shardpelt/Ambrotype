@@ -373,3 +373,107 @@ fn an_effect_that_fails_is_said_by_every_export() {
     }
     said(&work.amb(&["render", "photos", "--out-dir", "out2"]));
 }
+
+/// A plugin of the user's that fails at any size: the built-in Glitch under
+/// another id, with a style in its list that its code doesn't know. A small
+/// photo with it in its edit is written as `photos/lacks.dng`.
+fn failing_effect(work: &Work) {
+    let (json, _, wasm) = (amb_plugin::BUILTIN.iter())
+        .find(|b| b.1 == "glitch")
+        .unwrap();
+    // Where `Work::amb` keeps the settings: macOS has them under HOME.
+    let settings = if cfg!(target_os = "macos") {
+        work.dir.clone()
+    } else {
+        work.dir.join("config")
+    };
+    let plugin = launch::editor_dir(&settings).join("plugins/mine");
+    std::fs::create_dir_all(&plugin).unwrap();
+    let json = json
+        .replace("\"id\": \"glitch\"", "\"id\": \"mine\"")
+        .replace("\"options\": [\"Pixel sort\",", "\"options\": [\"Broken\",")
+        .replace("\"default\": \"Pixel sort\"", "\"default\": \"Broken\"")
+        .replace("\"style\": \"Pixel sort\",", "\"style\": \"Broken\",");
+    std::fs::write(plugin.join("plugin.json"), json).unwrap();
+    std::fs::write(plugin.join("plugin.wasm"), wasm).unwrap();
+    let effects = amb_presets::Value::Text(r#"[{"plugin":"mine"}]"#.into());
+    let settings = std::collections::BTreeMap::from([("amb:Effects".to_string(), effects)]);
+    let xmp = amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag);
+    let opts = amb_testkit::dng::DngOptions {
+        xmp: Some(&xmp),
+        ..Default::default()
+    };
+    let img = amb_testkit::dng::LinearImage::new(96, 64);
+    std::fs::create_dir_all(work.dir.join("photos")).unwrap();
+    amb_testkit::dng::write(&work.dir.join("photos/lacks.dng"), &img, &opts).unwrap();
+}
+
+/// The line every way out says for [`failing_effect`].
+const LACKS: &str = "lacks.dng: amb:Effects mine (";
+
+/// Z1-279: the collage, one page or several, says the effect it lacks.
+#[test]
+fn a_collage_says_an_effect_that_failed() {
+    let work = Work::new("lacks-collage");
+    failing_effect(&work);
+    let args = ["collage", "1", "photos/lacks.dng", "--out", "c.jpg"];
+    let out = work.amb(&args);
+    assert!(out.contains(&format!("not rendered: {LACKS}")), "{out}");
+    let json = work.amb(&[&args[..], &["--json"]].concat());
+    assert!(json.contains(LACKS), "{json}");
+}
+
+/// Z1-279: the contact sheet.
+#[test]
+fn a_contact_sheet_says_an_effect_that_failed() {
+    let work = Work::new("lacks-contact");
+    failing_effect(&work);
+    let args = ["contact", "photos/lacks.dng", "--out", "s.jpg"];
+    let out = work.amb(&args);
+    assert!(out.contains(&format!("not rendered: {LACKS}")), "{out}");
+    let json = work.amb(&[&args[..], &["--json"]].concat());
+    let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let line = json["not_rendered"][0].as_str().unwrap_or("nothing");
+    assert!(line.starts_with(LACKS), "{line}");
+}
+
+/// Z1-279: print.
+#[test]
+fn print_says_an_effect_that_failed() {
+    let work = Work::new("lacks-print");
+    failing_effect(&work);
+    let args = ["print", "photos/lacks.dng", "--out", "p.pdf", "--dpi", "72"];
+    let out = work.amb(&args);
+    assert!(out.contains(&format!("not rendered: {LACKS}")), "{out}");
+    let json = work.amb(&[&args[..], &["--json"]].concat());
+    assert!(json.contains(LACKS), "{json}");
+}
+
+/// Z1-279: the before/after page.
+#[test]
+fn share_says_an_effect_that_failed() {
+    let work = Work::new("lacks-share");
+    failing_effect(&work);
+    let out = work.amb(&["share", "photos/lacks.dng", "--out", "p.html"]);
+    assert!(out.contains(&format!("not rendered: {LACKS}")), "{out}");
+}
+
+/// Z1-279: the Edit Replay.
+#[test]
+fn a_replay_says_an_effect_that_failed() {
+    let work = Work::new("lacks-replay");
+    failing_effect(&work);
+    // A History to replay, on a sidecar that has the effect.
+    let effects = amb_presets::Value::Text(r#"[{"plugin":"mine"}]"#.into());
+    let settings = std::collections::BTreeMap::from([("amb:Effects".to_string(), effects)]);
+    let xmp = amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag);
+    std::fs::write(work.dir.join("photos/lacks.xmp"), xmp).unwrap();
+    let edit = r#"[{"cmd":"set_param","name":"Exposure2012","value":0.5}]"#;
+    std::fs::write(work.dir.join("edit.json"), edit).unwrap();
+    work.amb(&["edit", "photos/lacks.xmp", "--commands", "edit.json"]);
+    let args = ["replay", "photos/lacks.dng", "--out", "r.mp4", "--long-edge", "240"];
+    let out = work.amb(&args);
+    assert!(out.contains(&format!("not rendered: {LACKS}")), "{out}");
+    let json = work.amb(&[&args[..], &["--json"]].concat());
+    assert!(json.contains(LACKS), "{json}");
+}

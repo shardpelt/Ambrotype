@@ -617,6 +617,12 @@ fn an_effect_that_fails_is_said() {
     let out = path.with_extension("fails.png");
     let settings = amb_export::ExportSettings::new(amb_export::Format::Png);
     assert_eq!(s.export(&out, &settings, &lens).unwrap().not_rendered, said);
+    // The before/after page lacks it too (Z1-279).
+    let page = path.with_extension("fails.html");
+    let lines = s.compare_page(&page, 256, &lens).unwrap();
+    let name = path.file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(lines, [format!("{name}: {}", said[0])]);
+    let _ = std::fs::remove_file(&page);
     // Before the edit there is no effect.
     assert!(
         s.preview(400, &none, true, false, &lens)

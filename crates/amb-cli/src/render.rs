@@ -87,6 +87,16 @@ pub(crate) fn edit_or_preset(
 }
 
 /// `amb_ops::output::refuse_own_files` for one photo.
+/// The end of a summary line for effects that failed, as the batch export says
+/// them; empty without one.
+pub(crate) fn lacking(not_rendered: &[String]) -> String {
+    if not_rendered.is_empty() {
+        String::new()
+    } else {
+        format!(", not rendered: {}", not_rendered.join("; "))
+    }
+}
+
 pub(crate) fn refuse_own_files(photo: &Path, out: &Path) -> Result<(), String> {
     amb_ops::output::refuse_own_files(&[photo], out)
 }

@@ -482,22 +482,29 @@ impl Session {
 
     /// The photo developed with its current settings, full size and upright
     /// (working space), e.g. for a collage cell; on the GPU when there is one.
-    pub fn render_upright(&mut self, lens: &LensSources) -> amb_engine::buffer::Image {
+    /// With it, a line per effect that failed.
+    pub fn render_upright(
+        &mut self,
+        lens: &LensSources,
+    ) -> (amb_engine::buffer::Image, Vec<String>) {
         let current = self.state.settings().clone();
         let develop = self.develop(&current, lens);
         let (developed, _) = amb_gpu::full::render(amb_gpu::full::shared(), &self.full, &develop);
-        amb_export::geometry::orient(&developed, self.full.metadata.orientation)
+        let upright = amb_export::geometry::orient(&developed, self.full.metadata.orientation);
+        let lacks = amb_engine::plugin_effects::failures_of(&self.path, &develop.effects);
+        (upright, lacks)
     }
 
     /// A before/after page (`amb_export::compare`): the photo before its
     /// edits (framed as the edit is) and after, `long_edge` pixels on the
-    /// long side, in one HTML file at `out`.
+    /// long side, in one HTML file at `out`. Returns a line per effect that
+    /// failed, so the page lacks it.
     pub fn compare_page(
         &mut self,
         out: &Path,
         long_edge: usize,
         lens: &LensSources,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<String>, String> {
         amb_ops::output::refuse_own_files(&[&self.path], out)?;
         let after = self.state.settings().clone();
         let before = amb_protocol::catalog::Catalog::builtin().framing(&after);
@@ -509,9 +516,12 @@ impl Session {
         settings.resize = amb_export::Resize::LongEdge(long_edge as u32);
         settings.metadata = amb_export::MetadataPolicy::None;
         let mut jpegs = Vec::new();
+        let mut not_rendered = std::collections::BTreeSet::new();
         for (name, s) in [("before", &before), ("after", &after)] {
             let develop = self.develop(s, lens);
             let developed = pipeline::render(&src, &develop);
+            let lacks = amb_engine::plugin_effects::failures_of(&self.path, &develop.effects);
+            not_rendered.extend(lacks);
             let file = tmp.join(format!("{name}.jpg"));
             let report = amb_export::export(&developed, &self.full.metadata, &settings, &file)
                 .map_err(|e| e.to_string())?;
@@ -526,7 +536,8 @@ impl Session {
             .unwrap_or_else(|| "Photo".into());
         let html = amb_export::compare::page(&title, &jpegs[0].0, &jpegs[1].0, w, h);
         amb_presets::files::write_atomic(out, html.as_bytes())
-            .map_err(|e| format!("{}: {e}", out.display()))
+            .map_err(|e| format!("{}: {e}", out.display()))?;
+        Ok(not_rendered.into_iter().collect())
     }
 }
 

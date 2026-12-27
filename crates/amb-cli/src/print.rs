@@ -54,10 +54,11 @@ pub(crate) fn print(
         return print_json(&serde_json::to_value(&report).map_err(|e| e.to_string())?);
     }
     println!(
-        "wrote {} ({} photo(s), {} page(s))",
+        "wrote {} ({} photo(s), {} page(s)){}",
         report.out.display(),
         report.photos,
-        report.pages
+        report.pages,
+        crate::render::lacking(&report.not_rendered)
     );
     Ok(())
 }

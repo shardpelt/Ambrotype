@@ -251,6 +251,8 @@ pub(crate) struct BatchPhoto {
 pub(crate) struct CollagePages {
     pub(crate) written: Vec<String>,
     pub(crate) errors: Vec<String>,
+    /// The effects that failed, so a page lacks them.
+    pub(crate) not_rendered: Vec<String>,
 }
 
 /// Many photos into pages of the same layout: DIR/<name>-001.<ext>, ...
@@ -313,6 +315,7 @@ pub(crate) async fn export_collage_batch(
                 .map(|p| p.display().to_string())
                 .collect(),
             errors: written.errors,
+            not_rendered: written.not_rendered,
         }))
     })
     .await?

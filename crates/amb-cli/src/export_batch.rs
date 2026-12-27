@@ -116,9 +116,7 @@ fn summary(r: &export_batch::Report) -> String {
             .collect();
         text += &format!(", {} failed: {}", r.failed.len(), list.join("; "));
     }
-    if !r.not_rendered.is_empty() {
-        text += &format!(", not rendered: {}", r.not_rendered.join("; "));
-    }
+    text += &crate::render::lacking(&r.not_rendered);
     if !r.warnings.is_empty() {
         text += &format!(", warnings: {}", r.warnings.join("; "));
     }

@@ -489,12 +489,13 @@ fn main() -> ExitCode {
                     );
                 } else {
                     println!(
-                        "wrote {out} ({} steps, {:.1} s, {}x{}, {:.1} MB)",
+                        "wrote {out} ({} steps, {:.1} s, {}x{}, {:.1} MB){}",
                         r.steps,
                         r.seconds,
                         r.width,
                         r.height,
-                        r.bytes as f64 / 1e6
+                        r.bytes as f64 / 1e6,
+                        render::lacking(&r.not_rendered)
                     );
                 }
                 Ok(())

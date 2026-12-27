@@ -274,23 +274,27 @@ pub fn render(
     let mut canvas = Canvas::new(template).map_err(|e| e.to_string())?;
     let total = cells.iter().filter(|c| c.path.is_some()).count();
     let mut done = 0;
+    let mut not_rendered = std::collections::BTreeSet::new();
     for (i, cell) in cells.iter().enumerate().take(template.cells.len()) {
         let Some(path) = &cell.path else { continue };
         let mut s = crate::session::Session::open(Path::new(path))?;
-        let photo = s.render_upright(lens);
+        let (photo, lacks) = s.render_upright(lens);
+        not_rendered.extend(lacks);
         canvas
             .place(i, &photo, &cell.placement)
             .map_err(|e| e.to_string())?;
         done += 1;
         progress(done, total);
     }
-    amb_export::export(
+    let mut report = amb_export::export(
         &canvas.image,
         &Default::default(),
         &page_settings(settings),
         out,
     )
-    .map_err(|e| format!("{}: {e}", out.display()))
+    .map_err(|e| format!("{}: {e}", out.display()))?;
+    report.not_rendered = not_rendered.into_iter().collect();
+    Ok(report)
 }
 
 /// What `render_batch` made: the pages written, and a line for each page that
@@ -299,6 +303,8 @@ pub fn render(
 pub struct BatchPages {
     pub written: Vec<std::path::PathBuf>,
     pub errors: Vec<String>,
+    /// A line per photo and effect that failed, so a page lacks it.
+    pub not_rendered: Vec<String>,
 }
 
 /// Many photos as pages of one layout: `dir/<layout name>-001.<ext>`, ...
@@ -326,7 +332,7 @@ pub fn render_batch(
     let stem = stem.trim_matches('-');
     let stem = if stem.is_empty() { "collage" } else { stem };
     let export = page_settings(settings);
-    let develop = |path: &str| -> Result<amb_engine::buffer::Image, String> {
+    let develop = |path: &str| -> Result<(amb_engine::buffer::Image, Vec<String>), String> {
         Ok(crate::session::Session::open(Path::new(path))?.render_upright(lens))
     };
     let report = amb_ops::collage::run(
@@ -344,7 +350,10 @@ pub fn render_batch(
         },
         progress,
     )?;
+    let lacks = report.pages.iter().flat_map(|p| p.not_rendered.clone());
+    let not_rendered = std::collections::BTreeSet::from_iter(lacks);
     Ok(BatchPages {
+        not_rendered: not_rendered.into_iter().collect(),
         written: report.pages.into_iter().map(|p| p.file).collect(),
         errors: report.errors,
     })
@@ -353,6 +362,52 @@ pub fn render_batch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Z1-279: the collage lacks an effect that failed, so both exports say it.
+    #[test]
+    fn a_collage_says_an_effect_that_failed() {
+        use amb_engine::plugin_effects::{Resolved, set_resolver};
+        // The same resolver as `session/tests.rs`: it is one for the process.
+        set_resolver(std::sync::Arc::new(|_| {
+            Ok(Resolved::Pixels(std::sync::Arc::new(|_, _, _, _, _| {
+                Err("no luck".into())
+            })))
+        }));
+        let dir = std::env::temp_dir().join(format!("amb-collage-lacks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let effects = amb_presets::Value::Text(r#"[{"plugin":"fails"}]"#.into());
+        let settings = std::collections::BTreeMap::from([("amb:Effects".to_string(), effects)]);
+        let xmp = amb_presets::xmp_writer::write_packet(&settings, amb_presets::is_signed_tag);
+        let photo = dir.join("lacks.dng");
+        amb_testkit::dng::write(
+            &photo,
+            &amb_testkit::patterns::generate("ramp").unwrap(),
+            &amb_testkit::dng::DngOptions {
+                xmp: Some(&xmp),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let path = photo.display().to_string();
+        let mut t = builtin()[0].template.clone();
+        t.width = 200;
+        t.height = 100;
+        let png = amb_export::ExportSettings::new(amb_export::Format::Png);
+        let lens = crate::LensSources::default();
+        let said = ["lacks.dng: amb:Effects fails (no luck)".to_string()];
+        let cell = CellPhoto {
+            path: Some(path.clone()),
+            placement: Default::default(),
+        };
+        let cells = [cell.clone(), cell];
+        let out = dir.join("one.png");
+        let one = render(&t, &cells, &out, &png, &lens, &mut |_, _| {}).unwrap();
+        assert_eq!(one.not_rendered, said);
+        let photos = vec![(path.clone(), 1.5), (path, 1.5)];
+        let many = render_batch(&t, &photos, None, &dir, &png, &lens, &|_, _| {}).unwrap();
+        assert_eq!(many.not_rendered, said);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn builtins_are_valid() {

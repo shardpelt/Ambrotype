@@ -15,12 +15,14 @@ fn smoothstep(t: f32) -> f32 {
 /// One box blur of `data` (w × h, RGB) with radius `radius(y)` for row y.
 fn box_blur(data: &mut [f32], w: usize, h: usize, radius: &dyn Fn(usize) -> usize) {
     let stride = w + 1;
-    let mut sums: [Vec<f32>; 3] = std::array::from_fn(|_| vec![0.0; stride * (h + 1)]);
+    // `f64`: in `f32` the sums of a big photo lose the small differences the
+    // blur is made of, which shows as noise and a colour cast.
+    let mut sums: [Vec<f64>; 3] = std::array::from_fn(|_| vec![0.0; stride * (h + 1)]);
     for y in 0..h {
-        let mut row = [0.0f32; 3];
+        let mut row = [0.0f64; 3];
         for x in 0..w {
             for (k, plane) in sums.iter_mut().enumerate() {
-                row[k] += data[(y * w + x) * 3 + k];
+                row[k] += f64::from(data[(y * w + x) * 3 + k]);
                 plane[(y + 1) * stride + x + 1] = plane[y * stride + x + 1] + row[k];
             }
         }
@@ -33,11 +35,11 @@ fn box_blur(data: &mut [f32], w: usize, h: usize, radius: &dyn Fn(usize) -> usiz
         let (y0, y1) = (y.saturating_sub(r), (y + r + 1).min(h));
         for x in 0..w {
             let (x0, x1) = (x.saturating_sub(r), (x + r + 1).min(w));
-            let n = ((x1 - x0) * (y1 - y0)) as f32;
+            let n = ((x1 - x0) * (y1 - y0)) as f64;
             for (k, s) in sums.iter().enumerate() {
                 let v = s[y1 * stride + x1] - s[y0 * stride + x1] - s[y1 * stride + x0]
                     + s[y0 * stride + x0];
-                data[(y * w + x) * 3 + k] = v / n;
+                data[(y * w + x) * 3 + k] = (v / n) as f32;
             }
         }
     }
@@ -95,6 +97,25 @@ mod tests {
         assert_eq!(widest(1.0, 12000.0), CAP_PX);
         // Below the cap the blur is its share of the photo, as before.
         assert!((widest(0.5, 6000.0) - 0.006 * 6000.0).abs() < 1e-3);
+    }
+
+    /// Z1-282: with `f32` sums a flat grey came out up to 0.1 off.
+    #[test]
+    fn a_big_flat_grey_stays_flat() {
+        let (w, h) = (6000, 4000);
+        let mut data = vec![0.9f32; w * h * 3];
+        let e = Effect::for_test(serde_json::json!({ "blur": 100 }), w as u32, h as u32);
+        tilt(
+            &e,
+            &mut Pixels {
+                data: &mut data,
+                width: w,
+                height: h,
+            },
+        )
+        .unwrap();
+        let off = data.iter().map(|v| (v - 0.9).abs()).fold(0.0, f32::max);
+        assert!(off < 1e-3, "{off}");
     }
 
     #[test]

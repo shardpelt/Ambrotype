@@ -75,6 +75,8 @@ pub struct Report {
     pub out: PathBuf,
     /// Photos left out (their cell is empty), with why.
     pub failed: Vec<(PathBuf, String)>,
+    /// A line per photo and effect that failed, so its picture lacks it.
+    pub not_rendered: Vec<String>,
 }
 
 /// A cell on the page, in millimetres from the paper's top-left.
@@ -151,7 +153,7 @@ fn pixels(mm: f64, dpi: u32) -> u32 {
 
 /// One photo developed for a box of `inner` mm, as the embedded picture
 /// and where it goes (millimetres from the paper's top-left).
-fn render(path: &Path, cell: Rect, o: &Options) -> Result<(PdfImage, Rect), String> {
+fn render(path: &Path, cell: Rect, o: &Options) -> Result<(PdfImage, Rect, Vec<String>), String> {
     let band = if o.captions {
         CAPTION_BAND_PT / PT_PER_MM
     } else {
@@ -177,7 +179,7 @@ fn render(path: &Path, cell: Rect, o: &Options) -> Result<(PdfImage, Rect), Stri
             format!("{name}: {e}")
         }
     };
-    let rgb = amb_library::contact::developed_rgb(path, edge).map_err(named)?;
+    let (rgb, lacks) = amb_library::contact::developed_rgb(path, edge).map_err(named)?;
     let at = placement(rgb.dimensions(), inner, o.fill, o.rotate);
     let rgb = if at.turn {
         imageops::rotate90(&rgb)
@@ -203,7 +205,8 @@ fn render(path: &Path, cell: Rect, o: &Options) -> Result<(PdfImage, Rect), Stri
         at.size.1,
     ];
     let pt = at_mm.map(|v| v * PT_PER_MM);
-    Ok((PdfImage::from_rgb(&rgb, QUALITY, pt).map_err(named)?, at_mm))
+    let image = PdfImage::from_rgb(&rgb, QUALITY, pt).map_err(named)?;
+    Ok((image, at_mm, lacks))
 }
 
 /// A caption cut to about `width_pt` points.
@@ -264,6 +267,7 @@ pub fn run(o: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Repo
     let done = AtomicUsize::new(0);
     let mut pages = Vec::new();
     let mut failed = Vec::new();
+    let mut not_rendered = Vec::new();
     progress(0, total);
     for chunk in o.photos.chunks(cells.len()) {
         let drawn: Vec<_> = chunk
@@ -282,7 +286,10 @@ pub fn run(o: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Repo
         };
         for ((path, cell), r) in chunk.iter().zip(&cells).zip(drawn) {
             match r {
-                Ok((image, _)) => page.images.push(image),
+                Ok((image, _, lacks)) => {
+                    page.images.push(image);
+                    not_rendered.extend(lacks);
+                }
                 Err(e) => {
                     failed.push((path.clone(), e));
                     continue;
@@ -313,6 +320,7 @@ pub fn run(o: &Options, progress: &(dyn Fn(usize, usize) + Sync)) -> Result<Repo
         photos: total - failed.len(),
         out: o.out.clone(),
         failed,
+        not_rendered,
     })
 }
 

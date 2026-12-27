@@ -131,10 +131,12 @@ async function contactSheetFlow() {
   status(t("Making a contact sheet of {n} photos…", { n: paths.length }));
   $("busy").hidden = false;
   try {
-    const pages = await invoke("contact_sheet", { paths, options, dir: lastExportDir() });
+    const r = await invoke("contact_sheet", { paths, options, dir: lastExportDir() });
+    const pages = r?.pages;
     if (pages?.length) {
       rememberExportDir(pages[0]);
-      toast(pages.length === 1 ? t("Saved the contact sheet: {path}", { path: pages[0] }) : t("Saved {n} pages of contact sheets in {dir}", { n: pages.length, dir: dirOf(pages[0]) }));
+      const saved = pages.length === 1 ? t("Saved the contact sheet: {path}", { path: pages[0] }) : t("Saved {n} pages of contact sheets in {dir}", { n: pages.length, dir: dirOf(pages[0]) });
+      toast(saved + notRendered(r.not_rendered), r.not_rendered.length > 0);
     }
   } catch (e) {
     showError(e);

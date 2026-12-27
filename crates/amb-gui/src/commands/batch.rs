@@ -488,7 +488,7 @@ pub(crate) async fn contact_sheet(
     paths: Vec<String>,
     options: ContactOptions,
     dir: Option<String>,
-) -> Res<Option<Vec<String>>> {
+) -> Res<Option<amb_library::contact::Written>> {
     use amb_export::contact::{Sheet, Style, paper};
     let format = amb_export::Format::from_name(&options.format).ok_or("unknown format")?;
     let name = format!("contact-sheet.{}", format.extension());
@@ -527,13 +527,7 @@ pub(crate) async fn contact_sheet(
         let files = amb_library::contact::files(photos.len(), &sheet, &out);
         amb_ops::output::refuse_own_outputs(&sources, &files, false)?;
         let written = amb_library::contact::write(&photos, &sheet, &export, &out)?;
-        Ok(Some(
-            written
-                .pages
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect(),
-        ))
+        Ok(Some(written))
     })
     .await?
 }

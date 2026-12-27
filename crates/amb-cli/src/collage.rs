@@ -68,7 +68,7 @@ pub(crate) fn collage(
         Ok(aspect)
     };
     // Each photo developed with its own edit, upright.
-    let develop = |path: &str| -> Result<amb_engine::buffer::Image, String> {
+    let develop = |path: &str| -> Result<(amb_engine::buffer::Image, Vec<String>), String> {
         let input = Path::new(path);
         let source = amb_engine::source_path(input);
         let mut img =
@@ -77,10 +77,9 @@ pub(crate) fn collage(
         let (settings, _, _) =
             develop_settings(&mut img, own.as_deref(), None, None, None, options)?;
         let developed = amb_engine::pipeline::render(&img, &settings);
-        Ok(amb_export::geometry::orient(
-            &developed,
-            img.metadata.orientation,
-        ))
+        let lacks = amb_engine::plugin_effects::failures_of(input, &settings.effects);
+        let upright = amb_export::geometry::orient(&developed, img.metadata.orientation);
+        Ok((upright, lacks))
     };
     let report = amb_ops::collage::run(
         &amb_ops::collage::Options {
@@ -99,11 +98,12 @@ pub(crate) fn collage(
     }
     for page in report.pages.iter().filter(|_| !json) {
         println!(
-            "wrote {} ({} x {}, {} photo(s))",
+            "wrote {} ({} x {}, {} photo(s)){}",
             page.file.display(),
             page.width,
             page.height,
-            page.photos
+            page.photos,
+            crate::render::lacking(&page.not_rendered)
         );
     }
     // stdout stays the list of pages; every error goes to stderr (with

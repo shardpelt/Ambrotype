@@ -593,8 +593,9 @@ fn a_wide_margin_works_on_wide_photos_in_the_sandbox() {
     let mut other = native.clone();
     other.manifest.id = "my-tilt-shift".into();
     assert!(crate::native::of(&other).is_none());
-    // Wide enough for the photos below, tall enough for a full strip.
-    for (w, h) in [(6000, 600), (9500, 600)] {
+    // Wide enough for the photos below, tall enough for a full strip, and one
+    // of several strips (Z1-282).
+    for (w, h) in [(6000, 600), (9500, 600), (1000, 3000)] {
         let rgb: Vec<f32> = (0..w * h * 3)
             .map(|i| ((i * 7919) % 101) as f32 / 100.0)
             .collect();

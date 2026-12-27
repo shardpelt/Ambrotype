@@ -118,7 +118,7 @@ async function printSave() {
   rememberExportDir(report.out);
   prn.saved = report.out;
   $("print-open").hidden = false;
-  $("print-status").textContent = t("Saved {path} ({pages}).", { path: report.out, pages: plural(report.pages, "page") });
+  $("print-status").textContent = t("Saved {path} ({pages}).", { path: report.out, pages: plural(report.pages, "page") }) + notRendered(report.not_rendered);
 }
 
 function wirePrint() {

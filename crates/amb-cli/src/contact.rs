@@ -61,6 +61,7 @@ pub(crate) fn contact(
         return serde_json::to_string_pretty(&serde_json::json!({
             "pages": pages,
             "failed": written.failed,
+            "not_rendered": written.not_rendered,
             "photos": photos.len(),
             "per_page": sheet.per_page(),
             "width": sheet.width,
@@ -74,11 +75,12 @@ pub(crate) fn contact(
         .collect::<Vec<_>>()
         .join("\n")
         + &format!(
-            "\n{} photo(s), {} a page ({} × {} px, 300 dpi)",
+            "\n{} photo(s), {} a page ({} × {} px, 300 dpi){}",
             photos.len(),
             sheet.per_page(),
             sheet.width,
-            sheet.height
+            sheet.height,
+            crate::render::lacking(&written.not_rendered)
         )
         + &written
             .failed

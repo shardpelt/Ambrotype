@@ -11,8 +11,9 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Develops one photo (by path) to an upright picture.
-pub type Develop<'a> = dyn Fn(&str) -> Result<Image, String> + 'a;
+/// Develops one photo (by path) to an upright picture; with it, a line per
+/// effect that failed, so the picture lacks it.
+pub type Develop<'a> = dyn Fn(&str) -> Result<(Image, Vec<String>), String> + 'a;
 /// Width / height of one photo (by path), upright, before its crop.
 pub type Measure<'a> = dyn Fn(&str) -> Result<f64, String> + 'a;
 
@@ -62,6 +63,8 @@ pub struct Page {
     pub width: u32,
     pub height: u32,
     pub photos: usize,
+    /// A line per photo and effect that failed, so the page lacks it.
+    pub not_rendered: Vec<String>,
 }
 
 /// The pages written, and a line for each page that failed (the others are kept).
@@ -115,6 +118,7 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
     let stopped = || opts.stop.is_some_and(|s| s.load(Ordering::Relaxed));
     for (i, page) in pages.iter().enumerate() {
         let file = files[i].clone();
+        let mut not_rendered = Vec::new();
         let made = (|| {
             let mut canvas = Canvas::new(template).map_err(|e| e.to_string())?;
             for (cell, photo) in page.iter().enumerate() {
@@ -122,7 +126,13 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
                 if stopped() {
                     return Ok(false);
                 }
-                let img = develop(&opts.photos[*p])?;
+                let (img, lacks) = develop(&opts.photos[*p])?;
+                for line in lacks {
+                    // A photo in two cells is said once.
+                    if !not_rendered.contains(&line) {
+                        not_rendered.push(line);
+                    }
+                }
                 canvas
                     .place(cell, &img, &Placement::default())
                     .map_err(|e| e.to_string())?;
@@ -140,6 +150,7 @@ pub fn run(opts: &Options, progress: &dyn Fn(usize, usize)) -> Result<Report, St
                 width: template.width,
                 height: template.height,
                 photos: page.iter().flatten().count(),
+                not_rendered,
             }),
             Err(e) => report.errors.push(e),
         }
@@ -183,8 +194,8 @@ fn aspects(opts: &Options, errors: &mut Vec<String>) -> Result<Vec<f64>, String>
 mod tests {
     use super::*;
 
-    fn grey(_: &str) -> Result<Image, String> {
-        Ok(Image::new(40, 30))
+    fn grey(_: &str) -> Result<(Image, Vec<String>), String> {
+        Ok((Image::new(40, 30), Vec::new()))
     }
 
     fn opts<'a>(photos: usize, develop: &'a Develop<'a>, out: &str) -> Options<'a> {

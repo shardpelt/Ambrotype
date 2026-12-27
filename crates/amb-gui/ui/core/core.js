@@ -55,6 +55,12 @@ function toast(text, error = false) {
   toast.timer = setTimeout(() => (t.hidden = true), error ? 6000 : 3000);
 }
 
+// The end of a "saved" message for effects that failed, so the file lacks
+// them; empty without one. A message with it is shown as an error.
+function notRendered(lines) {
+  return lines.length ? `; ${t("not rendered: {parts}", { parts: lines.join(", ") })}` : "";
+}
+
 // Show `url` in `img` and free the object URL it showed before (a picture's memory
 // is held until its URL is revoked).
 function setPicture(img, url) {

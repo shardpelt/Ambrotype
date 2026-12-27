@@ -59,7 +59,9 @@ pub(crate) async fn assistant_save(
 pub(crate) struct AssistantAnswer {
     #[serde(flatten)]
     pub(crate) outcome: assistant::Outcome,
-    pub(crate) state: session::StateInfo,
+    /// The photo the request was for, as it is now; `None` once another photo
+    /// is open (the edits stay on the first).
+    pub(crate) state: Option<session::StateInfo>,
     /// Edits held because they add the photo's first AI part: the page asks
     /// the person, then runs them.
     pub(crate) held: Vec<amb_protocol::Command>,
@@ -175,11 +177,13 @@ pub(crate) async fn assistant_ask(
                 done.map(assistant::Applied::Done).map_err(Into::into)
             },
         )?;
-        let guard = locked(&slot);
-        let s = guard.as_ref().ok_or("no photo open")?;
+        let state = locked(&slot)
+            .as_ref()
+            .filter(|s| s.path == photo)
+            .map(Session::state_info);
         Ok(AssistantAnswer {
             outcome,
-            state: s.state_info(),
+            state,
             held,
         })
     })

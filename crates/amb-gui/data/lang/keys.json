@@ -7577,6 +7577,9 @@
  "The editor's appearance is a layout (what goes where, and which kind of slider each setting uses) plus a theme (colours). Built-in ones 🔒 can't be changed: clone one to make it yours. Layouts and themes are small files you can share; your AI assistant can write them too (docs/ai/ui-layouts.md).": [
   "index.html"
  ],
+ "The edits are on the photo you asked about, in its History panel.": [
+  "dialogs/assistant.js"
+ ],
  "The edits were changed outside Ambrotype and are shown now (Undo goes back).": [
   "core/app.js"
  ],

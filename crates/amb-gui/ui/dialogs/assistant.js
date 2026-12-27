@@ -132,8 +132,8 @@ function assistantStatus(text) {
 
 // Run the edits held for the person's yes (run() asks the editor's own
 // question); true when they were made, as one undo step.
-async function assistantRunHeld(held) {
-  return run(held, "Assistant", { path: asst.photo });
+async function assistantRunHeld(held, path) {
+  return run(held, "Assistant", { path });
 }
 
 async function askAssistant() {
@@ -141,6 +141,8 @@ async function askAssistant() {
   const request = input.value.trim();
   if (!request || asst.busy) return;
   if (!ui.info || ui.info.path !== asst.photo) return assistantFlow();
+  // The request is for this photo, whatever is open when the answer comes.
+  const path = asst.photo;
   asst.busy = true;
   $("assistant-send").disabled = true;
   input.value = "";
@@ -148,30 +150,33 @@ async function askAssistant() {
   assistantStatus(t("Thinking…"));
   try {
     const r = await invoke("assistant_ask", { history: asst.history, request, see: $("assistant-see").checked });
-    asst.history = r.history;
+    if (asst.photo === path) asst.history = r.history;
     asst.tokens.in += r.tokens_in;
     asst.tokens.out += r.tokens_out;
     let last = null;
     for (const m of r.shown) last = assistantMessage(m.role, m.text);
     if (!r.shown.length) last = assistantMessage("app", t("No answer."));
-    if (r.edits) {
+    if (r.edits && r.state && ui.info?.path === path) {
       setState(r.state);
       requestPreview(false);
     }
     // An edit that adds the photo's first AI part waits for the person's yes.
     let heldOk = false;
     if (r.held?.length) {
-      heldOk = await assistantRunHeld(r.held);
+      heldOk = await assistantRunHeld(r.held, path);
       assistantMessage("app", heldOk ? t("Made the held AI edit.") : t("Not applied: the AI edit."));
       asst.history.push({ role: "user", content: heldOk
         ? "[app]\nThe person said yes: the held edit is made."
         : "[app]\nThe person said no: the held edit was not made." });
     }
     const steps = r.edits + (heldOk ? 1 : 0);
-    if (steps) {
+    // The photo's history as this request left it.
+    const after = heldOk ? ui.state : r.state;
+    if (steps && ui.info?.path !== path) {
+      assistantMessage("app", t("The edits are on the photo you asked about, in its History panel."));
+    } else if (steps && after) {
       // Undo takes back this request's edits, if nothing came after them.
-      const path = ui.info?.path;
-      const done = ui.state.history.length;
+      const done = after.history.length;
       const undo = el("button", {
         type: "button",
         class: "small",

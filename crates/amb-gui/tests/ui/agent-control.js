@@ -86,6 +86,12 @@ await t.step("what can't run now, what is denied and what doesn't exist say so",
   const denied = await agentRun("agent-control");
   t.expect(!denied.ok && denied.error.startsWith("Not allowed for agents:"), `denied: ${JSON.stringify(denied)}`);
   t.expect(agent.on, "the denied action did not switch anything");
+  const free = aiFree.on;
+  await aiFreeSet(true);
+  const ai = await agentRun("ai-free-toggle");
+  t.expect(!ai.ok && ai.error.startsWith("Not allowed for agents:"), `denied: ${JSON.stringify(ai)}`);
+  t.expect(aiFree.on && await invoke("ai_free_get"), "AI-free mode is still on");
+  await aiFreeSet(free);
   const none = await agentRun("no-such-action");
   t.expect(!none.ok && none.error.includes("no-such-action"), `unknown: ${JSON.stringify(none)}`);
   t.expect(t.historyLength() === steps, "none of them edited");

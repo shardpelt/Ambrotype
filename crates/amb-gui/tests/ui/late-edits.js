@@ -126,3 +126,11 @@ await t.step("a job over many photos doesn't put its state on the photo opened m
     }
   } finally { [window.stylesSelection, window.presetsShown, window.presetCommands] = reals; Object.assign(lib, libWas); lib.copied = null; pluginUi.batch = null; }
 });
+
+await t.step("the row of zones closes when another photo opens", async () => {
+  await open(a);
+  aidsZonePop({ clientX: 100, clientY: 100 }, [0.5, 0.5]);
+  t.expect(document.querySelector(".zone-pop"), "open on A");
+  await open(b);
+  t.expect(!document.querySelector(".zone-pop"), "still open on B");
+});

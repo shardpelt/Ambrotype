@@ -198,8 +198,10 @@ function aidsPeekToggle() {
   return aidsPeekSet(!aids.peek);
 }
 
-// Another photo opened: a new session, so the peek is off there.
+// Another photo opened: a new session, so the peek is off there, and the row
+// of zones asked about a spot on the last one.
 function aidsPhotoChanged() {
+  aidsZoneClose();
   aids.peek = false;
   aids.peekBtn?.classList.remove("active");
 }

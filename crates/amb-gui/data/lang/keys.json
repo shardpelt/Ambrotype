@@ -8768,6 +8768,7 @@
   "core/search.js"
  ],
  "not rendered: {parts}": [
+  "core/core.js",
   "dialogs/export.js",
   "library/batch-export.js",
   "library/library-actions.js"

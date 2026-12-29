@@ -550,7 +550,7 @@ function wireLibrary() {
   $("lib-plugin").addEventListener("click", () => pluginsFlow().catch(showError));
   $("lib-vcopy").addEventListener("click", virtualCopyKey);
   $("lib-vcopy-delete").addEventListener("click", libraryDeleteCopies);
-  $("lib-export").addEventListener("click", libraryExport);
+  $("lib-export").addEventListener("click", () => libraryExport());
   $("lib-collage").addEventListener("click", libraryCollage);
   $("lib-hdr").addEventListener("click", libraryMergeHdr);
   $("lib-pano").addEventListener("click", libraryMergePano);

@@ -378,10 +378,14 @@ pub fn export_many(
             .into_owned();
         progress(i, paths.len(), &name);
         let own = || {
-            p.file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()
+            let stem = p.file_stem().unwrap_or_default().to_string_lossy();
+            // Beside its raw, a JPEG of the same name is hidden as the raw's
+            // pair: the name one photo's export suggests, instead.
+            if p.parent() == Some(dir) {
+                format!("{stem}-edited")
+            } else {
+                stem.into_owned()
+            }
         };
         let stem = match name_template {
             Some(t) => amb_library::import::file_name(t, p, i as u32 + 1).unwrap_or_else(|_| own()),
@@ -686,6 +690,45 @@ mod tests {
         let text = String::from_utf8_lossy(&bytes);
         assert!(text.contains("xmp:Rating=\"5\"") && text.contains("xmp:Label=\"Blue\""));
         assert_eq!(seen.last().unwrap().0, 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn exports_beside_their_raws_are_not_named_like_them() {
+        let dir = temp("export-names");
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let photos = [dng(&dir, "a.dng"), dng(&dir, "b.dng")].map(|p| p.display().to_string());
+        let settings = amb_export::ExportSettings::new(amb_export::Format::Jpeg);
+        let names = |dir: &Path, template: Option<&str>| -> Vec<String> {
+            let lens = crate::LensSources::default();
+            let r = export_many(
+                &photos,
+                dir,
+                template,
+                &settings,
+                true,
+                &lens,
+                &mut |_, _, _| {},
+            );
+            assert!(r.errors.is_empty(), "{:?}", r.errors);
+            let name = |p: &String| {
+                Path::new(p)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            };
+            r.written.iter().map(name).collect()
+        };
+        assert_eq!(names(&out, None), ["a.jpg", "b.jpg"]);
+        assert_eq!(names(&dir, None), ["a-edited.jpg", "b-edited.jpg"]);
+        // Again: nothing is written over.
+        assert_eq!(names(&dir, None), ["a-edited-2.jpg", "b-edited-2.jpg"]);
+        assert_eq!(
+            names(&dir, Some("trip-{seq}")),
+            ["trip-0001.jpg", "trip-0002.jpg"]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

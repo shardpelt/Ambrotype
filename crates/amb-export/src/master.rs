@@ -179,6 +179,7 @@ pub(crate) fn export(
         path: path.to_path_buf(),
         source,
     })?;
+    crate::embed::finder_tags(path, s);
     Ok(ExportReport {
         width: upright.width,
         height: upright.height,

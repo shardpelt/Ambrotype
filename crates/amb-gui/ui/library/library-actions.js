@@ -420,7 +420,8 @@ async function libraryPasteSettings() {
 }
 
 // The export dialog, for many photos: same choices, one file each.
-function libraryExport() {
+// `master` as exportFlow's.
+function libraryExport(master = "") {
   // Beside each other, a raw and its JPEG export as the one clicked.
   const sel = cullOn() && cull.pair ? libraryTargets() : selectedPhotos();
   if (!sel.length) return toast(t("Select the photos to export."), true);
@@ -449,7 +450,7 @@ function libraryExport() {
         $("busy").hidden = true;
       }
     },
-  });
+  }, master);
 }
 
 // Photo Merge > HDR: the selected brackets into one DNG, which then opens.

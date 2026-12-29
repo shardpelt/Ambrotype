@@ -2395,6 +2395,9 @@
  "Empty": [
   "index.html"
  ],
+ "Empty keeps each photo's name; trip-{seq} numbers them": [
+  "index.html"
+ ],
  "Empty panel": [
   "looks/editor-inspector.js"
  ],
@@ -3692,6 +3695,9 @@
  ],
  "Kept": [
   "library/cleanup.js"
+ ],
+ "Kept beside the photo and put in its exports. On a Mac, also the files' Finder tags": [
+  "index.html"
  ],
  "Kept instead:": [
   "index.html"

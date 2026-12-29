@@ -96,7 +96,17 @@ pub fn update_info(photo: &Path, change: impl FnOnce(&mut PhotoInfo)) -> Result<
 fn write_over(photo: &Path, on_disk: Option<&str>, info: &PhotoInfo) -> Result<PhotoInfo, String> {
     let text = sidecar::with_info(on_disk, info).map_err(|e| e.to_string())?;
     sidecar::write_atomic(&amb_engine::sidecar_path(photo), &text).map_err(|e| e.to_string())?;
-    Ok(sidecar::read_info(&text))
+    let written = sidecar::read_info(&text);
+    tag_in_finder(photo, &info_in(on_disk), &written);
+    Ok(written)
+}
+
+/// On a Mac, the photo's file gets its keywords as Finder tags when they
+/// changed (`amb_presets::finder_tags`). A virtual copy has no file of its own.
+pub fn tag_in_finder(photo: &Path, before: &PhotoInfo, after: &PhotoInfo) {
+    if amb_engine::virtual_copy_of(photo).is_none() {
+        amb_presets::finder_tags::follow(photo, &before.keywords, &after.keywords);
+    }
 }
 
 /// `theirs` with what changed from `before` to `after`: a field that

@@ -394,7 +394,8 @@ async function afterExport(paths, action) {
 
 // `master`: "log" or "linear" to start with that master chosen.
 async function exportFlow(batch = null, master = "") {
-  if (!batch && libraryOn()) return libraryExport();
+  // The library's selection, or two or more photos picked in the filmstrip.
+  if (!batch && (libraryOn() || strip.selected.size > 1)) return libraryExport(master);
   if (!batch && !ui.info) return;
   // Export what the crop tool shows.
   if (ui.crop.on) await exitCrop(true);

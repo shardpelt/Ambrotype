@@ -593,6 +593,7 @@ fn export_one(
 ) -> Result<ExportReport, Error> {
     let (bytes, report) = export_bytes(img, meta, s)?;
     write_file(path, &bytes)?;
+    embed::finder_tags(path, s);
     Ok(report)
 }
 

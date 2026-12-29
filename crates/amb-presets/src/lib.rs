@@ -12,6 +12,7 @@ pub mod color_grading;
 pub mod curve;
 mod embedded;
 pub mod files;
+pub mod finder_tags;
 pub mod limits;
 pub mod linked;
 pub mod looks;

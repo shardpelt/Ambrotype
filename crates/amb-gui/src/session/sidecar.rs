@@ -137,7 +137,9 @@ impl Session {
         let text = sidecar::with_info(base.as_deref(), &info).map_err(|e| e.to_string())?;
         sidecar::write_atomic(&self.sidecar, &text).map_err(|e| e.to_string())?;
         self.edit_unknown = false;
+        let before = base.as_deref().map(sidecar::read_info).unwrap_or_default();
         self.info = sidecar::read_info(&text);
+        amb_library::info::tag_in_finder(&self.path, &before, &self.info);
         self.base_xmp = Some(text);
         self.follow_orientation();
         Ok(self.info.clone())

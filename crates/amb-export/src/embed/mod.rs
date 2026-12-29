@@ -38,6 +38,15 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// On a Mac, the keywords as the exported file's Finder tags, under the same
+/// metadata policies as the ones embedded in it.
+pub(crate) fn finder_tags(path: &std::path::Path, s: &crate::ExportSettings) {
+    use crate::MetadataPolicy::{All, AllExceptLocation};
+    if matches!(s.metadata, All | AllExceptLocation) {
+        amb_presets::finder_tags::follow(path, &[], &s.tags.keywords);
+    }
+}
+
 /// An XMP packet with the rating, label and keywords, or `None` when there are none.
 pub fn xmp_packet(tags: &Tags) -> Option<String> {
     let rating = tags.rating.filter(|r| (1..=5).contains(r));

@@ -528,7 +528,7 @@
           <button type="button" id="lib-label-clear" class="small" data-needs="any" title="No label">None</button></div>
         <h3>Keywords</h3>
         <div id="lib-keywords" class="lib-keywords"></div>
-        <input id="lib-tag-input" type="text" list="lib-tag-suggest" placeholder="Add to the selection (commas for several; Places > Europe is a path)…" spellcheck="false" aria-label="Add keywords to the selection">
+        <input id="lib-tag-input" type="text" list="lib-tag-suggest" placeholder="Add to the selection (commas for several; Places > Europe is a path)…" spellcheck="false" aria-label="Add keywords to the selection" title="Kept beside the photo and put in its exports. On a Mac, also the files' Finder tags">
         <datalist id="lib-tag-suggest"></datalist>
         <div id="lib-tag-recent" class="lib-tag-recent" aria-label="Recent keywords: click to add to the selection"></div>
         <h3>Place</h3>
@@ -1508,7 +1508,8 @@
           </select>
         </label>
         <label class="batch-name" hidden title="Tokens: {name} {yyyy} {yy} {mm} {dd} {hh} {min} {ss} {seq} {camera}, as in Import">File names
-          <input name="name_template" type="text" spellcheck="false" placeholder="{name}"></label>
+          <input name="name_template" type="text" spellcheck="false" placeholder="{name}">
+          <span class="hint">Empty keeps each photo's name; trip-{seq} numbers them</span></label>
         <label class="jpeg-only" title="How much colour detail JPEG keeps: Auto keeps it all at quality 90 and above">Chroma subsampling
           <select name="subsampling"><option value="">Auto</option><option value="444">4:4:4 (all colour detail)</option><option value="422">4:2:2</option><option value="420">4:2:0 (smallest)</option></select></label>
         <span class="inline-check jpeg-only"><input name="progressive" type="checkbox"><span>Progressive JPEG (shows blurry first while loading on the web)</span></span>

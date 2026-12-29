@@ -121,6 +121,35 @@ await t.step("filmstrip: Ctrl and Shift select, the open photo joins, a range ke
   renderStrip();
 });
 
+await t.step("Export in Develop takes the photos picked in the filmstrip", async () => {
+  await toggleLibrary(false);
+  const was = strip.photos;
+  const two = `${ui.info.path}#2`;
+  strip.photos = [...was, { path: two, name: "second" }];
+  renderStrip();
+  // What the dialog says it exports, and the master it starts with.
+  const opened = async (open) => {
+    open();
+    await t.until("the export dialog", () => $("export-dialog").open);
+    const got = [$("export-dialog").querySelector("h2").textContent, t.visible("#export-form .batch-name"), $("export-form").master.value].join("|");
+    $("export-form").master.value = "";
+    $("export-dialog").close("cancel");
+    await t.until("closed", () => !$("export-dialog").open);
+    return got;
+  };
+  const button = () => t.click("#btn-export");
+  const one = await opened(button);
+  t.expect(one === "Export|false|", `nothing picked, the open photo: ${one}`);
+  strip.cells.get(two).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+  const both = await opened(button);
+  t.expect(both === "Export 2 photos|true|", `two picked: ${both}`);
+  const master = await opened(() => KEY_ACTIONS.find((a) => a.id === "export-master").run());
+  t.expect(master === "Export 2 photos|true|log", `their masters: ${master}`);
+  stripClearSelection();
+  strip.photos = was;
+  renderStrip();
+});
+
 await t.step("Collage tray: a sideways drag scrolls, a drag up takes a photo out, a click fills a cell", async () => {
   await collageFlow();
   await t.until("the collage maker", () => $("collage-dialog").open && collage.templates.length);

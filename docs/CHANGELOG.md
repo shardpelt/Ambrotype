@@ -2,6 +2,8 @@
 
 What landed, newest first. The newest 15 entries are in WHATS-NEXT.md's Recently done; they move here as newer ones arrive.
 
+- 2026-12-20: **Folders with virtual copies open in linear time** (E2-8, round 3): `virtual_copy_of` keeps each folder's raw listing while the folder's mtime is unchanged, so every caller shares it; the catalogue's `records` and `amb mcp`'s `list_photos` no longer list the folder per copy.
+- 2026-12-19: **Masks and zoom from a tester's notes** (bugs): a mask's eye box hides and shows the mask again (a click on it did nothing), the red mask overlay no longer colours the histogram and the vectorscope, and a trackpad pinch on a zoomed photo scales the sharp view smoothly instead of blinking and reloading at each step.
 - 2026-12-16: **Two red errors that weren't** (bugs): renaming, moving or trashing the open photo no longer shows "no photo open", and Ctrl+Z with nothing left to undo does nothing instead of showing an error. The UI tests now fail when the editor shows an error a step didn't expect, which is how both were found.
 - 2026-12-15: **Reset all, and History for an edit from before** (bug): a photo whose edit came from an older version or from Lightroom, with no History of ours, showed "Original" and "No edits yet" over its edit. History now starts at "Earlier edits", and **Reset all** (Edit menu, Ctrl+Shift+R; `amb do photo reset:all`) takes any edit back to the defaults in one step that Undo brings back.
 - 2026-12-13: **The parametric curve's splits as Lightroom's** (part of `fit-model-constants`): a preset that moves the splits under the tone curve now tones as in Lightroom (a quarter of the error it had), and `amb do` takes values with spaces in them, such as a flat-field profile's path on a Mac.

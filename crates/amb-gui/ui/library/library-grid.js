@@ -13,27 +13,33 @@ const RASTER_FILE = /\.(jpe?g|png|tiff?|webp|heic|heif|avif|jxl|gif|bmp)$/i;
 // raw's twin in its place; the twins are asked for once per listing. A
 // virtual copy (IMG.copy-2.xmp, photo.jpg.copy-2.xmp) goes with its photo.
 function photosOfFileKind(kind, preferJpeg = false) {
-  const raster = (p) => RASTER_FILE.test(p.path.replace(/\.copy-\d+\.xmp$/i, ""));
-  if (kind === "raw") return lib.photos.filter((p) => !raster(p));
+  if (kind === "raw") return lib.photos.filter((p) => !libIsRaster(p));
   if (kind !== "jpeg" && !preferJpeg) return lib.photos;
-  if (lib.twins?.of !== lib.photos) {
-    const of = lib.photos;
-    lib.twins = { of, photos: [], byRaw: new Map() };
-    const raws = of.filter((p) => p.copy == null && !raster(p)).map((p) => p.path);
-    if (raws.length) {
-      invoke("library_twin_jpegs", { paths: raws }).then((photos) => {
-        if (lib.twins?.of !== of) return;
-        // Each twin by its raw: the same folder and name.
-        const stem = (path) => path.replace(/\.[^./\\]+$/, "").toLowerCase();
-        const twinOf = new Map(photos.map((t) => [stem(t.path), t]));
-        lib.twins.photos = photos;
-        for (const r of raws) if (twinOf.has(stem(r))) lib.twins.byRaw.set(r, twinOf.get(stem(r)));
-        renderLibrary();
-      }).catch((e) => console.warn("JPEG twins:", e));
-    }
-  }
-  if (kind === "jpeg") return [...lib.photos.filter(raster), ...lib.twins.photos];
+  loadTwins();
+  if (kind === "jpeg") return [...lib.photos.filter(libIsRaster), ...lib.twins.photos];
   return lib.photos.map((p) => lib.twins.byRaw.get(p.path) ?? p);
+}
+
+const libIsRaster = (p) => RASTER_FILE.test(p.path.replace(/\.copy-\d+\.xmp$/i, ""));
+
+// The listing's JPEG twins into lib.twins; done when the promise is.
+function loadTwins() {
+  if (lib.twins?.of === lib.photos) return lib.twins.ready;
+  const of = lib.photos;
+  lib.twins = { of, photos: [], byRaw: new Map(), ready: Promise.resolve() };
+  const raws = of.filter((p) => p.copy == null && !libIsRaster(p)).map((p) => p.path);
+  if (raws.length) {
+    lib.twins.ready = invoke("library_twin_jpegs", { paths: raws }).then((photos) => {
+      if (lib.twins?.of !== of) return;
+      // Each twin by its raw: the same folder and name.
+      const stem = (path) => path.replace(/\.[^./\\]+$/, "").toLowerCase();
+      const twinOf = new Map(photos.map((t) => [stem(t.path), t]));
+      lib.twins.photos = photos;
+      for (const r of raws) if (twinOf.has(stem(r))) lib.twins.byRaw.set(r, twinOf.get(stem(r)));
+      renderLibrary();
+    }).catch((e) => console.warn("JPEG twins:", e));
+  }
+  return lib.twins.ready;
 }
 
 function applyView() {

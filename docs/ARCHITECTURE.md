@@ -425,7 +425,7 @@ Speed today: a 24 MP raw with a typical edit renders in about 3.5 s on a 4-core 
     - Collections (`ui/library/collections.js`, `amb-library::collections`, kept in the config folder).
     - Virtual copies (sidecars `IMG.copy-N.xmp`; `amb_engine::virtual_copy_of` / `source_path`).
     - Photos are read from the sidecars (ratings, `xmp:Label` colour labels, keywords) and the raw headers (capture time, camera, lens, exposure, in parallel) through the catalogue (`folder::catalog`), which also gives All photos (the Folders | All photos switch) and a Rated photos view.
-    - A JPEG shot with a raw is one photo with the raw (`library_twin_jpegs`); Filter → File: JPEG only lists them.
+    - A JPEG shot with a raw is one photo with the raw (`library_twin_jpegs`); Filter → File: JPEG only lists them, and Raw | JPEG (`cullComparePair` in `ui/library/cull.js`) is Compare with the two; its raw is always our render, never the camera's picture inside the file.
     - Stars in the filmstrip.
     - Develop or Esc opens the library's chosen photo (`leaveLibrary`).
     - Batch rating/label/keyword changes (the open photo's through its session).

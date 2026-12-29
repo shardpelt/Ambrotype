@@ -248,6 +248,7 @@
         </span>
         <label class="hint strip-jpeg" title="A raw shot with a JPEG shows as its JPEG, so ← → go through the JPEGs (the same switch as the library's)"><input type="checkbox" id="strip-prefer-jpeg"> JPEG if there is one</label>
         <span id="filmstrip-count" class="hint"></span>
+        <button type="button" id="strip-pair" class="small" title="A raw and the JPEG the camera saved with it, side by side, to see whose colours you like: click one, then Export or Enter to edit it; ← → the next photo">Raw | JPEG</button>
       </div>
       <div id="filmstrip-list" class="filmstrip-list"></div>
     </section>
@@ -393,6 +394,7 @@
       <select id="lib-source" aria-label="Show" title="Show a folder or a collection"><option value="">Folder</option></select>
       <label class="lib-subfolders" title="Show the photos in the folder's subfolders too"><input type="checkbox" id="lib-subfolders"> Subfolders</label>
       <label class="lib-subfolders" title="A raw shot with a JPEG shows as its JPEG (raws without one stay as they are)"><input type="checkbox" id="lib-prefer-jpeg"> JPEG if there is one</label>
+      <button type="button" id="lib-pair" class="small" title="A raw and the JPEG the camera saved with it, side by side, to see whose colours you like: click one, then Export or Enter to edit it; ← → the next photo">Raw | JPEG</button>
       <span id="library-folder" class="library-folder"></span>
       <button type="button" id="lib-add-folder" class="small" title="Show another folder with this one">+</button>
       <button type="button" id="lib-drop-folders" class="small" title="Show only the first folder" hidden>×</button>

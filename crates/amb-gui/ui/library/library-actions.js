@@ -421,7 +421,8 @@ async function libraryPasteSettings() {
 
 // The export dialog, for many photos: same choices, one file each.
 function libraryExport() {
-  const sel = selectedPhotos();
+  // Beside each other, a raw and its JPEG export as the one clicked.
+  const sel = cullOn() && cull.pair ? libraryTargets() : selectedPhotos();
   if (!sel.length) return toast(t("Select the photos to export."), true);
   const img = lib.cells.get(sel[0].path)?.querySelector("img");
   const aspect = img?.naturalWidth ? img.naturalWidth / img.naturalHeight : 1.5;

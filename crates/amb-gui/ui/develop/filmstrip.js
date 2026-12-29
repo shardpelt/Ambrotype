@@ -119,10 +119,19 @@ function wirePreferJpeg() {
     inLib.checked = inStrip.checked = from.checked;
     store.setText("amb.preferJpeg", from.checked ? "1" : "0");
     if (libraryOn()) renderLibrary();
-    if (ui.info?.path) loadFolder(ui.info.path, true);
+    if (ui.info?.path) stripFollowJpeg(ui.info.path).catch(showError);
   };
   inLib.addEventListener("change", () => changed(inLib));
   inStrip.addEventListener("change", () => changed(inStrip));
+}
+
+// The open photo follows the switch, as an export is of the open photo: the
+// strip marked the JPEG while its raw stayed open, and was exported.
+async function stripFollowJpeg(open) {
+  await loadFolder(open, true);
+  if (libraryOn() || ui.info?.path !== open) return;
+  const twin = strip.photos[stripIndexOf(open)];
+  if (twin && twin.path !== open) await openPath(twin.path);
 }
 
 document.addEventListener("DOMContentLoaded", wirePreferJpeg);
@@ -402,6 +411,7 @@ function wireFilmstrip() {
   });
   strip.cells = strip.row.cells;
   document.addEventListener("photo-changed", (e) => stripUpdate(e.detail.path, e.detail.changes));
+  $("strip-pair").addEventListener("click", () => cullComparePair().catch(showError));
   $("filmstrip-prev").addEventListener("click", () => stepPhoto(-1));
   $("filmstrip-next").addEventListener("click", () => stepPhoto(1));
   $("preview").addEventListener("load", () => {

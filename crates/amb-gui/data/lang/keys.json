@@ -231,6 +231,9 @@
  "A random one each time": [
   "index.html"
  ],
+ "A raw and the JPEG the camera saved with it, side by side, to see whose colours you like: click one, then Export or Enter to edit it; ← → the next photo": [
+  "index.html"
+ ],
  "A raw photo with an edit already made: step through its History to see what each slider does (18 MB download the first time)": [
   "index.html"
  ],
@@ -3582,7 +3585,8 @@
   "index.html"
  ],
  "JPEG": [
-  "index.html"
+  "index.html",
+  "library/cull.js"
  ],
  "JPEG XL (lossless)": [
   "index.html"
@@ -4734,6 +4738,9 @@
  "No rating (0)": [
   "index.html"
  ],
+ "No raw and JPEG pair for {name} in its folder.": [
+  "library/cull.js"
+ ],
  "No second copy": [
   "index.html"
  ],
@@ -5748,11 +5755,29 @@
  "Rating of this photo": [
   "index.html"
  ],
+ "Raw": [
+  "library/cull.js"
+ ],
  "Raw and JPEG": [
   "index.html"
  ],
+ "Raw and JPEG Side by Side": [
+  "core/menu.js"
+ ],
+ "Raw and JPEG side by side: whose colours do you like": [
+  "core/keys.js"
+ ],
  "Raw only": [
   "index.html"
+ ],
+ "Raw | JPEG": [
+  "index.html"
+ ],
+ "Raw, couldn't be developed": [
+  "library/cull.js"
+ ],
+ "Raw, developing…": [
+  "library/cull.js"
  ],
  "Raws to JPEGs in one go (a card shot in RAW by mistake): as the camera would have saved them, each on Auto, or all like one you edited": [
   "index.html"
@@ -6502,6 +6527,7 @@
   "core/menu.js"
  ],
  "Select a photo first.": [
+  "library/cull.js",
   "library/organise.js"
  ],
  "Select all and copy (Ctrl+C)": [
@@ -7669,6 +7695,9 @@
  ],
  "The photo's own average colour": [
   "index.html"
+ ],
+ "The photo's raw as developed here, beside the JPEG the camera saved with it. Click one, then Export or Enter to edit it; ← → the next photo.": [
+  "core/keys.js"
  ],
  "The photo, as edited, goes to your image editor as a TIFF next to it (set the app in Settings → General).": [
   "core/keys.js"

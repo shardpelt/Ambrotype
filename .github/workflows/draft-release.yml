@@ -1,0 +1,31 @@
+name: Draft release
+
+# A release pull request merged into `main` becomes a draft GitHub release, with
+# the same installers that were tried on it. The owner checks the draft and
+# publishes it, which makes the tag (docs/releasing.md).
+on:
+  push:
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  draft:
+    name: draft release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(jq -r .version crates/amb-gui/tauri.conf.json)"
+          # The merge's second parent: the commit whose installers were tried.
+          tried=$(git rev-parse HEAD^2)
+          run=$(gh run list --workflow release.yml --event pull_request --commit "$tried" --status success --json databaseId --jq '.[0].databaseId // empty')
+          [ -n "$run" ] || { echo "::error::no installers were built for $tried (docs/releasing.md)"; exit 1; }
+          gh run download "$run" --dir dist
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "$tag" --notes-file "docs/release-notes/$tag.md" dist/*/*

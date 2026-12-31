@@ -8,8 +8,8 @@ on:
     branches: [develop, main]
   pull_request:
 
-# A new push to a pull request stops the run of the one before: the macOS
-# runners are few.
+# A new push to a pull request stops the run of the one before: GitHub is often
+# short of macOS machines (rerun.yml).
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true

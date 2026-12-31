@@ -1,6 +1,6 @@
 ---
 name: brief
-description: Turn a rough ask into a brief or task card that a cheaper model can build without questions. Use when the user says "brief", "write a card", "plan this for sonnet", or describes a feature or fix they want handed to another session.
+description: Turn a rough ask into a task card that an agent or a new chat can build without questions. Use when the user says "brief" or "write a card", or describes a feature or fix they want handed to another session.
 ---
 
 # Brief
@@ -15,7 +15,7 @@ Your output is one brief (or a few cards). You do not build. A good brief makes 
 
 ## 2. Look, briefly
 
-- Check the repo's rules: AGENTS.md, a code style doc, a docs map, a tasks/cards doc. Follow their card format if they have one.
+- Check the repo's rules: AGENTS.md, `docs/codestyle.md`, `docs/README.md` (which doc holds what).
 - Find what exists: grep the names, read ~20 lines around each hit. List files by full path.
 - Find the nearest finished example of the same kind of change. Name it in the brief as "the example to copy".
 - Check for a shared part before designing a new one (a helper, a component, a table). If one exists, the brief says "use X". If two copies exist already, the brief says which becomes the one.
@@ -37,6 +37,7 @@ If you cannot decide something, it is a question for the user, not a line in the
 ```
 ### ID. Title
 Tier: small | medium | large        Risk: low | medium | high
+Reader: review | owner reads: what | owner tries: where to click, what should happen
 Asked (verbatim): "…"
 Why: one or two sentences.
 Read first: 2–5 files, by path. The example to copy: path.
@@ -51,14 +52,21 @@ Checks: exact commands, and what a clean result prints.
 Done when: what is true afterwards, checkable.
 Stop and report if: a step doesn't match the code; a check fails twice; the change spreads past the files listed.
 Report: at most N lines: commit, each check's result, choices the brief didn't make, what looked wrong but was left.
-Commit: `area: summary`
+Commit: `area: summary`, no model named.
 ```
+
+**Reader** says who looks at it besides the reviewer, whom every task gets:
+- `review`: nobody else. Most tasks.
+- `owner reads`: it moves, deletes or overwrites people's files, writes sidecars, or changes a file format. Name the functions to read, not the whole diff.
+- `owner tries`: it changes what people see or do in the editor. Write the steps.
+- How a photo looks is judged by numbers, not by eye: name the check that measures it, and what it must print.
 
 Rules:
 - One brief, one outcome, one commit (or a short ordered list).
+- **Read first** names the rule file for the code it touches: `.claude/rules/rust.md`, `.claude/rules/ui.md`. They don't load by themselves in a worktree.
 - Exact names are grepped before they are written. A wrong name costs more than no name.
 - No "decide", "choose", "consider", "as appropriate".
-- Tier honestly: small = no choices at all; medium = follows a recipe or this brief; large = needs judgement you could not remove.
+- Tier honestly (`docs/delegation.md`): small = no choices at all; medium = follows a recipe or this brief; large = needs judgement you could not remove.
 - Big ask? Split into cards that each land green on their own, in order. Mark which can run in parallel (no shared files).
 
 ## 5. Check the brief before handing it over
@@ -71,5 +79,5 @@ Rules:
 
 ## 6. Hand over
 
-- Put the brief where the repo keeps them (a cards doc), or give it to the user to paste into a new chat on the tier named.
+- The card goes with the work: in the message that starts the agent, or in the design doc a `docs/ROADMAP.md` row links. For a new chat, give the user a prompt to paste that says to start from `develop`.
 - Tell the user in three lines: what it will build, what you decided for them, what to say to start it.

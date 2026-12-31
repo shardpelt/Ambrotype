@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Guard tests: the docs map, the links between docs, and the crates the
-//! docs name (docs/README.md, docs/codestyle.md).
+//! Guard tests: the docs map, the links between docs, the crates the docs
+//! name (docs/README.md, docs/codestyle.md), and the audit fixes that still
+//! wait for a review (docs/audits/to-fix.md).
 
 use std::path::{Path, PathBuf};
 
@@ -122,7 +123,9 @@ fn relative_links_resolve() {
         root.join("AGENTS.md"),
         root.join("CONTRIBUTING.md"),
     ];
-    files.extend(files_with(&root.join("docs"), "md"));
+    for dir in ["docs", ".claude/rules", ".claude/skills"] {
+        files.extend(files_with(&root.join(dir), "md"));
+    }
     let mut broken = Vec::new();
     for file in files.into_iter().filter(|f| f.exists()) {
         let dir = file.parent().unwrap();
@@ -136,6 +139,29 @@ fn relative_links_resolve() {
         }
     }
     assert!(broken.is_empty(), "broken links: {broken:#?}");
+}
+
+/// Audit fixes built before reviews came first (docs/branches.md), still
+/// without one. A new fix is reviewed in its own pull request, so this may only
+/// fall: lower it with each review of the backlog, never raise it.
+const UNREVIEWED_FIXES: usize = 390;
+
+#[test]
+fn fixes_without_a_review_may_only_fall() {
+    let findings = read(&root().join("docs/audits/to-fix.md"));
+    let waiting = findings
+        .lines()
+        .filter(|row| {
+            let mut cells = row.split('|').map(str::trim).skip(2);
+            matches!(cells.next(), Some("Must" | "Should" | "Nice"))
+                && cells.next().is_some_and(|s| s.starts_with("fixed"))
+        })
+        .count();
+    assert!(
+        waiting <= UNREVIEWED_FIXES,
+        "{waiting} fixes wait for a review, more than {UNREVIEWED_FIXES}: review the new one \
+         in its pull request and set it to `reviewed` (docs/audits/to-fix.md)"
+    );
 }
 
 #[test]

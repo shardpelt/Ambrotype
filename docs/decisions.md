@@ -2,7 +2,7 @@
 
 What the owner settled, what was turned down, and mistakes that cost a round of fixes. Read the lines your work touches before proposing something; don't propose a rejected idea again.
 
-Only the owner adds or changes a line here, in their own words where possible. An agent may suggest a line in its report; it writes it only when the owner says so. If the owner says otherwise now, the owner wins: update the line. Each line has a date and links to its longer home, if it has one.
+Only the owner adds or changes a line under Decided and Rejected, in their own words where possible. An agent may suggest one in its report; it writes it only when the owner says so. If the owner says otherwise now, the owner wins: update the line. Under Traps and lessons an agent adds a line itself, and the owner strikes what isn't right. Each line has a date and links to its longer home, if it has one.
 
 ## Decided
 

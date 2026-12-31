@@ -1,6 +1,6 @@
 # Roadmap
 
-Everything planned, in the order we mean to do it. What to do right now is in [WHATS-NEXT.md](WHATS-NEXT.md); what is missing or approximate in what already exists is in [GAPS.md](GAPS.md); how to split a file is in [codestyle.md](codestyle.md) §11.
+Everything planned, in the order we mean to do it. What to do right now is in [WHATS-NEXT.md](WHATS-NEXT.md); what is missing or approximate in what already exists is in [GAPS.md](GAPS.md); how to split a file is in [splitting.md](splitting.md).
 
 ## How to read it
 
@@ -17,7 +17,7 @@ Each section is a table: **Id**, **What**, **Size**, **Tier**, **Ready**, **Note
 
 ## State
 
-- **Branch:** `main`. Checks and test runs: [AGENTS.md](../AGENTS.md).
+- **Branch:** `develop`; `main` holds releases ([branches.md](branches.md)). Checks and test runs: [AGENTS.md](../AGENTS.md).
 - **Name:** **Ambrotype**. The GitHub repo is `shardpelt/Ambrotype`.
 - **Built:** what people can do is in [FEATURES.md](FEATURES.md), how it is built in [ARCHITECTURE.md](ARCHITECTURE.md), and what's missing in [GAPS.md](GAPS.md). Size of the code: run `python3 tools/code-metrics.py`.
 
@@ -25,9 +25,10 @@ Each section is a table: **Id**, **What**, **Size**, **Tier**, **Ready**, **Note
 
 The repo is public, CI is green again since 2026-12-13, and the `Release` workflow has run by hand ([releasing.md](releasing.md)). Left:
 
+- [ ] The release pull request into `main` ([branches.md](branches.md), "A release"); its installers are what the next two lines try
 - [ ] Try the editor on the Mac: menu bar (and Interface → Back to the Built-in Interface), library, a custom interface, Connect an AI App… → Open a terminal here, export
 - [ ] Try it once on Windows (same list; the terminal opens with `cmd`)
-- [ ] Read `docs/release-notes/v0.1.0.md`, tag `v0.1.0`, check the draft release, publish
+- [ ] Read `docs/release-notes/v0.1.0.md`, merge the pull request, tag `v0.1.0`, check the draft release, publish
 - [ ] After publishing: README's "no installers yet" becomes a link to the release
 
 After the release: the owner's sample raw replaces the stand-in sample photo (see `sample-raw` in section 5).

@@ -6,16 +6,16 @@ One page, things to do. How work lands and what is yours to decide is in [branch
 
 | You want | Type | You get |
 |---|---|---|
-| **To steer** (engaged) | "orchestrate: I want X" | A numbered plan (T1, T2, …) and numbered questions (Q1, …). Answer by number: "go, without T2; Q1 yes". Each finished task comes back reviewed: "accept T1", or say what's wrong with it |
-| **It to run by itself** (full auto) | "orchestrate, full auto: finish the audit", or "…: work through Up next" | Work built, reviewed and merged into `develop` while you're away. At the end: what landed, what to try, its questions |
-| **To answer what's waiting** | "what waits on me?", then "Q3 yes, Q4 leave it" | The questions in [WHATS-NEXT.md](WHATS-NEXT.md), answered and turned into tasks |
+| **To steer** (engaged) | "orchestrate: I want X" | A numbered plan (T1, T2, …) and its questions (a, b, …). Answer by number and letter: "go, without T2; a yes". Each finished task comes back reviewed: "accept T1", or say what's wrong with it |
+| **It to run by itself** (full auto) | "orchestrate, full auto: finish the audit. Merge into develop without my review." Or "work through Up next" in place of "finish the audit" | Work built, reviewed and merged into `develop` while you're away. At the end: what landed, what to try, its questions |
+| **To answer what's waiting** | "what waits on me?", then "Q3 yes, Q4 leave it" | The questions in [WHATS-NEXT.md](WHATS-NEXT.md) and in the open pull requests, answered and turned into tasks |
 | **A release** | "prepare the release v0.1.0" | A pull request with installers to try, and a list of what to try. You merge it: that is the only way into `main` |
 | **An answer, a summary** | just ask | An answer; nothing is built |
 
 ## 2. Before you press send
 
 - **Start the chat from `develop`:** at claude.ai/code, pick the branch right after the repository. Not needed once `develop` is GitHub's default branch.
-- **Full auto needs the "Auto" permission mode** (the menu beside the message box). In another mode the chat stops and asks at every step.
+- **Full auto needs the "Auto" permission mode** (the menu beside the message box), and the sentence about merging in your own message: Auto blocks merging a pull request that nobody approved, unless you wrote that it may.
 - **The model is Opus:** `/model opus`, always the newest one. Reading and small chores go to Haiku by themselves ([delegation.md](delegation.md)). Never pick a version.
 
 ## 3. When to start a new chat

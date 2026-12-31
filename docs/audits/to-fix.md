@@ -4,9 +4,9 @@ Every finding from the audits, one row each; its Status says where it stands. Th
 
 How a row moves:
 
-1. **Fix:** take an `open` row and fix it with a test that fails on the old code (AGENTS.md). In the same pull request, set it to `reviewed <commit>`: nothing reaches `develop` without a review ([branches.md](../branches.md)), so there the word is true, and the pull request says what was tried. A row that turns out wrong becomes `not a bug: <why>`.
-2. **Review the backlog:** `fixed <commit>` is a fix from before that rule, still waiting for its review ([README.md](README.md), "How a fix is reviewed"). It passes: `reviewed <commit> (<review report>)`. It fails: `reopened <round>: <why>`, and each new problem the fix caused becomes a new `open` row. The number of `fixed` rows may only fall (a test: `UNREVIEWED_FIXES` in `crates/amb-cli/tests/docs_health.rs`).
-3. **At most two rounds:** a row reopened twice is not fixed a third time by an agent. Its Status becomes `needs owner: <why>`, and it is listed in [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner".
+1. **Fix:** take an `open` row and fix it with a test that fails on the old code (AGENTS.md). Once the review passed, and not before, its Status becomes `reviewed <commit>`; the pull request says what was tried. Who writes it, and when: [branches.md](../branches.md), rule 4. A row that turns out wrong becomes `not a bug: <why>`.
+2. **Review the backlog:** `fixed <commit>` is a fix from before that rule, still waiting for its review ([README.md](README.md), "How a fix is reviewed"). It passes: `reviewed <commit> (<review report>)`. It fails: `reopened <round>: <why>`, and each new problem the fix caused becomes a new `open` row. The number of `fixed` rows may only fall, and a test holds the count: lower `UNREVIEWED_FIXES` in `crates/amb-cli/tests/docs_health.rs` with the rows.
+3. **At most two rounds** ([delegation.md](../delegation.md), "The review"). What is left after the second goes in the Status: `partly <commit>: <what is left>`, or `needs owner: <why>` with a question in [WHATS-NEXT.md](../WHATS-NEXT.md), "Waiting on the owner".
 
 Rows stay, so a later audit can check that the fix held.
 

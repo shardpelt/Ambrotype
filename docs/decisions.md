@@ -26,4 +26,7 @@ None recorded yet. Format: `- <date>: Rejected: <idea>. "<owner's words>". Why.`
 
 A mistake that a test can catch becomes a test ([codestyle.md](codestyle.md) §7). The rest go here, one or two lines each: what happened, then the rule.
 
-None recorded yet. Format: `- <date>: <what happened>. Lesson: <the rule>.`
+Format: `- <date>: <what happened>. Lesson: <the rule>.`
+
+- 2026-12-31: The release steps had an agent push a tag and delete branches. A cloud chat can do neither: Claude's connection to GitHub refuses both. Lesson: try a step from a cloud chat before it becomes a rule, or write that it is untried.
+- 2026-12-31: Half of the macOS jobs were cancelled, and the blame went to commits that ran twice. GitHub's own note on the job said that it had no machine. Lesson: read a cancelled job's note before naming a cause.

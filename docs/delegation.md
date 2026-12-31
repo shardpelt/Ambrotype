@@ -40,7 +40,7 @@ The reviewer is a fresh agent or chat that built none of it. It gets the card, o
    - Could it be smaller (codestyle §10)?
 4. **Write the result into the pull request,** under "How it was checked": each thing passed or failed, with its case. A UI change shows a before and after screenshot (Xvfb, [recipes.md](recipes.md)). The reviewer changes no code but a failing test that proves a hole.
 
-What failed goes back to a builder once, and is reviewed again. After two rounds an agent doesn't fix it a third time: what is left becomes a question for the owner, or a row in [GAPS.md](GAPS.md).
+What failed goes back to a builder once, and is reviewed again. There is no third round. If the change still makes `develop` better, what is left becomes a row in [GAPS.md](GAPS.md) and it is merged. If not, the pull request becomes a draft that waits for the owner, with the question's number in its title ("Q12: …").
 
 **A card that says `owner reads`,** in full auto: a second fresh reviewer looks only at what happens to people's photos, edits and settings when a step fails half-way, a file can't be read, or two programs write at once.
 

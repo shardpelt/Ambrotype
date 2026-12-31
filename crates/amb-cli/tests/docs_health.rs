@@ -143,7 +143,8 @@ fn relative_links_resolve() {
 
 /// Audit fixes built before reviews came first (docs/branches.md), still
 /// without one. A new fix is reviewed in its own pull request, so this may only
-/// fall: lower it with each review of the backlog, never raise it.
+/// fall: lower it with each review of the backlog, never raise it. It is the
+/// exact count, so a review leaves no room for a new fix without one.
 const UNREVIEWED_FIXES: usize = 390;
 
 #[test]
@@ -157,10 +158,10 @@ fn fixes_without_a_review_may_only_fall() {
                 && cells.next().is_some_and(|s| s.starts_with("fixed"))
         })
         .count();
-    assert!(
-        waiting <= UNREVIEWED_FIXES,
-        "{waiting} fixes wait for a review, more than {UNREVIEWED_FIXES}: review the new one \
-         in its pull request and set it to `reviewed` (docs/audits/to-fix.md)"
+    assert_eq!(
+        waiting, UNREVIEWED_FIXES,
+        "fixes in docs/audits/to-fix.md that wait for a review. Fewer: lower UNREVIEWED_FIXES. \
+         More: review the new one in its pull request, then set it to `reviewed`"
     );
 }
 

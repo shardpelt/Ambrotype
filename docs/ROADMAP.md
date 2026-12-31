@@ -28,7 +28,7 @@ The repo is public, CI is green again since 2026-12-13, and the `Release` workfl
 - [ ] The release pull request into `main` ([branches.md](branches.md), "A release"); its installers are what the next two lines try
 - [ ] Try the editor on the Mac: menu bar (and Interface → Back to the Built-in Interface), library, a custom interface, Connect an AI App… → Open a terminal here, export
 - [ ] Try it once on Windows (same list; the terminal opens with `cmd`)
-- [ ] Read `docs/release-notes/v0.1.0.md`, merge the pull request, tag `v0.1.0`, check the draft release, publish
+- [ ] Read `docs/release-notes/v0.1.0.md`, merge the pull request, check the draft release it makes, publish
 - [ ] After publishing: README's "no installers yet" becomes a link to the release
 
 After the release: the owner's sample raw replaces the stand-in sample photo (see `sample-raw` in section 5).

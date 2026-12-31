@@ -83,7 +83,7 @@ A list that will grow is a data file that code reads, not a `match` or an `if` c
 
 | The change | Also update |
 |---|---|
-| A feature people use | a row in `docs/FEATURES.md`; one line in `docs/WHATS-NEXT.md` "Recently done"; delete its row from `docs/ROADMAP.md` |
+| A feature people use | a row in `docs/FEATURES.md`; one line in `docs/WHATS-NEXT.md` "Recently done" (in a run of several tasks the lead writes it: [branches.md](branches.md), rule 4); delete its row from `docs/ROADMAP.md` |
 | What exists in the code changed | `docs/ARCHITECTURE.md` |
 | A gap closed or found | `docs/GAPS.md` |
 | `amb`'s help text | `amb man > docs/man/amb.1` |

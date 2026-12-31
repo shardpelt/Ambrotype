@@ -4,7 +4,11 @@ A short running list, kept up to date as work lands. Newest decisions first. Eve
 
 ## Waiting on the owner
 
-- **GitHub settings, two minutes** (2026-12-31): (a) import the two branch rules, so GitHub itself refuses a push or a red merge: Settings → Rules → Rulesets → New ruleset → Import a ruleset, once with [`.github/rulesets/main.json`](../.github/rulesets/main.json) and once with [`develop.json`](../.github/rulesets/develop.json); (b) make `develop` the default branch, so every new chat starts from it: Settings → General → Default branch. Until (a) is done, only the agents' rules hold the branches. An agent can't change these settings.
+- **GitHub settings, three minutes, in this order** (2026-12-31; an agent can't change them):
+  1. `develop` as the default branch: Settings → General → Default branch. New chats then start from it, and GitHub offers it for a new pull request. The automatic retry of macOS jobs works only from then on.
+  2. The two branch rules: Settings → Rules → Rulesets → New ruleset → Import a ruleset, once with [`.github/rulesets/main.json`](../.github/rulesets/main.json) and once with [`develop.json`](../.github/rulesets/develop.json). GitHub then refuses a push and a red merge itself. Until then, only the agents' rules hold the branches.
+  3. After the rules, never before: Settings → General → "Automatically delete head branches".
+- **Chats that were open before 2026-12-31** still know the old rules: close them, or tell them "read AGENTS.md again, on develop".
 
 0. **Sample photos from your Fujifilm** (owner, 2026-11-11): a few raws if you have them, JPEGs are fine too (JPEGs show the library, Insights and the look presets well; raws are needed only for the raw pipeline and Convert raws). For the README screenshots and the sample photo.
 1. **v0.1.0:** the first release, after the audit. Say "prepare the release v0.1.0" and you get a pull request with installers to try on a Mac and on Windows ([branches.md](branches.md), "A release"; what to try is in ROADMAP.md's v0.1 checklist).

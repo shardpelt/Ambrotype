@@ -647,6 +647,9 @@ mod tests {
             let n = c.read(&mut got).unwrap();
             let _ = tx.send(String::from_utf8_lossy(&got[..n]).into_owned());
             let _ = c.write_all(reply.as_bytes());
+            // Closed with part of the request unread, the connection is reset,
+            // and macOS and Windows may lose the answer with it.
+            let _ = std::io::copy(&mut c, &mut std::io::sink());
         });
         (base, rx)
     }

@@ -81,7 +81,8 @@ Make the worktree yourself, from the newest `develop`; an agent's own `isolation
 5. **`owner tries`,** engaged: build the installers from its branch (`docs/releasing.md`) and give the user the link to that run, with what to try.
 6. **Merge** when CI is green and the review passed; engaged, also after the user's "accept T3":
    `gh api -X PUT repos/shardpelt/Ambrotype/pulls/<n>/merge -f merge_method=merge`
-   Then remove its worktree, add its line to the run's pull request, and see that `develop` stays green. If Auto mode refuses the merge, the pull request waits for the user: say so in the run's text and go on.
+   A draft can't be merged. In a cloud chat `gh api -X POST repos/shardpelt/Ambrotype/pulls/<n>/ccr/ready_for_review` ends one, and `…/ccr/convert_to_draft` makes one.
+   Then remove its worktree, add its line to the run's pull request, and see that `develop` stays green. If Auto mode refuses the merge, the pull request waits for the user: put the next question's number in its title, so that it doesn't count towards the three, say so in the run's text and go on.
 
 Then, if it applies:
 - A rule that was broken and has no test: add the guard (a count that may only fall, a list checked against the code) in the same landing. A rule only in prose gets broken again.

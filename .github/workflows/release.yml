@@ -1,14 +1,16 @@
 name: Release
 
 # Installers for every OS, kept as build artifacts: on a pull request into
-# `main`, for the owner to try before merging it (docs/branches.md), or by hand
-# on any branch. After the merge, draft-release.yml makes a release of the ones
-# that were tried. Signing secrets are used when they exist (see
-# docs/releasing.md); without them the installers are unsigned.
+# `main` that is no draft, for the owner to try before merging it
+# (docs/branches.md), or by hand on any branch. After the merge,
+# draft-release.yml makes a release of the ones that were tried. Signing secrets
+# are used when they exist (see docs/releasing.md); without them the installers
+# are unsigned.
 
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # A fix to a release that is being tried builds it again: only the newest
@@ -54,6 +56,7 @@ jobs:
   bundle:
     name: ${{ matrix.name }}
     needs: ready
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:

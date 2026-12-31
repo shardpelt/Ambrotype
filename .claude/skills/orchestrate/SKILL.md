@@ -13,9 +13,9 @@ Read two docs first, and follow them; this skill doesn't repeat them:
 
 ## 0. Start
 
-**The mode** is engaged, unless the user said "full auto". Then first schedule a message to this chat for every hour ("go on with the run"): a usage limit ends a chat without warning, and this brings it back. Each time, look at the open pull requests before anything else: a green one may be waiting to be merged. Delete the schedule when the run ends.
+**The mode** is engaged, unless the user said "full auto". Then first schedule a message to this chat for every hour ("go on with the run"): a usage limit ends a chat without warning, and this brings it back. In a cloud chat use `create_trigger`; `CronCreate` and `/loop` only work while the chat's machine runs. Each time, look at the open pull requests before anything else: a green one may be waiting to be merged. Delete the schedule when the run ends.
 
-**What waits comes first:** a red `develop`, then the open pull requests into it. Review, fix and land those before you build anything, except the ones that wait for the owner (`docs/branches.md`).
+**What waits comes first:** a red `develop`, then the open pull requests into it. Review, fix and land those before you build anything, except the ones that wait for the owner or belong to another run (`docs/branches.md`, rule 3).
 
 **Do it yourself, no builder,** when any of these holds:
 - The change is under ~30 lines in files you have already read.
@@ -81,7 +81,7 @@ Make the worktree yourself, from the newest `develop`; an agent's own `isolation
 5. **`owner tries`,** engaged: build the installers from its branch (`docs/releasing.md`) and give the user the link to that run, with what to try.
 6. **Merge** when CI is green and the review passed; engaged, also after the user's "accept T3":
    `gh api -X PUT repos/shardpelt/Ambrotype/pulls/<n>/merge -f merge_method=merge`
-   Then remove its worktree, add its line to the run's pull request, and see that `develop` stays green.
+   Then remove its worktree, add its line to the run's pull request, and see that `develop` stays green. If Auto mode refuses the merge, the pull request waits for the user: say so in the run's text and go on.
 
 Then, if it applies:
 - A rule that was broken and has no test: add the guard (a count that may only fall, a list checked against the code) in the same landing. A rule only in prose gets broken again.

@@ -25,7 +25,7 @@ Ambrotype is a free, open-source Lightroom alternative in Rust. Start with [docs
 ## Proof, not "done"
 - Before proposing a feature or a change of direction, check [docs/decisions.md](docs/decisions.md): don't bring back a rejected idea. Only the owner adds decisions there; suggest one in your report. A trap that cost a round of fixes, and that no test can catch, you add yourself under "Traps and lessons".
 - A bug: find the cause before changing anything. The fix comes with a test that fails on the old code and passes on the new.
-- Never change or delete a test just to make it pass. A test failing outside what you changed: stop and say so; don't fix it in passing.
+- Never change or delete a test just to make it pass. A test failing outside what you changed: stop and say so; don't fix it in passing (one that fails only now and then: [docs/branches.md](docs/branches.md), rule 7).
 - Report which checks ran and what they gave (read a check's last line, not only its exit code), what you couldn't check, and when a bug didn't reproduce.
 - Several agents in one folder: stage files by name, never `git add -A`; never `git stash` (it takes their work too).
 

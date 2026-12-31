@@ -11,10 +11,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A fix to a release that is being tried builds it again: only the newest counts.
+# A fix to a release that is being tried builds it again: only the newest
+# counts. A run that is tried again (rerun.yml) stops nothing.
 concurrency:
   group: release-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 permissions:
   contents: read
@@ -44,6 +45,8 @@ jobs:
             "$OWNER:release/$tag" | "$OWNER:hotfix/$tag") ;;
             *) fail "main takes release/$tag or hotfix/$tag, not $FROM (docs/branches.md)" ;;
           esac
+          behind=$(grep -L "^version = \"${tag#v}\"" crates/*/Cargo.toml | xargs)
+          [ -z "$behind" ] || fail "not at version ${tag#v}: $behind"
           [ -f "docs/release-notes/$tag.md" ] || fail "docs/release-notes/$tag.md is missing"
           released=$(git ls-remote --tags origin "$tag")
           [ -z "$released" ] || fail "$tag is out already: raise the version (docs/releasing.md)"
@@ -113,3 +116,4 @@ jobs:
         with:
           name: ambrotype-${{ matrix.name }}
           path: dist/*
+          if-no-files-found: error

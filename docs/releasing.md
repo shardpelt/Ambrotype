@@ -8,7 +8,7 @@ Which branch a release comes from, and how work reaches it: [branches.md](branch
 
 1. On `develop`: set the version in `crates/amb-gui/tauri.conf.json` and the crates' `Cargo.toml` (they share it).
 2. Write the notes in `docs/release-notes/<tag>.md` (like `v0.1.0.md`); the draft release starts with them.
-3. The release pull request, `release/<tag>` into `main`: CI, the installers, a try by hand, the owner's merge ([branches.md](branches.md), "A release").
+3. The release pull request, `release/<tag>` into `main`: CI, the installers, a try by hand, the owner's merge ([branches.md](branches.md), "A release"). Open it into `main` from the start: one that is switched to `main` later gets its installers only after it is closed and reopened.
 4. After the merge, `.github/workflows/draft-release.yml` makes a **draft** GitHub release with the notes and the installers that were tried on the pull request. Nothing is built again.
 5. The owner checks the draft and publishes it. That makes the tag, on the merge commit. (An agent in a cloud chat can't push a tag: Claude's connection to GitHub refuses it.)
 

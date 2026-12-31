@@ -28,4 +28,7 @@ jobs:
           run=$(gh run list --workflow release.yml --event pull_request --commit "$tried" --status success --json databaseId --jq '.[0].databaseId // empty')
           [ -n "$run" ] || { echo "::error::no installers were built for $tried (docs/releasing.md)"; exit 1; }
           gh run download "$run" --dir dist
+          # A try that failed half-way, or an earlier merge, may have left a draft.
+          gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id" |
+            xargs -rI{} gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/{}"
           gh release create "$tag" --draft --target "$GITHUB_SHA" --title "$tag" --notes-file "docs/release-notes/$tag.md" dist/*/*

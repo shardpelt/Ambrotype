@@ -21,7 +21,7 @@ Medium and large are the same model. The tier says how much is still to be decid
 
 ## The review
 
-Every task gets one before it is merged, and it comes next, before new work ([branches.md](branches.md)). Only a small-tier task with nothing to choose (a docs row, a generated file, a link) goes in on its checks alone.
+Every task gets one, and it comes next: before CI and before new work ([branches.md](branches.md), rule 3). Only a small-tier task with nothing to choose (a docs row, a generated file, a link) goes in on its checks alone: its pull request opens ready.
 
 The reviewer is a fresh agent or chat that built none of it. It gets the card, or the owner's words, and the pull request; never the builder's reasoning.
 
@@ -40,7 +40,7 @@ The reviewer is a fresh agent or chat that built none of it. It gets the card, o
    - Could it be smaller (codestyle §10)?
 4. **Write the result into the pull request,** under "How it was checked": each thing passed or failed, with its case. A UI change shows a before and after screenshot (Xvfb, [recipes.md](recipes.md)). The reviewer changes no code but a failing test that proves a hole.
 
-What failed goes back to a builder once, and is reviewed again. There is no third round. If the change still makes `develop` better, what is left becomes a row in [GAPS.md](GAPS.md) and it is merged. If not, the pull request becomes a draft that waits for the owner, with the question's number in its title ("Q12: …").
+What failed goes back to a builder once, and is reviewed again. There is no third round. If the change still makes `develop` better, what is left becomes a row in [GAPS.md](GAPS.md) and the review counts as passed. If not, the pull request stays a draft and waits for the owner, with the question's number in its title ("Q12: …").
 
 **A card that says `owner reads`,** in full auto: a second fresh reviewer looks only at what happens to people's photos, edits and settings when a step fails half-way, a file can't be read, or two programs write at once.
 

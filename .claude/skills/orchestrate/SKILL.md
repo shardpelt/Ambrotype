@@ -75,13 +75,15 @@ Make the worktree yourself, from the newest `develop`; an agent's own `isolation
 ## 6. Check, review, land: before the next task starts
 
 1. **Read the report** against the user's own words. Was the full check run on the *final* commit? "Failed once, passed alone" is not passed. A choice the card did not make: agree with it, or send it back.
-2. **Push and open the pull request** into `develop`: the task's number in its title, the card's `Reader` in its last line under "How it was checked". Subscribe to its activity; don't poll CI.
-3. **Start the review** while CI runs (`docs/delegation.md`, "The review"): a fresh agent, the card and the pull request, never the builder's reasoning.
-4. **Send back** what failed, once. After the second review there is no third round (`docs/delegation.md` says what happens then). Once it passed, the next task may start, while CI still runs.
-5. **`owner tries`,** engaged: build the installers from its branch (`docs/releasing.md`) and give the user the link to that run, with what to try.
-6. **Merge** when CI is green and the review passed; engaged, also after the user's "accept T3":
+2. **Push and open the pull request** into `develop`, as a draft: the task's number in its title, the card's `Reader` in its last line under "How it was checked".
+3. **Start the review** (`docs/delegation.md`, "The review"): a fresh agent, the card and the pull request, never the builder's reasoning.
+4. **Send back** what failed, once. After the second review there is no third round (`docs/delegation.md` says what happens then).
+5. **The review passed: mark it ready.** That starts CI, and the next task may start.
+   `gh api -X POST repos/shardpelt/Ambrotype/pulls/<n>/ccr/ready_for_review` (outside a cloud chat: `gh pr ready <n>`)
+   Subscribe to its activity; don't poll CI. CI found something: back to a draft first (`…/ccr/convert_to_draft`, or `gh pr ready <n> --undo`), then the fix, a review of the fix alone, and ready again.
+6. **`owner tries`,** engaged: build the installers from its branch (`docs/releasing.md`) and give the user the link to that run, with what to try.
+7. **Merge** when CI is green; engaged, also after the user's "accept T3":
    `gh api -X PUT repos/shardpelt/Ambrotype/pulls/<n>/merge -f merge_method=merge`
-   A draft can't be merged. In a cloud chat `gh api -X POST repos/shardpelt/Ambrotype/pulls/<n>/ccr/ready_for_review` ends one, and `…/ccr/convert_to_draft` makes one.
    Then remove its worktree, add its line to the run's pull request, and see that `develop` stays green. If Auto mode refuses the merge, the pull request waits for the user: put the next question's number in its title, so that it doesn't count towards the three, say so in the run's text and go on.
 
 Then, if it applies:

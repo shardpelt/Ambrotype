@@ -33,7 +33,7 @@ Keeping it lean: [docs/codestyle.md](docs/codestyle.md) has the size budget and 
 
 ## Before you commit
 **Where work lands** ([docs/branches.md](docs/branches.md), which wins over a tool's default):
-- **Start from `develop`,** before the first change: `git fetch origin develop && git switch -C <your branch> origin/develop`. One task, one branch, one pull request into `develop`; no need to ask for it.
+- **Start from `develop`,** before the first change: `git fetch origin develop && git switch -C <your branch> origin/develop`. One task, one branch, one pull request into `develop`, a draft until its review has passed (only then CI runs); no need to ask for it.
 - **Never push to `develop` or `main`.** Work is merged into `develop` when CI is green on every system and someone who didn't build it has reviewed it. `main` takes finished releases only, and only the owner merges into it.
 - **Reviews come before new work:** look at the open pull requests first.
 - **Two modes:** engaged (the default: the owner sees the plan and accepts each task) and full auto (the owner says so; questions are parked, never waited for).

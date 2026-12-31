@@ -7,7 +7,7 @@ One page, things to do. How work lands and what is yours to decide is in [branch
 | You want | Type | You get |
 |---|---|---|
 | **To steer** (engaged) | "orchestrate: I want X" | A numbered plan (T1, T2, …) and its questions (a, b, …). Answer by number and letter: "go, without T2; a yes". Each finished task comes back reviewed: "accept T1", or say what's wrong with it |
-| **It to run by itself** (full auto) | "orchestrate, full auto: finish the audit. Merge every pull request of this run into develop without my review." Or "work through Up next" in place of "finish the audit" | Work built, reviewed and merged into `develop` while you're away. At the end: what landed, what to try, its questions |
+| **It to run by itself** (full auto) | "orchestrate, full auto: finish the audit. Start from develop, push each task to its own claude/ branch, and merge every pull request of this run into develop without my review." Or "work through Up next" in place of "finish the audit" | Work built, reviewed and merged into `develop` while you're away. At the end: what landed, what to try, its questions |
 | **To answer what's waiting** | "what waits on me?", then "Q3 yes, Q4 leave it" | The questions in [WHATS-NEXT.md](WHATS-NEXT.md) and in the open pull requests, answered and turned into tasks |
 | **A release** | "prepare the release v0.1.0" | A pull request with installers to try, and a list of what to try. You merge it: that is the only way into `main` |
 | **An answer, a summary** | just ask | An answer; nothing is built |
@@ -30,7 +30,7 @@ One page, things to do. How work lands and what is yours to decide is in [branch
 
 If the state is in the repo (`docs/WHATS-NEXT.md`, `docs/ROADMAP.md`, an open pull request), there is nothing to summarise. Just leave.
 
-If something lives only in the chat, say "write what is only in this chat into the pull request's text", then start fresh.
+If something lives only in the chat, say "write what is only in this chat into the pull request's text" (no pull request: "into docs/WHATS-NEXT.md"), then start fresh.
 
 - `/clear` starts fresh in the same window.
 - `/compact` keeps a summary but costs a large request. Prefer `/clear` plus the repo.

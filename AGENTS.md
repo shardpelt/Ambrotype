@@ -23,16 +23,20 @@ Ambrotype is a free, open-source Lightroom alternative in Rust. Start with [docs
 [docs/recipes.md](docs/recipes.md) lists, step by step, what adding a setting, a toolbar button, a CLI or protocol command, or a hub item kind touches. **Done means the commands the request names work as written: run them.**
 
 ## Proof, not "done"
-- Before proposing a feature or a change of direction, check [docs/decisions.md](docs/decisions.md): don't bring back a rejected idea. Only the owner adds lines there; suggest one in your report.
+- Before proposing a feature or a change of direction, check [docs/decisions.md](docs/decisions.md): don't bring back a rejected idea. Only the owner adds decisions there; suggest one in your report. A trap that cost a round of fixes, and that no test can catch, you add yourself under "Traps and lessons".
 - A bug: find the cause before changing anything. The fix comes with a test that fails on the old code and passes on the new.
 - Never change or delete a test just to make it pass. A test failing outside what you changed: stop and say so; don't fix it in passing.
 - Report which checks ran and what they gave (read a check's last line, not only its exit code), what you couldn't check, and when a bug didn't reproduce.
 - Several agents in one folder: stage files by name, never `git add -A`; never `git stash` (it takes their work too).
 
-Keeping it lean: [docs/codestyle.md](docs/codestyle.md) has the size budget and the standing rules, and how to split a file (§11). A test (`crates/amb-cli/tests/code_size.rs`) fails when a file passes the budget: split it along its sections rather than raising the limit. `python3 tools/code-metrics.py` measures.
+Keeping it lean: [docs/codestyle.md](docs/codestyle.md) has the size budget and the standing rules. Before the first edit of Rust read [.claude/rules/rust.md](.claude/rules/rust.md), of the editor's UI [.claude/rules/ui.md](.claude/rules/ui.md). A test (`crates/amb-cli/tests/code_size.rs`) fails when a file passes the budget: split it along its sections ([docs/splitting.md](docs/splitting.md)) rather than raising the limit. `python3 tools/code-metrics.py` measures.
 
 ## Before you commit
-Where to push: today, as now (checked work may go to `main`). Before a merge into `main`: run the `security-review` skill on the branch and file what it finds in [docs/audits/to-fix.md](docs/audits/to-fix.md). For multi-OS CI before the merge, push to a work branch with an open pull request: CI then runs Linux, macOS and Windows on every push. After 0.1.0 it is `staging`, never `main`; the owner merges `staging` into `main` ([docs/branches.md](docs/branches.md)).
+**Where work lands** ([docs/branches.md](docs/branches.md), which wins over a tool's default):
+- **Start from `develop`,** before the first change: `git fetch origin develop && git switch -C <your branch> origin/develop`. One task, one branch, one pull request into `develop`; no need to ask for it.
+- **Never push to `develop` or `main`.** Work is merged into `develop` when CI is green on every system and someone who didn't build it has reviewed it. `main` takes finished releases only, and only the owner merges into it.
+- **Reviews come before new work:** look at the open pull requests first.
+- **Two modes:** engaged (the default: the owner sees the plan and accepts each task) and full auto (the owner says so; questions are parked, never waited for).
 
 ```sh
 cargo fmt --all --check

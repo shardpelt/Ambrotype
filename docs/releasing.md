@@ -6,10 +6,11 @@ Which branch a release comes from, and how work reaches it: [branches.md](branch
 
 ## Making a release
 
-1. Set the version in `crates/amb-gui/tauri.conf.json` and the crates' `Cargo.toml` (they share it).
+1. On `develop`: set the version in `crates/amb-gui/tauri.conf.json` and the crates' `Cargo.toml` (they share it).
 2. Write the notes in `docs/release-notes/<tag>.md` (like `v0.1.0.md`); the draft release starts with them.
-3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-4. The workflow builds each platform and attaches the installers to a **draft** GitHub release. Check them and the notes, then publish.
+3. The release pull request, `release/<tag>` into `main`: CI, the installers, a try by hand, the owner's merge ([branches.md](branches.md), "A release").
+4. Tag what was merged, when the owner says so: `git fetch origin main && git tag v0.2.0 origin/main && git push origin v0.2.0`.
+5. The workflow builds each platform and attaches the installers to a **draft** GitHub release. Check them and the notes, then publish.
 
 To try the build without a release, run the workflow by hand from the Actions tab: the installers are kept as build artifacts.
 

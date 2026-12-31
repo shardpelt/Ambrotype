@@ -1,15 +1,24 @@
 name: CI
 
-# Runs on every push (work branches, `staging`, `main`) and on every pull
-# request, whatever its target, so `staging` and `main` are both covered
-# (docs/branches.md).
+# Runs on every pull request, and on `develop` and `main` after each merge
+# (docs/branches.md). A work branch is checked from the moment it has a pull
+# request: on its pushes as well, every commit would run twice.
 on:
   push:
+    branches: [develop, main]
   pull_request:
+
+# A new push to a pull request stops the run of the one before: the macOS
+# runners are few.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
 
+# The branch rules on GitHub wait for these jobs by name (.github/rulesets/):
+# rename one there too, or nothing can be merged.
 jobs:
   test:
     name: test (${{ matrix.os }})

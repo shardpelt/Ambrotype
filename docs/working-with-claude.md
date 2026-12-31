@@ -1,40 +1,45 @@
 # Working with Claude: a short guide for the owner
 
-One page, things to do. Which model does which work, in full, is in [delegation.md](delegation.md); this page is what to type.
+One page, things to do. How work lands and what is yours to decide is in [branches.md](branches.md); this page is what to type.
 
-## 1. Which model when
+## 1. Pick a mode
 
-| Situation | Model | What to type |
+| You want | Type | You get |
 |---|---|---|
-| A routine card or a small fix | Medium (Sonnet) | "do the next ready row in docs/ROADMAP.md" |
-| A new feature idea, or a decision to make | Large (Opus), one short chat | "I want X. Ask me what you need, then write the card or brief into docs/." Then a new medium chat: "build the card for X" |
-| Reading, summaries, a docs row, Life-OS style upkeep | Small (Haiku) | "read docs/WHATS-NEXT.md and tell me in five lines what is waiting on me" |
-| An audit of everything, or many briefs at once | Top (the newest model), rarely | "audit the codebase for X and write the findings as rows in docs/ROADMAP.md" |
+| **To steer** (engaged) | "orchestrate: I want X" | A numbered plan (T1, T2, …) and numbered questions (Q1, …). Answer by number: "go, without T2; Q1 yes". Each finished task comes back reviewed: "accept T1", or say what's wrong with it |
+| **It to run by itself** (full auto) | "orchestrate, full auto: finish the audit", or "…: work through Up next" | Work built, reviewed and merged into `develop` while you're away. At the end: what landed, what to try, its questions |
+| **To answer what's waiting** | "what waits on me?", then "Q3 yes, Q4 leave it" | The questions in [WHATS-NEXT.md](WHATS-NEXT.md), answered and turned into tasks |
+| **A release** | "prepare the release v0.1.0" | A pull request with installers to try, and a list of what to try. You merge it: that is the only way into `main` |
+| **An answer, a summary** | just ask | An answer; nothing is built |
 
-If unsure, start medium. If it gets stuck on a choice, it says so; take that to a large chat.
+## 2. Before you press send
 
-## 2. When to start a new chat
+- **Start the chat from `develop`:** at claude.ai/code, pick the branch right after the repository. Not needed once `develop` is GitHub's default branch.
+- **Full auto needs the "Auto" permission mode** (the menu beside the message box). In another mode the chat stops and asks at every step.
+- **The model is Opus:** `/model opus`, always the newest one. Reading and small chores go to Haiku by themselves ([delegation.md](delegation.md)). Never pick a version.
+
+## 3. When to start a new chat
 
 - **New task: new chat.**
 - **The chat has compacted once: new chat.**
 - **Back after an hour: new chat.** The saved context has expired, so the first message pays to read everything again.
-- **Stay only** for the same task in the same sitting.
+- **Stay only** for the same task in the same sitting, or a full-auto run that is still going.
 - Favourite chats are bookmarks to read, not places to keep typing.
 
-## 3. Before you leave a chat
+## 4. Before you leave a chat
 
-If the state is in the repo (`docs/WHATS-NEXT.md`, `docs/ROADMAP.md`), there is nothing to summarise. Just leave.
+If the state is in the repo (`docs/WHATS-NEXT.md`, `docs/ROADMAP.md`, an open pull request), there is nothing to summarise. Just leave.
 
 If something lives only in the chat, say "write what is not in the repo yet into docs/WHATS-NEXT.md", then start fresh.
 
 - `/clear` starts fresh in the same window.
 - `/compact` keeps a summary but costs a large request. Prefer `/clear` plus the repo.
 
-## 4. What makes it cheap or expensive
+## 5. What makes it cheap or expensive
 
 Cheap:
 - One task per chat.
-- A tight brief (section 5).
+- A tight ask (section 6).
 - Small models read; tests judge.
 - State kept in the repo.
 
@@ -45,7 +50,7 @@ Expensive:
 - Switching model in the middle of a task.
 - Resuming day-old chats.
 
-## 5. Asking well
+## 6. Asking well
 
 Say: one outcome; what done looks like; what already exists; what is yours to decide; where to stop.
 
@@ -55,14 +60,8 @@ Say: one outcome; what done looks like; what already exists; what is yours to de
 | "make export better" | "Export to JPEG keeps the sidecar's crop but ignores Resize in the dialog. Make `amb export --long-edge 2000` and the dialog agree. Reuse the existing resize in `amb-export`; ask me before changing the sidecar format." |
 | "clean up the docs" | "Add a row for each doc in docs/ missing from docs/README.md, and fix links that don't resolve. Don't rewrite any doc's text. Stop when the docs test passes." |
 
-## 6. When the limit is near
+## 7. The 5-hour limit
 
-Say "land safely". Running work is stopped cleanly, the state is written to the repo and pushed. `/usage` shows what is left.
+All models share one 5-hour window. A big parallel run can use it up in under an hour, so plan large runs at the start of a window. `/usage` shows what is left.
 
-## 7. The 5-hour window
-
-All models share one 5-hour window. A big parallel run can use it up in under an hour. Plan large runs at the start of a window, and keep the end of it for small things.
-
-## Related
-
-Where changes land and how you take them to `main`: [branches.md](branches.md).
+Near the limit, say "land safely": running work is stopped cleanly, and the state is written to the repo and pushed. Full auto does that by itself and goes on after the reset.

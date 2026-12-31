@@ -439,8 +439,8 @@ fn every_command_takes_json_or_says_why_not() {
 
 // ---------------------------------------------------------------- safety
 // The counts that hold docs/codestyle.md §12 (atomic writes, read errors,
-// bulk jobs, names from outside, sync commands on the session), §4 (locks)
-// and §5 (progress). Each may only fall: old code is fixed over time, new
+// bulk jobs, names from outside, sync commands on the session) and §4 (locks,
+// progress). Each may only fall: old code is fixed over time, new
 // code adds none. Lower a limit when you remove some, never raise it.
 const WRITE_LIMIT: usize = 19;
 const READ_OK_LIMIT: usize = 14;
@@ -726,7 +726,7 @@ fn safety_counts_may_only_fall() {
     report(
         "-progress events emitted without throttled",
         PROGRESS_LIMIT,
-        "emit progress through `throttled` in progress.rs (docs/codestyle.md §5)",
+        "emit progress through `throttled` in progress.rs (docs/codestyle.md §4)",
         sources
             .iter()
             .filter(|(p, _, _)| p.contains("crates/amb-gui/src") && !p.ends_with("/progress.rs"))

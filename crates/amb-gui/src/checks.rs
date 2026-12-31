@@ -285,7 +285,7 @@ fn old_idioms_may_only_fall() {
 }
 
 /// Every script runs in strict mode, so a typo makes an error, not a global
-/// (docs/codestyle.md §11: SPDX line, what it holds, then "use strict").
+/// (docs/codestyle.md §5: SPDX line, what it holds, then "use strict").
 /// A syntax error in one script stops the page, and every UI test with it,
 /// and only those tests (in CI) would see it. Node parses each script where
 /// it is installed (CI has it); without it this check says so and passes.

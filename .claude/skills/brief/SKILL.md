@@ -47,7 +47,7 @@ Steps: numbered, exact.
 Use: the shared parts and helpers that apply. Don't add: the patterns banned here.
 Don't: what must not change (names, formats, behaviour).
 Tests: what to add, where.
-Docs: which rows or lines, in which files.
+Docs: which rows or lines, in which files. In a run of several tasks: not WHATS-NEXT.md, CHANGELOG.md or audits/to-fix.md; those lines go in the report.
 Checks: exact commands, and what a clean result prints.
 Done when: what is true afterwards, checkable.
 Stop and report if: a step doesn't match the code; a check fails twice; the change spreads past the files listed.
@@ -55,7 +55,7 @@ Report: at most N lines: commit, each check's result, choices the brief didn't m
 Commit: `area: summary`, no model named.
 ```
 
-**Reader** says who looks at it besides the reviewer, whom every task gets:
+**Reader** says who looks at it besides the reviewer:
 - `review`: nobody else. Most tasks.
 - `owner reads`: it moves, deletes or overwrites people's files, writes sidecars, or changes a file format. Name the functions to read, not the whole diff.
 - `owner tries`: it changes what people see or do in the editor. Write the steps.

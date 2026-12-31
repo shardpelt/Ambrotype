@@ -1,26 +1,24 @@
 name: Release
 
-# Installers for every OS: on a version tag (v0.2.0), as a draft GitHub
-# release to check and publish by hand; on a pull request into `main`, for the
-# owner to try before merging it (docs/branches.md); or by hand from the
-# Actions tab. The last two keep them as build artifacts. Signing secrets are
-# used when they exist (see docs/releasing.md); without them the installers are
-# unsigned.
+# Installers for every OS, kept as build artifacts: on a pull request into
+# `main`, for the owner to try before merging it (docs/branches.md), or by hand
+# on any branch. After the merge, draft-release.yml makes a release of the ones
+# that were tried. Signing secrets are used when they exist (see
+# docs/releasing.md); without them the installers are unsigned.
 
 on:
-  push:
-    tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
-# A fix to a release that is being tried builds it again: only the newest counts.
+# A fix to a release that is being tried builds it again: only the newest
+# counts. A run that is tried again (rerun.yml) stops nothing.
 concurrency:
   group: release-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -29,14 +27,15 @@ env:
 # (.github/rulesets/main.json): rename one there too, or no release can land.
 jobs:
   # `main` takes releases only: a branch named after its version, which is new
-  # and has its notes.
+  # and has its notes. A build by hand passes. The job always runs, because
+  # GitHub counts a skipped one as passed.
   ready:
     name: release ready
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - env:
+      - if: github.event_name == 'pull_request'
+        env:
           FROM: ${{ github.event.pull_request.head.label }}
           OWNER: ${{ github.repository_owner }}
         run: |
@@ -46,12 +45,15 @@ jobs:
             "$OWNER:release/$tag" | "$OWNER:hotfix/$tag") ;;
             *) fail "main takes release/$tag or hotfix/$tag, not $FROM (docs/branches.md)" ;;
           esac
+          behind=$(grep -L "^version = \"${tag#v}\"" crates/*/Cargo.toml | xargs)
+          [ -z "$behind" ] || fail "not at version ${tag#v}: $behind"
           [ -f "docs/release-notes/$tag.md" ] || fail "docs/release-notes/$tag.md is missing"
           released=$(git ls-remote --tags origin "$tag")
           [ -z "$released" ] || fail "$tag is out already: raise the version (docs/releasing.md)"
 
   bundle:
     name: ${{ matrix.name }}
+    needs: ready
     strategy:
       fail-fast: false
       matrix:
@@ -114,11 +116,4 @@ jobs:
         with:
           name: ambrotype-${{ matrix.name }}
           path: dist/*
-      - name: Attach to the draft release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          # The notes for this tag, if written (docs/release-notes/).
-          body_path: docs/release-notes/${{ github.ref_name }}.md
-          files: dist/*
+          if-no-files-found: error

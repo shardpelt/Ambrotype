@@ -12,7 +12,7 @@ Checked on 2026-10-04 and kept up to date. This is an engineer's reading of the 
 - **GPL-3.0-or-later**, copyright "The Ambrotype contributors". The plugin SDK and the `amb plugin new` template are MIT OR Apache-2.0, so plugins may use any licence.
 - `LICENSE` (the GPL text), `NOTICE` (copyright, exceptions, ported code, library notes, trademarks), and the SDK's `LICENSE-MIT` and `LICENSE-APACHE`.
 - `license` in every Cargo.toml and an SPDX line at the top of every source file.
-- Every dependency is GPL-compatible (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0, LGPL-2.1 for rawler). CI checks it on every push (`cargo deny check licenses sources`, allowed list in `deny.toml`).
+- Every dependency is GPL-compatible (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, Unicode-3.0, LGPL-2.1 for rawler). CI checks it (`cargo deny check licenses sources`, allowed list in `deny.toml`).
 - AI models aren't shipped: the app downloads them from their authors when the user asks, and lists only models under a licence that allows this (`crates/amb-ai/data/models.json`).
 
 ## Releases

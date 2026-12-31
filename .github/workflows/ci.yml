@@ -1,12 +1,14 @@
 name: CI
 
-# Runs on every pull request, and on `develop` and `main` after each merge
-# (docs/branches.md). A work branch is checked from the moment it has a pull
-# request: on its pushes as well, every commit would run twice.
+# Runs on `develop` and `main` after each merge, and on a pull request once it is
+# marked ready, which is after its review (docs/branches.md): one run, on what
+# was reviewed. A work branch's pushes don't start it as well: every commit would
+# run twice.
 on:
   push:
     branches: [develop, main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # A new push to a pull request stops the run of the one before: GitHub is often
 # short of macOS machines. A run that is tried again (rerun.yml) stops nothing:
@@ -23,6 +25,7 @@ env:
 jobs:
   test:
     name: test (${{ matrix.os }})
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
@@ -100,6 +103,7 @@ jobs:
 
   licences:
     name: dependency licences
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

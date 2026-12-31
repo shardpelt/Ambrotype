@@ -34,11 +34,12 @@ All rendering models are our own ("ours, not Adobe's"): they're built by black-b
 1. Install Rust from <https://rustup.rs>. Linux also needs the WebKitGTK development packages ([docs/desktop-setup.md](docs/desktop-setup.md) has the list per system).
 2. Clone and run:
    ```sh
-   git clone https://github.com/shardpelt/Ambrotype.git
+   git clone --branch main https://github.com/shardpelt/Ambrotype.git
    cd Ambrotype
    cargo run --release -p amb-gui -- photo.nef     # the editor (or leave out the photo and press Ctrl+O)
    cargo run --release -p amb-cli -- --help        # the amb command-line tool
    ```
+   `main` takes finished, tried versions only; new work is on `develop` ([docs/branches.md](docs/branches.md)).
 3. Run the tests: `cargo test --workspace`.
 
 ## Code (Rust workspace)

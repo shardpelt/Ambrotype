@@ -21,4 +21,4 @@ With "Let AI agents drive the editor" on (Settings → AI models; off by default
 
 ## Supported versions
 
-There are no releases yet; fixes go into `main`.
+There are no releases yet; fixes go into `develop`. Once there are, a fix goes into the newest release as a new version ([docs/branches.md](docs/branches.md)).

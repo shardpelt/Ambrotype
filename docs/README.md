@@ -13,11 +13,12 @@ One home per fact. If something is written in two places, one of them goes out o
 | What landed, and when | [CHANGELOG.md](CHANGELOG.md); the newest 15 are in WHATS-NEXT's "Recently done" | lines move there from WHATS-NEXT |
 | What the app can do, where it is, its `amb` command | [FEATURES.md](FEATURES.md) | a feature people use lands |
 | How the code is built: crates, the pipeline, each part's files | [ARCHITECTURE.md](ARCHITECTURE.md) | what exists changes |
-| How code is written here, and the checks that hold it | [codestyle.md](codestyle.md) | a rule changes |
+| How code is written here, and the checks that hold it | [codestyle.md](codestyle.md) first; then, for what you change: [Rust](../.claude/rules/rust.md), [the UI](../.claude/rules/ui.md), [splitting a file](splitting.md) | a rule changes |
 | The steps of a common change (a setting, a command, a button) | [recipes.md](recipes.md) | the places a change touches move (a test checks) |
-| Which model does which work; how to write a task | [delegation.md](delegation.md) | the models or the loop change |
+| Which model does which work; how a change is reviewed | [delegation.md](delegation.md) | the models or the review change |
+| How to lead a run, how to write a task card | the skills [orchestrate](../.claude/skills/orchestrate/SKILL.md) and [brief](../.claude/skills/brief/SKILL.md) | how we work changes |
 | What to type, and when to start a new chat (for the owner) | [working-with-claude.md](working-with-claude.md) | how we work changes |
-| Where changes land: work branches, `staging`, `main` | [branches.md](branches.md) | the flow changes; the day we switch |
+| Where changes land (work branches, `develop`, `main`), the two modes, what waits for the owner | [branches.md](branches.md) | the flow changes |
 | How one feature is designed, and why | `design/<feature>.md` | that feature's design changes |
 | AI-free mode: what it promises, the gates, the rules for any AI feature | [design/ai-free.md](design/ai-free.md) | an AI feature, hook or model path is added |
 | Focus stacking: alignment, fusion, limits | [design/focus-stacking.md](design/focus-stacking.md) | focus stacking changes |

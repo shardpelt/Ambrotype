@@ -96,7 +96,7 @@ Paused 2026-12-01 at the owner's request; **resumed 2026-12-01** at the owner's 
 
 **Now (2026-12-31):** the audit is the first work on `develop` and lands as all work does ([branches.md](../branches.md)): a card is one branch and one pull request, reviewed before the next is started. To let it run by itself, the owner says **"orchestrate, full auto: finish the audit. Merge every pull request of this run into develop without my review."** **Next, in this order:**
 
-   - **a.** Row Z1-300: a test that fails now and then on Windows ARM and macOS, and so holds up every pull request.
+   - **a.** Row Z1-300: a test that fails now and then on Windows ARM and macOS, and so holds up every pull request. The fix is in (72cd35f3); its review decides the Status.
    - **b.** The backlog of reviews ("How a fix is reviewed"). The next report is number 37 and the next report key R62. First card F51 with U1-3, U3-1, U4-2, U5-1 and F16-3 (press on: two fast ratings no longer wait for each other since 05d1b27; Enter with real keys in every dialog; every edit sent after a wait). Then the finished parts of F53 and F54 (Z1-264, Z1-267, Z1-279, Z1-281, Z1-282, Z1-287, Z1-289, Z1-290, Z1-299). Then Z1-248 to Z1-251, Z1-253, Z1-219, U1-2, F14-3, S1-2, Z1-2, Z1-3 and A22-2. Then Z1-211 to Z1-244, then the other fixed rows: Must, Should, Nice. What a group finds is fixed before the next group.
    - **c.** What is half built: cards [F53](2026-12-27-F53.md) (numbers 4 to 8) and [F54](2026-12-27-F54.md) (4 and 5, then row Z1-298 before the tiles of 3, which start from the commit on `claude/brave-tesla-3diwq7`: its message has the numbers); then row Z1-294.
    - **d.** The open Nice rows.

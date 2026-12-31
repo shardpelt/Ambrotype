@@ -5,7 +5,7 @@ A short running list, kept up to date as work lands. Newest decisions first. Eve
 ## Waiting on the owner
 
 - **GitHub settings, three minutes, in this order** (2026-12-31; an agent can't change them):
-  1. `develop` as the default branch: Settings → General → Default branch. New chats then start from it, and GitHub offers it for a new pull request. The automatic retry of macOS jobs works only from then on.
+  1. `develop` as the default branch: Settings → General → Default branch. New chats then start from it, and GitHub offers it for a new pull request.
   2. The two branch rules: Settings → Rules → Rulesets → New ruleset → Import a ruleset, once with [`.github/rulesets/main.json`](../.github/rulesets/main.json) and once with [`develop.json`](../.github/rulesets/develop.json). GitHub then refuses a push and a red merge itself. Until then, only the agents' rules hold the branches.
   3. After the rules, never before: Settings → General → "Automatically delete head branches".
 - **Chats that were open before 2026-12-31** still know the old rules: close them, or tell them "read AGENTS.md again, on develop".

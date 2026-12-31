@@ -6,9 +6,9 @@ Read-only reviews of the code for bugs, security holes, data loss, what breaks a
 |---|---|
 | this file | how an audit runs, the brief a slice gets, and the plan |
 | [coverage.md](coverage.md) | every source file, its slice, and whether an audit has read it |
-| [to-fix.md](to-fix.md) | every finding, one row each: Open, To review, Done |
+| [to-fix.md](to-fix.md) | every finding, one row each, with its Status |
 | `<date>-<slice>.md` | one slice's report, as it came back (dated, never edited after) |
-| `<date>-review-<n>.md` | one review round's report ("How a fix is reviewed") |
+| `<date>-review-<n>.md` | one round of the review backlog ("How a fix is reviewed") |
 
 ## How an audit runs
 
@@ -41,34 +41,31 @@ Final message: the report's path and its must-fix titles, in at most 10 lines.
 
 ## How a fix is reviewed
 
-A fixer's own tests passing is not enough: in this run, scanner Z1 read three fixes cold and found holes in all three (F3b, F13a, F13b). So every fixed row goes to **To review** in [to-fix.md](to-fix.md), and a different chat reviews it. The owner starts one with: **"Review the fixes waiting in docs/audits/to-fix.md."**
+As every change is, before it reaches `develop`: [delegation.md](../delegation.md), "The review". A fixer's own tests passing is not enough: scanner Z1 read three fixes cold and found holes in all three (F3b, F13a, F13b).
 
-The reviewer:
+**The backlog.** Fixes from before reviews came first wait as `fixed` rows in [to-fix.md](to-fix.md). The owner starts a group with: **"Review the fixes waiting in docs/audits/to-fix.md."** The reviewer follows that section, and:
 
-1. Didn't write the fix, and works from the docs and the code only: not the fixer's chat or reasoning. Where it can, it uses a different model than the fixer.
-2. Writes its criteria down first, before it opens the diff: for each row, what the finding's case is and what "fixed" must mean. So the bar can't bend to fit the work.
-3. Then tries to break the fix:
-   - **Does it solve the finding?** Run the report's case, or write a test for it. Look for the same bug in the other callers and sibling paths.
-   - **Did it add a problem?** Read the code around the change: new panics, a cap that is too small for real photos, behaviour that changed for other callers, a guard count that rose.
-   - **Is the test real?** It fails on the old code (check out the parent commit and run it).
-4. Changes no code except a failing test it adds to prove a hole; it commits nothing but its report and to-fix.md.
-5. Writes `docs/audits/<date>-review-<n>.md`: per row, passed or failed, with the case. Then moves each row as [to-fix.md](to-fix.md) says: passed to Done, failed back to Open (round noted), new problems as new Open rows. A row reopened twice goes to the owner.
-6. Groups rows by card, at most about 10 rows or 2k changed lines per chat, so it reads each in full.
+1. Takes about 10 rows of one card or one part of the code, at most 2k changed lines, so it reads each in full. Must rows first.
+2. Takes "done" from the finding: for each row, its report's case and what "fixed" must mean, written down before opening the fix.
+3. Changes no code except a failing test it adds to prove a hole. It commits that test, its report and to-fix.md.
+4. Writes `docs/audits/<date>-review-<n>.md`: per row, passed or failed, with the case. Then sets each row's Status as [to-fix.md](to-fix.md) says.
+
+Several groups can share one pull request. Reports and statuses need no review of their own; a fix of what they found does.
 
 ## Auditing recent changes
 
 Once the whole code has been read (the plan below), audits look only at what changed. The owner starts one with: **"Audit the changes since <date or commit>, following docs/audits/README.md."** The lead then:
 
-1. Lists the changed source files: `git diff --stat <since>..main -- crates plugins tools`.
+1. Lists the changed source files: `git diff --stat <since>..develop -- crates plugins tools`.
 2. Cuts them into slices of about 8k lines (whole files, not only the diff, since a bug often sits next to the change) and adds them to the plan as `C<date>-<n>`.
 3. Runs the slices with the brief above, and files the results as in "How an audit runs".
-4. Also checks the Done rows whose files changed: does each fix still hold?
+4. Also checks the `reviewed` rows whose files changed: does each fix still hold?
 
 A scheduled task may start it monthly.
 
 ## Security pass
 
-Before a merge into `main`, run the `security-review` skill on the branch, and file what it finds here as rows (group Must or Should). Twice a year, or after a big change at a trust boundary (plugins, the hub, MCP, agent control, paths and files from outside), audit those boundaries as their own slice.
+Before each release, run the `security-review` skill over everything new (`main..develop`), and file what it finds here as rows (group Must or Should). Twice a year, or after a big change at a trust boundary (plugins, the hub, MCP, agent control, paths and files from outside), audit those boundaries as their own slice.
 
 ## The plan
 
@@ -97,11 +94,12 @@ Line counts from 2026-11-30. Slice IDs match the Slice column of [coverage.md](c
 
 Paused 2026-12-01 at the owner's request; **resumed 2026-12-01** at the owner's word, on branch `ccr-e1e6fbb9-82125b` (merged from `main`; the scheduled task stays off); F16-1 and F18 on `claude/dazzling-johnson-5k8srg`, merged into `main` 2026-12-01. Cards F19–F23 (the Must rows the later scans found: E, A21, A22, U3–U5) done 2026-12-01 on `claude/magical-cerf-iqwr3g`. Cards F24–F34 (the remaining Should rows, grouped by crate and risk) written 2026-12-02 on `claude/cool-wright-niemsw`; their state is in the table below. **Stopped 2026-12-03 at the owner's word** after F24, F25 and F27–F32; that branch, and scan Z1's report from `claude/gracious-fermi-7ixsgq`, were merged into `main` on 2026-12-15 (neither had been). Z1's three Must rows were fixed on 2026-12-15 (`claude/youthful-fermi-s5o28r`), each with a second review round, and F34's engine-test (E1-8, E3-9, E4-4, E4-7, E5-11, E6-6, E7-9, F17-1) and export-test (S5-5, S5-8, X1-3, X1-4, X1-5) groups with them; the reviews added Z1-18 to Z1-22. The rest of F34 was done on 2026-12-16 (`claude/peaceful-fermi-w4gp99`): the GPU tests (E6-7, E7-8), the leftovers (U5-11, U5-12, S6-15c) and the UI test harness (U1-10 to U1-13, U2-8); L3, L4, L5 and U1-6 had been fixed on 2026-12-13 (2e239536) and their rows moved now. The harness now fails a step on an error the editor shows, which found two bugs (Z1-24, Z1-25, fixed); Z1-23 is a known difference, not fixed. The same day `main`'s CI was red at clippy on every OS (a deprecated `fetch_update` on new Rust): fixed in aacc66e. On 2026-12-17 (same branch): reviews 1 and 2 of F34 ([2026-12-17-review-1.md](2026-12-17-review-1.md), [2026-12-17-review-2.md](2026-12-17-review-2.md)); U2-8 and U1-13 fixed in a second round; F26 done (A3, A22-5, A21-15, S7-8, A12); F33 done in six cards (catalogue, Lightroom, duplicates and places, engine pixels, engine file reads, the UI); S1-15 done. Stopped the same day at the account's usage limit, then resumed: Z1-27 (one `lineError` helper in `core.js`, wrapped by `ui/core/uitest.js`) and S6-17's collage move (`amb_ops::collage::run`, shared by `amb collage` and the editor) done. U5-12, Z1-25 (second round), Z1-35 and Z1-36 fixed. Review 3 ([2026-12-17-review-3.md](2026-12-17-review-3.md)) passed seven rows and reopened A3, S6-17 and Z1-27, adding Z1-38 to Z1-42. The reviews after that are in the report key of [to-fix.md](to-fix.md).
 
-**Now (2026-12-27):** everything done so far is on `main`; a security review of it before the merge found nothing. The run was stopped at the usage limit and goes on from `main`, on branch `claude/audit-next` (kept level with `main`); a next merge into `main` needs its own security review and the owner's yes. **Next, in this order:**
+**Now (2026-12-31):** the audit is the first work on `develop` and lands as all work does ([branches.md](../branches.md)): a card is one branch and one pull request, reviewed before the next is built. To let it run by itself, the owner says **"orchestrate, full auto: finish the audit"**. **Next, in this order:**
 
-   - **a.** Finish cards [F53](2026-12-27-F53.md) (numbers 4 to 8) and [F54](2026-12-27-F54.md) (4 and 5, then row Z1-298 before the tiles of 3, which start from the commit on `claude/brave-tesla-3diwq7`: its message has the numbers); then row Z1-294.
-   - **b.** Cold reviews, about 10 rows each, by a reader who built none of it. The next report is number 37 and the next report key R62. First card F51 with U1-3, U3-1, U4-2, U5-1 and F16-3 (press on: two fast ratings no longer wait for each other since 05d1b27; Enter with real keys in every dialog; every edit sent after a wait). Then the finished parts of F53 and F54 (Z1-264, Z1-267, Z1-279, Z1-281, Z1-282, Z1-287, Z1-289, Z1-290, Z1-299). Then Z1-248 to Z1-251, Z1-253, Z1-219, U1-2, F14-3, S1-2, Z1-2, Z1-3 and A22-2. Then Z1-211 to Z1-244, then the fixed Should rows never reviewed. Fix what they find.
-   - **c.** The open Nice rows.
+   - **a.** Row Z1-300: a test that fails now and then on Windows ARM, and so holds up every pull request.
+   - **b.** The backlog of reviews ("How a fix is reviewed"). The next report is number 37 and the next report key R62. First card F51 with U1-3, U3-1, U4-2, U5-1 and F16-3 (press on: two fast ratings no longer wait for each other since 05d1b27; Enter with real keys in every dialog; every edit sent after a wait). Then the finished parts of F53 and F54 (Z1-264, Z1-267, Z1-279, Z1-281, Z1-282, Z1-287, Z1-289, Z1-290, Z1-299). Then Z1-248 to Z1-251, Z1-253, Z1-219, U1-2, F14-3, S1-2, Z1-2, Z1-3 and A22-2. Then Z1-211 to Z1-244, then the other fixed rows: Must, Should, Nice. What a group finds is fixed before the next group.
+   - **c.** What is half built: cards [F53](2026-12-27-F53.md) (numbers 4 to 8) and [F54](2026-12-27-F54.md) (4 and 5, then row Z1-298 before the tiles of 3, which start from the commit on `claude/brave-tesla-3diwq7`: its message has the numbers); then row Z1-294.
+   - **d.** The open Nice rows.
 
    How this came about, and what waits:
 
@@ -110,11 +108,11 @@ Paused 2026-12-01 at the owner's request; **resumed 2026-12-01** at the owner's 
 3. Cold reviews of the other fixed rows that never had one, the Must rows first (groups done: [28](2026-12-25-review-28.md), the library's files; [29](2026-12-25-review-29.md), the editor's session; [30](2026-12-25-review-30.md), `amb`, MCP and writing files; [31](2026-12-25-review-31.md), numbers and text from outside. [32](2026-12-26-review-32.md), the engine's pictures; [33](2026-12-26-review-33.md), the Hub, plugins and agents; [34](2026-12-26-review-34.md), the UI; [35](2026-12-27-review-35.md), the engine; [36](2026-12-27-review-36.md), plugins and lenses. Reviews 33 and 34 were stopped early: U1-2, F14-3, U1-3, U3-1, U4-2, U5-1 and F16-3 still need one, and their "Not checked" says what is left. Never started: S1-2, Z1-2, Z1-3 and A22-2 with their second fix), and of the fixes to what those found (Z1-211 to Z1-244): `grep -cE "\| (Must|Should) \| fixed" to-fix.md` counts them.
 4. The open Nice rows.
 
-The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". A run in one chat can use a scheduled task that wakes it every hour after a usage limit; a new chat that goes on alone sets up its own. Questions and tests only the owner can do go to [WHATS-NEXT.md](../WHATS-NEXT.md) "Waiting on the owner", never into a wait. Delete that scheduled task when the run pauses or ends.
+The owner asked for the audit and its fixes to go on alone: "keep going, retry after each 5 hour limit, save questions for when I'm back". That is now a mode for all work, full auto ([branches.md](../branches.md), "Two modes").
 
 **How it runs.** At most three agents at once: one fixer and up to two scanners.
-- **The fixer** works in the main checkout, one card at a time, with `CARGO_TARGET_DIR=$HOME/amb-target-main` under the shared `flock` (AGENTS.md). Each fix comes with a test that fails on the old code, lowers the guard counts it removes (`crates/amb-cli/tests/code_health.rs`), sets its to-fix rows to `fixed <commit>` and moves them to To review, and runs the checks of the crates it touched. A UI fix attaches a before and after screenshot (Xvfb, [recipes.md](../recipes.md)) to its report.
-- **The lead** reads the report, checks the risky part of the diff, runs the whole workspace's checks every few cards, and pushes.
+- **The fixer** takes one card at a time, in its own worktree from `develop` with its own target dir, under the shared `flock` (AGENTS.md). Each fix comes with a test that fails on the old code, lowers the guard counts it removes (`crates/amb-cli/tests/code_health.rs`), sets its rows' Status as [to-fix.md](to-fix.md) says, and runs the checks of the crates it touched. A UI fix attaches a before and after screenshot (Xvfb, [recipes.md](../recipes.md)) to its report.
+- **The lead** follows the `orchestrate` skill: it reads the report, opens the pull request, has it reviewed and lands it.
 - **Scanners** are read-only and write only their report. They take slices away from the fixer's files.
 
 **Fix cards, in order** (F13 goes right after F3: it guards against files from outside) (the rows are in [to-fix.md](to-fix.md)):

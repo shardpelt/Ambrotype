@@ -4,6 +4,7 @@
 //! Lightroom's Denoise does: `<name>-Denoised.dng`. The photo's edit comes
 //! along, with luminance noise reduction off (the noise is gone).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use amb_presets::Value;
@@ -65,6 +66,7 @@ pub fn denoise(
             .map(|p| p.settings)
             .unwrap_or_default();
         settings.insert("LuminanceSmoothing".into(), Value::Number(0.0));
+        crop_on_copy(&mut settings, img.shot.sensor);
         let merged = amb_protocol::sidecar::merge(&text, &settings).map_err(|e| e.to_string())?;
         amb_protocol::sidecar::write_atomic(&amb_engine::sidecar_path(&output), &merged)
             .map_err(|e| e.to_string())?;
@@ -77,9 +79,45 @@ pub fn denoise(
     })
 }
 
+/// The crop as the copy needs it: a raw's is measured on the camera's whole
+/// sensor (`sensor`), and the copy holds only the photo.
+fn crop_on_copy(settings: &mut BTreeMap<String, Value>, sensor: Option<(f64, f64)>) {
+    if sensor.is_none() {
+        return;
+    }
+    let (develop, _) = amb_engine::pipeline::DevelopSettings::from_settings(settings);
+    if !develop.crop.enabled {
+        return;
+    }
+    let c = develop.crop.on_photo(sensor);
+    for (name, v) in [
+        ("CropLeft", c.left),
+        ("CropTop", c.top),
+        ("CropRight", c.right),
+        ("CropBottom", c.bottom),
+    ] {
+        settings.insert(name.into(), Value::Number(v));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_crop_on_a_photo_the_camera_cropped_stays_where_it_was() {
+        let edit = BTreeMap::from([
+            ("HasCrop".to_string(), Value::Text("True".into())),
+            ("CropTop".to_string(), Value::Number(0.25)),
+            ("CropBottom".to_string(), Value::Number(0.75)),
+        ]);
+        let (mut same, mut copy) = (edit.clone(), edit.clone());
+        crop_on_copy(&mut same, None);
+        assert_eq!(same, edit);
+        crop_on_copy(&mut copy, Some((1.0, 1.2)));
+        assert_eq!(copy["CropTop"], Value::Number(0.2));
+        assert_eq!(copy["CropBottom"], Value::Number(0.8));
+    }
 
     #[test]
     fn names_the_copy_after_the_photo_without_overwriting() {

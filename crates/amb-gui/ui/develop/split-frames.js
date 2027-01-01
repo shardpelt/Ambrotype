@@ -46,10 +46,10 @@ async function splitFind() {
 }
 
 // The scan with a numbered box over each frame found.
-function splitDraw({ image, frames }) {
+function splitDraw({ image, frames, boxes: places }) {
   const img = $("split-img");
   img.src = image;
-  const boxes = frames.map(([l, top, r, b], i) => {
+  const boxes = places.map(([l, top, r, b], i) => {
     const box = el("div", { class: "split-box" }, el("span", {}, String(i + 1)));
     box.style.setProperty("--x", `${l * 100}%`);
     box.style.setProperty("--y", `${top * 100}%`);

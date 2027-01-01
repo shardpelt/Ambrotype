@@ -506,7 +506,92 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 | | 16.3, 1.5, 0.6 | 22.0, 1.8, 0.8 | 0.5 | 22.0, 0.7 | −8.6, −0.3 | −3.9, 4.4, −1.5 |
 | | −0.1, 2.1, −0.2 | 0.9, −8.4, −0.2 | −0.2 | 0.9, −0.2 | −0.3, 0.0 | −0.1, 8.9, 0.1 |
 
-**Next:** (1) the rule for giving up and for only levelling, from how much near-vertical line there is; (2) Level from the longest lines; (3) Vertical: `up_b.py` searches line weight, robust width, damping and the share of horizontals on the nine tilted pictures, scored in pixels (its first run was stopped before it gave anything); (4) Full's sideways turn after Vertical, and when it is left at 0; (5) Auto from Vertical. `updump.rs` and `upseg.rs` (in `ui/scripts/fit`, copy them to `crates/amb-ops/examples/` to build, don't commit them) write the planes and lines the Python reads. Nine pictures are few: leave one out when choosing constants.
+**Next** (done, 21): (1) the rule for giving up and for only levelling, from how much near-vertical line there is; (2) Level from the longest lines; (3) Vertical: `up_b.py` searches line weight, robust width, damping and the share of horizontals on the nine tilted pictures, scored in pixels (its first run was stopped before it gave anything); (4) Full's sideways turn after Vertical, and when it is left at 0; (5) Auto from Vertical. `updump.rs` and `upseg.rs` (in `ui/scripts/fit`, copy them to `crates/amb-ops/examples/` to build, don't commit them) write the planes and lines the Python reads. Nine pictures are few: leave one out when choosing constants.
+
+**21. The angles Upright finds, fitted** (2027-01-01, scratch scripts after `up_b.py`; the pictures of 20). The five steps of 20 are in `upright/mod.rs`; what it does is in [design/transform.md](design/transform.md), "Upright".
+
+- **What fitted:** the mean *absolute* angle the lines are off, not its square, each line weighing its length squared, a penalty on the tilt that grows with the focal length, and one on the roll that levels off (one that kept growing fitted the nine as well, but would have cut a roll of 4° to 2°; none of the nine rolls further than 2.3°). 6,300 tries over the line weight, the range of angles, the robust width, the penalties and the share of horizontals; the constants kept are rounded ones in a flat part, where 20 % more or less of any one costs at most 0.3°. Choosing the constants without a picture and then asking for that picture gives about the same error (mean of half the tilt's error and the roll's: 0.65° against 0.4° with it).
+- **When it gives up:** under 1 half diagonal of near-vertical lines, or under a fifth of their weight within 2° of vertical after the best turn, nothing is tilted. Then the horizontal lines level the photo, if the longest is at least half a half diagonal. That is Lightroom's choice on all 12 photos it leaves alone or only levels.
+
+| Degrees off Lightroom's | Before: median, worst | Now: median, worst |
+|---|---|---|
+| Vertical, tilt (nine pictures Lightroom tilts) | 1.5, 31 | 0.3, 1.8 |
+| Vertical, roll | 0.5, 1.0 | 0.25, 0.6 |
+| Level on the same nine | 0.4, 1.2 | 0.35, 1.4 |
+| Level on the six it only levels | 0.2, 0.5 | 0.1, 0.35 |
+| Auto, tilt | 0.7, 18 | 0.6, 1.6 |
+| Full, sideways turn | 3.1, 37 | 2.0, 35 |
+| The 12 photos it leaves alone or only levels: our tilt in Vertical, our sideways turn in Full | 1.1, 13 and 5.7, 29 | none |
+
+- **Rendered** (`14-upright-amb-0101`, the facade and two raws, 1024 px, `geo18.py`): Vertical lands 0.8 to 3.3 px from Lightroom's (two raws: 14 px before), Auto 2.2 to 5.5 px (14 to 15), Full 7 to 14 px.
+- **Full's sideways turn is the weak part.** In two rooms, long lines on one wall ask for about +19°. Lightroom makes no turn in one and turns the other by −17°, away from them. No rule on our lines gives both, so ours squares up the wall. On a third there is hardly a horizontal line within 10°, so ours makes no turn where Lightroom makes −8°.
+- **Auto** makes 0.8 of Vertical's tilt, less under about 3°, and no sideways turn (Lightroom's was 2.1° at most).
+- **Nine pictures are few.** Nothing more can be learned from the trial's data here; real photos edited in Lightroom with Upright would add to it, since their sidecars keep the matrices.
+
+- **Level has a fit of its own** (`lv2.py` to `lv4.py`), since the crop tool's Level uses it too. Vertical's roll gives up a roll that could as well be a tilt (lines to one side of the picture), and keeps back about 0.4° of any: closer to Lightroom on the nine, but it left a clearly crooked horizon at 0.8° of 6°. Level's fit counts the horizon more, out to 15°, and holds no roll back: made horizons and posts of up to 14° come out within 0.5°, and a building to one side, seen from below, gets no roll it doesn't have. On the nine that costs a little: a median of 0.35° and 1.4° at worst, where Vertical's roll gives 0.25° and 0.6°.
+- **Portrait photos** are solved as they are seen, not as they are stored. Whether Lightroom does the same is unmeasured: the two portraits among these pictures have no lines, and it left them alone.
+- **What holds it:** the facade and the grid are in the tests with Lightroom's angles; the other pictures can't be, so their rules are held by made lines.
+
+Tests: `the_trials_charts_are_turned_as_lightrooms`, `level_finds_all_of_a_roll`, `a_photo_stored_turned_is_corrected_as_it_is_seen`, `few_or_scattered_vertical_lines_only_level`, `auto_makes_part_of_a_tilt_and_hardly_any_of_a_small_one`.
+
+**22. `fit-transform-crop`, the rest** (2027-01-01; `md2.py`, `md3.py`, `gh5.py`, `reshape4.py`; `4-lens`, `8-transform`, `18-last`, `11-detail-effects`).
+
+- **Manual Distortion has an exact form.** A point at radius r comes from r·(1 + k(1 − r²)), k 0.4 at +100 and −0.5 at −100, in proportion, r = 1 at the corner. Between Lightroom's own renders it leaves under 0.02 px of 1024; the division model of 3 left up to 12.
+- **A photo the camera cropped itself** (the GH5's 3:2 from a 4:3 sensor) is distorted and transformed on the whole sensor, which has the same centre. Ours does that too now.
+- **Its crop edges are fractions of the whole sensor too** (`12-crop-wb`, eight crops of the GH5). Ours were fractions of the camera's crop, so such a photo opened with the wrong part showing. Lightroom can also show what the camera cropped away: two crops turned by −10° reach past the 3:2 photo, and it fills them from the sensor. We drop those rows on loading, so ours moves such a crop inside the photo (below, and GAPS).
+- **Constrain Crop is a crop,** stored like any other ([design/crop.md](design/crop.md), question 3). We zoomed in on top of it; now a photo with a crop is not zoomed.
+
+| Pixels off Lightroom's, of 1024 (median) | Before | Now |
+|---|---|---|
+| Manual Distortion ±50, five raws | 0.2 to 5 | 0.01 to 0.09; the X-T3 0.05 to 0.3 |
+| Manual Distortion ±100 | up to 12 | 0.01 to 0.1; the X-T3 0.2 to 1.0 |
+| GH5, X ±50 and Y ±50 | 33 and 10 | 0.01 |
+| GH5, Vertical ±50 | 20 | 1.0 |
+| GH5, Horizontal ±50 | not measured | 1.2 |
+| GH5, the six crops inside the camera's own | 18 to 30 | 0.01 to 0.09 |
+| GH5, the two that reach 2 % past it | 22 and 41 | 23 and 92 |
+| The facade with Distortion ±100 and Constrain Crop | 4 to 16 | 0.3 |
+
+What is left of Vertical and Horizontal on the GH5 is how the focal length enters, and on the X-T3 (up to 4 px at a corner) probably how its own built-in lens correction meets the slider (GAPS).
+
+**What the kit has no renders for:**
+
+- **`ReshapeAmount`:** it has 50 and 100 on four synthetic 4:3 charts that name no focal length, and nothing else. There it is a barrel with blank corners whose left edge moves in by 63 and 89 px of 2048. That gives no form for other amounts, other shapes of frame or a known focal length, so it is not built.
+- **Cameras that crop themselves, other than the GH5:** one photo of one camera. Only Panasonic's RW2 names its crop where we read it.
+- **Masks and spots on such a photo:** none, so which frame their places are fractions of is unknown.
+- **Upright on such a photo:** rendered, but without the matrix Lightroom stored, so whether the matrix is meant for the crop or the sensor is unknown.
+- **Constrain Crop with a lens profile or on a raw:** only the facade was exported with the crop Lightroom made of it.
+
+Tests: `manual_distortion_moves_as_lightrooms`, `manual_distortion_shows_nothing_beyond_the_photo`, `constrain_crop_goes_in_as_far_as_lightrooms_crop`, `a_crop_is_measured_on_the_whole_sensor`, `a_photo_the_camera_cropped_moves_as_its_whole_sensor`, `a_photo_the_camera_cropped_renders_as_its_whole_sensor`, `a_gh5_photo_names_its_whole_sensor`, `transform_warps_before_the_crop_and_constrain_crop_fills`.
+
+**23. What positive Clarity does per photo: a tone curve, and nothing tells it** (2027-01-01, `ca.py`–`cd.py`, Clarity +100 on the ten raws of `2-real`, Lightroom's own `Tint_p150` render as the start, which is that step's baseline, so our base look is out of it). No code changed.
+
+| Model, ΔE00 from Lightroom (median / p95) | Fitted to the photo itself |
+|---|---|
+| The filter, one strength for all ten | 2.8 / 6.8 |
+| The filter, a weight per pyramid level and photo | 2.2 / 5.9 |
+| The filter, a strength and a tone curve per photo | 1.1 / 3.5 |
+| Weights per level and a tone curve per photo | 1.1 / 3.3 |
+
+So what is left is a tone curve, not another filter. To be of use it must be told from the photo. Each way was fitted on nine photos and tried on the tenth:
+
+| What tells the curve | Tried on a photo it wasn't fitted to |
+|---|---|
+| One curve for all | 2.7 / 6.8 |
+| The photo's histogram | 2.55 to 3.0 (median) |
+| Its mean, spread and percentiles | 2.5 / 5.7 at best |
+| How Lightroom's tone sliders and Dehaze move the same photo | 2.4 / 6.2 at best (Exposure +1) |
+
+None is worth a rule: with ten photos, a gain of 0.3 to 0.4 in the median, 1.1 in the p95, can be chance. The best strengths are 0.6 to 1.45. It would take some fifty photos at Clarity +100 and a few made ones (one scene at several exposures and contrasts), rendered by Lightroom, so a licence again; the kit has neither.
+
+**24. Lightroom's own catalogue** (2027-01-01, a copy of `catalogue/amb-measure.lrcat`: Lightroom Classic 16, Camera Raw 18, 3,304 photos, six smart collections, no virtual copies, collections or keywords). Planning an import takes 1.3 s, opening in place 2.6 s (3,194 photos in 37 folders; the other 110 files are gone); the catalogue file isn't written to. The settings of the 325 kit photos it holds edits of were compared with the kit's own sidecars. What was wrong, and is right now:
+
+- **Crops were lost.** The catalogue never says `HasCrop`; it has the four edges of a cropped photo only.
+- **Sharpening and Color noise reduction at 0 came back as 40 and 25.** The catalogue leaves these two out at 0, as it does the effect amounts whose default is 0. Checked on the kit's rows at 0: the sub-sliders (sharpening and noise Detail, Smoothness, grain Size and Roughness, the vignettes' Midpoint and Feather, Blending) are written.
+- **Point Color was dropped:** the catalogue keeps a swatch as a named table, an XMP file as a line of 19 numbers.
+- **A point curve went into the sidecar as loose numbers,** which Lightroom wouldn't read (an old `.lrtemplate` preset's curve too); now as points. A mask's curves and Point Color are points and lines in the catalogue already.
+
+Not tried: the import's writing (photos of it lie in the trial's own folders, which stay as they are).
 
 ## Storage and legal
 

@@ -114,7 +114,7 @@ fn load_raw(
     let mut raw = rawler::decode(&src, &rawler::decoders::RawDecodeParams::default())
         .map_err(|e| Error::Decode(e.to_string()))?;
     check_levels(&raw.whitelevel, &raw.blacklevel)?;
-    panasonic::apply_crop(path, &mut raw);
+    let sensor = panasonic::apply_crop(path, &mut raw);
     if raw.cpp == 1 && raw.cfa_is_four_color() {
         return Err(Error::Unsupported(
             "four-colour CFA sensors are not supported yet".into(),
@@ -219,6 +219,7 @@ fn load_raw(
     });
 
     shot.embedded = embedded;
+    shot.sensor = sensor.filter(|s| *s != (1.0, 1.0));
     // Some formats only carry the orientation in the decoder's own field.
     if metadata.orientation == 1 {
         metadata.orientation = orientation_code(raw.orientation);

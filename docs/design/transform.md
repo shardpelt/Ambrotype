@@ -2,7 +2,7 @@
 
 Status: implemented 2026-10-10. The manual sliders and Upright Auto, Level, Vertical and Full render. Guided (2026-10-12) works our own way; see below. Since 2026-12-06 a Lightroom sidecar's own Upright correction is rendered from the matrix it keeps; see "Lightroom's stored correction".
 
-Code: `crates/amb-engine/src/transform.rs` (the sliders' model, and Lightroom's stored Upright matrix), `crates/amb-engine/src/upright.rs` (finding the Upright correction), composed into the resampling pass in `crates/amb-engine/src/lens/`. The editor's Transform panel (an Upright choice and the sliders) is generated from the registry like the others.
+Code: `crates/amb-engine/src/transform.rs` (the sliders' model, and Lightroom's stored Upright matrix), `crates/amb-engine/src/upright/` (finding the Upright correction), composed into the resampling pass in `crates/amb-engine/src/lens/`. The editor's Transform panel (an Upright choice and the sliders) is generated from the registry like the others.
 
 ## Tags
 
@@ -15,7 +15,7 @@ Code: `crates/amb-engine/src/transform.rs` (the sliders' model, and Lightroom's 
 | `PerspectiveScale` | 50..150 (default 100) | Scales the photo about its centre. |
 | `PerspectiveX`, `PerspectiveY` | −100..100 | Move the photo right and up. ±100 is 0.45 of the frame's diagonal over its short side: 0.75 of the width or height at 4:3, 0.81 at 3:2. |
 | `EnableTransform` | bool | False turns all of the above off. |
-| `CropConstrainToWarp` | bool | Constrain Crop: zooms in until no blank areas remain (shared with the lens corrections). |
+| `CropConstrainToWarp` | bool | Constrain Crop: on a photo without a crop, zooms in until no blank areas remain (shared with the lens corrections). |
 | `PerspectiveUpright` | 0..5 | Upright mode: 0 off, 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided. The names are Adobe's (help and Kost); the numbers are Lightroom's renders of each (trial, 2026-12-04) and ExifTool's table. Until 2026-12-04 we read 2 as Level, 3 as Vertical and 4 as Full, so an Upright mode set in Ambrotype before then now shows as another mode. Guided is rendered only from a matrix Lightroom stored for it; without one `amb render` and the editor say it is left off. |
 | `UprightTransform_0` to `_5` | text | Lightroom's own correction for each `PerspectiveUpright` value, as a matrix. The one for the photo's mode is rendered instead of ours; see "Lightroom's stored correction". Kept as they are in the sidecar. |
 | Other `Upright*` | — | The rest of Lightroom's Upright analysis (focal length, centre, digests). Image-specific and not read. Not reported as missing. |
@@ -32,7 +32,7 @@ Lightroom keeps Guided's lines in `UprightFourSegments_*`, which nothing we can 
 
 ## The model (ours, fitted to Lightroom's)
 
-Lightroom's own matrix for each step was read back from its renders (2026-12-12: `8-transform`, `14-upright`, `18-last`), and the model below gives the same one, within 0.0004 in every entry at 35 mm. The sliders build one homography on the lens-corrected frame, in stored orientation. Coordinates: centre 0, half the diagonal 1, y down. In order:
+Lightroom's own matrix for each step was read back from its renders (2026-12-12: `8-transform`, `14-upright`, `18-last`), and the model below gives the same one, within 0.0004 in every entry at 35 mm. The sliders build one homography on the lens-corrected frame, in stored orientation. Coordinates: centre 0, half the diagonal 1, y down. On a raw the camera cropped itself (a GH5 set to 3:2), the frame is the camera's whole sensor, which has the same centre. In order:
 
 1. **Rotate** about the centre, clockwise for a positive value.
 2. **Vertical and Horizontal** together. With p = 0.6 · (Horizontal, Vertical) / 100, the scale falls along p as 1 / (1 − p·x), the centre stays, and nothing changes size across p. Both signs are alike, and so are the two sliders.
@@ -52,16 +52,21 @@ As in Lightroom, picking an Upright mode in the editor clears the manual Transfo
 
 1. **Analysis image.** The photo is shrunk by a whole factor to at most 1024 pixels on the long side, then lens-corrected (so straight lines are straight). The editor and export start from the same full-size photo, so they find the same correction. The editor finds it once per mode and lens setting, not per preview.
 2. **Lines.** A small line-segment detector, in the spirit of LSD: a light blur, Sobel gradients on the square root of luminance, then pixels with a strong gradient grow into regions whose edge direction stays within 22.5°. Regions that are long (3% of the long side), thin and well filled become segments.
-3. **Fit.** Segments within 25° of vertical or horizontal are candidates. A pinhole camera (focal length from EXIF times the crop factor, or 28.8 mm, Lightroom's) is turned: tilt about the x axis, about the y axis, then roll. First a robust fit from no correction, then least squares on the segments within 2.5°.
+3. **Fit** (to Lightroom's own turns, 2027-01-01: [lightroom-trial-plan.md](../lightroom-trial-plan.md) §6 Results, 21). A pinhole camera (focal length from EXIF times the crop factor, or 28.8 mm, Lightroom's) is turned: tilt about the x axis, about the y axis, then roll. The cost is the weighted mean of the *absolute* angle the lines are left off (rounded off below 0.6°), so a line that belongs to nothing hardly pulls. A line weighs its length squared.
+   - **Tilt and roll** come first, from the segments within 25° of vertical; those within 10° of horizontal count a tenth. A penalty on the tilt times the focal length keeps long lenses from tilting much, and one on the roll counts as a line, with 0.6 of all the others' weight, that says the camera was level.
+   - **The sideways turn** comes after, from the segments within 10° of horizontal (rounded off below 3°), with the tilt and roll held.
+   - **No tilt** with under 1 half diagonal of near-vertical lines in all, or when under a fifth of their weight ends within 2° of vertical (branches, clutter). Every mode then only levels, by the weighted median of the lines within 15° of horizontal: the longest line, where one stands out. With none at least half a half diagonal long, nothing is corrected.
 
-| Mode | Turns | Lines used |
-|---|---|---|
-| Level | roll | horizontals, verticals at half weight |
-| Vertical | vertical tilt, roll | verticals, horizontals at 0.3 weight |
-| Full | both tilts, roll | both |
-| Auto | both tilts, roll | both, with a larger penalty on the tilts, so strong corrections are made only partly |
+| Mode | Turns |
+|---|---|
+| Level | the roll alone, of a tilt and roll fit of its own: lines weigh their length to the power 1.5, horizontals count 0.6, out to 15° off, and nothing holds the roll back, so a crooked horizon comes out level (the crop tool's Level uses it) |
+| Vertical | the tilt and the roll |
+| Full | the same, and the sideways turn |
+| Auto | 0.8 of the tilt (less under about 3°, nearly none at 1°) and the roll |
 
-A small penalty on the tilts in the robust fit keeps a tilt that few lines settle from running away. Too few lines (about two lines a fifth of the frame long) means no correction. The constants are in `UprightStrengths` (the `upright` section of the calibration file).
+All of this is about the picture as it is seen: a portrait photo's lines are turned upright first and the correction turned back. In Auto, Full and Vertical the penalty leaves 0.3° to 0.5° of a roll, as in Lightroom's own results.
+
+The constants are in `UprightStrengths` (the `upright` section of the calibration file).
 
 **Placing it** (2026-12-12, `Keystone::placed`). Read from 16 Upright results of Lightroom's: the box between the corrected photo's inner corners is centred, and the photo is scaled until it fills the frame, with no blank corners. If that would leave less than 0.765 of the photo, only its best side fills the frame and the rest is blank (Full and Vertical on the facade, Full on the 90D's photo). The limit is between two results: 0.779 was filled, 0.752 was not.
 

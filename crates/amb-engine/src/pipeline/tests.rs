@@ -1126,6 +1126,42 @@ fn crop_renders_the_sub_rectangle() {
 }
 
 #[test]
+fn a_photo_the_camera_cropped_renders_as_its_whole_sensor() {
+    // The same picture as a whole 4:3 sensor and as the camera's 3:2 crop
+    // of it, 16 rows off above and below.
+    let scene = |x: usize, y: usize| {
+        let v = 0.1 + 0.05 * (x as f32 / 9.0).sin() * (y as f32 / 7.0).cos();
+        [v, v * 0.9, v * 1.1]
+    };
+    let whole = camera(240, 192, scene);
+    let mut photo = camera(240, 160, |x, y| scene(x, y + 16));
+    photo.shot.sensor = Some((1.0, 1.2));
+    for edit in [
+        vec![("LensManualDistortionAmount", "60")],
+        vec![("PerspectiveY", "12"), ("PerspectiveVertical", "20")],
+        vec![
+            ("HasCrop", "True"),
+            ("CropLeft", "0.25"),
+            ("CropTop", "0.25"),
+            ("CropRight", "0.75"),
+            ("CropBottom", "0.75"),
+        ],
+    ] {
+        let (a, b) = (
+            render(&whole, &linear(&edit)),
+            render(&photo, &linear(&edit)),
+        );
+        let skip = (a.height - b.height) / 2;
+        // The middle of both, clear of blank edges.
+        for (x, y) in [(60, 50), (b.width / 2, b.height / 2), (b.width - 50, 60)] {
+            let (i, j) = ((y + skip) * a.width + x, y * b.width + x);
+            let d = (a.rgb[i * 3] - b.rgb[j * 3]).abs();
+            assert!(d < 2e-3, "{edit:?} at {x},{y}: {d}");
+        }
+    }
+}
+
+#[test]
 fn transform_warps_before_the_crop_and_constrain_crop_fills() {
     // A dark photo: blank areas (filled light) stand out.
     let img = camera(240, 160, |_, _| [0.02; 3]);
@@ -1141,7 +1177,8 @@ fn transform_warps_before_the_crop_and_constrain_crop_fills() {
     constrained.push(("CropConstrainToWarp", "True"));
     let out = render(&img, &linear(&constrained));
     assert!(out.rgb.iter().all(|v| *v < 0.5));
-    // A crop is cut from the transformed photo.
+    // A crop is cut from the transformed photo, and Constrain Crop beside
+    // it changes nothing, as in Lightroom.
     let mut cropped = keystone.to_vec();
     cropped.extend([
         ("HasCrop", "True"),
@@ -1153,6 +1190,8 @@ fn transform_warps_before_the_crop_and_constrain_crop_fills() {
     let out = render(&img, &linear(&cropped));
     assert_eq!((out.width, out.height), (120, 80));
     assert!(bright(&out, 1, 78));
+    cropped.push(("CropConstrainToWarp", "True"));
+    assert_eq!(render(&img, &linear(&cropped)).rgb, out.rgb);
     // Transform off: nothing happens, Upright is reported as not rendered.
     let (s, missing) = DevelopSettings::from_settings(&map(&[
         ("PerspectiveVertical", "-60"),

@@ -804,7 +804,7 @@ mod tests {
         // An edit here goes through the protocol into a sidecar, keeping
         // the catalogue's edit and metadata; from then on the sidecar wins.
         let sidecar = amb_engine::sidecar_path(&nef);
-        amb_protocol::edit::run_compact(&amb_protocol::edit::EditRequest {
+        let report = amb_protocol::edit::run_compact(&amb_protocol::edit::EditRequest {
             sidecar: &sidecar,
             commands: "con=+40",
             out: None,
@@ -812,6 +812,11 @@ mod tests {
             ai_ok: true,
         })
         .unwrap();
+        assert!(
+            report.to_text().contains("edit in the Lightroom catalogue"),
+            "{}",
+            report.to_text()
+        );
         let state = amb_protocol::DevelopState::load(&sidecar).unwrap();
         assert_eq!(
             state

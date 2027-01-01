@@ -128,6 +128,7 @@ fn lens_shot(options: &BTreeMap<&str, &str>) -> Result<amb_lens::ShotInfo, Strin
         distance_m: number_option(options, "--distance")?,
         crop_factor: number_option(options, "--crop")?,
         embedded: None,
+        sensor: None,
     })
 }
 

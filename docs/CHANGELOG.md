@@ -2,6 +2,7 @@
 
 What landed, newest first. The newest 15 entries are in WHATS-NEXT.md's Recently done; they move here as newer ones arrive.
 
+- 2026-12-22: **Ten small editor fixes** (bugs): quick clicks open the photo clicked last; Ctrl+Z during Level undoes Level; a Guided Upright guide is no longer lost when reading or applying fails; drags end when the mouse button is gone; Shift+arrow can shrink a selection; late place-search and Lightroom-move answers are ignored; the second window shows no old photo or old error (audit U2 to U5).
 - 2026-12-20: **Mask overlay as an outline, and out of the way of a slider** (masks): Masks → **Outline** (Shift+O) draws the shown mask as a thin red line, so the edit inside it stays visible; the red also hides while a develop slider is held and comes back on release.
 - 2026-12-20: **Folders with virtual copies open in linear time** (E2-8, round 3): `virtual_copy_of` keeps each folder's raw listing while the folder's mtime is unchanged, so every caller shares it; the catalogue's `records` and `amb mcp`'s `list_photos` no longer list the folder per copy.
 - 2026-12-19: **Masks and zoom from a tester's notes** (bugs): a mask's eye box hides and shows the mask again (a click on it did nothing), the red mask overlay no longer colours the histogram and the vectorscope, and a trackpad pinch on a zoomed photo scales the sharp view smoothly instead of blinking and reloading at each step.

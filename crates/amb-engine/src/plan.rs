@@ -295,7 +295,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     if !s.spots.is_empty() {
         let spots = s.spots.clone();
         let frame = (img.width, img.height);
-        let crop = s.crop.rendered(img.width, img.height);
+        let crop = s.crop.rendered(img.width, img.height, img.shot.sensor);
         steps.push(Step::Cpu {
             name: "spot removal",
             run: Box::new(move |out| {
@@ -307,7 +307,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     if !s.red_eyes.is_empty() {
         let eyes = s.red_eyes.clone();
         let frame = (img.width, img.height);
-        let crop = s.crop.rendered(img.width, img.height);
+        let crop = s.crop.rendered(img.width, img.height, img.shot.sensor);
         steps.push(Step::Cpu {
             name: "red eye",
             run: Box::new(move |out| {
@@ -324,7 +324,7 @@ fn plan_with(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Result<Plan
     if !s.masks.is_empty() {
         let masks = s.masks.clone();
         let frame = (img.width, img.height);
-        let crop = s.crop.rendered(img.width, img.height);
+        let crop = s.crop.rendered(img.width, img.height, img.shot.sensor);
         let (d, cal, curve) = (drawn.clone(), cal.clone(), curve.clone());
         let defringe = s.lens.defringe;
         // A region uses the colours and sky measured on the whole photo.

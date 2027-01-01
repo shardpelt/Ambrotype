@@ -14,19 +14,45 @@ const CROP_TOP: u16 = 0x2f;
 const CROP_LEFT: u16 = 0x30;
 const CROP_BOTTOM: u16 = 0x31;
 const CROP_RIGHT: u16 = 0x32;
+/// Sensor pixels beside the widest photo that a raw may keep.
+const BORDER: usize = 64;
 
-/// Sets `raw`'s crop to the RW2's own when it has one inside the sensor.
-pub(super) fn apply_crop(path: &Path, raw: &mut rawler::RawImage) {
+/// Sets `raw`'s crop to the RW2's own when it has one inside the sensor, and
+/// says how many times wider and higher the whole sensor is
+/// ([`amb_lens::ShotInfo::sensor`]).
+pub(super) fn apply_crop(path: &Path, raw: &mut rawler::RawImage) -> Option<(f64, f64)> {
     let is_rw2 = path
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("rw2"));
     if !is_rw2 {
-        return;
+        return None;
     }
-    if let Some(crop) = crop_tags(path).and_then(|edges| crop_within(raw.active_area, edges)) {
-        raw.crop_area = Some(crop);
-    }
+    let crop = crop_tags(path).and_then(|edges| crop_within(raw.active_area, edges))?;
+    raw.crop_area = Some(crop);
+    let whole = raw.active_area?;
+    centred(whole, crop).then(|| larger((whole.d.w, whole.d.h), (crop.d.w, crop.d.h)))
+}
+
+/// Whether `crop` has the middle of `whole`, as a camera's own crop does: what
+/// is measured on the whole sensor needs that.
+fn centred(whole: Rect, crop: Rect) -> bool {
+    let off = |a: usize, d: usize, b: usize, e: usize| (2 * a + d).abs_diff(2 * b + e) / 2;
+    off(whole.p.x, whole.d.w, crop.p.x, crop.d.w) <= BORDER
+        && off(whole.p.y, whole.d.h, crop.p.y, crop.d.h) <= BORDER
+}
+
+/// How many times wider and higher `whole` is than `crop`. Sides within
+/// [`BORDER`] count as the same: the borders of a raw are no crop.
+fn larger(whole: (usize, usize), crop: (usize, usize)) -> (f64, f64) {
+    let side = |whole: usize, crop: usize| {
+        if whole.saturating_sub(crop) <= BORDER {
+            1.0
+        } else {
+            whole as f64 / crop as f64
+        }
+    };
+    (side(whole.0, crop.0), side(whole.1, crop.1))
 }
 
 /// The crop's edges (top, left, bottom, right); `None` without them.
@@ -76,10 +102,20 @@ mod tests {
         let c = crop_within(Some(sensor), [224, 12, 3680, 5196]).unwrap();
         assert_eq!((c.p.x, c.p.y, c.d.w, c.d.h), (12, 224, 5184, 3456));
         assert!((c.d.w as f64 / c.d.h as f64 - 1.5).abs() < 1e-9);
+        assert!(centred(sensor, c));
+        let high = Rect::new(Point::new(12, 8), Dim2::new(5184, 3456));
+        assert!(!centred(sensor, high));
         // Past the sensor's edge, or empty: no crop.
         assert!(crop_within(Some(sensor), [0, 12, 3680, 5196]).is_none());
         assert!(crop_within(Some(sensor), [224, 12, 3680, 6000]).is_none());
         assert!(crop_within(Some(sensor), [500, 12, 500, 5196]).is_none());
         assert!(crop_within(None, [224, 12, 3680, 5196]).is_some());
+    }
+
+    #[test]
+    fn a_gh5_photo_names_its_whole_sensor() {
+        assert_eq!(larger((5184, 3888), (5184, 3456)), (1.0, 1.125));
+        // A raw's few spare rows are no crop.
+        assert_eq!(larger((5200, 3904), (5184, 3888)), (1.0, 1.0));
     }
 }

@@ -17,7 +17,7 @@ const gu = { on: false, guides: [], drag: null, hover: null };
 function guidedOverrides() {
   if (!gu.on) return {};
   return {
-    HasCrop: false, PerspectiveUpright: 0, PerspectiveVertical: 0, PerspectiveHorizontal: 0, PerspectiveRotate: 0,
+    HasCrop: false, CropConstrainToWarp: false, PerspectiveUpright: 0, PerspectiveVertical: 0, PerspectiveHorizontal: 0, PerspectiveRotate: 0,
     PerspectiveAspect: 0, PerspectiveScale: 100, PerspectiveX: 0, PerspectiveY: 0,
   };
 }

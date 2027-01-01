@@ -311,11 +311,14 @@ pub(super) fn lens_corrections(settings: &BTreeMap<String, Value>) -> LensCorrec
             green_hue_hi: num(settings, "DefringeGreenHueHi").unwrap_or(dd.green_hue_hi),
             auto: flag(settings, "amb:DefringeAuto"),
         },
-        constrain_crop: flag(settings, "CropConstrainToWarp"),
+        // With a crop, that is the constrained one already: Lightroom's
+        // Constrain Crop stores an ordinary crop and renders nothing itself.
+        constrain_crop: flag(settings, "CropConstrainToWarp") && !flag(settings, "HasCrop"),
         profile_name: text(settings, "LensProfileName"),
         profile_filename: text(settings, "LensProfileFilename"),
         profile: None,
         embedded: None,
+        sensor: None,
     }
 }
 
@@ -350,6 +353,7 @@ pub(super) fn transform_settings(settings: &BTreeMap<String, Value>) -> Transfor
         upright: None,
         upright_stored,
         focal_35mm: None,
+        sensor: None,
     }
 }
 

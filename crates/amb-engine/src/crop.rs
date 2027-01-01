@@ -5,7 +5,9 @@
 //! **Coordinate frame.** The edges are fractions (0..1) of the image *after*
 //! the lens corrections, in the photo's stored (sensor) orientation: EXIF
 //! orientation is applied later, at output. This is how darktable's Lightroom
-//! importer (`src/develop/lightroom.c`) reads them.
+//! importer (`src/develop/lightroom.c`) reads them. When the camera cropped
+//! the photo itself, they are fractions of its whole sensor
+//! ([`Crop::on_photo`]).
 //!
 //! **Angle.** (`CropLeft`, `CropTop`) and (`CropRight`, `CropBottom`) are the
 //! top-left and bottom-right corners of the crop rectangle in the unrotated
@@ -58,11 +60,55 @@ impl Default for Crop {
 }
 
 impl Crop {
+    /// The crop as fractions of the photo. Lightroom stores it as fractions of
+    /// the camera's whole sensor, which is larger when the camera cropped the
+    /// photo itself (`sensor`, [`amb_lens::ShotInfo::sensor`]). An unturned
+    /// crop ends at the photo's edge, as the rest of the sensor isn't shown.
+    pub fn on_photo(&self, sensor: Option<(f64, f64)>) -> Crop {
+        let Some((rx, ry)) = sensor else {
+            return *self;
+        };
+        let edge = |v: f64, r: f64| {
+            let v = 0.5 + (v - 0.5) * r;
+            if self.angle == 0.0 {
+                v.clamp(0.0, 1.0)
+            } else {
+                v
+            }
+        };
+        Crop {
+            left: edge(self.left, rx),
+            top: edge(self.top, ry),
+            right: edge(self.right, rx),
+            bottom: edge(self.bottom, ry),
+            ..*self
+        }
+    }
+
+    /// Back from fractions of the photo to what the settings hold.
+    pub fn on_sensor(&self, sensor: Option<(f64, f64)>) -> Crop {
+        let (rx, ry) = sensor.unwrap_or((1.0, 1.0));
+        let edge = |v: f64, r: f64| 0.5 + (v - 0.5) / r;
+        Crop {
+            left: edge(self.left, rx),
+            top: edge(self.top, ry),
+            right: edge(self.right, rx),
+            bottom: edge(self.bottom, ry),
+            ..*self
+        }
+    }
+
     /// [`Crop::geometry`] of the crop as Lightroom renders it: a turned one
     /// that leaves the photo is pulled in first ([`pulled_in`]). What the
     /// pipeline uses.
-    pub fn rendered(&self, width: usize, height: usize) -> Option<CropGeometry> {
-        let mut c = *self;
+    /// `sensor` is the photo's [`amb_lens::ShotInfo::sensor`].
+    pub fn rendered(
+        &self,
+        width: usize,
+        height: usize,
+        sensor: Option<(f64, f64)>,
+    ) -> Option<CropGeometry> {
+        let mut c = self.on_photo(sensor);
         let values = [c.left, c.top, c.right, c.bottom, c.angle];
         if c.enabled && width > 0 && height > 0 && values.iter().all(|v| v.is_finite()) {
             let (w, h) = (width as f64, height as f64);
@@ -237,6 +283,21 @@ mod tests {
             bottom,
             angle,
         }
+    }
+
+    #[test]
+    fn a_crop_is_measured_on_the_whole_sensor() {
+        // Lightroom's renders of a GH5's 3:2 photo from its 4:3 sensor
+        // (`12-crop-wb`): equal fractions give a 4:3 picture.
+        let gh5 = Some((1.0, 1.125));
+        let c = crop(0.15, 0.15, 0.85, 0.85, 0.0);
+        let g = c.rendered(5184, 3456, gh5).unwrap();
+        assert_eq!((g.width, g.height), (3629, 2722));
+        let back = c.on_photo(gh5).on_sensor(gh5);
+        assert!((back.top - 0.15).abs() < 1e-12 && (back.bottom - 0.85).abs() < 1e-12);
+        // The sensor's rows outside the photo aren't shown.
+        let whole = crop(0.0, 0.0, 1.0, 1.0, 0.0);
+        assert!(whole.rendered(5184, 3456, gh5).is_none());
     }
 
     #[test]

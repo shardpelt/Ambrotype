@@ -44,6 +44,10 @@ pub struct ShotInfo {
     /// Lens corrections the raw file carries itself (DNG opcodes); they
     /// come before any profile.
     pub embedded: Option<Correction>,
+    /// When the camera cropped the photo itself (a GH5 set to 3:2): how
+    /// many times wider and higher than the photo its whole sensor is, about
+    /// the same centre.
+    pub sensor: Option<(f64, f64)>,
 }
 
 impl ShotInfo {

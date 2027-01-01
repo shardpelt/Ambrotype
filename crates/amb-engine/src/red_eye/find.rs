@@ -87,7 +87,7 @@ pub fn find(
     s.dehaze = 0.0;
     s.rolloff = 0.0;
     s.glow = Default::default();
-    let crop = s.crop.rendered(img.width, img.height);
+    let crop = s.crop.rendered(img.width, img.height, img.shot.sensor);
     let frame = Frame::new((img.width, img.height), crop.as_ref());
     let (w, h) = pipeline::output_size(img, &s);
     let (fx, fy) = frame.pixel(at.0, at.1);

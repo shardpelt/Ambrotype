@@ -56,6 +56,9 @@ pub fn find(photo: &Path, layout: Layout) -> Result<Vec<[f64; 4]>, String> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Preview {
     pub crops: Vec<[f64; 4]>,
+    /// Where they are on the scan's picture (not the same on a raw the camera
+    /// cropped: [`amb_engine::crop::Crop::on_photo`]).
+    pub boxes: Vec<[f64; 4]>,
     /// The scan as it is (a negative stays orange), as a PNG.
     #[serde(skip)]
     pub png: Vec<u8>,
@@ -88,7 +91,21 @@ pub fn preview(photo: &Path, layout: Layout) -> Result<Preview, String> {
     let mut png = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
-    Ok(Preview { crops, png })
+    let boxes = crops
+        .iter()
+        .map(|&[left, top, right, bottom]| {
+            let c = amb_engine::crop::Crop {
+                left,
+                top,
+                right,
+                bottom,
+                ..Default::default()
+            }
+            .on_photo(small.shot.sensor);
+            [c.left, c.top, c.right, c.bottom]
+        })
+        .collect();
+    Ok(Preview { crops, boxes, png })
 }
 
 /// The crops of the frames in `photo`'s scan, and the small copy they were
@@ -113,7 +130,17 @@ fn scan(
     let round = |v: f64| (v * CROP_DECIMALS).round() / CROP_DECIMALS;
     let crops = found
         .iter()
-        .map(|&(l, t, r, b)| [round(l), round(t), round(r), round(b)])
+        .map(|&(left, top, right, bottom)| {
+            let c = amb_engine::crop::Crop {
+                left,
+                top,
+                right,
+                bottom,
+                ..Default::default()
+            }
+            .on_sensor(small.shot.sensor);
+            [c.left, c.top, c.right, c.bottom].map(round)
+        })
         .collect();
     Ok((crops, small))
 }

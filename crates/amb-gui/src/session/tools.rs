@@ -9,7 +9,7 @@ impl Session {
         let (develop, _) = DevelopSettings::from_settings(self.state.settings());
         let (w, h) = (self.full.width, self.full.height);
         let o = self.full.metadata.orientation;
-        let g = develop.crop.rendered(w, h);
+        let g = develop.crop.rendered(w, h, self.full.shot.sensor);
         let (cw, ch) = g.as_ref().map_or((w, h), |g| (g.width, g.height));
         let to_frame = |u: f64, v: f64| -> (f64, f64) {
             let (s, t) = amb_export::geometry::stored_fraction(o, u, v);
@@ -45,7 +45,7 @@ impl Session {
     pub fn crop_state(&self) -> CropState {
         let (develop, _) = DevelopSettings::from_settings(self.state.settings());
         let r = amb_export::geometry::upright_crop(
-            &develop.crop,
+            &develop.crop.on_photo(self.full.shot.sensor),
             self.full.width,
             self.full.height,
             self.full.metadata.orientation,
@@ -100,7 +100,8 @@ impl Session {
             w,
             h,
             o,
-        );
+        )
+        .on_sensor(self.full.shot.sensor);
         // Six decimals like Lightroom; tiny overshoots from rounding stay in range.
         let frac = |v: f64| ((v * 1e6).round() / 1e6).clamp(0.0, 1.0);
         vec![
@@ -257,7 +258,7 @@ impl Session {
             &stored,
             self.full.width,
             self.full.height,
-            self.full.shot.focal_35mm(),
+            &self.full.shot,
             k,
         )
         .ok_or("draw a guide along a line that should be vertical or horizontal")?;
@@ -327,6 +328,14 @@ impl Session {
             kind,
             &amb_engine::negative::DEFAULT_STRENGTHS,
         )?;
+        let crop = amb_engine::crop::Crop {
+            left: l,
+            top: t,
+            right: r,
+            bottom: b,
+            ..Default::default()
+        }
+        .on_sensor(self.full.shot.sensor);
         let set = |name: &str, v: serde_json::Value| Command::SetParam {
             name: name.into(),
             value: v,
@@ -334,10 +343,10 @@ impl Session {
         let round = |v: f64| (v * 10_000.0).round() / 10_000.0;
         Some(vec![
             set("HasCrop", serde_json::json!(true)),
-            set("CropLeft", serde_json::json!(round(l))),
-            set("CropTop", serde_json::json!(round(t))),
-            set("CropRight", serde_json::json!(round(r))),
-            set("CropBottom", serde_json::json!(round(b))),
+            set("CropLeft", serde_json::json!(round(crop.left))),
+            set("CropTop", serde_json::json!(round(crop.top))),
+            set("CropRight", serde_json::json!(round(crop.right))),
+            set("CropBottom", serde_json::json!(round(crop.bottom))),
             Command::ResetParam {
                 name: "CropAngle".into(),
             },
@@ -349,9 +358,9 @@ impl Session {
 /// session unlocked.
 impl DevelopedWork {
     /// The straighten angle that levels the photo, in the crop tool's
-    /// degrees (the upright view): Upright's Level fit, which turns the
-    /// photo until its long lines near horizontal and vertical are. `None`
-    /// when it has too few of them.
+    /// degrees (the upright view): Upright's Level fit, the roll that
+    /// its long lines near horizontal and vertical ask for. `None` when it
+    /// has too few of them.
     pub fn level_angle(&self) -> Option<f64> {
         let (full, develop) = (&self.work.full, &self.develop);
         let cal = &develop.calibration;

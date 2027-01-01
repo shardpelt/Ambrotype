@@ -96,7 +96,9 @@ impl Session {
         let (develop, _) = DevelopSettings::from_settings(self.state.settings());
         let src = downscale(&self.full, 1024);
         let out = pipeline::render(&src, &develop);
-        let crop = develop.crop.rendered(src.width, src.height);
+        let crop = develop
+            .crop
+            .rendered(src.width, src.height, src.shot.sensor);
         amb_engine::retouch::find_source(
             &out,
             (src.width, src.height),
@@ -134,7 +136,9 @@ impl Session {
         let spot = spots.spots.first().ok_or("the stroke is empty")?;
         let src = downscale(&self.full, 1024);
         let out = pipeline::render(&src, &develop);
-        let crop = develop.crop.rendered(src.width, src.height);
+        let crop = develop
+            .crop
+            .rendered(src.width, src.height, src.shot.sensor);
         amb_engine::retouch::find_spot_source(&out, (src.width, src.height), crop.as_ref(), spot)
             .ok_or_else(|| "the stroke is outside the photo".into())
     }

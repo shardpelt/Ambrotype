@@ -315,6 +315,28 @@ fn region_tiles_match_the_full_render_in_any_orientation() {
 }
 
 #[test]
+fn the_crop_tool_keeps_its_rectangle_on_a_photo_the_camera_cropped() {
+    let path = synthetic("ramp");
+    let mut s = Session::open(&path).unwrap();
+    Arc::make_mut(&mut s.full).shot.sensor = Some((1.0, 1.125));
+    let (w, h) = (s.full.width as f64, s.full.height as f64);
+    let rect = CropRect {
+        cx: w / 2.0,
+        cy: h / 2.0,
+        width: w / 2.0,
+        height: h / 2.0,
+        angle: 0.0,
+    };
+    let cmds = s.crop_commands(&rect);
+    s.execute(&cmds, Some("crop")).unwrap();
+    let back = s.crop_state().rect;
+    assert!((back.height - h / 2.0).abs() < 0.01, "{back:?}");
+    // Stored as Lightroom does, on the whole sensor.
+    let top = s.state.settings()["CropTop"].as_f64().unwrap();
+    assert!((top - (0.5 - 0.25 / 1.125)).abs() < 1e-5, "{top}");
+}
+
+#[test]
 fn crop_tool_round_trips_through_one_undo_step() {
     let path = synthetic("colorchecker");
     let lens = LensSources::default();
@@ -448,6 +470,21 @@ fn a_turn_written_by_another_app_turns_the_open_photo() {
     s.reload_sidecar().unwrap();
     assert_ne!(before, 6);
     assert_eq!(s.full.metadata.orientation, 6);
+}
+
+#[test]
+fn a_turned_photo_has_its_upright_found_again() {
+    let path = synthetic("keystone");
+    let lens = LensSources::default();
+    let mut s = Session::open(&path).unwrap();
+    let auto = BTreeMap::from([("PerspectiveUpright".to_string(), Value::Number(1.0))]);
+    let before = s.develop(&auto, &lens).transform.upright.unwrap();
+    s.info.orientation = Some(6);
+    s.follow_orientation();
+    let turned = s.develop(&auto, &lens).transform.upright.unwrap();
+    // The facade leans back in the photo as stored; on its side it can't.
+    assert!(before.alpha.to_degrees() > 5.0, "{before:?}");
+    assert_ne!(before, turned);
 }
 
 #[test]

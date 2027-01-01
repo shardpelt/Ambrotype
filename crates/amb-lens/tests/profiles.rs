@@ -35,6 +35,7 @@ fn shot(camera: &str, lens_make: Option<&str>, lens: Option<&str>, focal: Option
         distance_m: None,
         crop_factor: None,
         embedded: None,
+        sensor: None,
     }
 }
 

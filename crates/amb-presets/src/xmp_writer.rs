@@ -118,6 +118,8 @@ impl Writer {
         match value {
             Value::Seq(items) => {
                 let _ = writeln!(out, "{pad}<{name}>");
+                let points = curve_as_points(key, items);
+                let items = points.as_deref().unwrap_or(items);
                 self.seq(out, key, items, indent + 1);
                 let _ = writeln!(out, "{pad}</{name}>");
             }
@@ -191,6 +193,27 @@ fn collect_namespaces(map: &BTreeMap<String, Value>, out: &mut BTreeMap<String, 
             _ => {}
         }
     }
+}
+
+/// A tone curve kept as a flat list of numbers (an old preset's, or a
+/// Lightroom catalogue's), as the `"x, y"` points an XMP file holds; `None`
+/// for anything else.
+fn curve_as_points(key: &str, items: &[Value]) -> Option<Vec<Value>> {
+    let flat = key.starts_with("ToneCurve")
+        && !items.is_empty()
+        && items.len() % 2 == 0
+        && items
+            .iter()
+            .all(|v| matches!(v, Value::Number(n) if n.is_finite()));
+    flat.then(|| {
+        items
+            .chunks(2)
+            .map(|p| {
+                let at = |v: &Value| format_number(v.as_f64().unwrap_or(0.0), false);
+                Value::Text(format!("{}, {}", at(&p[0]), at(&p[1])))
+            })
+            .collect()
+    })
 }
 
 /// The point curves, master first. Lightroom reads a red, green or blue
@@ -423,6 +446,24 @@ mod tests {
         let back = parse_crs(&packet).unwrap();
         assert_eq!(back["LensProfileEnable"].as_bool(), Some(true));
         assert_eq!(back["CropConstrainToWarp"].as_bool(), Some(false));
+    }
+
+    #[test]
+    fn a_flat_curve_is_written_as_points() {
+        let numbers = |v: &[f64]| Value::Seq(v.iter().map(|n| Value::Number(*n)).collect());
+        let settings = BTreeMap::from([
+            (
+                "ToneCurvePV2012".to_string(),
+                numbers(&[0.0, 0.0, 64.0, 50.0, 255.0, 255.0]),
+            ),
+            ("Other".to_string(), numbers(&[1.0, 2.0])),
+        ]);
+        let out = write_packet(&settings, never_signed);
+        // Lightroom reads a curve as points only.
+        for point in ["0, 0", "64, 50", "255, 255"] {
+            assert!(out.contains(&format!("<rdf:li>{point}</rdf:li>")), "{out}");
+        }
+        assert!(out.contains("<rdf:li>1</rdf:li>"), "{out}");
     }
 
     #[test]

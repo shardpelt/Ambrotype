@@ -508,6 +508,15 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 
 **Next:** (1) the rule for giving up and for only levelling, from how much near-vertical line there is; (2) Level from the longest lines; (3) Vertical: `up_b.py` searches line weight, robust width, damping and the share of horizontals on the nine tilted pictures, scored in pixels (its first run was stopped before it gave anything); (4) Full's sideways turn after Vertical, and when it is left at 0; (5) Auto from Vertical. `updump.rs` and `upseg.rs` (in `ui/scripts/fit`, copy them to `crates/amb-ops/examples/` to build, don't commit them) write the planes and lines the Python reads. Nine pictures are few: leave one out when choosing constants.
 
+**24. Lightroom's own catalogue** (2027-01-01, a copy of `catalogue/amb-measure.lrcat`: Lightroom Classic 16, Camera Raw 18, 3,304 photos, six smart collections, no virtual copies, collections or keywords). Planning an import takes 1.3 s, opening in place 2.6 s (3,194 photos in 37 folders; the other 110 files are gone); the catalogue file isn't written to. The settings of the 325 kit photos it holds edits of were compared with the kit's own sidecars. What was wrong, and is right now:
+
+- **Crops were lost.** The catalogue never says `HasCrop`; it has the four edges of a cropped photo only.
+- **Sharpening and Color noise reduction at 0 came back as 40 and 25.** The catalogue leaves these two out at 0, as it does the effect amounts whose default is 0. Checked on the kit's rows at 0: the sub-sliders (sharpening and noise Detail, Smoothness, grain Size and Roughness, the vignettes' Midpoint and Feather, Blending) are written.
+- **Point Color was dropped:** the catalogue keeps a swatch as a named table, an XMP file as a line of 19 numbers.
+- **A point curve went into the sidecar as loose numbers,** which Lightroom wouldn't read (an old `.lrtemplate` preset's curve too); now as points. A mask's curves and Point Color are points and lines in the catalogue already.
+
+Not tried: the import's writing (photos of it lie in the trial's own folders, which stay as they are).
+
 ## Storage and legal
 
 - Keep all renders in a **private** place, never in the public repo. They come from your licensed use of Lightroom. Only CC0 inputs and our fitted numbers are committed.

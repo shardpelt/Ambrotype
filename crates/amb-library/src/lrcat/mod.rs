@@ -18,13 +18,13 @@
 //! `AgLibraryRootFolder`, …), as other free tools that read catalogues
 //! do; nothing of Adobe's is used.
 
+mod develop;
 mod sample;
 pub use sample::write_sample;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use amb_presets::Value;
 use amb_protocol::sidecar::{self, Flag, PhotoInfo, StackRef};
 use rusqlite::{Connection, OpenFlags, types::Value as Sql};
 use serde::Serialize;
@@ -634,7 +634,7 @@ fn sidecar_text(
 ) -> (String, Option<String>) {
     let base = xmp.unwrap_or("");
     let mut problem = None;
-    let mut settings = develop.and_then(|lua| match develop_settings(lua) {
+    let mut settings = develop.and_then(|lua| match develop::settings(lua) {
         Ok(s) => Some(s),
         Err(e) => {
             problem = Some(format!("develop settings: {e}"));
@@ -653,19 +653,6 @@ fn sidecar_text(
             Some(format!("catalogue XMP: {e}")),
         ),
     }
-}
-
-/// The settings in an `Adobe_imageDevelopSettings` text: a Lua table of
-/// Camera Raw settings (or, like a preset, one with `value.settings`).
-fn develop_settings(lua: &str) -> Result<BTreeMap<String, Value>, String> {
-    let top = amb_presets::lrtemplate::parse(lua).map_err(|e| e.to_string())?;
-    let table = top.as_struct().ok_or("not a table")?;
-    let inner = table
-        .get("value")
-        .and_then(Value::as_struct)
-        .and_then(|v| v.get("settings"))
-        .and_then(Value::as_struct);
-    Ok(inner.unwrap_or(table).clone())
 }
 
 /// What [`apply`] did.

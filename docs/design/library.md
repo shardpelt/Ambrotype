@@ -213,7 +213,8 @@ Lightroom keeps stacks in its catalogue. Ours go in the sidecar: `amblib:Stack` 
 - Collections become ours, in their sets (sets in sets are joined: "Travel / Italy"); two of one name get the set added to the later one's name. The Quick Collection comes when it has photos. Smart collections are named, not moved: they are rules, to make again here.
 - Nothing is overwritten: a photo that already has a sidecar keeps it, and the catalogue is opened read-only and `immutable` (no lock, no journal next to it). Close Lightroom first, as changes it hasn't saved into the file aren't seen; a `.lock` or `-wal` next to the catalogue gives a warning.
 - Photos that have moved (another disk or computer) are found with one path replacement: "Where Lightroom had them" / "Where they are now" (`--remap OLD=NEW`).
-- The tables and columns read are the documented ones other free catalogue readers use; optional ones (keywords, stacks, collections) are skipped when a catalogue lacks them. Tested on synthetic catalogues only so far.
+- The tables and columns read are the documented ones other free catalogue readers use; optional ones (keywords, stacks, collections) are skipped when a catalogue lacks them. Tested on synthetic catalogues, and on one real Lightroom Classic 16 catalogue (2027-01-01, read only: [lightroom-trial-plan.md](../lightroom-trial-plan.md) §6 Results, 24).
+- What a catalogue leaves out of a photo's settings, and an XMP file says, is put back (`amb_library::lrcat`'s `develop.rs`): `HasCrop` where the crop cuts anything off, and Sharpness and Color noise reduction where they are 0 (theirs start at 40 and 25). Point Color comes as the lines of numbers an XMP file has, a point curve as its points.
 
 ## A Lightroom catalogue in place (2026-11-06)
 

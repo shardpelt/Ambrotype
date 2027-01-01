@@ -192,6 +192,12 @@ impl EditReport {
                 "note: {} did not exist; starting from the edit kept inside the photo",
                 self.sidecar.display()
             );
+        } else if self.created && amb_presets::linked::get(&self.sidecar).is_some() {
+            let _ = writeln!(
+                out,
+                "note: {} did not exist; starting from the photo's edit in the Lightroom catalogue",
+                self.sidecar.display()
+            );
         } else if self.created {
             let _ = writeln!(
                 out,

@@ -126,7 +126,7 @@ The library:
   - Move instead of copy, picking photos, Stop, and eject (`import/eject.rs`: the system's own tool).
   - `amb import`, the editor's Import dialog.
 - Collections (`collections.rs`) as small JSON files.
-- Moving from Lightroom Classic (`lrcat/mod.rs` and `lrcat/sample.rs`):
+- Moving from Lightroom Classic (`lrcat/mod.rs`, `lrcat/develop.rs` for the develop settings as a catalogue keeps them, and `lrcat/sample.rs`):
   - Reads a `.lrcat` read-only and immutable with SQLite.
   - Writes each photo's sidecar from the catalogue's develop settings, XMP and library tables, and its collections as ours.
   - `amb lrcat import`, the library's From Lightroom….

@@ -2,7 +2,7 @@
 
 Status: implemented 2026-10-10. The manual sliders and Upright Auto, Level, Vertical and Full render. Guided (2026-10-12) works our own way; see below. Since 2026-12-06 a Lightroom sidecar's own Upright correction is rendered from the matrix it keeps; see "Lightroom's stored correction".
 
-Code: `crates/amb-engine/src/transform.rs` (the sliders' model, and Lightroom's stored Upright matrix), `crates/amb-engine/src/upright.rs` (finding the Upright correction), composed into the resampling pass in `crates/amb-engine/src/lens/`. The editor's Transform panel (an Upright choice and the sliders) is generated from the registry like the others.
+Code: `crates/amb-engine/src/transform.rs` (the sliders' model, and Lightroom's stored Upright matrix), `crates/amb-engine/src/upright/` (finding the Upright correction), composed into the resampling pass in `crates/amb-engine/src/lens/`. The editor's Transform panel (an Upright choice and the sliders) is generated from the registry like the others.
 
 ## Tags
 

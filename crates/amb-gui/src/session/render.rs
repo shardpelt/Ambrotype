@@ -74,7 +74,8 @@ impl Session {
         if develop.transform.needs_upright() {
             let l = &develop.lens;
             let key = format!(
-                "{mode:?} {:?} {} {} {} {} {}",
+                "{mode:?} {} {:?} {} {} {} {} {}",
+                self.full.metadata.orientation,
                 l.profile_filename,
                 l.profile_enable && l.profile.is_some(),
                 l.distortion_scale,

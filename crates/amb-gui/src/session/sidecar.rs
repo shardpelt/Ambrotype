@@ -145,7 +145,7 @@ impl Session {
 
     /// The sidecar's turn (`info.orientation`), on what is shown and
     /// exported; the pixels don't change.
-    fn follow_orientation(&mut self) {
+    pub(super) fn follow_orientation(&mut self) {
         let Some(o) = self
             .info
             .orientation

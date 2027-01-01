@@ -358,9 +358,9 @@ impl Session {
 /// session unlocked.
 impl DevelopedWork {
     /// The straighten angle that levels the photo, in the crop tool's
-    /// degrees (the upright view): Upright's Level fit, which turns the
-    /// photo until its long lines near horizontal and vertical are. `None`
-    /// when it has too few of them.
+    /// degrees (the upright view): Upright's Level fit, the roll that
+    /// its long lines near horizontal and vertical ask for. `None` when it
+    /// has too few of them.
     pub fn level_angle(&self) -> Option<f64> {
         let (full, develop) = (&self.work.full, &self.develop);
         let cal = &develop.calibration;

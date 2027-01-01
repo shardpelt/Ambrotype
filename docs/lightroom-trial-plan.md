@@ -506,7 +506,33 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 | | 16.3, 1.5, 0.6 | 22.0, 1.8, 0.8 | 0.5 | 22.0, 0.7 | −8.6, −0.3 | −3.9, 4.4, −1.5 |
 | | −0.1, 2.1, −0.2 | 0.9, −8.4, −0.2 | −0.2 | 0.9, −0.2 | −0.3, 0.0 | −0.1, 8.9, 0.1 |
 
-**Next:** (1) the rule for giving up and for only levelling, from how much near-vertical line there is; (2) Level from the longest lines; (3) Vertical: `up_b.py` searches line weight, robust width, damping and the share of horizontals on the nine tilted pictures, scored in pixels (its first run was stopped before it gave anything); (4) Full's sideways turn after Vertical, and when it is left at 0; (5) Auto from Vertical. `updump.rs` and `upseg.rs` (in `ui/scripts/fit`, copy them to `crates/amb-ops/examples/` to build, don't commit them) write the planes and lines the Python reads. Nine pictures are few: leave one out when choosing constants.
+**Next** (done, 21): (1) the rule for giving up and for only levelling, from how much near-vertical line there is; (2) Level from the longest lines; (3) Vertical: `up_b.py` searches line weight, robust width, damping and the share of horizontals on the nine tilted pictures, scored in pixels (its first run was stopped before it gave anything); (4) Full's sideways turn after Vertical, and when it is left at 0; (5) Auto from Vertical. `updump.rs` and `upseg.rs` (in `ui/scripts/fit`, copy them to `crates/amb-ops/examples/` to build, don't commit them) write the planes and lines the Python reads. Nine pictures are few: leave one out when choosing constants.
+
+**21. The angles Upright finds, fitted** (2027-01-01, scratch scripts after `up_b.py`; the pictures of 20). The five steps of 20 are in `upright/mod.rs`; what it does is in [design/transform.md](design/transform.md), "Upright".
+
+- **What fitted:** the mean *absolute* angle the lines are off, not its square, each line weighing its length squared, a penalty on the tilt that grows with the focal length, and one on the roll that levels off (one that kept growing fitted the nine as well, but would have cut a roll of 4° to 2°; none of the nine rolls further than 2.3°). 6,300 tries over the line weight, the range of angles, the robust width, the penalties and the share of horizontals; the constants kept are rounded ones in a flat part, where 20 % more or less of any one costs at most 0.3°. Choosing the constants without a picture and then asking for that picture gives about the same error (mean of half the tilt's error and the roll's: 0.65° against 0.4° with it).
+- **When it gives up:** under 1 half diagonal of near-vertical lines, or under a fifth of their weight within 2° of vertical after the best turn, nothing is tilted. Then the horizontal lines level the photo, if the longest is at least half a half diagonal. That is Lightroom's choice on all 12 photos it leaves alone or only levels.
+
+| Degrees off Lightroom's | Before: median, worst | Now: median, worst |
+|---|---|---|
+| Vertical, tilt (nine pictures Lightroom tilts) | 1.5, 31 | 0.3, 1.8 |
+| Vertical, roll | 0.5, 1.0 | 0.25, 0.6 |
+| Level on the same nine | 0.4, 1.2 | 0.35, 1.4 |
+| Level on the six it only levels | 0.2, 0.5 | 0.1, 0.35 |
+| Auto, tilt | 0.7, 18 | 0.6, 1.6 |
+| Full, sideways turn | 3.1, 37 | 2.0, 35 |
+| The 12 photos it leaves alone or only levels: our tilt in Vertical, our sideways turn in Full | 1.1, 13 and 5.7, 29 | none |
+
+- **Rendered** (`14-upright-amb-0101`, the facade and two raws, 1024 px, `geo18.py`): Vertical lands 0.8 to 3.3 px from Lightroom's (two raws: 14 px before), Auto 2.2 to 5.5 px (14 to 15), Full 7 to 14 px.
+- **Full's sideways turn is the weak part.** In two rooms, long lines on one wall ask for about +19°. Lightroom makes no turn in one and turns the other by −17°, away from them. No rule on our lines gives both, so ours squares up the wall. On a third there is hardly a horizontal line within 10°, so ours makes no turn where Lightroom makes −8°.
+- **Auto** makes 0.8 of Vertical's tilt, less under about 3°, and no sideways turn (Lightroom's was 2.1° at most).
+- **Nine pictures are few.** Nothing more can be learned from the trial's data here; real photos edited in Lightroom with Upright would add to it, since their sidecars keep the matrices.
+
+- **Level has a fit of its own** (`lv2.py` to `lv4.py`), since the crop tool's Level uses it too. Vertical's roll gives up a roll that could as well be a tilt (lines to one side of the picture), and keeps back about 0.4° of any: closer to Lightroom on the nine, but it left a clearly crooked horizon at 0.8° of 6°. Level's fit counts the horizon more, out to 15°, and holds no roll back: made horizons and posts of up to 14° come out within 0.5°, and a building to one side, seen from below, gets no roll it doesn't have. On the nine that costs a little: a median of 0.35° and 1.4° at worst, where Vertical's roll gives 0.25° and 0.6°.
+- **Portrait photos** are solved as they are seen, not as they are stored. Whether Lightroom does the same is unmeasured: the two portraits among these pictures have no lines, and it left them alone.
+- **What holds it:** the facade and the grid are in the tests with Lightroom's angles; the other pictures can't be, so their rules are held by made lines.
+
+Tests: `the_trials_charts_are_turned_as_lightrooms`, `level_finds_all_of_a_roll`, `a_photo_stored_turned_is_corrected_as_it_is_seen`, `few_or_scattered_vertical_lines_only_level`, `auto_makes_part_of_a_tilt_and_hardly_any_of_a_small_one`.
 
 **22. `fit-transform-crop`, the rest** (2027-01-01; `md2.py`, `md3.py`, `gh5.py`, `reshape4.py`; `4-lens`, `8-transform`, `18-last`, `11-detail-effects`).
 

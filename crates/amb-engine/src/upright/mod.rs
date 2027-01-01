@@ -20,11 +20,11 @@
 //! (docs/lightroom-trial-plan.md, Results 20 and 21). Vertical is the tilt and
 //! roll; Full adds the sideways turn; Auto makes part of the tilt and no
 //! sideways turn. Level is the roll alone, of a fit of its own: the crop
-//! tool's Level uses it, so it must find a crooked horizon whole. With few near-vertical lines, or
-//! lines in every direction, every mode only levels, by the longest
-//! horizontal line, or finds nothing. All of it is about the picture held
-//! upright; the result is a [`crate::transform::Keystone`] for the photo as
-//! stored, in front of the Transform sliders.
+//! tool's Level uses it, so it must find a crooked horizon whole. With few
+//! near-vertical lines, or lines in every direction, every mode only levels,
+//! by the longest horizontal line, or finds nothing. All of it is about the
+//! picture held upright; the result is a [`crate::transform::Keystone`] for
+//! the photo as stored, in front of the Transform sliders.
 
 mod detect;
 
@@ -54,8 +54,8 @@ pub struct UprightStrengths {
     pub candidate: f64,
     /// Segments within this many degrees of horizontal count for the turns.
     pub horizontal_candidate: f64,
-    /// Segments within this many degrees of horizontal count for the roll
-    /// when the vertical ones settle nothing.
+    /// Segments within this many degrees of horizontal count for Level, and
+    /// for the roll when the vertical ones settle nothing.
     pub level_candidate: f64,
     /// A segment's weight is its length to this power.
     pub length_power: f64,
@@ -125,7 +125,7 @@ pub const DEFAULT_STRENGTHS: UprightStrengths = UprightStrengths {
     level_length_power: 1.5,
     level_horizontal_share: 0.6,
     level_soft: 0.3,
-    level_tilt_penalty: 0.005,
+    level_tilt_penalty: 0.0005,
     min_lines: 1.0,
     fitting: 2.0,
     min_fitting: 0.2,
@@ -294,6 +294,7 @@ pub fn solve(
     let level_k = UprightStrengths {
         length_power: k.level_length_power,
         horizontal_share: k.level_horizontal_share,
+        horizontal_candidate: k.level_candidate,
         soft: k.level_soft,
         tilt_penalty: k.level_tilt_penalty,
         roll_penalty: 0.0,

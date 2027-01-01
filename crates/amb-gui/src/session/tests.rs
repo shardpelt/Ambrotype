@@ -451,6 +451,21 @@ fn a_turn_written_by_another_app_turns_the_open_photo() {
 }
 
 #[test]
+fn a_turned_photo_has_its_upright_found_again() {
+    let path = synthetic("keystone");
+    let lens = LensSources::default();
+    let mut s = Session::open(&path).unwrap();
+    let auto = BTreeMap::from([("PerspectiveUpright".to_string(), Value::Number(1.0))]);
+    let before = s.develop(&auto, &lens).transform.upright.unwrap();
+    s.info.orientation = Some(6);
+    s.follow_orientation();
+    let turned = s.develop(&auto, &lens).transform.upright.unwrap();
+    // The facade leans back in the photo as stored; on its side it can't.
+    assert!(before.alpha.to_degrees() > 5.0, "{before:?}");
+    assert_ne!(before, turned);
+}
+
+#[test]
 fn presets_are_found_with_names_and_groups() {
     let dir = std::env::temp_dir().join(format!("amb-gui-presets-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("Warm")).unwrap();

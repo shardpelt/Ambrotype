@@ -242,6 +242,22 @@ fn level_finds_all_of_a_roll() {
         check("one side", side, line(0.0, 0.0, 1.8, roll), roll);
         check("horizon", vec![], line(0.0, 0.3, 1.1, roll), roll);
     }
+    // No roll to find in a building to one side, seen from below or above.
+    for pitch in [-12.0, 8.0, 12.0] {
+        let camera = camera(pitch, 0.0, 0.0);
+        let seen = |s: Segment| Segment {
+            a: camera.apply(s.a.0, s.a.1),
+            b: camera.apply(s.b.0, s.b.1),
+        };
+        let mut side = posts(&[0.5, 0.55, 0.6], 0.9, 0.0);
+        side.push(line(0.0, -0.25, 1.2, 0.0));
+        let side = side.into_iter().map(seen).collect();
+        check("pitched", side, seen(line(0.0, 0.25, 1.2, 0.0)), 0.0);
+    }
+    for roll in [9.5, 10.5, 14.0] {
+        let upright = posts(&[-0.4, -0.1, 0.2, 0.5], 0.3, 0.0);
+        check("upright posts", upright, line(0.0, 0.1, 1.5, roll), roll);
+    }
     // Upright posts just too short to count, and just long enough.
     for length in [0.24, 0.26] {
         let few = posts(&[-0.4, -0.1, 0.2, 0.5], length, 0.0);

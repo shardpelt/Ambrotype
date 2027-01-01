@@ -1141,7 +1141,8 @@ fn transform_warps_before_the_crop_and_constrain_crop_fills() {
     constrained.push(("CropConstrainToWarp", "True"));
     let out = render(&img, &linear(&constrained));
     assert!(out.rgb.iter().all(|v| *v < 0.5));
-    // A crop is cut from the transformed photo.
+    // A crop is cut from the transformed photo, and Constrain Crop beside
+    // it changes nothing, as in Lightroom.
     let mut cropped = keystone.to_vec();
     cropped.extend([
         ("HasCrop", "True"),
@@ -1153,6 +1154,8 @@ fn transform_warps_before_the_crop_and_constrain_crop_fills() {
     let out = render(&img, &linear(&cropped));
     assert_eq!((out.width, out.height), (120, 80));
     assert!(bright(&out, 1, 78));
+    cropped.push(("CropConstrainToWarp", "True"));
+    assert_eq!(render(&img, &linear(&cropped)).rgb, out.rgb);
     // Transform off: nothing happens, Upright is reported as not rendered.
     let (s, missing) = DevelopSettings::from_settings(&map(&[
         ("PerspectiveVertical", "-60"),

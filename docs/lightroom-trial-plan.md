@@ -508,6 +508,32 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 
 **Next:** (1) the rule for giving up and for only levelling, from how much near-vertical line there is; (2) Level from the longest lines; (3) Vertical: `up_b.py` searches line weight, robust width, damping and the share of horizontals on the nine tilted pictures, scored in pixels (its first run was stopped before it gave anything); (4) Full's sideways turn after Vertical, and when it is left at 0; (5) Auto from Vertical. `updump.rs` and `upseg.rs` (in `ui/scripts/fit`, copy them to `crates/amb-ops/examples/` to build, don't commit them) write the planes and lines the Python reads. Nine pictures are few: leave one out when choosing constants.
 
+**22. `fit-transform-crop`, the rest** (2027-01-01; `md2.py`, `md3.py`, `gh5.py`, `reshape4.py`; `4-lens`, `8-transform`, `18-last`, `11-detail-effects`).
+
+- **Manual Distortion has an exact form.** A point at radius r comes from r·(1 + k(1 − r²)), k 0.4 at +100 and −0.5 at −100, in proportion, r = 1 at the corner. Between Lightroom's own renders it leaves under 0.02 px of 1024; the division model of 3 left up to 12.
+- **A photo the camera cropped itself** (the GH5's 3:2 from a 4:3 sensor) is distorted and transformed on the whole sensor, which has the same centre. Ours does that too now.
+- **Constrain Crop is a crop,** stored like any other ([design/crop.md](design/crop.md), question 3). We zoomed in on top of it; now a photo with a crop is not zoomed.
+
+| Pixels off Lightroom's, of 1024 (median) | Before | Now |
+|---|---|---|
+| Manual Distortion ±50, five raws | 0.2 to 5 | 0.01 to 0.09; the X-T3 0.05 to 0.3 |
+| Manual Distortion ±100 | up to 12 | 0.01 to 0.1; the X-T3 0.2 to 1.0 |
+| GH5, X ±50 and Y ±50 | 33 and 10 | 0.01 |
+| GH5, Vertical ±50 | 20 | 1.0 |
+| GH5, Horizontal ±50 | not measured | 1.2 |
+| The facade with Distortion ±100 and Constrain Crop | 4 to 16 | 0.3 |
+
+What is left of Vertical and Horizontal on the GH5 is how the focal length enters, and on the X-T3 (up to 4 px at a corner) probably how its own built-in lens correction meets the slider (GAPS).
+
+**What the kit has no renders for:**
+
+- **`ReshapeAmount`:** it has 50 and 100 on four synthetic 4:3 charts that name no focal length, and nothing else. There it is a barrel with blank corners whose left edge moves in by 63 and 89 px of 2048. That gives no form for other amounts, other shapes of frame or a known focal length, so it is not built.
+- **Cameras that crop themselves, other than the GH5:** one photo of one camera. Only Panasonic's RW2 names its crop where we read it.
+- **Upright on such a photo:** rendered, but without the matrix Lightroom stored, so whether the matrix is meant for the crop or the sensor is unknown.
+- **Constrain Crop with a lens profile or on a raw:** only the facade was exported with the crop Lightroom made of it.
+
+Tests: `manual_distortion_moves_as_lightrooms`, `constrain_crop_goes_in_as_far_as_lightrooms_crop`, `a_photo_the_camera_cropped_moves_as_its_whole_sensor`, `a_gh5_photo_names_its_whole_sensor`, `transform_warps_before_the_crop_and_constrain_crop_fills`.
+
 ## Storage and legal
 
 - Keep all renders in a **private** place, never in the public repo. They come from your licensed use of Lightroom. Only CC0 inputs and our fitted numbers are committed.

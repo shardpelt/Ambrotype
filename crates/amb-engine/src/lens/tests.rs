@@ -607,48 +607,78 @@ fn the_grid_follows_the_map() {
     assert!(worst < 0.05, "{worst} px");
 }
 
+/// The map for a `w × h` photo with only Manual Distortion set.
+fn manual_map(w: usize, h: usize, lc: &LensCorrections) -> LensMap {
+    let input = CameraInput {
+        rgb: &[],
+        width: w,
+        height: h,
+        crop_factor: None,
+        lc,
+        k: &DEFAULT_STRENGTHS,
+        crop: None,
+        warp: None,
+        window: None,
+    };
+    LensMap::new(&input, None).expect("a map")
+}
+
 #[test]
 fn manual_distortion_moves_as_lightrooms() {
-    // Lightroom on three raws (trial session `4-lens`): a point half way to
-    // the corner comes from 1.030 of its radius at +10, 1.072 at +25, 0.963
-    // at −10 and 0.908 at −25, corners staying put.
+    // Lightroom on five raws (trial session `4-lens`): where a point at a
+    // part of the way to the corner comes from, corners staying put.
     let (w, h) = (3000, 2000);
-    let at = |amount: f64| {
+    let at = |amount: f64, r: f64, sensor: Option<(f64, f64)>| {
         let lc = LensCorrections {
             manual_distortion: amount,
+            sensor,
             ..Default::default()
         };
-        let input = CameraInput {
-            rgb: &[],
-            width: w,
-            height: h,
-            crop_factor: None,
-            lc: &lc,
-            k: &DEFAULT_STRENGTHS,
-            crop: None,
-            warp: None,
-            window: None,
-        };
-        let map = LensMap::new(&input, None).expect("a map");
         let (cx, cy) = ((w as f64 - 1.0) / 2.0, (h as f64 - 1.0) / 2.0);
-        let half = 0.25 * (w as f64).hypot(h as f64);
-        let (x, _) = map.source_at(cx + half, cy)[1];
-        (x - cx) / half
+        let out = r * 0.5 * (w as f64).hypot(h as f64);
+        let (x, _) = manual_map(w, h, &lc).source_at(cx + out, cy)[1];
+        (x - cx) / out
     };
-    let plus = at(10.0);
-    let minus = at(-10.0);
-    assert!((plus - 1.030).abs() < 0.002, "+10: {plus}");
-    assert!((minus - 0.963).abs() < 0.002, "-10: {minus}");
-    let (plus, minus) = (at(25.0), at(-25.0));
-    assert!((plus - 1.072).abs() < 0.005, "+25: {plus}");
-    assert!((minus - 0.908).abs() < 0.006, "-25: {minus}");
+    for (amount, r, want) in [
+        (-100.0, 0.2, 0.52),
+        (-100.0, 0.6, 0.68),
+        (-50.0, 0.4, 0.79),
+        (-50.0, 0.8, 0.91),
+        (50.0, 0.4, 1.168),
+        (100.0, 0.6, 1.256),
+    ] {
+        let got = at(amount, r, None);
+        assert!((got - want).abs() < 5e-4, "{amount} at {r}: {got}");
+    }
+    // A GH5's 3:2 photo from its 4:3 sensor: the sensor's corners stay put,
+    // so at -100 the photo's own come from 0.962 of the way.
+    let got = at(-100.0, 0.8, Some((1.0, 1.125)));
+    assert!((got - 0.7958).abs() < 5e-4, "{got}");
+}
+
+#[test]
+fn constrain_crop_goes_in_as_far_as_lightrooms_crop() {
+    // Lightroom's Constrain Crop stored CropLeft 0.066639 at +50 and
+    // 0.124193 at +100 on a 3:2 raw, and left -50 uncropped.
+    for (amount, left) in [(50.0, 0.066639), (100.0, 0.124193), (-50.0, 0.0)] {
+        let lc = LensCorrections {
+            manual_distortion: amount,
+            constrain_crop: true,
+            ..Default::default()
+        };
+        // The output's left edge shows what was there before the zoom.
+        let (w, h) = (6000, 4000);
+        let zoom = manual_map(w, h, &lc).zoom;
+        let want = 1.0 / (1.0 - 2.0 * left);
+        assert!((zoom - want).abs() < 2e-3, "{amount}: {zoom}, not {want}");
+    }
 }
 
 #[test]
 fn runaway_calibration_and_empty_windows_are_survived() {
     let (w, h) = (60, 40);
     let rgb = vec![0.5f32; w * h * 3];
-    // At -100 this strength makes the map divide by zero.
+    // At -100 this strength pulls the whole middle from one point.
     let k = LensStrengths {
         manual_distortion_negative: 1.0,
         ca_max_shift: 1e9,

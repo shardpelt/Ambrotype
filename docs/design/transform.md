@@ -15,7 +15,7 @@ Code: `crates/amb-engine/src/transform.rs` (the sliders' model, and Lightroom's 
 | `PerspectiveScale` | 50..150 (default 100) | Scales the photo about its centre. |
 | `PerspectiveX`, `PerspectiveY` | −100..100 | Move the photo right and up. ±100 is 0.45 of the frame's diagonal over its short side: 0.75 of the width or height at 4:3, 0.81 at 3:2. |
 | `EnableTransform` | bool | False turns all of the above off. |
-| `CropConstrainToWarp` | bool | Constrain Crop: zooms in until no blank areas remain (shared with the lens corrections). |
+| `CropConstrainToWarp` | bool | Constrain Crop: on a photo without a crop, zooms in until no blank areas remain (shared with the lens corrections). |
 | `PerspectiveUpright` | 0..5 | Upright mode: 0 off, 1 Auto, 2 Full, 3 Level, 4 Vertical, 5 Guided. The names are Adobe's (help and Kost); the numbers are Lightroom's renders of each (trial, 2026-12-04) and ExifTool's table. Until 2026-12-04 we read 2 as Level, 3 as Vertical and 4 as Full, so an Upright mode set in Ambrotype before then now shows as another mode. Guided is rendered only from a matrix Lightroom stored for it; without one `amb render` and the editor say it is left off. |
 | `UprightTransform_0` to `_5` | text | Lightroom's own correction for each `PerspectiveUpright` value, as a matrix. The one for the photo's mode is rendered instead of ours; see "Lightroom's stored correction". Kept as they are in the sidecar. |
 | Other `Upright*` | — | The rest of Lightroom's Upright analysis (focal length, centre, digests). Image-specific and not read. Not reported as missing. |

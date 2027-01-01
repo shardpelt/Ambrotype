@@ -18,10 +18,12 @@ pub struct LensMap {
     cx: f64,
     cy: f64,
     half_diag: f64,
+    /// Half the diagonal of the camera's whole sensor, in the photo's pixels.
+    sensor_half_diag: f64,
     manual_k: f64,
     distortion: Option<Geometry>,
     ds: f64,
-    zoom: f64,
+    pub(super) zoom: f64,
     warp: Option<Homography>,
     warp_zoom: f64,
     auto_ca: Option<[RadialShift; 2]>,
@@ -56,7 +58,6 @@ impl LensMap {
         } else {
             k.manual_distortion
         };
-        // At -1 the map below divides by zero; the shipped strengths stay under 0.5.
         let manual_k =
             (strength * lc.manual_distortion.clamp(-100.0, 100.0) / 100.0).clamp(-0.9, 0.9);
         if distortion.is_none()
@@ -69,6 +70,7 @@ impl LensMap {
             return None;
         }
         let (cx, cy, half_diag) = centre(width, height);
+        let (rx, ry) = lc.sensor.unwrap_or((1.0, 1.0));
         let mut map = LensMap {
             width,
             height,
@@ -76,6 +78,7 @@ impl LensMap {
             cx,
             cy,
             half_diag,
+            sensor_half_diag: (cx * rx).hypot(cy * ry).max(1.0),
             manual_k,
             distortion: distortion.cloned(),
             ds: lc.distortion_scale / 100.0,
@@ -87,25 +90,29 @@ impl LensMap {
             cs: lc.ca_scale / 100.0,
             crop: crop.copied(),
         };
-        map.zoom = if lc.constrain_crop && (manual_k != 0.0 || map.distortion.is_some()) {
-            fill_zoom(width, height, |x, y| {
-                let (mx, my) = map.manual(x, y);
-                map.prof(mx, my)
-            })
-        } else if let Some(g) = &map.distortion {
+        map.zoom = if let Some(g) = &map.distortion {
             // A maker's correction names its zoom; blank edges never show.
             let named = g.zoom.map_or(0.0, |z| 1.0 + (z - 1.0) * map.ds);
             fill_zoom(width, height, |x, y| map.prof(x, y)).max(named)
         } else {
             1.0
         };
-        // Transform, before the lens maps; Constrain Crop zooms the
-        // transformed frame to fill.
+        // Constrain Crop zooms in until no blank shows, as far as
+        // Lightroom's crop goes in; like a crop, it never shows more.
+        if lc.constrain_crop && manual_k != 0.0 {
+            let fill = fill_zoom(width, height, |x, y| {
+                let (mx, my) = map.manual(x, y);
+                map.prof(mx, my)
+            });
+            map.zoom = map.zoom.max(fill);
+        }
+        // Transform, before the lens maps.
         map.warp_zoom = match warp {
             Some(h) if lc.constrain_crop => fill_zoom(width, height, |x, y| {
                 let (tx, ty) = h.apply(x, y);
                 map.lens_map(tx, ty)
-            }),
+            })
+            .max(1.0),
             _ => 1.0,
         };
         Some(map)
@@ -117,8 +124,8 @@ impl LensMap {
             return (x, y);
         }
         let (dx, dy) = (x - self.cx, y - self.cy);
-        let r2 = (dx * dx + dy * dy) / (self.half_diag * self.half_diag);
-        let m = (1.0 + self.manual_k) / (1.0 + self.manual_k * r2);
+        let r2 = (dx * dx + dy * dy) / (self.sensor_half_diag * self.sensor_half_diag);
+        let m = 1.0 + self.manual_k * (1.0 - r2);
         (self.cx + dx * m, self.cy + dy * m)
     }
 

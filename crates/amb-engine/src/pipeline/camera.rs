@@ -262,6 +262,7 @@ fn camera_stage_on(img: &CameraImage, s: &DevelopSettings, pass: &Pass) -> Camer
             upright::analyse(img, &lens, &cal.lens, transform.upright_mode, &cal.upright);
     }
     transform.focal_35mm = img.shot.focal_35mm();
+    transform.sensor = img.shot.sensor;
     let warp = transform.sampling_map(img.width, img.height, &cal.transform);
     let (out_w, out_h) = crop
         .as_ref()

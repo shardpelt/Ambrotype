@@ -39,13 +39,13 @@ use crate::transform::Homography;
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct LensStrengths {
-    /// Manual Distortion +100: c of the source radius r·(1 + c)/(1 + c r²)
-    /// for an output radius r, 1 at the corner (corners stay put, edge
-    /// midpoints move); c grows in proportion to the slider. Lightroom's map
-    /// on three raws at ±10, ±25 and ±50 (`4-lens`, 2026-12-11) follows this
-    /// form within 0.5 px at 1024 with 0.406 here and 0.499 below.
+    /// Manual Distortion +100: k of the source radius r·(1 + k(1 − r²)) for
+    /// an output radius r, 1 at the corner of the camera's whole sensor
+    /// (corners stay put, edge midpoints move); k grows in proportion to the
+    /// slider. This is Lightroom's own map: on four raws at ±50 and ±100
+    /// (`4-lens`, 2027-01-01) no patch is off by more than 0.02 px at 1024.
     pub manual_distortion: f64,
-    /// The same for negative values: c = −this at −100.
+    /// The same for negative values: k = −this at −100.
     pub manual_distortion_negative: f64,
     /// Manual Lens Vignetting ±100: corner brightening/darkening in stops.
     pub manual_vignette_stops: f64,
@@ -79,8 +79,8 @@ impl Default for LensStrengths {
 }
 
 pub const DEFAULT_STRENGTHS: LensStrengths = LensStrengths {
-    manual_distortion: 0.406,
-    manual_distortion_negative: 0.499,
+    manual_distortion: 0.4,
+    manual_distortion_negative: 0.5,
     manual_vignette_stops: 1.5,
     manual_vignette_start_min: 0.0,
     manual_vignette_start_max: 0.85,
@@ -147,7 +147,8 @@ pub struct LensCorrections {
     pub vignette_amount: f64,
     pub vignette_midpoint: f64,
     pub defringe: Defringe,
-    /// Constrain Crop: scale up so no blank areas remain.
+    /// Constrain Crop, on a photo without a crop of its own: scale up so no
+    /// blank areas remain.
     pub constrain_crop: bool,
     /// The profile chosen in Lightroom (`LensProfileName` / `LensProfileFilename`), if any.
     pub profile_name: Option<String>,
@@ -158,6 +159,10 @@ pub struct LensCorrections {
     /// The raw file's own correction (DNG opcodes, [`LensCorrections::for_image`]):
     /// always applied, in place of any profile, as Camera Raw does.
     pub embedded: Option<Correction>,
+    /// The camera's whole sensor against the photo
+    /// ([`amb_lens::ShotInfo::sensor`]), which Manual Distortion is measured
+    /// on. Filled in by [`LensCorrections::for_image`].
+    pub sensor: Option<(f64, f64)>,
 }
 
 impl Default for LensCorrections {
@@ -177,6 +182,7 @@ impl Default for LensCorrections {
             profile_filename: None,
             profile: None,
             embedded: None,
+            sensor: None,
         }
     }
 }
@@ -193,6 +199,13 @@ impl LensCorrections {
     /// without the parts of a profile that don't fit it
     /// ([`Correction::on_photo`]).
     pub fn for_image(&self, img: &CameraImage) -> Cow<'_, LensCorrections> {
+        if self.sensor != img.shot.sensor {
+            let bound = LensCorrections {
+                sensor: img.shot.sensor,
+                ..self.clone()
+            };
+            return Cow::Owned(bound.for_image(img).into_owned());
+        }
         let own = &img.shot.embedded;
         if own.is_some() && self.embedded != *own {
             return Cow::Owned(LensCorrections {

@@ -71,8 +71,9 @@ async function renderLoop() {
       }
       const overrides = ui.before ? {} : { ...ui.overrides };
       const maskOverlay = ui.before ? null : maskOverlayIndex();
-      // The crop tool draws its rectangle on the whole photo.
-      if (ui.crop.on) overrides.HasCrop = false;
+      // The crop tool draws its rectangle on the whole photo, which
+      // Constrain Crop would enlarge.
+      if (ui.crop.on) Object.assign(overrides, { HasCrop: false, CropConstrainToWarp: false });
       Object.assign(overrides, guidedOverrides());
       const buf = await invoke("preview", {
         maxEdge: previewSize(draft),

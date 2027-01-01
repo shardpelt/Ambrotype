@@ -14,19 +14,39 @@ const CROP_TOP: u16 = 0x2f;
 const CROP_LEFT: u16 = 0x30;
 const CROP_BOTTOM: u16 = 0x31;
 const CROP_RIGHT: u16 = 0x32;
+/// Sensor pixels beside the widest photo that a raw may keep.
+const BORDER: usize = 64;
 
-/// Sets `raw`'s crop to the RW2's own when it has one inside the sensor.
-pub(super) fn apply_crop(path: &Path, raw: &mut rawler::RawImage) {
+/// Sets `raw`'s crop to the RW2's own when it has one inside the sensor, and
+/// says how many times wider and higher the whole sensor is
+/// ([`amb_lens::ShotInfo::sensor`]).
+pub(super) fn apply_crop(path: &Path, raw: &mut rawler::RawImage) -> Option<(f64, f64)> {
     let is_rw2 = path
         .extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("rw2"));
     if !is_rw2 {
-        return;
+        return None;
     }
-    if let Some(crop) = crop_tags(path).and_then(|edges| crop_within(raw.active_area, edges)) {
-        raw.crop_area = Some(crop);
-    }
+    let crop = crop_tags(path).and_then(|edges| crop_within(raw.active_area, edges))?;
+    raw.crop_area = Some(crop);
+    let whole = raw
+        .active_area
+        .map_or((raw.width, raw.height), |a| (a.d.w, a.d.h));
+    Some(larger(whole, (crop.d.w, crop.d.h)))
+}
+
+/// How many times wider and higher `whole` is than `crop`. Sides within
+/// [`BORDER`] count as the same: the borders of a raw are no crop.
+fn larger(whole: (usize, usize), crop: (usize, usize)) -> (f64, f64) {
+    let side = |whole: usize, crop: usize| {
+        if whole.saturating_sub(crop) <= BORDER {
+            1.0
+        } else {
+            whole as f64 / crop as f64
+        }
+    };
+    (side(whole.0, crop.0), side(whole.1, crop.1))
 }
 
 /// The crop's edges (top, left, bottom, right); `None` without them.
@@ -81,5 +101,12 @@ mod tests {
         assert!(crop_within(Some(sensor), [224, 12, 3680, 6000]).is_none());
         assert!(crop_within(Some(sensor), [500, 12, 500, 5196]).is_none());
         assert!(crop_within(None, [224, 12, 3680, 5196]).is_some());
+    }
+
+    #[test]
+    fn a_gh5_photo_names_its_whole_sensor() {
+        assert_eq!(larger((5184, 3888), (5184, 3456)), (1.0, 1.125));
+        // A raw's few spare rows are no crop.
+        assert_eq!(larger((5200, 3904), (5184, 3888)), (1.0, 1.0));
     }
 }

@@ -146,6 +146,10 @@ pub struct Transform {
     /// The photo's focal length as a 35 mm equivalent, when it is known.
     /// Filled in at render time.
     pub focal_35mm: Option<f64>,
+    /// The camera's whole sensor against the photo
+    /// ([`amb_lens::ShotInfo::sensor`]), which the sliders work on as
+    /// Lightroom's do. Filled in at render time.
+    pub sensor: Option<(f64, f64)>,
 }
 
 /// Lightroom's Upright modes (`PerspectiveUpright` 0..5: Off, Auto, Full,
@@ -406,6 +410,7 @@ impl Default for Transform {
             upright: None,
             upright_stored: None,
             focal_35mm: None,
+            sensor: None,
         }
     }
 }
@@ -426,6 +431,7 @@ impl Transform {
                 upright: None,
                 upright_stored: None,
                 focal_35mm: None,
+                sensor: None,
                 ..*self
             } == Transform::default()
     }
@@ -472,12 +478,15 @@ impl Transform {
         if values.iter().any(|v| !v.is_finite()) {
             return None;
         }
-        let (w, h) = (width as f64, height as f64);
+        // The sliders work on the camera's whole sensor; its crop keeps the
+        // centre.
+        let (rx, ry) = self.sensor.unwrap_or((1.0, 1.0));
+        let (w, h) = (width as f64 * rx, height as f64 * ry);
         let d = 0.5 * w.hypot(h);
         let (to_norm, to_px) = normalising(width, height);
 
         // 0. Upright, before the sliders: Lightroom's stored correction, or
-        // the one we found.
+        // the one we found, both on the photo as cropped.
         let upright = match (&self.upright_stored, &self.upright) {
             (Some(stored), _) => {
                 let (to_fractions, from_fractions) = fractions(width, height);
@@ -518,8 +527,12 @@ impl Transform {
         let oy = -k.offset_y_sign * self.offset_y.clamp(-100.0, 100.0) / 100.0 * reach * h / d;
         let shift = Homography([[1.0, 0.0, ox], [0.0, 1.0, oy], [0.0, 0.0, 1.0]]);
 
-        let norm = shift.mul(&stretch).mul(&m).mul(&rot).mul(&upright);
-        Some(to_px.mul(&norm).mul(&to_norm))
+        let sliders = shift.mul(&stretch).mul(&m).mul(&rot);
+        // From the photo's half diagonal to the sensor's, and back.
+        let larger = d / (0.5 * (width as f64).hypot(height as f64));
+        let scaled = |s: f64| Homography([[s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, 1.0]]);
+        let sliders = scaled(larger).mul(&sliders).mul(&scaled(1.0 / larger));
+        Some(to_px.mul(&sliders.mul(&upright)).mul(&to_norm))
     }
 }
 
@@ -754,6 +767,29 @@ mod tests {
         let left = f.apply(0.0, 399.0).1 - f.apply(0.0, 0.0).1;
         let right = f.apply(599.0, 399.0).1 - f.apply(599.0, 0.0).1;
         assert!(right > 410.0 && left < 390.0, "left {left}, right {right}");
+    }
+
+    #[test]
+    fn a_photo_the_camera_cropped_moves_as_its_whole_sensor() {
+        // A GH5's 3:2 photo from its 4:3 sensor, 125 rows cut off above.
+        let sliders = Transform {
+            vertical: 40.0,
+            rotate: 3.0,
+            offset_y: 30.0,
+            sensor: Some((1.0, 1.125)),
+            ..Transform::default()
+        };
+        let photo = sliders.forward(3000, 2000, &K).unwrap();
+        let sensor = Transform {
+            sensor: None,
+            ..sliders
+        }
+        .forward(3000, 2250, &K)
+        .unwrap();
+        for (x, y) in [(0.0, 0.0), (1499.5, 999.5), (2999.0, 400.0)] {
+            let whole = sensor.apply(x, y + 125.0);
+            close(photo.apply(x, y), (whole.0, whole.1 - 125.0), 1e-6);
+        }
     }
 
     #[test]

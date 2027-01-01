@@ -306,6 +306,7 @@ pub fn read_metadata(path: &Path) -> Result<(amb_lens::ShotInfo, PhotoMetadata),
         distance_m: as_f64(ratio(Tag::SubjectDistance)),
         crop_factor: None,
         embedded: None,
+        sensor: None,
     };
     Ok((shot, metadata))
 }

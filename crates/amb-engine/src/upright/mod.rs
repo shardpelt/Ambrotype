@@ -378,7 +378,7 @@ fn turn_cost(
             total += w;
         }
     }
-    (total > 0.0).then(|| sum / total)
+    (total > 0.0).then_some(sum / total)
 }
 
 /// The tilt and roll (degrees) the near-vertical lines settle; `None` when

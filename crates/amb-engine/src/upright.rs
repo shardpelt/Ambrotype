@@ -520,13 +520,13 @@ pub struct GuidedSliders {
 /// Transform sliders: Rotate always, Vertical when two or more guides are
 /// vertical, Horizontal when two or more are horizontal. Lightroom stores
 /// its own guides in a way we can't read, so the result is the sliders,
-/// which Lightroom reads. `focal_35mm` is the photo's focal length, when it
-/// is known. `None` with no usable guide.
+/// which Lightroom reads. `shot` gives the focal length and the camera's own
+/// crop, when they are known. `None` with no usable guide.
 pub fn guided(
     guides: &[Segment],
     width: usize,
     height: usize,
-    focal_35mm: Option<f64>,
+    shot: &amb_lens::ShotInfo,
     k: &crate::transform::TransformStrengths,
 ) -> Option<GuidedSliders> {
     use crate::transform::Transform;
@@ -559,7 +559,8 @@ pub fn guided(
         vertical: p[0] * 100.0,
         horizontal: p[1] * 100.0,
         rotate: p[2] * 10.0,
-        focal_35mm,
+        focal_35mm: shot.focal_35mm(),
+        sensor: shot.sensor,
         ..Transform::default()
     };
     let errors = |p: &[f64; 3]| -> Option<Vec<f64>> {
@@ -689,9 +690,15 @@ mod tests {
     fn guided_finds_the_sliders_that_straighten_the_guides() {
         use crate::transform::{DEFAULT_STRENGTHS as TK, Transform};
         let (w, h) = (3000usize, 2000usize);
+        // A photo the camera cropped: the sliders work on the whole sensor.
+        let shot = amb_lens::ShotInfo {
+            sensor: Some((1.0, 1.3)),
+            ..Default::default()
+        };
         let truth = Transform {
             vertical: -40.0,
             rotate: 3.0,
+            sensor: shot.sensor,
             ..Transform::default()
         };
         // Lines that are vertical (and one horizontal) after `truth`, drawn
@@ -708,16 +715,16 @@ mod tests {
             guide((600.0, 300.0), (600.0, 1700.0)),
             guide((2300.0, 200.0), (2300.0, 1800.0)),
         ];
-        let g = guided(&guides, w, h, None, &TK).unwrap();
+        let g = guided(&guides, w, h, &shot, &TK).unwrap();
         assert!((g.vertical + 40.0).abs() <= 1.0, "{g:?}");
         assert!(g.horizontal == 0.0, "{g:?}");
         assert!((g.rotate - 3.0).abs() < 0.05, "{g:?}");
         assert!(g.worst_degrees < 0.1, "{g:?}");
         // One guide only turns the photo.
-        let one = guided(&guides[..1], w, h, None, &TK).unwrap();
+        let one = guided(&guides[..1], w, h, &shot, &TK).unwrap();
         assert_eq!(one.vertical, 0.0);
         assert!(one.worst_degrees < 0.1, "{one:?}");
-        assert!(guided(&[], w, h, None, &TK).is_none());
+        assert!(guided(&[], w, h, &shot, &TK).is_none());
     }
 
     const K: UprightStrengths = DEFAULT_STRENGTHS;

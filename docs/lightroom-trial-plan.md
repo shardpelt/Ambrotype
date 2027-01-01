@@ -512,6 +512,7 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 
 - **Manual Distortion has an exact form.** A point at radius r comes from r·(1 + k(1 − r²)), k 0.4 at +100 and −0.5 at −100, in proportion, r = 1 at the corner. Between Lightroom's own renders it leaves under 0.02 px of 1024; the division model of 3 left up to 12.
 - **A photo the camera cropped itself** (the GH5's 3:2 from a 4:3 sensor) is distorted and transformed on the whole sensor, which has the same centre. Ours does that too now.
+- **Its crop edges are fractions of the whole sensor too** (`12-crop-wb`, eight crops of the GH5). Ours were fractions of the camera's crop, so such a photo opened with the wrong part showing. Lightroom can also show what the camera cropped away: two crops turned by −10° reach past the 3:2 photo, and it fills them from the sensor. We drop those rows on loading, so ours moves such a crop inside the photo (below, and GAPS).
 - **Constrain Crop is a crop,** stored like any other ([design/crop.md](design/crop.md), question 3). We zoomed in on top of it; now a photo with a crop is not zoomed.
 
 | Pixels off Lightroom's, of 1024 (median) | Before | Now |
@@ -521,6 +522,8 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 | GH5, X ±50 and Y ±50 | 33 and 10 | 0.01 |
 | GH5, Vertical ±50 | 20 | 1.0 |
 | GH5, Horizontal ±50 | not measured | 1.2 |
+| GH5, the six crops inside the camera's own | 18 to 30 | 0.01 to 0.09 |
+| GH5, the two that reach 2 % past it | 22 and 41 | 23 and 92 |
 | The facade with Distortion ±100 and Constrain Crop | 4 to 16 | 0.3 |
 
 What is left of Vertical and Horizontal on the GH5 is how the focal length enters, and on the X-T3 (up to 4 px at a corner) probably how its own built-in lens correction meets the slider (GAPS).
@@ -529,10 +532,11 @@ What is left of Vertical and Horizontal on the GH5 is how the focal length enter
 
 - **`ReshapeAmount`:** it has 50 and 100 on four synthetic 4:3 charts that name no focal length, and nothing else. There it is a barrel with blank corners whose left edge moves in by 63 and 89 px of 2048. That gives no form for other amounts, other shapes of frame or a known focal length, so it is not built.
 - **Cameras that crop themselves, other than the GH5:** one photo of one camera. Only Panasonic's RW2 names its crop where we read it.
+- **Masks and spots on such a photo:** none, so which frame their places are fractions of is unknown.
 - **Upright on such a photo:** rendered, but without the matrix Lightroom stored, so whether the matrix is meant for the crop or the sensor is unknown.
 - **Constrain Crop with a lens profile or on a raw:** only the facade was exported with the crop Lightroom made of it.
 
-Tests: `manual_distortion_moves_as_lightrooms`, `constrain_crop_goes_in_as_far_as_lightrooms_crop`, `a_photo_the_camera_cropped_moves_as_its_whole_sensor`, `a_gh5_photo_names_its_whole_sensor`, `transform_warps_before_the_crop_and_constrain_crop_fills`.
+Tests: `manual_distortion_moves_as_lightrooms`, `manual_distortion_shows_nothing_beyond_the_photo`, `constrain_crop_goes_in_as_far_as_lightrooms_crop`, `a_crop_is_measured_on_the_whole_sensor`, `a_photo_the_camera_cropped_moves_as_its_whole_sensor`, `a_photo_the_camera_cropped_renders_as_its_whole_sensor`, `a_gh5_photo_names_its_whole_sensor`, `transform_warps_before_the_crop_and_constrain_crop_fills`.
 
 ## Storage and legal
 

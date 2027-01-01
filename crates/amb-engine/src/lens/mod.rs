@@ -43,7 +43,8 @@ pub struct LensStrengths {
     /// an output radius r, 1 at the corner of the camera's whole sensor
     /// (corners stay put, edge midpoints move); k grows in proportion to the
     /// slider. This is Lightroom's own map: on four raws at ±50 and ±100
-    /// (`4-lens`, 2027-01-01) no patch is off by more than 0.02 px at 1024.
+    /// (`4-lens`, 2027-01-01) it takes Lightroom's own render without it to
+    /// the one with it within 0.02 px of 1024.
     pub manual_distortion: f64,
     /// The same for negative values: k = −this at −100.
     pub manual_distortion_negative: f64,

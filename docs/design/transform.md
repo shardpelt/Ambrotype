@@ -32,7 +32,7 @@ Lightroom keeps Guided's lines in `UprightFourSegments_*`, which nothing we can 
 
 ## The model (ours, fitted to Lightroom's)
 
-Lightroom's own matrix for each step was read back from its renders (2026-12-12: `8-transform`, `14-upright`, `18-last`), and the model below gives the same one, within 0.0004 in every entry at 35 mm. The sliders build one homography on the lens-corrected frame, in stored orientation. Coordinates: centre 0, half the diagonal 1, y down. In order:
+Lightroom's own matrix for each step was read back from its renders (2026-12-12: `8-transform`, `14-upright`, `18-last`), and the model below gives the same one, within 0.0004 in every entry at 35 mm. The sliders build one homography on the lens-corrected frame, in stored orientation. Coordinates: centre 0, half the diagonal 1, y down. On a raw the camera cropped itself (a GH5 set to 3:2), the frame is the camera's whole sensor, which has the same centre. In order:
 
 1. **Rotate** about the centre, clockwise for a positive value.
 2. **Vertical and Horizontal** together. With p = 0.6 · (Horizontal, Vertical) / 100, the scale falls along p as 1 / (1 − p·x), the centre stays, and nothing changes size across p. Both signs are alike, and so are the two sliders.

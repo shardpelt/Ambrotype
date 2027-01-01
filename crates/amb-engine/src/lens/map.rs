@@ -119,13 +119,19 @@ impl LensMap {
     }
 
     /// Manual distortion: output pixel → green source position, before zoom.
-    fn manual(&self, x: f64, y: f64) -> (f64, f64) {
+    pub(super) fn manual(&self, x: f64, y: f64) -> (f64, f64) {
         if self.manual_k == 0.0 {
             return (x, y);
         }
         let (dx, dy) = (x - self.cx, y - self.cy);
         let r2 = (dx * dx + dy * dy) / (self.sensor_half_diag * self.sensor_half_diag);
-        let m = 1.0 + self.manual_k * (1.0 - r2);
+        let k = self.manual_k;
+        // Further out the map would turn back and show the photo mirrored;
+        // all of it is beyond the photo's corner, so blank.
+        if k > 0.0 && r2 > (1.0 + k) / (3.0 * k) {
+            return (f64::NAN, f64::NAN);
+        }
+        let m = 1.0 + k * (1.0 - r2);
         (self.cx + dx * m, self.cy + dy * m)
     }
 

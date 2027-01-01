@@ -123,8 +123,10 @@ pub(crate) async fn darkroom_place(
 pub(crate) struct SplitPreview {
     /// The scan as a `data:` URL.
     pub(crate) image: String,
-    /// Left, top, right, bottom, as fractions of the scan.
+    /// The crops: left, top, right, bottom, as the settings hold them.
     pub(crate) frames: Vec<[f64; 4]>,
+    /// The same as fractions of `image`.
+    pub(crate) boxes: Vec<[f64; 4]>,
 }
 
 /// The frames in the open scan: `layout` "half" or "strip", `count` the
@@ -152,6 +154,7 @@ pub(crate) async fn negative_split_preview(
         Ok::<_, String>(SplitPreview {
             image: format!("data:image/png;base64,{}", plugins::base64(&p.png)),
             frames: p.crops,
+            boxes: p.boxes,
         })
     })
     .await?

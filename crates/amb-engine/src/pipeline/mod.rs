@@ -184,7 +184,7 @@ pub fn measure_globals(img: &CameraImage, small: &CameraImage, s: &DevelopSettin
             flat_field: None,
             ..s.clone()
         };
-        let crop = s.crop.rendered(img.width, img.height);
+        let crop = s.crop.rendered(img.width, img.height, img.shot.sensor);
         let points = s
             .masks
             .colour_sample_pixels((img.width, img.height), crop.as_ref());
@@ -324,7 +324,7 @@ pub(crate) fn solve_upright(img: &CameraImage, s: &DevelopSettings) -> DevelopSe
 /// The full render's size (the crop's), before orientation.
 pub fn output_size(img: &CameraImage, s: &DevelopSettings) -> (usize, usize) {
     s.crop
-        .rendered(img.width, img.height)
+        .rendered(img.width, img.height, img.shot.sensor)
         .map_or((img.width, img.height), |c| (c.width, c.height))
 }
 
@@ -387,7 +387,7 @@ fn plan(img: &CameraImage, s: &DevelopSettings, window: Rect, reach: usize) -> R
         reach as f64,
     );
     let frame = (img.width, img.height);
-    let crop = s.crop.rendered(img.width, img.height);
+    let crop = s.crop.rendered(img.width, img.height, img.shot.sensor);
     let mut spots = retouch::footprints(&s.spots, frame, crop.as_ref());
     spots.extend(red_eye::footprints(&s.red_eyes, frame, crop.as_ref()));
     // A spot writing into the area reads its surroundings and its donor;

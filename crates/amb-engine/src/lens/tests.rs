@@ -657,6 +657,31 @@ fn manual_distortion_moves_as_lightrooms() {
 }
 
 #[test]
+fn manual_distortion_shows_nothing_beyond_the_photo() {
+    // Scaled down, the output reaches far past the corner, where the map
+    // alone would turn back and show the photo again, mirrored.
+    let (w, h) = (300, 200);
+    for amount in [50.0, 100.0] {
+        let lc = LensCorrections {
+            manual_distortion: amount,
+            ..Default::default()
+        };
+        let map = manual_map(w, h, &lc);
+        let (cx, cy) = ((w as f64 - 1.0) / 2.0, (h as f64 - 1.0) / 2.0);
+        for (dx, dy) in [(1.0, 1.0), (1.0, 0.0), (0.0, 1.0), (1.0, 0.4)] {
+            let mut left = false;
+            for i in 0..600 {
+                let (x, y) = map.manual(cx + dx * i as f64, cy + dy * i as f64);
+                let inside = map.inside(x, y);
+                assert!(!(left && inside), "{amount}: back at step {i}");
+                left |= !inside;
+            }
+            assert!(left);
+        }
+    }
+}
+
+#[test]
 fn constrain_crop_goes_in_as_far_as_lightrooms_crop() {
     // Lightroom's Constrain Crop stored CropLeft 0.066639 at +50 and
     // 0.124193 at +100 on a 3:2 raw, and left -50 uncropped.

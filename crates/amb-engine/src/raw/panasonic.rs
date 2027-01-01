@@ -30,10 +30,16 @@ pub(super) fn apply_crop(path: &Path, raw: &mut rawler::RawImage) -> Option<(f64
     }
     let crop = crop_tags(path).and_then(|edges| crop_within(raw.active_area, edges))?;
     raw.crop_area = Some(crop);
-    let whole = raw
-        .active_area
-        .map_or((raw.width, raw.height), |a| (a.d.w, a.d.h));
-    Some(larger(whole, (crop.d.w, crop.d.h)))
+    let whole = raw.active_area?;
+    centred(whole, crop).then(|| larger((whole.d.w, whole.d.h), (crop.d.w, crop.d.h)))
+}
+
+/// Whether `crop` has the middle of `whole`, as a camera's own crop does: what
+/// is measured on the whole sensor needs that.
+fn centred(whole: Rect, crop: Rect) -> bool {
+    let off = |a: usize, d: usize, b: usize, e: usize| (2 * a + d).abs_diff(2 * b + e) / 2;
+    off(whole.p.x, whole.d.w, crop.p.x, crop.d.w) <= BORDER
+        && off(whole.p.y, whole.d.h, crop.p.y, crop.d.h) <= BORDER
 }
 
 /// How many times wider and higher `whole` is than `crop`. Sides within
@@ -96,6 +102,9 @@ mod tests {
         let c = crop_within(Some(sensor), [224, 12, 3680, 5196]).unwrap();
         assert_eq!((c.p.x, c.p.y, c.d.w, c.d.h), (12, 224, 5184, 3456));
         assert!((c.d.w as f64 / c.d.h as f64 - 1.5).abs() < 1e-9);
+        assert!(centred(sensor, c));
+        let high = Rect::new(Point::new(12, 8), Dim2::new(5184, 3456));
+        assert!(!centred(sensor, high));
         // Past the sensor's edge, or empty: no crop.
         assert!(crop_within(Some(sensor), [0, 12, 3680, 5196]).is_none());
         assert!(crop_within(Some(sensor), [224, 12, 3680, 6000]).is_none());

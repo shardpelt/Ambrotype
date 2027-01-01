@@ -447,7 +447,7 @@ Crop rectangle, angle and orientation. Specific to one image; presets should rar
 | Tag | Control | Kind | Range | Default | Status | Description |
 |---|---|---|---|---|---|---|
 | `HasCrop` | Has crop | bool | true / false |  | image-specific | True when the crop (CropLeft/Top/Right/Bottom and CropAngle) is applied. When false the whole photo is shown; the crop values are kept but ignored. |
-| `CropConstrainToWarp` | Constrain crop | bool | true / false |  | image-specific | Trim the crop automatically to remove blank or distorted edges after lens and transform corrections. |
+| `CropConstrainToWarp` | Constrain crop | bool | true / false |  | image-specific | On a photo without a crop, zoom in until no blank edges from lens and transform corrections show. Beside a crop it does nothing, as in Lightroom's files. |
 | `CropConstrainToUnitSquare` | Constrain to image | bool | true / false |  | image-specific | Keep the crop inside the image bounds. |
 | `CropTop` | Crop top | number | 0 to 1 | 0 | image-specific | Vertical position of the crop's top-left corner, as a fraction of the photo height (0 = top). Measured on the lens-corrected photo in its stored orientation, before the camera's rotation (EXIF orientation) is applied. |
 | `CropLeft` | Crop left | number | 0 to 1 | 0 | image-specific | Horizontal position of the crop's top-left corner, as a fraction of the photo width (0 = left). Measured on the lens-corrected photo in its stored orientation, before the camera's rotation (EXIF orientation) is applied. |

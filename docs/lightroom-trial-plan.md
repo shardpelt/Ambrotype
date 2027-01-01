@@ -517,18 +517,22 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 |---|---|---|
 | Vertical, tilt (nine pictures Lightroom tilts) | 1.5, 31 | 0.3, 1.8 |
 | Vertical, roll | 0.5, 1.0 | 0.25, 0.6 |
-| Level on the same nine | 0.4, 1.2 | 0.25, 0.6 |
+| Level on the same nine | 0.4, 1.2 | 0.3, 1.2 |
 | Level on the six it only levels | 0.2, 0.5 | 0.1, 0.35 |
 | Auto, tilt | 0.7, 18 | 0.6, 1.6 |
 | Full, sideways turn | 3.1, 37 | 2.0, 35 |
 | The 12 photos it leaves alone or only levels: our tilt in Vertical, our sideways turn in Full | 1.1, 13 and 5.7, 29 | none |
 
 - **Rendered** (`14-upright-amb-0101`, the facade and two raws, 1024 px, `geo18.py`): Vertical lands 0.8 to 3.3 px from Lightroom's (two raws: 14 px before), Auto 2.2 to 5.5 px (14 to 15), Full 7 to 14 px.
-- **Full's sideways turn is the weak part.** In two rooms the owner photographed (the same place), long lines on one wall ask for about +19°. Lightroom makes no turn in one and turns the other by −17°, away from them. No rule on our lines gives both, so ours squares up the wall. On a third there is hardly a horizontal line within 10°, so ours makes no turn where Lightroom makes −8°.
+- **Full's sideways turn is the weak part.** In two rooms, long lines on one wall ask for about +19°. Lightroom makes no turn in one and turns the other by −17°, away from them. No rule on our lines gives both, so ours squares up the wall. On a third there is hardly a horizontal line within 10°, so ours makes no turn where Lightroom makes −8°.
 - **Auto** makes 0.8 of Vertical's tilt, less under about 3°, and no sideways turn (Lightroom's was 2.1° at most).
 - **Nine pictures are few.** Nothing more can be learned from the trial's data here; real photos edited in Lightroom with Upright would add to it, since their sidecars keep the matrices.
 
-Tests: `the_trials_charts_are_turned_as_lightrooms`, `few_or_scattered_vertical_lines_only_level`, `auto_makes_part_of_a_tilt_and_hardly_any_of_a_small_one`.
+- **Level has a fit of its own** (`lv2.py`, `lv3.py`), since the crop tool's Level uses it too. Vertical's roll gives up a roll that could as well be a tilt (lines to one side of the picture), and keeps back about 0.4° of any: closer to Lightroom on the nine, but it left a clearly crooked horizon at 0.8° of 6°. Level's fit counts the horizon more and holds no roll back: made horizons and posts of up to 10° come out within 0.3°, for a median of 0.3° and 1.2° at worst on the nine, where Vertical's roll gives 0.25° and 0.6°.
+- **Portrait photos** are solved as they are seen, not as they are stored. Whether Lightroom does the same is unmeasured: the two portraits among these pictures have no lines, and it left them alone.
+- **What holds it:** the facade and the grid are in the tests with Lightroom's angles; the other pictures can't be, so their rules are held by made lines.
+
+Tests: `the_trials_charts_are_turned_as_lightrooms`, `level_finds_all_of_a_roll`, `a_photo_stored_turned_is_corrected_as_it_is_seen`, `few_or_scattered_vertical_lines_only_level`, `auto_makes_part_of_a_tilt_and_hardly_any_of_a_small_one`.
 
 ## Storage and legal
 

@@ -19,10 +19,12 @@
 //! The rules and constants are fitted to the turns Lightroom's Upright makes
 //! (docs/lightroom-trial-plan.md, Results 20 and 21). Vertical is the tilt and
 //! roll; Full adds the sideways turn; Auto makes part of the tilt and no
-//! sideways turn; Level is the roll alone. With few near-vertical lines, or
+//! sideways turn. Level is the roll alone, of a fit of its own: the crop
+//! tool's Level uses it, so it must find a crooked horizon whole. With few near-vertical lines, or
 //! lines in every direction, every mode only levels, by the longest
-//! horizontal line, or finds nothing. The result is a
-//! [`crate::transform::Keystone`] in front of the Transform sliders.
+//! horizontal line, or finds nothing. All of it is about the picture held
+//! upright; the result is a [`crate::transform::Keystone`] for the photo as
+//! stored, in front of the Transform sliders.
 
 mod detect;
 
@@ -68,9 +70,16 @@ pub struct UprightStrengths {
     /// sideways turn are taken times the focal length, in half diagonals, so
     /// a long lens tilts less. The roll's counts as one more line, this much
     /// of all the others' weight, that says the camera was level.
-    pub tilt_damping: f64,
-    pub sideways_damping: f64,
-    pub roll_damping: f64,
+    pub tilt_penalty: f64,
+    pub sideways_penalty: f64,
+    pub roll_penalty: f64,
+    /// Level's own `length_power`, `horizontal_share`, `soft` and
+    /// `tilt_penalty`, without a roll penalty: a roll that lines off the
+    /// centre share with the horizon is not taken for a tilt.
+    pub level_length_power: f64,
+    pub level_horizontal_share: f64,
+    pub level_soft: f64,
+    pub level_tilt_penalty: f64,
     /// Fewer near-vertical lines than this (total length, half diagonals)
     /// make no tilt, and fewer near-horizontal ones no sideways turn.
     pub min_lines: f64,
@@ -110,9 +119,13 @@ pub const DEFAULT_STRENGTHS: UprightStrengths = UprightStrengths {
     horizontal_share: 0.1,
     soft: 0.6,
     sideways_soft: 3.0,
-    tilt_damping: 0.0016,
-    sideways_damping: 0.0005,
-    roll_damping: 0.6,
+    tilt_penalty: 0.0016,
+    sideways_penalty: 0.0005,
+    roll_penalty: 0.6,
+    level_length_power: 1.5,
+    level_horizontal_share: 0.6,
+    level_soft: 0.3,
+    level_tilt_penalty: 0.005,
     min_lines: 1.0,
     fitting: 2.0,
     min_fitting: 0.2,
@@ -155,7 +168,44 @@ pub fn analyse(
     let lum = luminance(&pass.rgb);
     let segments = detect(&lum, pass.width, pass.height, pass.blank.as_deref(), k);
     let focal_35mm = img.shot.focal_35mm().unwrap_or(k.default_focal_35mm);
-    solve(&segments, mode, focal_35mm / (0.5 * 43.267), k)
+    let focal = focal_35mm / (0.5 * 43.267);
+    solve_stored(&segments, img.metadata.orientation, mode, focal, k)
+}
+
+/// [`solve`] for lines found on a photo as stored, which `orientation` (the
+/// EXIF code) turns upright: up and down in the picture is sideways in a
+/// portrait photo's own pixels.
+fn solve_stored(
+    segments: &[Segment],
+    orientation: u16,
+    mode: UprightMode,
+    focal: f64,
+    k: &UprightStrengths,
+) -> Option<Keystone> {
+    let [x, y] = upright_axes(orientation);
+    let turn = |p: (f64, f64)| (x[0] * p.0 + x[1] * p.1, y[0] * p.0 + y[1] * p.1);
+    let upright: Vec<Segment> = segments
+        .iter()
+        .map(|s| Segment {
+            a: turn(s.a),
+            b: turn(s.b),
+        })
+        .collect();
+    Some(solve(&upright, mode, focal, k)?.seen_through([x, y]))
+}
+
+/// The upright picture's x and y from a stored photo's, about the centre.
+fn upright_axes(orientation: u16) -> [[f64; 2]; 2] {
+    match orientation {
+        2 => [[-1.0, 0.0], [0.0, 1.0]],
+        3 => [[-1.0, 0.0], [0.0, -1.0]],
+        4 => [[1.0, 0.0], [0.0, -1.0]],
+        5 => [[0.0, 1.0], [1.0, 0.0]],
+        6 => [[0.0, -1.0], [1.0, 0.0]],
+        7 => [[0.0, -1.0], [-1.0, 0.0]],
+        8 => [[0.0, 1.0], [-1.0, 0.0]],
+        _ => [[1.0, 0.0], [0.0, 1.0]],
+    }
 }
 
 /// The photo's long straight edges near horizontal or vertical (the lines
@@ -230,8 +280,8 @@ fn off_axis(h: &Homography, s: &Segment, axis: Axis) -> Option<f64> {
     off.is_finite().then_some(off)
 }
 
-/// The correction Lightroom would find from `segments` in `mode`, for a
-/// camera of focal length `focal` half diagonals.
+/// The correction Lightroom would find from the `segments` of an upright
+/// picture in `mode`, for a camera of focal length `focal` half diagonals.
 pub fn solve(
     segments: &[Segment],
     mode: UprightMode,
@@ -241,6 +291,19 @@ pub fn solve(
     if !mode.is_solved() {
         return None;
     }
+    let level_k = UprightStrengths {
+        length_power: k.level_length_power,
+        horizontal_share: k.level_horizontal_share,
+        soft: k.level_soft,
+        tilt_penalty: k.level_tilt_penalty,
+        roll_penalty: 0.0,
+        ..*k
+    };
+    let k = if mode == UprightMode::Level {
+        &level_k
+    } else {
+        k
+    };
     let none = Homography([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
     let widest = k.horizontal_candidate.max(k.level_candidate);
     let lines: Vec<Line> = segments
@@ -334,7 +397,7 @@ fn tilt_and_roll(lines: &[Line], focal: f64, k: &UprightStrengths) -> Option<(f6
             return f64::MAX;
         }
         turn_cost(lines, weight, p, focal, k.soft).map_or(f64::MAX, |c| {
-            c + k.tilt_damping * (p[0] * focal).powi(2) + k.roll_damping * softened(p[2], k.soft)
+            c + k.tilt_penalty * (p[0] * focal).powi(2) + k.roll_penalty * softened(p[2], k.soft)
         })
     };
     let free = [true, false, true];
@@ -372,7 +435,7 @@ fn sideways(lines: &[Line], tilt: f64, roll: f64, focal: f64, k: &UprightStrengt
             return f64::MAX;
         }
         turn_cost(lines, weight, p, focal, k.sideways_soft).map_or(f64::MAX, |c| {
-            c + k.sideways_damping * (p[1] * focal).powi(2)
+            c + k.sideways_penalty * (p[1] * focal).powi(2)
         })
     };
     // Two walls give two dips: look at every degree, then close in.

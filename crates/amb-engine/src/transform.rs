@@ -278,6 +278,27 @@ impl Keystone {
     pub fn matrix(&self) -> Option<Homography> {
         Some(rotation(self.theta).mul(&tilt(self.alpha, self.beta, self.focal)?))
     }
+
+    /// The same correction for a photo whose x and y give `axes`, the x and
+    /// y it was found in (a quarter turn or a mirror, about the centre).
+    pub(crate) fn seen_through(&self, axes: [[f64; 2]; 2]) -> Keystone {
+        let (sa, ca) = self.alpha.sin_cos();
+        let (sb, cb) = self.beta.sin_cos();
+        let rx = Homography([[1.0, 0.0, 0.0], [0.0, ca, -sa], [0.0, sa, ca]]);
+        let ry = Homography([[cb, 0.0, sb], [0.0, 1.0, 0.0], [-sb, 0.0, cb]]);
+        let [[a, b], [c, d]] = axes;
+        let there = Homography([[a, b, 0.0], [c, d, 0.0], [0.0, 0.0, 1.0]]);
+        let back = Homography([[a, c, 0.0], [b, d, 0.0], [0.0, 0.0, 1.0]]);
+        let turn = rotation(self.theta).mul(&ry.mul(&rx));
+        // Read the three angles back off the camera's turn.
+        let m = back.mul(&turn).mul(&there).0;
+        Keystone {
+            alpha: m[2][1].atan2(m[2][2]),
+            beta: (-m[2][0]).clamp(-1.0, 1.0).asin(),
+            theta: (-m[1][0]).atan2(m[0][0]),
+            focal: self.focal,
+        }
+    }
 }
 
 /// The least of the photo Upright may leave in a frame it fills. With less,

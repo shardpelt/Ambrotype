@@ -127,6 +127,7 @@ fn level_only_turns_and_vertical_leaves_horizontal_tilt() {
     let vertical = solve(&segs, UprightMode::Vertical, F, &K).unwrap();
     assert_eq!(vertical.beta, 0.0);
     let (v, _) = angles_after(&vertical, &segs);
+    // The tilt and roll stop where Lightroom's do, about a degree short.
     assert!(v < 1.1, "{v}");
     // A large roll is found too: the penalty on it levels off.
     for roll in [4.0, 8.0] {
@@ -218,6 +219,66 @@ fn few_or_scattered_vertical_lines_only_level() {
     for mode in modes {
         assert!(solve(&branches, mode, F, &K).is_none(), "{mode:?}");
     }
+}
+
+/// The crop tool's Level: whatever else the lines could mean, a crooked
+/// horizon is made level.
+#[test]
+fn level_finds_all_of_a_roll() {
+    let posts = |xs: &[f64], length: f64, off: f64| -> Vec<Segment> {
+        xs.iter()
+            .map(|x| line(*x, 0.0, length, 90.0 + off))
+            .collect()
+    };
+    let check = |name: &str, mut segs: Vec<Segment>, horizon: Segment, roll: f64| {
+        segs.push(horizon);
+        let k = solve(&segs, UprightMode::Level, F, &K).expect("levelled");
+        let left = k.theta.to_degrees() - roll;
+        assert!(left.abs() < 0.3, "{name} {roll}: {left} left");
+    };
+    for roll in [-10.0, -3.0, 0.5, 3.0, 6.0] {
+        // All to one side: as much a tilt as a roll, but for the horizon.
+        let side = posts(&[0.48, 0.5, 0.52, 0.54, 0.56], 0.6, roll);
+        check("one side", side, line(0.0, 0.0, 1.8, roll), roll);
+        check("horizon", vec![], line(0.0, 0.3, 1.1, roll), roll);
+    }
+    // Upright posts just too short to count, and just long enough.
+    for length in [0.24, 0.26] {
+        let few = posts(&[-0.4, -0.1, 0.2, 0.5], length, 0.0);
+        check("posts", few, line(0.0, 0.1, 1.5, 4.0), 4.0);
+    }
+}
+
+/// A portrait photo is stored on its side; what is found is the same.
+#[test]
+fn a_photo_stored_turned_is_corrected_as_it_is_seen() {
+    let seen = building(&camera(12.0, -6.0, 3.0));
+    for orientation in 1..=8 {
+        let [x, y] = upright_axes(orientation);
+        // The way back is the transpose.
+        let store = |p: (f64, f64)| (x[0] * p.0 + y[0] * p.1, x[1] * p.0 + y[1] * p.1);
+        let stored: Vec<Segment> = seen
+            .iter()
+            .map(|s| Segment {
+                a: store(s.a),
+                b: store(s.b),
+            })
+            .collect();
+        for mode in [UprightMode::Auto, UprightMode::Full, UprightMode::Level] {
+            let want = solve(&seen, mode, F, &K).unwrap().matrix().unwrap();
+            let got = solve_stored(&stored, orientation, mode, F, &K).unwrap();
+            let got = got.matrix().unwrap();
+            for p in [(0.7, 0.4), (-0.6, 0.5), (0.1, -0.5)] {
+                let (q, r) = (want.apply(p.0, p.1), store(p));
+                let (q, r) = (store(q), got.apply(r.0, r.1));
+                let off = (q.0 - r.0).hypot(q.1 - r.1);
+                assert!(off < 1e-4, "{orientation} {mode:?}: {off}");
+            }
+        }
+    }
+    // An EXIF 6 photo is shown turned clockwise: its left edge is the top.
+    let [x, y] = upright_axes(6);
+    assert_eq!((x, y), ([0.0, -1.0], [1.0, 0.0]));
 }
 
 #[test]

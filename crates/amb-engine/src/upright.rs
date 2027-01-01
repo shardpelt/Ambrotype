@@ -3,7 +3,7 @@
 //! (`PerspectiveUpright` Auto, Level, Vertical and Full),
 //! docs/design/transform.md.
 //!
-//! **Model v1 (ours, not Adobe's).**
+//! **Model v2 (ours, not Adobe's).**
 //!
 //! 1. The photo is shrunk to at most [`ANALYSIS_EDGE`] pixels (an
 //!    integer-factor area average, so the editor and export see the same
@@ -11,16 +11,17 @@
 //! 2. Straight edges are found with a small line-segment detector: pixels
 //!    whose gradient is strong grow into regions of the same edge direction,
 //!    and long, thin, well-filled regions become segments.
-//! 3. Segments within [`UprightStrengths::candidate`] degrees of vertical or
-//!    horizontal are candidates. A virtual camera is turned (tilt about the
-//!    frame's x and y axes, then roll) until they are as vertical and
-//!    horizontal as possible: a robust fit first, then a least-squares fit
-//!    on the segments that fit within [`UprightStrengths::inlier`] degrees.
+//! 3. A virtual camera is turned (tilt, then roll) until the near-vertical
+//!    segments are vertical, then sideways until the near-horizontal ones are
+//!    horizontal. The cost is the absolute angle left, not its square, so a
+//!    line that fits no turn hardly pulls.
 //!
-//! Level fits the roll only; Vertical the roll and the vertical tilt;
-//! Full all three; Auto all three, with a larger penalty on the tilts so
-//! strong corrections are made only partly. A small penalty in Vertical and
-//! Full keeps a tilt that few lines settle from running away. The result is a
+//! The rules and constants are fitted to the turns Lightroom's Upright makes
+//! (docs/lightroom-trial-plan.md, Results 20 and 21). Vertical is the tilt and
+//! roll; Full adds the sideways turn; Auto makes part of the tilt and no
+//! sideways turn; Level is the roll alone. With few near-vertical lines, or
+//! lines in every direction, every mode only levels, by the longest
+//! horizontal line, or finds nothing. The result is a
 //! [`crate::transform::Keystone`] in front of the Transform sliders.
 
 use crate::lens::{self, LensCorrections, LensStrengths};
@@ -41,19 +42,44 @@ pub struct UprightStrengths {
     pub direction_tolerance: f64,
     /// Shortest segment, as a fraction of the analysis image's long edge.
     pub min_length: f64,
-    /// Segments within this many degrees of vertical or horizontal are
-    /// candidates.
+    /// Segments within this many degrees of vertical count for the tilt and
+    /// roll; also how far off the crop tool's guide lines may be.
     pub candidate: f64,
-    /// After the robust fit, segments within this many degrees count.
-    pub inlier: f64,
-    /// Penalty on the squared tilts (radians), against the mean squared
-    /// line error: a little for Vertical and Full, so a tilt the lines
-    /// barely settle stays small, and more for Auto, so strong corrections
-    /// are made only partly.
+    /// Segments within this many degrees of horizontal count for the turns.
+    pub horizontal_candidate: f64,
+    /// Segments within this many degrees of horizontal count for the roll
+    /// when the vertical ones settle nothing.
+    pub level_candidate: f64,
+    /// A segment's weight is its length to this power.
+    pub length_power: f64,
+    /// How much a horizontal counts against a vertical in the tilt and roll.
+    pub horizontal_share: f64,
+    /// Below about this angle (degrees) the cost of a line that is off grows
+    /// with its square, above it in proportion: for the tilt and roll, and
+    /// for the sideways turn.
+    pub soft: f64,
+    pub sideways_soft: f64,
+    /// Penalties against the mean cost (square degrees). The tilt and the
+    /// sideways turn are taken times the focal length, in half diagonals, so
+    /// a long lens tilts less. The roll's counts as one more line, this much
+    /// of all the others' weight, that says the camera was level.
     pub tilt_damping: f64,
-    pub auto_damping: f64,
-    /// The same for the final least-squares fit of Vertical and Full.
-    pub fit_damping: f64,
+    pub sideways_damping: f64,
+    pub roll_damping: f64,
+    /// Fewer near-vertical lines than this (total length, half diagonals)
+    /// make no tilt, and fewer near-horizontal ones no sideways turn.
+    pub min_lines: f64,
+    /// The vertical lines settle a turn when at least `min_fitting` of their
+    /// weight ends within `fitting` degrees of vertical.
+    pub fitting: f64,
+    pub min_fitting: f64,
+    /// Shortest horizontal line (half diagonals) that levels a photo whose
+    /// vertical ones settle nothing.
+    pub min_level: f64,
+    /// Auto makes at most this share of the tilt, and hardly any of one
+    /// under `auto_knee` degrees.
+    pub auto_share: f64,
+    pub auto_knee: f64,
     /// Largest tilt and roll found, degrees.
     pub max_tilt: f64,
     pub max_roll: f64,
@@ -73,10 +99,21 @@ pub const DEFAULT_STRENGTHS: UprightStrengths = UprightStrengths {
     direction_tolerance: 22.5,
     min_length: 0.03,
     candidate: 25.0,
-    inlier: 2.5,
-    tilt_damping: 0.003,
-    auto_damping: 0.02,
-    fit_damping: 0.0003,
+    horizontal_candidate: 10.0,
+    level_candidate: 15.0,
+    length_power: 2.0,
+    horizontal_share: 0.1,
+    soft: 0.6,
+    sideways_soft: 3.0,
+    tilt_damping: 0.0016,
+    sideways_damping: 0.0005,
+    roll_damping: 0.6,
+    min_lines: 1.0,
+    fitting: 2.0,
+    min_fitting: 0.2,
+    min_level: 0.5,
+    auto_share: 0.8,
+    auto_knee: 1.5,
     max_tilt: 35.0,
     max_roll: 20.0,
     default_focal_35mm: 28.845,
@@ -373,132 +410,204 @@ enum Axis {
     Horizontal,
 }
 
-/// The correction that makes `segments` vertical and horizontal in `mode`,
-/// for a camera of focal length `focal` half diagonals.
+/// A line Upright fits: its weight, and how far it is off its axis, degrees.
+struct Line {
+    segment: Segment,
+    axis: Axis,
+    weight: f64,
+    off: f64,
+}
+
+/// How far `s` is from `axis` once `h` has moved it, −90 to 90 degrees.
+/// `None` when an end comes behind the camera.
+fn off_axis(h: &Homography, s: &Segment, axis: Axis) -> Option<f64> {
+    let [.., p] = h.0;
+    let behind = |(x, y): (f64, f64)| p[0] * x + p[1] * y + p[2] <= 0.05 * p[2];
+    if behind(s.a) || behind(s.b) {
+        return None;
+    }
+    let (a, b) = (h.apply(s.a.0, s.a.1), h.apply(s.b.0, s.b.1));
+    let angle = (b.1 - a.1).atan2(b.0 - a.0).to_degrees();
+    let zero = if axis == Axis::Vertical { 90.0 } else { 0.0 };
+    let off = (angle - zero + 90.0).rem_euclid(180.0) - 90.0;
+    off.is_finite().then_some(off)
+}
+
+/// The correction Lightroom would find from `segments` in `mode`, for a
+/// camera of focal length `focal` half diagonals.
 pub fn solve(
     segments: &[Segment],
     mode: UprightMode,
     focal: f64,
     k: &UprightStrengths,
 ) -> Option<Keystone> {
-    let candidate = k.candidate.to_radians().sin();
-    let lines: Vec<(Segment, Axis, f64)> = segments
-        .iter()
-        .filter_map(|s| {
-            let len = s.length();
-            if len <= 0.0 {
-                return None;
-            }
-            let (ux, uy) = ((s.b.0 - s.a.0) / len, (s.b.1 - s.a.1) / len);
-            if ux.abs() < candidate {
-                Some((*s, Axis::Vertical, len))
-            } else if uy.abs() < candidate {
-                Some((*s, Axis::Horizontal, len))
-            } else {
-                None
-            }
-        })
-        .collect();
-    // How much each kind of line counts in each mode.
-    let (wv, wh) = match mode {
-        UprightMode::Level => (0.5, 1.0),
-        UprightMode::Vertical => (1.0, 0.3),
-        UprightMode::Full | UprightMode::Auto => (1.0, 1.0),
-        _ => return None,
-    };
-    let weight = |axis: Axis, len: f64| len * if axis == Axis::Vertical { wv } else { wh };
-    let total: f64 = lines.iter().map(|(_, a, l)| weight(*a, *l)).sum();
-    // Too little to go on: about two lines of a fifth of the frame.
-    if total < 0.4 {
+    if !mode.is_solved() {
         return None;
     }
-    let free = match mode {
-        UprightMode::Level => [false, false, true],
-        UprightMode::Vertical => [true, false, true],
-        _ => [true, true, true],
-    };
-    let (damping, final_damping) = if mode == UprightMode::Auto {
-        (k.auto_damping, k.auto_damping)
-    } else {
-        (k.tilt_damping, k.fit_damping)
-    };
-    let keystone = |p: &[f64; 3]| Keystone {
-        alpha: p[0],
-        beta: p[1],
-        theta: p[2],
+    let none = Homography([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
+    let widest = k.horizontal_candidate.max(k.level_candidate);
+    let lines: Vec<Line> = segments
+        .iter()
+        .filter(|s| s.length() > 0.0)
+        .filter_map(|s| {
+            let near = |axis, within: f64| {
+                let off = off_axis(&none, s, axis).filter(|off| off.abs() < within)?;
+                Some((axis, off))
+            };
+            let (axis, off) =
+                near(Axis::Vertical, k.candidate).or_else(|| near(Axis::Horizontal, widest))?;
+            Some(Line {
+                segment: *s,
+                axis,
+                weight: s.length().powf(k.length_power),
+                off,
+            })
+        })
+        .collect();
+    let found = |alpha: f64, beta: f64, theta: f64| Keystone {
+        alpha: alpha.to_radians(),
+        beta: beta.to_radians(),
+        theta: theta.to_radians(),
         focal,
     };
-    let residual = |h: &Homography, s: &Segment, axis: Axis| -> Option<f64> {
-        let a = h.apply(s.a.0, s.a.1);
-        let b = h.apply(s.b.0, s.b.1);
-        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-        let len = dx.hypot(dy);
-        if !(len.is_finite() && len > 0.0) {
-            return None;
-        }
-        Some(if axis == Axis::Vertical { dx } else { dy } / len)
+    let Some((tilt, roll)) = tilt_and_roll(&lines, focal, k) else {
+        return level(&lines, k).map(|roll| found(0.0, 0.0, roll));
     };
-    let limits = [
-        k.max_tilt.to_radians(),
-        k.max_tilt.to_radians(),
-        k.max_roll.to_radians(),
-    ];
-    let cost = |p: &[f64; 3], inliers: Option<&[bool]>, robust: Option<f64>, damping: f64| -> f64 {
-        if p.iter().zip(&limits).any(|(v, l)| v.abs() > *l) {
-            return f64::MAX;
+    Some(match mode {
+        UprightMode::Level => found(0.0, 0.0, roll),
+        UprightMode::Full => found(tilt, sideways(&lines, tilt, roll, focal, k), roll),
+        UprightMode::Auto => {
+            let t2 = tilt * tilt;
+            let share = k.auto_share * t2 / (t2 + k.auto_knee * k.auto_knee).max(1e-12);
+            found(share * tilt, 0.0, roll)
         }
-        let Some(h) = keystone(p).matrix() else {
-            return f64::MAX;
-        };
-        let mut sum = 0.0;
-        let mut wsum = 0.0;
-        for (i, (s, axis, len)) in lines.iter().enumerate() {
-            if inliers.is_some_and(|m| !m[i]) {
-                continue;
-            }
-            let Some(r) = residual(&h, s, *axis) else {
-                return f64::MAX;
-            };
-            let w = weight(*axis, *len);
-            sum += w * match robust {
-                Some(c) => (r * r) / (r * r + c * c) * c * c,
-                None => r * r,
-            };
-            wsum += w;
-        }
-        if wsum <= 0.0 {
-            return f64::MAX;
-        }
-        sum / wsum + damping * (p[0] * p[0] + p[1] * p[1])
+        _ => found(tilt, 0.0, roll),
+    })
+}
+
+/// `|x|`, rounded off below `soft` (near x² there).
+fn softened(x: f64, soft: f64) -> f64 {
+    2.0 * soft * (x.hypot(soft) - soft)
+}
+
+/// The mean cost of what `lines` are off after the turn `p` (tilt, sideways,
+/// roll; degrees), each weighing what `weight` says.
+fn turn_cost(
+    lines: &[Line],
+    weight: impl Fn(&Line) -> f64,
+    p: &[f64; 3],
+    focal: f64,
+    soft: f64,
+) -> Option<f64> {
+    /// What a line that leaves the camera's view counts as being off.
+    const LOST: f64 = 60.0;
+    let turn = Keystone {
+        alpha: p[0].to_radians(),
+        beta: p[1].to_radians(),
+        theta: p[2].to_radians(),
+        focal,
     };
-    // 1. Robust fit from no correction.
-    let c = (5.0f64).to_radians().sin();
-    let first = nelder_mead(|p| cost(p, None, Some(c), damping), [0.0; 3], free, 0.03);
-    // 2. Least squares on the lines that now fit.
-    let h = keystone(&first).matrix()?;
-    let tol = k.inlier.to_radians().sin();
-    let inliers: Vec<bool> = lines
+    let h = turn.matrix()?;
+    let (mut sum, mut total) = (0.0, 0.0);
+    for l in lines {
+        let w = weight(l);
+        if w > 0.0 {
+            let off = off_axis(&h, &l.segment, l.axis).unwrap_or(LOST);
+            sum += w * softened(off, soft);
+            total += w;
+        }
+    }
+    (total > 0.0).then(|| sum / total)
+}
+
+/// The tilt and roll (degrees) the near-vertical lines settle; `None` when
+/// they are few, or go every way.
+fn tilt_and_roll(lines: &[Line], focal: f64, k: &UprightStrengths) -> Option<(f64, f64)> {
+    let vertical = || lines.iter().filter(|l| l.axis == Axis::Vertical);
+    if vertical().map(|l| l.segment.length()).sum::<f64>() < k.min_lines {
+        return None;
+    }
+    let weight = |l: &Line| match l.axis {
+        Axis::Vertical => l.weight,
+        Axis::Horizontal if l.off.abs() < k.horizontal_candidate => l.weight * k.horizontal_share,
+        Axis::Horizontal => 0.0,
+    };
+    let cost = |p: &[f64; 3]| {
+        if p[0].abs() > k.max_tilt || p[2].abs() > k.max_roll {
+            return f64::MAX;
+        }
+        turn_cost(lines, weight, p, focal, k.soft).map_or(f64::MAX, |c| {
+            c + k.tilt_damping * (p[0] * focal).powi(2) + k.roll_damping * softened(p[2], k.soft)
+        })
+    };
+    let free = [true, false, true];
+    let first = nelder_mead(cost, [0.0; 3], free, 2.0);
+    // Once more from there, for a tighter fit.
+    let p = nelder_mead(cost, first, free, 0.5);
+    let h = Keystone {
+        alpha: p[0].to_radians(),
+        beta: 0.0,
+        theta: p[2].to_radians(),
+        focal,
+    }
+    .matrix()?;
+    let fits =
+        |l: &&Line| off_axis(&h, &l.segment, l.axis).is_some_and(|off| off.abs() < k.fitting);
+    let fitting: f64 = vertical().filter(fits).map(|l| l.weight).sum();
+    let all: f64 = vertical().map(|l| l.weight).sum();
+    (fitting >= k.min_fitting * all).then_some((p[0], p[2]))
+}
+
+/// Full's sideways turn (degrees), after the tilt and roll.
+fn sideways(lines: &[Line], tilt: f64, roll: f64, focal: f64, k: &UprightStrengths) -> f64 {
+    let counts = |l: &Line| l.axis == Axis::Horizontal && l.off.abs() < k.horizontal_candidate;
+    let total: f64 = lines
         .iter()
-        .map(|(s, axis, _)| residual(&h, s, *axis).is_some_and(|r| r.abs() < tol))
-        .collect();
-    let kept: f64 = lines
-        .iter()
-        .zip(&inliers)
-        .filter(|(_, i)| **i)
-        .map(|((_, a, l), _)| weight(*a, *l))
+        .filter(|l| counts(l))
+        .map(|l| l.segment.length())
         .sum();
-    let best = if kept >= 0.25 {
-        nelder_mead(
-            |p| cost(p, Some(&inliers), None, final_damping),
-            first,
-            free,
-            0.01,
-        )
-    } else {
-        first
+    if total < k.min_lines {
+        return 0.0;
+    }
+    let weight = |l: &Line| if counts(l) { l.weight } else { 0.0 };
+    let cost = |p: &[f64; 3]| {
+        if p[1].abs() > k.max_tilt {
+            return f64::MAX;
+        }
+        turn_cost(lines, weight, p, focal, k.sideways_soft).map_or(f64::MAX, |c| {
+            c + k.sideways_damping * (p[1] * focal).powi(2)
+        })
     };
-    let found = keystone(&best);
-    found.matrix().map(|_| found)
+    // Two walls give two dips: look at every degree, then close in.
+    let steps = k.max_tilt.floor() as i32;
+    let start = (-steps..=steps)
+        .map(|b| [tilt, b as f64, roll])
+        .min_by(|a, b| cost(a).total_cmp(&cost(b)))
+        .unwrap_or([tilt, 0.0, roll]);
+    nelder_mead(cost, start, [false, true, false], 0.5)[1]
+}
+
+/// The roll (degrees) that levels the near-horizontal lines: their weighted
+/// median, which is the longest line's own where one stands out. `None`
+/// when all are short.
+fn level(lines: &[Line], k: &UprightStrengths) -> Option<f64> {
+    let mut flat: Vec<&Line> = lines
+        .iter()
+        .filter(|l| l.axis == Axis::Horizontal && l.off.abs() < k.level_candidate)
+        .collect();
+    let longest = flat.iter().map(|l| l.segment.length()).fold(0.0, f64::max);
+    if longest < k.min_level {
+        return None;
+    }
+    flat.sort_by(|a, b| a.off.total_cmp(&b.off));
+    let half = 0.5 * flat.iter().map(|l| l.weight).sum::<f64>();
+    let mut sum = 0.0;
+    let middle = flat.iter().find(|l| {
+        sum += l.weight;
+        sum >= half
+    })?;
+    // The roll turns the photo counter-clockwise, and y points down.
+    Some(middle.off)
 }
 
 /// Guided Upright's result: the Transform sliders that make the guides
@@ -794,7 +903,9 @@ mod tests {
         assert!(v0 > 5.0 && h0 > 3.0, "{v0} {h0}");
         let k = solve(&segs, UprightMode::Full, F, &K).expect("a fit");
         let (v, h) = angles_after(&k, &segs);
-        assert!(v < 0.1 && h < 0.1, "{v} {h} {k:?}");
+        // Not all of it: the penalties that make the turns Lightroom's leave
+        // about half a degree here.
+        assert!(v < 0.6 && h < 0.6, "{v} {h} {k:?}");
     }
 
     #[test]
@@ -807,7 +918,14 @@ mod tests {
         let vertical = solve(&segs, UprightMode::Vertical, F, &K).unwrap();
         assert_eq!(vertical.beta, 0.0);
         let (v, _) = angles_after(&vertical, &segs);
-        assert!(v < 0.2, "{v}");
+        assert!(v < 1.1, "{v}");
+        // A large roll is found too: the penalty on it levels off.
+        for roll in [4.0, 8.0] {
+            let segs = building(&camera(10.0, 0.0, roll));
+            let k = solve(&segs, UprightMode::Vertical, F, &K).unwrap();
+            let left = k.theta.to_degrees() + roll;
+            assert!(left.abs() < 1.5, "{roll}: {left} left");
+        }
         // Auto corrects less than Full.
         let auto = solve(&segs, UprightMode::Auto, F, &K).unwrap();
         let full = solve(&segs, UprightMode::Full, F, &K).unwrap();
@@ -825,6 +943,83 @@ mod tests {
         }];
         assert!(solve(&segs, UprightMode::Full, F, &K).is_none());
         assert!(solve(&[], UprightMode::Off, F, &K).is_none());
+    }
+
+    /// Lightroom 16's own turns of the trial's two charts (Results 20:
+    /// degrees of tilt, sideways and roll), found here from the same charts.
+    /// Two solves of one photo in Lightroom differ by up to 0.75°.
+    #[test]
+    fn the_trials_charts_are_turned_as_lightrooms() {
+        let turn = |chart: &amb_testkit::dng::LinearImage, mode| {
+            let (w, h) = (chart.width as usize, chart.height as usize);
+            let (w, h, small) = shrink(&chart.data, w, h, ANALYSIS_EDGE);
+            let segs = detect(&luminance(&small), w, h, None, &K);
+            let focal = K.default_focal_35mm / (0.5 * 43.267);
+            let k = solve(&segs, mode, focal, &K).expect("a turn");
+            [k.alpha, k.beta, k.theta].map(f64::to_degrees)
+        };
+        let close = |got: [f64; 3], want: [f64; 3], within: f64| {
+            let off = (0..3).map(|i| (got[i] - want[i]).abs()).fold(0.0, f64::max);
+            assert!(off < within, "{got:?} {want:?}");
+        };
+        let facade = amb_testkit::patterns::keystone();
+        close(turn(&facade, UprightMode::Vertical), [16.3, 0.0, 1.9], 0.5);
+        close(turn(&facade, UprightMode::Full), [16.3, 0.7, 1.9], 1.2);
+        close(turn(&facade, UprightMode::Level), [0.0, 0.0, 2.1], 0.5);
+        close(turn(&facade, UprightMode::Auto), [14.0, -0.8, 2.3], 1.5);
+        // A straight grid stays as it is.
+        let grid = amb_testkit::patterns::edges();
+        close(turn(&grid, UprightMode::Full), [0.0, 0.0, 0.0], 0.15);
+    }
+
+    /// A line of `length` through `(x, y)`, `degrees` off horizontal.
+    fn line(x: f64, y: f64, length: f64, degrees: f64) -> Segment {
+        let (s, c) = degrees.to_radians().sin_cos();
+        let (dx, dy) = (0.5 * length * c, 0.5 * length * s);
+        Segment {
+            a: (x - dx, y - dy),
+            b: (x + dx, y + dy),
+        }
+    }
+
+    #[test]
+    fn few_or_scattered_vertical_lines_only_level() {
+        // A horizon 1.5° off, short lines around it, and one leaning post.
+        let mut segs = vec![line(0.0, 0.1, 1.2, 1.5), line(0.2, 0.3, 0.3, 88.0 + 7.0)];
+        segs.extend((0..8).map(|i| line(-0.5 + 0.1 * i as f64, 0.4, 0.1, i as f64 - 6.0)));
+        let modes = [
+            UprightMode::Auto,
+            UprightMode::Full,
+            UprightMode::Level,
+            UprightMode::Vertical,
+        ];
+        for mode in modes {
+            let k = solve(&segs, mode, F, &K).expect("levelled");
+            assert_eq!((k.alpha, k.beta), (0.0, 0.0), "{mode:?}");
+            assert!((k.theta.to_degrees() - 1.5).abs() < 0.01, "{mode:?} {k:?}");
+        }
+        // Branches: many lines, in every direction, and none long.
+        let branches: Vec<Segment> = (0..60)
+            .map(|i| {
+                let t = i as f64;
+                let (x, y) = (0.6 * (t * 2.4).sin(), 0.5 * (t * 1.7).cos());
+                line(x, y, 0.25, 66.0 + 48.0 * (t * 0.414).fract())
+            })
+            .collect();
+        for mode in modes {
+            assert!(solve(&branches, mode, F, &K).is_none(), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn auto_makes_part_of_a_tilt_and_hardly_any_of_a_small_one() {
+        let share = |tilt: f64| {
+            let segs = building(&camera(tilt, 0.0, 0.0));
+            let of = |mode| solve(&segs, mode, F, &K).unwrap().alpha;
+            of(UprightMode::Auto) / of(UprightMode::Vertical)
+        };
+        assert!((0.7..0.8).contains(&share(12.0)), "{}", share(12.0));
+        assert!(share(1.0) < 0.3, "{}", share(1.0));
     }
 
     #[test]

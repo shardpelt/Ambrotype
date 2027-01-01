@@ -52,16 +52,19 @@ As in Lightroom, picking an Upright mode in the editor clears the manual Transfo
 
 1. **Analysis image.** The photo is shrunk by a whole factor to at most 1024 pixels on the long side, then lens-corrected (so straight lines are straight). The editor and export start from the same full-size photo, so they find the same correction. The editor finds it once per mode and lens setting, not per preview.
 2. **Lines.** A small line-segment detector, in the spirit of LSD: a light blur, Sobel gradients on the square root of luminance, then pixels with a strong gradient grow into regions whose edge direction stays within 22.5°. Regions that are long (3% of the long side), thin and well filled become segments.
-3. **Fit.** Segments within 25° of vertical or horizontal are candidates. A pinhole camera (focal length from EXIF times the crop factor, or 28.8 mm, Lightroom's) is turned: tilt about the x axis, about the y axis, then roll. First a robust fit from no correction, then least squares on the segments within 2.5°.
+3. **Fit** (to Lightroom's own turns, 2027-01-01: [lightroom-trial-plan.md](../lightroom-trial-plan.md) §6 Results, 21). A pinhole camera (focal length from EXIF times the crop factor, or 28.8 mm, Lightroom's) is turned: tilt about the x axis, about the y axis, then roll. The cost is the weighted mean of the *absolute* angle the lines are left off (rounded off below 0.6°), so a line that belongs to nothing hardly pulls. A line weighs its length squared.
+   - **Tilt and roll** come first, from the segments within 25° of vertical; those within 10° of horizontal count a tenth. A penalty on the tilt times the focal length keeps long lenses from tilting much, and one on the roll counts as a line, with 0.6 of all the others' weight, that says the camera was level.
+   - **The sideways turn** comes after, from the segments within 10° of horizontal (rounded off below 3°), with the tilt and roll held.
+   - **No tilt** with under 1 half diagonal of near-vertical lines in all, or when under a fifth of their weight ends within 2° of vertical (branches, clutter). Every mode then only levels, by the weighted median of the lines within 15° of horizontal: the longest line, where one stands out. With none at least half a half diagonal long, nothing is corrected.
 
-| Mode | Turns | Lines used |
-|---|---|---|
-| Level | roll | horizontals, verticals at half weight |
-| Vertical | vertical tilt, roll | verticals, horizontals at 0.3 weight |
-| Full | both tilts, roll | both |
-| Auto | both tilts, roll | both, with a larger penalty on the tilts, so strong corrections are made only partly |
+| Mode | Turns |
+|---|---|
+| Level | the roll alone |
+| Vertical | the tilt and the roll |
+| Full | the same, and the sideways turn |
+| Auto | 0.8 of the tilt (less under about 3°, nearly none at 1°) and the roll |
 
-A small penalty on the tilts in the robust fit keeps a tilt that few lines settle from running away. Too few lines (about two lines a fifth of the frame long) means no correction. The constants are in `UprightStrengths` (the `upright` section of the calibration file).
+The constants are in `UprightStrengths` (the `upright` section of the calibration file).
 
 **Placing it** (2026-12-12, `Keystone::placed`). Read from 16 Upright results of Lightroom's: the box between the corrected photo's inner corners is centred, and the photo is scaled until it fills the frame, with no blank corners. If that would leave less than 0.765 of the photo, only its best side fills the frame and the rest is blank (Full and Vertical on the facade, Full on the 90D's photo). The limit is between two results: 0.779 was filled, 0.752 was not.
 

@@ -96,7 +96,7 @@ fn crop_on_copy(settings: &mut BTreeMap<String, Value>, sensor: Option<(f64, f64
         ("CropRight", c.right),
         ("CropBottom", c.bottom),
     ] {
-        settings.insert(name.into(), Value::Number(v.clamp(0.0, 1.0)));
+        settings.insert(name.into(), Value::Number(v));
     }
 }
 

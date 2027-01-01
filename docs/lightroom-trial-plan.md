@@ -508,7 +508,7 @@ Full renders, means over the raws, before → after (median / p95): Adobe Color 
 
 **Next:** (1) the rule for giving up and for only levelling, from how much near-vertical line there is; (2) Level from the longest lines; (3) Vertical: `up_b.py` searches line weight, robust width, damping and the share of horizontals on the nine tilted pictures, scored in pixels (its first run was stopped before it gave anything); (4) Full's sideways turn after Vertical, and when it is left at 0; (5) Auto from Vertical. `updump.rs` and `upseg.rs` (in `ui/scripts/fit`, copy them to `crates/amb-ops/examples/` to build, don't commit them) write the planes and lines the Python reads. Nine pictures are few: leave one out when choosing constants.
 
-**23. What positive Clarity does per photo: a tone curve, and nothing tells it** (2027-01-01, `ca.py`–`cd.py`, Clarity +100 on the ten raws of `2-real`, Lightroom's own baseline as the start, so our base look is out of it). No code changed.
+**23. What positive Clarity does per photo: a tone curve, and nothing tells it** (2027-01-01, `ca.py`–`cd.py`, Clarity +100 on the ten raws of `2-real`, Lightroom's own `Tint_p150` render as the start, which is that step's baseline, so our base look is out of it). No code changed.
 
 | Model, ΔE00 from Lightroom (median / p95) | Fitted to the photo itself |
 |---|---|
@@ -526,7 +526,7 @@ So what is left is a tone curve, not another filter. To be of use it must be tol
 | Its mean, spread and percentiles | 2.5 / 5.7 at best |
 | How Lightroom's tone sliders and Dehaze move the same photo | 2.4 / 6.2 at best (Exposure +1) |
 
-None is worth a rule: with ten photos, a gain of 0.3 to 0.4 can be chance. The best strengths are 0.6 to 1.45 (0.5 to 1.9 in 17 above, measured with our base look in it). It would take some fifty photos at Clarity +100 and a few made ones (one scene at several exposures and contrasts), rendered by Lightroom; the kit has neither.
+None is worth a rule: with ten photos, a gain of 0.3 to 0.4 in the median, 1.1 in the p95, can be chance. The best strengths are 0.6 to 1.45. It would take some fifty photos at Clarity +100 and a few made ones (one scene at several exposures and contrasts), rendered by Lightroom, so a licence again; the kit has neither.
 
 ## Storage and legal
 

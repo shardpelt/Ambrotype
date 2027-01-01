@@ -564,6 +564,26 @@ What is left of Vertical and Horizontal on the GH5 is how the focal length enter
 
 Tests: `manual_distortion_moves_as_lightrooms`, `manual_distortion_shows_nothing_beyond_the_photo`, `constrain_crop_goes_in_as_far_as_lightrooms_crop`, `a_crop_is_measured_on_the_whole_sensor`, `a_photo_the_camera_cropped_moves_as_its_whole_sensor`, `a_photo_the_camera_cropped_renders_as_its_whole_sensor`, `a_gh5_photo_names_its_whole_sensor`, `transform_warps_before_the_crop_and_constrain_crop_fills`.
 
+**23. What positive Clarity does per photo: a tone curve, and nothing tells it** (2027-01-01, `ca.py`–`cd.py`, Clarity +100 on the ten raws of `2-real`, Lightroom's own `Tint_p150` render as the start, which is that step's baseline, so our base look is out of it). No code changed.
+
+| Model, ΔE00 from Lightroom (median / p95) | Fitted to the photo itself |
+|---|---|
+| The filter, one strength for all ten | 2.8 / 6.8 |
+| The filter, a weight per pyramid level and photo | 2.2 / 5.9 |
+| The filter, a strength and a tone curve per photo | 1.1 / 3.5 |
+| Weights per level and a tone curve per photo | 1.1 / 3.3 |
+
+So what is left is a tone curve, not another filter. To be of use it must be told from the photo. Each way was fitted on nine photos and tried on the tenth:
+
+| What tells the curve | Tried on a photo it wasn't fitted to |
+|---|---|
+| One curve for all | 2.7 / 6.8 |
+| The photo's histogram | 2.55 to 3.0 (median) |
+| Its mean, spread and percentiles | 2.5 / 5.7 at best |
+| How Lightroom's tone sliders and Dehaze move the same photo | 2.4 / 6.2 at best (Exposure +1) |
+
+None is worth a rule: with ten photos, a gain of 0.3 to 0.4 in the median, 1.1 in the p95, can be chance. The best strengths are 0.6 to 1.45. It would take some fifty photos at Clarity +100 and a few made ones (one scene at several exposures and contrasts), rendered by Lightroom, so a licence again; the kit has neither.
+
 **24. Lightroom's own catalogue** (2027-01-01, a copy of `catalogue/amb-measure.lrcat`: Lightroom Classic 16, Camera Raw 18, 3,304 photos, six smart collections, no virtual copies, collections or keywords). Planning an import takes 1.3 s, opening in place 2.6 s (3,194 photos in 37 folders; the other 110 files are gone); the catalogue file isn't written to. The settings of the 325 kit photos it holds edits of were compared with the kit's own sidecars. What was wrong, and is right now:
 
 - **Crops were lost.** The catalogue never says `HasCrop`; it has the four edges of a cropped photo only.

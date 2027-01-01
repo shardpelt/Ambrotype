@@ -59,7 +59,7 @@ As in Lightroom, picking an Upright mode in the editor clears the manual Transfo
 
 | Mode | Turns |
 |---|---|
-| Level | the roll alone, of a tilt and roll fit of its own: lines weigh their length to the power 1.5, horizontals count 0.6 and nothing holds the roll back, so a crooked horizon comes out level (the crop tool's Level uses it) |
+| Level | the roll alone, of a tilt and roll fit of its own: lines weigh their length to the power 1.5, horizontals count 0.6, out to 15° off, and nothing holds the roll back, so a crooked horizon comes out level (the crop tool's Level uses it) |
 | Vertical | the tilt and the roll |
 | Full | the same, and the sideways turn |
 | Auto | 0.8 of the tilt (less under about 3°, nearly none at 1°) and the roll |
